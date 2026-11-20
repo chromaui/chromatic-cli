@@ -28,14 +28,16 @@ const HELP = `
     Usage
       $ chromatic init [options]
 
-    Sets up Chromatic in this repository: finds your Storybook or E2E tests, checks your project
-    token, writes chromatic.config.json, adds the chromatic package and script, and checks the
-    result with chromatic doctor. It doesn't set up CI; it links to the steps for yours.
+    Sets up Chromatic in this repository: finds your Storybook or E2E tests, links a Chromatic
+    project (browser sign-in or a pasted token), writes chromatic.config.json, adds the chromatic
+    package and script, and checks the result with chromatic doctor. It doesn't set up CI; it
+    links to the steps for yours.
 
     Options
       --project <dir>                  Package to set up, when the repository has several.
       --framework, -f <name>           storybook, playwright, cypress or vitest, when detection is wrong.
       --project-token, -t <token>      Use this token instead of asking. Or set CHROMATIC_PROJECT_TOKEN.
+      --no-browser                     Paste a project token instead of signing in with your browser.
       --skip-install                   Edit package.json but don't run the install.
       --dry-run                        Show what would change without writing anything.
       --yes, -y                        Accept every default without asking.
@@ -120,6 +122,7 @@ function configStep(session: Session, project: Project) {
     ...existing,
   };
   for (const [key, value] of Object.entries(wanted)) next[key] ??= value;
+  Object.assign(next, session.linkedConfig); // the project picked through sign-in, if any
   const changed = writer.write(file, formatJson(next, previous));
   const added = Object.keys(next).filter((key) => key !== '$schema' && !(key in existing));
   clack.log.success(
@@ -225,6 +228,7 @@ export async function main(argv: string[]) {
         choices: ['storybook', 'playwright', 'cypress', 'vitest'],
       },
       projectToken: { type: 'string', shortFlag: 't' },
+      browser: { type: 'boolean', default: true },
       skipInstall: { type: 'boolean' },
       dryRun: { type: 'boolean' },
       yes: { type: 'boolean', shortFlag: 'y' },
