@@ -2,13 +2,19 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
 import * as clack from '@clack/prompts';
 import { execa } from 'execa';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Check } from './checks';
-import { applyFixes, doctorCommand } from './report';
+import { applyFixes, doctorCommand, showEdits } from './report';
+
+vi.mock('@clack/prompts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@clack/prompts')>()),
+  note: vi.fn(),
+}));
 
 vi.mock('execa', () => ({ execa: vi.fn() }));
 vi.mock('@clack/prompts', async (importOriginal) => {
@@ -180,5 +186,119 @@ describe('doctorCommand', () => {
     expect(doctorCommand(['-c=my.json', '-c=test.json', '-t=chpt_secret'], ['--fix'])).toBe(
       'npx chromatic doctor -c=my.json -c=test.json --fix'
     );
+  });
+});
+
+describe('showEdits', () => {
+  it('masks project tokens in package scripts', () => {
+    root = mkdtempSync(path.join(tmpdir(), 'chromatic-edits-'));
+    const file = path.join(root, 'package.json');
+    const scripts = {
+      a: 'chromatic --project-token=legacy0token9876',
+      b: 'chromatic -t chpt_a1b2c3d4e5f6',
+      c: 'chromatic --project-token "legacy1double5432"',
+      d: "chromatic --project-token='legacy2single7654'",
+      e: 'chromatic -t=legacy3short1357',
+      f: 'chromatic --projectToken=legacy4camel2468',
+      g: 'chromatic --projectToken legacy5spaced8642',
+      h: 'chromatic -yt legacy6grouped9753',
+      i: 'chromatic -tlegacy7attached1593',
+      j: 'chromatic -ytlegacy8attached7531',
+      k: "chromatic '--projectToken' 'legacy9quoted1111'",
+      l: 'chromatic --PROJECTTOKEN=legacy9upper2222',
+      m: 'chromatic --Project-TOKEN legacy9mixed3333',
+      n: "chromatic '-t' 'legacy9short4444'",
+    };
+    writeFileSync(file, JSON.stringify({ scripts }));
+
+    showEdits(
+      'Add chromatic',
+      [{ file, content: JSON.stringify({ scripts, devDependencies: {} }) }],
+      root
+    );
+
+    const preview = vi.mocked(clack.note).mock.calls[0][0];
+    expect(preview).not.toContain('legacy0token9876');
+    expect(preview).not.toContain('chpt_a1b2c3d4e5f6');
+    expect(preview).toContain('--project-token=…9876');
+    expect(preview).toContain('-t …e5f6');
+    expect(preview).not.toContain('legacy1double5432');
+    expect(preview).not.toContain('legacy2single7654');
+    expect(preview).toContain(String.raw`--project-token \"…5432\"`);
+    expect(preview).toContain("--project-token='…7654'");
+    expect(preview).not.toContain('legacy3short1357');
+    expect(preview).toContain('-t=…1357');
+    expect(preview).toContain('--projectToken=…2468');
+    expect(preview).toContain('--projectToken …8642');
+    expect(preview).toContain('-yt …9753');
+    expect(preview).toContain('-t…1593');
+    expect(preview).toContain('-yt…7531');
+    expect(preview).not.toMatch(/legacy\d/);
+    for (const end of ['1111', '2222', '3333', '4444']) expect(preview).toContain(`…${end}`);
+  });
+
+  it('shows an added line in place: its parent key, the line before it and the closing brace', () => {
+    root = mkdtempSync(path.join(tmpdir(), 'chromatic-edits-'));
+    const file = path.join(root, 'package.json');
+    writeFileSync(
+      file,
+      '{\n  "scripts": {\n    "build": "vite build",\n    "test": "vitest"\n  }\n}\n'
+    );
+    const content =
+      '{\n  "scripts": {\n    "build": "vite build",\n    "test": "vitest",\n    "chromatic": "chromatic"\n  }\n}\n';
+
+    showEdits('Add a script', [{ file, content }], root);
+
+    const preview = stripVTControlCharacters(vi.mocked(clack.note).mock.calls.at(-1)?.[0] ?? '');
+    expect(preview).toBe(
+      [
+        'package.json',
+        '    "scripts": {',
+        '      ...',
+        '      "test": ...,',
+        '+     "chromatic": "chromatic"',
+        '    }',
+      ].join('\n')
+    );
+  });
+
+  it('shows no line with a value as context, and a comma outside JSON as a change', () => {
+    root = mkdtempSync(path.join(tmpdir(), 'chromatic-edits-'));
+    const config = path.join(root, 'chromatic.config.jsonc');
+    writeFileSync(
+      config,
+      '{\n  "buildCommand": "KEY=secret9876 build", "untraced": [\n    "a"\n  ]\n}\n'
+    );
+    const environment = path.join(root, '.env');
+    writeFileSync(environment, 'CHROMATIC_PROJECT_TOKEN=abcd1234\n');
+    // A neighbouring value shows as its key only.
+    const sibling = path.join(root, 'chromatic.config.json');
+    writeFileSync(
+      sibling,
+      '{\n  "buildCommand": "KEY=other5432 build",\n  "onlyChanged": "true"\n}\n'
+    );
+
+    showEdits(
+      'Fix',
+      [
+        {
+          file: config,
+          content: '{\n  "buildCommand": "KEY=secret9876 build", "untraced": [\n    "b"\n  ]\n}\n',
+        },
+        { file: environment, content: 'CHROMATIC_PROJECT_TOKEN=abcd1234,\n' },
+        {
+          file: sibling,
+          content: '{\n  "buildCommand": "KEY=other5432 build",\n  "onlyChanged": true\n}\n',
+        },
+      ],
+      root
+    );
+
+    const preview = stripVTControlCharacters(vi.mocked(clack.note).mock.calls.at(-1)?.[0] ?? '');
+    expect(preview).not.toContain('secret9876');
+    expect(preview).not.toContain('other5432');
+    expect(preview).toContain('  "buildCommand": ...,');
+    expect(preview).toContain('- CHROMATIC_PROJECT_TOKEN=');
+    expect(preview).toContain('+ CHROMATIC_PROJECT_TOKEN=');
   });
 });
