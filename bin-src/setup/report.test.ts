@@ -12,11 +12,6 @@ import type { Check } from './checks';
 import { applyFixes, showEdits } from './report';
 import { doctorCommand } from './rerunHint';
 
-vi.mock('@clack/prompts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@clack/prompts')>()),
-  note: vi.fn(),
-}));
-
 vi.mock('execa', () => ({ execa: vi.fn() }));
 vi.mock('@clack/prompts', async (importOriginal) => {
   const original = await importOriginal<typeof import('@clack/prompts')>();
@@ -25,6 +20,7 @@ vi.mock('@clack/prompts', async (importOriginal) => {
     ...original,
     note: vi.fn(),
     confirm: vi.fn(),
+    select: vi.fn(),
     isCancel: (value: unknown) => typeof value === 'symbol',
   };
 });
@@ -89,6 +85,52 @@ describe('applyFixes', () => {
       .join('\n');
     expect(shown).toContain('…ret1');
     expect(shown).not.toContain('quotedsecret');
+  });
+});
+
+describe('applyFixes with choices', () => {
+  it('applies the choice picked in a terminal, or nothing, and --yes applies the fix itself', async () => {
+    root = mkdtempSync(path.join(tmpdir(), 'chromatic-choices-'));
+    const file = path.join(root, 'package.json');
+    const update = (to: string) => ({ summary: `Update to ${to}`, edits: [{ file, content: to }] });
+    // Like the version check, it reads package.json again on each recheck. This one models a
+    // recheck where only the major is left after the update, as a fix with a question.
+    const recheck = async (): Promise<Check[]> => {
+      const now = existsSync(file) ? readFileSync(file, 'utf8') : 'old';
+      let fix: Check['fix'];
+      if (now === 'old') {
+        fix = {
+          ...update('minor'),
+          choices: ['major', 'minor', 'patch'].map((key) => ({
+            key,
+            label: key,
+            ...(key === 'major' && { warning: 'Read the release notes' }),
+            fix: update(key),
+          })),
+        };
+      } else if (now !== 'major') {
+        fix = { ...update('major'), question: 'Update across a major version?' };
+      }
+      return [{ group: 'Loading', status: 'warn', title: 'Behind', fix }];
+    };
+
+    vi.mocked(clack.select).mockResolvedValueOnce('patch');
+    await applyFixes(recheck, { cwd: root, yes: false, terminal: true });
+    expect(readFileSync(file, 'utf8')).toBe('patch');
+    // The select starts on the first choice without a warning, never on the major.
+    expect(clack.select).toHaveBeenCalledWith(expect.objectContaining({ initialValue: 'minor' }));
+    // The major, turned down in that choice, isn't offered again after the recheck, by any prompt.
+    expect(clack.select).toHaveBeenCalledOnce();
+    expect(clack.confirm).not.toHaveBeenCalled();
+
+    rmSync(file);
+    vi.mocked(clack.select).mockResolvedValueOnce('');
+    await applyFixes(recheck, { cwd: root, yes: false, terminal: true });
+    expect(existsSync(file)).toBe(false);
+
+    await applyFixes(recheck, { cwd: root, yes: true, terminal: false });
+    expect(readFileSync(file, 'utf8')).toBe('minor');
+    expect(clack.select).toHaveBeenCalledTimes(2);
   });
 });
 
