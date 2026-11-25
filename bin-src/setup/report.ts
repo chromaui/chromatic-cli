@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from 'node:util';
 
 import * as clack from '@clack/prompts';
 
-import type { Check, Fix, Group } from './checks';
+import { type Check, type Fix, fixIds, type Group } from './checks';
 import { lineDiff, maskTokens } from './editPreview';
 import { pickFix } from './fixChoices';
 import { installDependencies, projectInstall } from './install';
@@ -23,7 +23,8 @@ const MARKS: Record<Check['status'], string> = {
 };
 
 /**
- * Wraps text to a width, so long details stay inside their box and a list item's lines line up.
+ * Wraps text to a width, so long titles and details stay inside their box and a list item's lines
+ * line up. Color codes don't count toward the width.
  *
  * @param text The text to wrap.
  * @param width The widest a line may be.
@@ -35,7 +36,7 @@ function wrap(text: string, width: number) {
     const lines: string[] = [];
     let current = '';
     for (const word of line.split(' ')) {
-      if (current && current.length + word.length + 1 > width) {
+      if (current && visible(current) + visible(word) + 1 > width) {
         lines.push(current);
         current = `${line.startsWith('- ') ? '  ' : ''}${word}`;
       } else {
@@ -71,11 +72,15 @@ export function printChecks(checks: Check[]) {
     const inGroup = checks.filter((c) => c.group === group);
     if (inGroup.length === 0) return [];
     const lines = inGroup.flatMap((check) => {
-      const fixable = check.fix ? color.cta(' (fixable)') : '';
+      // A no-break space keeps the ID on the same line as "fixable:" when the title wraps.
+      const fixable = check.fix
+        ? ` ${color.cta(`(fixable:\u00A0${fixIds(check.fix).join(', ')})`)}`
+        : '';
+      const [first, ...rest] = wrap(`${check.title}${fixable}`, width - 2);
       const details = check.detail
         ? wrap(check.detail, width - 2).map((line) => `  ${color.muted(line)}`)
         : [];
-      return [`${MARKS[check.status]} ${check.title}${fixable}`, ...details];
+      return [`${MARKS[check.status]} ${first}`, ...rest.map((line) => `  ${line}`), ...details];
     });
     return [{ title: `${color.bold(GROUP_TITLES[group])}  ${summarize(inGroup)}`, lines }];
   });
@@ -143,6 +148,10 @@ interface ApplyOptions {
   cwd: string;
   yes: boolean;
   terminal: boolean;
+  /** IDs of fixes to apply without asking, as if their question was answered yes. */
+  apply?: Set<string>;
+  /** The command that applies one fix by its ID, shown for a fix that yes skips. */
+  applyCommand: (id: string) => string;
 }
 
 /**
@@ -153,7 +162,7 @@ interface ApplyOptions {
  * @param fix The fix.
  * @param options How to apply, as for applyFixes, where yes applies the fix itself without asking.
  * @param options.title The check's title.
- * @param options.skipped Summaries of fixes not to offer again, which gets the choices' too.
+ * @param options.skipped IDs of fixes not to offer again, which gets the choices' too.
  *
  * @returns The fix to apply, or undefined.
  */
@@ -168,7 +177,7 @@ async function chooseFix(
     return ok ? fix : undefined;
   }
   // A choice turned down isn't offered again when a recheck makes it the fix.
-  for (const choice of fix.choices ?? []) skipped.add(choice.fix.summary);
+  for (const choice of fix.choices ?? []) skipped.add(choice.fix.id);
   const chosen = await pickFix(fix, title);
   if (!chosen) return undefined;
   showEdits(chosen.summary, chosen.edits, cwd, chosen.secrets, terminal);
@@ -189,6 +198,27 @@ async function confirmPicked(fix: Fix, chosen: Fix) {
   return answered(await clack.confirm({ message: `${chosen.summary}?` })) ? chosen : undefined;
 }
 
+// The warning of the choice a fix applies, such as a major update's release notes, on its own lines.
+const choiceWarning = (fix: Fix) => {
+  const warning = fix.choices?.find((choice) => choice.fix.id === fix.id)?.warning;
+  return warning ? `${warning}\n` : '';
+};
+
+/**
+ * Shows the fix --apply named, or the choice of it that it named, and returns it to apply.
+ *
+ * @param fix The fix.
+ * @param apply The IDs named with --apply.
+ * @param options How to apply, as for applyFixes.
+ *
+ * @returns The fix to apply.
+ */
+function pickNamed(fix: Fix, apply: Set<string>, options: ApplyOptions) {
+  const chosen = fix.choices?.find((choice) => apply.has(choice.fix.id))?.fix ?? fix;
+  showEdits(chosen.summary, chosen.edits, options.cwd, chosen.secrets, options.terminal);
+  return chosen;
+}
+
 /**
  * Offers each fix in turn and applies the ones accepted.
  *
@@ -198,21 +228,29 @@ async function confirmPicked(fix: Fix, chosen: Fix) {
  *
  * @returns The checks after the last fix.
  */
+// eslint-disable-next-line complexity -- one branch per way a fix is answered: --apply, --yes or a prompt
 async function offerFixes(recheck: () => Promise<Check[]>, options: ApplyOptions, applied: Fix[]) {
-  const skipped = new Set<string>();
+  const { yes, apply = new Set(), applyCommand } = options;
+  const offered = new Set<string>();
   for (;;) {
     const checks = await recheck();
-    const next = checks.find((c) => c.fix && !skipped.has(c.fix.summary));
+    const next = checks.find((c) => c.fix && !offered.has(c.fix.id));
     if (!next?.fix) return checks;
     const { fix } = next;
-    skipped.add(fix.summary);
-    if (fix.question && options.yes) {
+    offered.add(fix.id);
+    // Naming a fix answers its question. With names, only --yes applies the other fixes.
+    const named = fixIds(fix).some((id) => apply.has(id));
+    if (!named && apply.size > 0 && !yes) continue;
+    if (!named && fix.question && yes) {
       clack.log.warn(
-        `Skipped: ${fix.summary}. Run ${color.cta('npx chromatic doctor --fix')} in a terminal to answer: ${fix.question}`
+        `Skipped: ${fix.summary}. It asks: ${fix.question}\n${choiceWarning(fix)}If the answer is yes, run ${color.cta(applyCommand(fix.id))}`
       );
       continue;
     }
-    const chosen = await chooseFix(fix, { ...options, title: next.title, skipped });
+    // A named choice, such as chromatic.update:major, is applied in place of the fix it belongs to.
+    const chosen = named
+      ? pickNamed(fix, apply, options)
+      : await chooseFix(fix, { ...options, title: next.title, skipped: offered });
     if (!chosen) continue;
     for (const { file, content } of chosen.edits) writeFileSync(file, content);
     applied.push(chosen);
@@ -230,6 +268,8 @@ async function offerFixes(recheck: () => Promise<Check[]>, options: ApplyOptions
  * @param options.cwd Directory paths are shown relative to, and the install runs in.
  * @param options.yes Apply every fix without asking, except those with a question.
  * @param options.terminal Whether someone can answer a prompt; only then do previews show diffs.
+ * @param options.apply IDs of fixes to apply without asking, as in offerFixes.
+ * @param options.applyCommand The command that applies one fix by its ID, as in offerFixes.
  *
  * @returns The checks after the last fix, and the install's failure when there is one.
  */

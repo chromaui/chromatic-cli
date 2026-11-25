@@ -8,6 +8,7 @@ import * as clack from '@clack/prompts';
 import { execa } from 'execa';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { skippedFixesMessage } from './apply';
 import type { Check } from './checks';
 import { applyFixes, showEdits } from './report';
 import { doctorCommand } from './rerunHint';
@@ -27,6 +28,7 @@ vi.mock('@clack/prompts', async (importOriginal) => {
 });
 
 let root: string | undefined;
+const applyCommand = (id: string) => `npx chromatic doctor --apply ${id}`;
 
 afterEach(() => {
   if (root) rmSync(root, { recursive: true, force: true });
@@ -34,7 +36,7 @@ afterEach(() => {
 });
 
 describe('applyFixes', () => {
-  it('applies fixes with --yes, but not one that asks how CI runs Chromatic', async () => {
+  it('applies fixes with --yes, but not one that asks a question', async () => {
     root = mkdtempSync(path.join(tmpdir(), 'chromatic-fixes-'));
     const plain = path.join(root, 'plain.json');
     const asked = path.join(root, 'asked.json');
@@ -44,6 +46,7 @@ describe('applyFixes', () => {
         status: 'warn',
         title: 'Needs a question',
         fix: {
+          id: 'asked.change',
           summary: 'Change asked.json',
           edits: [{ file: asked, content: '{}\n' }],
           question: 'Does CI run Chromatic from packages/ui?',
@@ -53,14 +56,36 @@ describe('applyFixes', () => {
         group: 'Values',
         status: 'warn',
         title: 'Plain',
-        fix: { summary: 'Change plain.json', edits: [{ file: plain, content: '{}\n' }] },
+        fix: {
+          id: 'plain.change',
+          summary: 'Change plain.json',
+          edits: [{ file: plain, content: '{}\n' }],
+        },
       },
     ];
 
-    await applyFixes(async () => checks, { cwd: root, yes: true, terminal: false });
+    const warn = vi.spyOn(clack.log, 'warn');
+
+    await applyFixes(async () => checks, { cwd: root, yes: true, terminal: false, applyCommand });
 
     expect(readFileSync(plain, 'utf8')).toBe('{}\n');
     expect(existsSync(asked)).toBe(false);
+    expect(stripVTControlCharacters(String(warn.mock.calls[0][0]))).toContain(
+      'run npx chromatic doctor --apply asked.change'
+    );
+
+    rmSync(plain);
+    await applyFixes(async () => checks, {
+      cwd: root,
+      yes: false,
+      terminal: false,
+      apply: new Set(['asked.change']),
+      applyCommand,
+    });
+
+    // Naming a fix answers its question; without --yes, nothing else is applied.
+    expect(readFileSync(asked, 'utf8')).toBe('{}\n');
+    expect(existsSync(plain)).toBe(false);
   });
 
   it('hides a quoted token on a .env line the fix replaces', async () => {
@@ -69,6 +94,7 @@ describe('applyFixes', () => {
     writeFileSync(file, 'CHROMATIC_PROJECT_TOKEN="chpt_quotedsecret1"\n');
     const content = 'CHROMATIC_PROJECT_TOKEN=chpt_newtoken99\n';
     const fix = {
+      id: 'token.move',
       summary: 'Move the token',
       edits: [{ file, content }],
       secrets: ['chpt_newtoken99'],
@@ -78,6 +104,7 @@ describe('applyFixes', () => {
       cwd: root,
       yes: true,
       terminal: true,
+      applyCommand,
     });
 
     const shown = vi
@@ -93,7 +120,17 @@ describe('applyFixes with choices', () => {
   it('applies the choice picked in a terminal, or nothing, and --yes applies the fix itself', async () => {
     root = mkdtempSync(path.join(tmpdir(), 'chromatic-choices-'));
     const file = path.join(root, 'package.json');
-    const update = (to: string) => ({ summary: `Update to ${to}`, edits: [{ file, content: to }] });
+    const update = (to: string) => ({
+      id: `update:${to}`,
+      summary: `Update to ${to}`,
+      edits: [{ file, content: to }],
+    });
+    const major = {
+      key: 'major',
+      label: 'Major',
+      warning: 'Read the release notes',
+      fix: update('major'),
+    };
     // Like the version check, it reads package.json again on each recheck. This one models a
     // recheck where only the major is left after the update, as a fix with a question.
     const recheck = async (): Promise<Check[]> => {
@@ -102,22 +139,34 @@ describe('applyFixes with choices', () => {
       if (now === 'old') {
         fix = {
           ...update('minor'),
-          choices: ['major', 'minor', 'patch'].map((key) => ({
-            key,
-            label: key,
-            ...(key === 'major' && { warning: 'Read the release notes' }),
-            fix: update(key),
-          })),
+          choices: [
+            major,
+            ...['minor', 'patch'].map((key) => ({ key, label: key, fix: update(key) })),
+          ],
         };
       } else if (now !== 'major') {
-        fix = { ...update('major'), question: 'Update across a major version?' };
+        fix = { ...major.fix, question: 'Update across a major version?', choices: [major] };
       }
       return [{ group: 'Loading', status: 'warn', title: 'Behind', fix }];
     };
 
+    // Without a terminal, the major that --yes never picks is listed with its warning and command;
+    // the minor and patch updates aren't, as --fix --yes applies them.
+    const listed = async () =>
+      stripVTControlCharacters(skippedFixesMessage(await recheck(), 'rerun', applyCommand));
+    expect(await listed()).toContain(
+      '- Major?\n  Read the release notes\n  npx chromatic doctor --apply update:major'
+    );
+    expect(await listed()).not.toMatch(/update:(minor|patch)/);
+
     vi.mocked(clack.select).mockResolvedValueOnce('patch');
-    await applyFixes(recheck, { cwd: root, yes: false, terminal: true });
+    await applyFixes(recheck, { cwd: root, yes: false, terminal: true, applyCommand });
     expect(readFileSync(file, 'utf8')).toBe('patch');
+    // With only the major left, it's listed once, as the question, still with its warning.
+    expect(await listed()).toContain(
+      '- Update across a major version?\n  Read the release notes\n  npx chromatic doctor --apply update:major'
+    );
+    expect(await listed()).not.toContain('- Major?');
     // The select starts on the first choice without a warning, never on the major.
     expect(clack.select).toHaveBeenCalledWith(expect.objectContaining({ initialValue: 'minor' }));
     // The major, turned down in that choice, isn't offered again after the recheck, by any prompt.
@@ -126,21 +175,42 @@ describe('applyFixes with choices', () => {
 
     rmSync(file);
     vi.mocked(clack.select).mockResolvedValueOnce('');
-    await applyFixes(recheck, { cwd: root, yes: false, terminal: true });
+    await applyFixes(recheck, { cwd: root, yes: false, terminal: true, applyCommand });
     expect(existsSync(file)).toBe(false);
 
-    await applyFixes(recheck, { cwd: root, yes: true, terminal: false });
+    const warn = vi.spyOn(clack.log, 'warn').mockClear();
+    await applyFixes(recheck, { cwd: root, yes: true, terminal: false, applyCommand });
     expect(readFileSync(file, 'utf8')).toBe('minor');
+    expect(clack.select).toHaveBeenCalledTimes(2);
+    // --yes skips the major left after the recheck, and prints its warning and command.
+    expect(stripVTControlCharacters(String(warn.mock.calls.at(-1)?.[0]))).toContain(
+      'Read the release notes\nIf the answer is yes, run npx chromatic doctor --apply update:major'
+    );
+
+    // --apply names a choice by its ID and applies only it, without the select.
+    rmSync(file);
+    const success = vi.spyOn(clack.log, 'success').mockClear();
+    await applyFixes(recheck, {
+      cwd: root,
+      yes: false,
+      terminal: false,
+      apply: new Set(['update:major']),
+      applyCommand,
+    });
+    expect(readFileSync(file, 'utf8')).toBe('major');
+    expect(success.mock.calls.map(([message]) => message)).toEqual(['Applied: Update to major']);
     expect(clack.select).toHaveBeenCalledTimes(2);
   });
 });
 
-// Like the unseen-file check, a recheck lists what's still unwritten, with the same summary.
-function filePicker() {
-  root = mkdtempSync(path.join(tmpdir(), 'chromatic-pick-'));
-  const file = path.join(root, 'config.json');
+// Files to pick in two folders, src ticked and docs not, as the unseen-file check offers them.
+function filesToPick() {
+  const directory = mkdtempSync(path.join(tmpdir(), 'chromatic-pick-'));
+  root = directory;
+  const file = path.join(directory, 'config.json');
   const written = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []);
   const fixFor = (files: string[]) => ({
+    id: 'files.add',
     summary: `Add ${files.length} files`,
     edits: [{ file, content: JSON.stringify([...written(), ...files]) }],
   });
@@ -148,11 +218,13 @@ function filePicker() {
     { folder: 'src', files: ['src/a.scss', 'src/b.scss'], ticked: true },
     { folder: 'docs', files: ['docs/c.png'], ticked: false },
   ];
+  // Like the unseen-file check, a recheck lists what's still unwritten, with the same ID.
   const recheck = async (): Promise<Check[]> => {
     const left = folders
       .map((f) => ({ ...f, files: f.files.filter((name) => !written().includes(name)) }))
       .filter((f) => f.files.length > 0);
     const fix = {
+      id: 'files.add',
       summary: 'Add files',
       edits: fixFor(left.filter((f) => f.ticked).flatMap((f) => f.files)).edits,
       question: 'Does it read these?',
@@ -160,18 +232,18 @@ function filePicker() {
     };
     return left.length > 0 ? [{ group: 'Values', status: 'info', title: 'Unseen', fix }] : [];
   };
-  return { cwd: root, file, written, recheck };
+  return { directory, file, written, recheck };
 }
 
 describe('applyFixes with files to pick', () => {
   it('writes only the folders and files picked, and offers the rest no more', async () => {
-    const { cwd, file, written, recheck } = filePicker();
+    const { directory, file, written, recheck } = filesToPick();
 
     // The folders start as ticked; the user keeps src, declines the file step, confirms, and src
     // is written.
     vi.mocked(clack.multiselect).mockResolvedValueOnce(['src']);
     vi.mocked(clack.confirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-    await applyFixes(recheck, { cwd, yes: false, terminal: true });
+    await applyFixes(recheck, { cwd: directory, yes: false, terminal: true, applyCommand });
     expect(clack.multiselect).toHaveBeenCalledWith(
       expect.objectContaining({ initialValues: ['src'] })
     );
@@ -186,7 +258,7 @@ describe('applyFixes with files to pick', () => {
       .mockResolvedValueOnce(['src', 'docs'])
       .mockResolvedValueOnce(['src/b.scss', 'docs/c.png']);
     vi.mocked(clack.confirm).mockResolvedValueOnce(true).mockResolvedValueOnce(true);
-    await applyFixes(recheck, { cwd, yes: false, terminal: true });
+    await applyFixes(recheck, { cwd: directory, yes: false, terminal: true, applyCommand });
     expect(clack.multiselect).toHaveBeenLastCalledWith(
       expect.objectContaining({ initialValues: ['src/a.scss', 'src/b.scss', 'docs/c.png'] })
     );
@@ -200,9 +272,9 @@ describe('applyFixes with files to pick', () => {
       .mockResolvedValueOnce(['src'])
       .mockResolvedValueOnce([]);
     vi.mocked(clack.confirm).mockResolvedValueOnce(true);
-    await applyFixes(recheck, { cwd, yes: false, terminal: true });
-    await applyFixes(recheck, { cwd, yes: false, terminal: true });
-    await applyFixes(recheck, { cwd, yes: true, terminal: false });
+    await applyFixes(recheck, { cwd: directory, yes: false, terminal: true, applyCommand });
+    await applyFixes(recheck, { cwd: directory, yes: false, terminal: true, applyCommand });
+    await applyFixes(recheck, { cwd: directory, yes: true, terminal: false, applyCommand });
     expect(existsSync(file)).toBe(false);
     expect(clack.multiselect).toHaveBeenCalledTimes(6);
     for (const [prompt] of vi.mocked(clack.multiselect).mock.calls) {
@@ -211,7 +283,7 @@ describe('applyFixes with files to pick', () => {
   });
 
   it('asks once more after the diff, and writes nothing when that is turned down', async () => {
-    const { cwd, file, recheck } = filePicker();
+    const { directory, file, recheck } = filesToPick();
 
     // Every folder picked, as select-all does, and the file step declined. When the last question
     // comes, the diff with every picked path is already on screen and nothing is written yet.
@@ -227,9 +299,22 @@ describe('applyFixes with files to pick', () => {
         expect(existsSync(file)).toBe(false);
         return false;
       });
-    await applyFixes(recheck, { cwd, yes: false, terminal: true });
+    await applyFixes(recheck, { cwd: directory, yes: false, terminal: true, applyCommand });
     expect(clack.confirm).toHaveBeenLastCalledWith({ message: 'Add 3 files?' });
     expect(existsSync(file)).toBe(false);
+  });
+
+  it('writes the folders that start ticked with --apply, without the pickers', async () => {
+    const { directory, written, recheck } = filesToPick();
+    await applyFixes(recheck, {
+      cwd: directory,
+      yes: false,
+      terminal: false,
+      apply: new Set(['files.add']),
+      applyCommand,
+    });
+    expect(written()).toEqual(['src/a.scss', 'src/b.scss']);
+    expect(clack.multiselect).not.toHaveBeenCalled();
   });
 });
 
@@ -242,6 +327,7 @@ describe('applyFixes installs', () => {
       status: 'warn' as const,
       title: name,
       fix: {
+        id: `${name}.add`,
         summary: `Add ${name}`,
         install: true,
         edits: [{ file: path.join(directory, name), content: '' }],
@@ -253,15 +339,31 @@ describe('applyFixes installs', () => {
     writeFileSync(path.join(root, 'package-lock.json'), '{}');
     execFileSync('git', ['init', '-q'], { cwd: root });
 
-    await applyFixes(async () => checks, { cwd: root, yes: true, terminal: false });
+    await applyFixes(async () => checks, { cwd: root, yes: true, terminal: false, applyCommand });
     expect(execa).toHaveBeenCalledOnce();
     expect(execa).toHaveBeenCalledWith('npm', ['install'], expect.objectContaining({ cwd: root }));
 
     vi.mocked(execa).mockRejectedValueOnce(
       Object.assign(new Error('x'), { all: 'E404 chromatic' })
     );
-    const after = await applyFixes(async () => checks, { cwd: root, yes: true, terminal: false });
+    const after = await applyFixes(async () => checks, {
+      cwd: root,
+      yes: true,
+      terminal: false,
+      applyCommand,
+    });
     expect(after.at(-1)).toMatchObject({ status: 'fail', title: 'npm install failed' });
+
+    // A fix named with --apply installs too.
+    vi.mocked(execa).mockClear();
+    await applyFixes(async () => checks, {
+      cwd: root,
+      yes: false,
+      terminal: false,
+      apply: new Set(['b.add']),
+      applyCommand,
+    });
+    expect(execa).toHaveBeenCalledOnce();
   });
 
   it('says how to install when cancelled after a fix that changed dependencies', async () => {
@@ -272,6 +374,7 @@ describe('applyFixes installs', () => {
       status: 'warn' as const,
       title: name,
       fix: {
+        id: `add.${name}`,
         summary: `Add ${name}`,
         install: true,
         edits: [{ file: path.join(directory, name), content: '' }],
@@ -286,7 +389,7 @@ describe('applyFixes installs', () => {
     const warn = vi.spyOn(clack.log, 'warn');
 
     await expect(
-      applyFixes(async () => checks, { cwd: root, yes: false, terminal: true })
+      applyFixes(async () => checks, { cwd: root, yes: false, terminal: true, applyCommand })
     ).rejects.toThrow('Cancelled');
     expect(execa).not.toHaveBeenCalled();
     const where = path.relative(process.cwd(), root);
@@ -307,6 +410,15 @@ describe('doctorCommand', () => {
     expect(
       doctorCommand(['--project-token=chpt_secret', '--fix', '-c', "it's.json"], ['--fix'])
     ).toBe(String.raw`npx chromatic doctor -c 'it'\''s.json' --fix`);
+  });
+
+  it('replaces the flags it adds, with their values', () => {
+    expect(
+      doctorCommand(
+        ['--project', 'ui', '--apply', 'a.fix', '--apply=b.fix', '-c', 'x.json', '--yes'],
+        ['--project', '.', '--apply', 'c.fix']
+      )
+    ).toBe('npx chromatic doctor -c x.json --project . --apply c.fix');
   });
 
   it('leaves out a token in every form the parser takes', () => {

@@ -82,6 +82,7 @@ function externalsFix(
     configFix(
       input,
       'externals',
+      'externals.addUnseen',
       `Add ${files.length === 1 ? '1 file' : `${files.length} files`} to externals`,
       (json) => {
         json.externals = [...(json.externals ?? []), ...files.map((file) => asGlob(file))];
@@ -93,7 +94,8 @@ function externalsFix(
   const folders = foldersToPick(unseen, inGraph, configDirectory);
   const ticked = folders.filter((f) => f.ticked).flatMap((f) => f.files);
   return {
-    // The same summary whatever is picked, so a recheck after some folders doesn't offer it again.
+    // The same ID whatever is picked, so a recheck after some folders doesn't offer it again.
+    id: 'externals.addUnseen',
     summary: 'Add stylesheets, images and fonts to externals',
     edits: ticked.length > 0 ? (fixFor(ticked)?.edits ?? []) : [],
     question: 'Does Storybook read these files when it builds?',

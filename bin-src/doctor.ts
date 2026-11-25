@@ -11,6 +11,7 @@ import { meowImportMeta } from '../node-src/lib/meowImportMeta';
 import parseArguments from '../node-src/lib/parseArguments';
 import type { Flags } from '../node-src/types';
 import pkg from '../package.json';
+import { notOfferedFailure, skippedFixesMessage, unlockedFixesMessage } from './setup/apply';
 import { Check, runChecks } from './setup/checks';
 import { readCliVersions } from './setup/cliVersion';
 import {
@@ -306,7 +307,7 @@ export async function main(argv: string[]) {
   const { flags } = meow(
     `
     Usage
-      $ chromatic doctor [--fix] [options]
+      $ chromatic doctor [--fix] [--apply <id>] [options]
 
     Checks your Chromatic setup without starting a build: that the config loads, that each
     option's value matches what's on disk and in git, and the git history and token around it.
@@ -321,9 +322,12 @@ export async function main(argv: string[]) {
       --fix               Offer to fix what can be fixed, one change at a time.
                           Without a terminal (in CI), fixes are listed, not applied.
       --yes, -y           With --fix, apply every fix without asking, except fixes that
-                          ask how your CI runs Chromatic or whether to update chromatic to a
-                          new major version, which need a terminal. When chromatic is behind,
-                          it updates to the newest release in the installed major.
+                          ask a question doctor can't answer from your files, such as how
+                          CI runs Chromatic or whether to update chromatic to a new major.
+                          When chromatic is behind, it updates within the installed major.
+      --apply <id>        Apply the fix with this ID from the report, answering yes to its
+                          question. Implies --fix; repeatable. Exits 2 if it isn't offered.
+                          With --apply but not --yes, doctor applies no other fixes.
 
     Doctor also asks your npm registry for the latest chromatic release, to show how far behind
     the installed one is; --skip-update-check skips that.
@@ -339,6 +343,7 @@ export async function main(argv: string[]) {
         project: { type: 'string' },
         fix: { type: 'boolean' },
         yes: { type: 'boolean', shortFlag: 'y' },
+        apply: { type: 'string', isMultiple: true },
       },
     }
   );
@@ -358,13 +363,22 @@ export async function main(argv: string[]) {
   clack.intro(`Chromatic CLI v${pkg.version}`);
   clack.log.message(color.muted('doctor · checking your setup without starting a build'));
 
+  const apply = flags.apply ?? [];
+  const fix = flags.fix || apply.length > 0;
+
   const found = await chooseTargets(cwd, flags, mainFlags);
   const { notSetUp } = found;
   // Several targets are all set up; one may be any folder, such as --project or a repo's root.
   if (found.targets.length === 1 && !hasProject(found.targets[0].directory, mainFlags)) {
     throw noProject(cwd, found.targets[0].directory, mainFlags);
   }
-  if (!interactive && found.targets.length !== 1) throw projectRequired(cwd, found);
+  // Without a terminal to ask which project, doctor checks one; --apply needs one to apply to.
+  if (
+    (!interactive && found.targets.length !== 1) ||
+    (apply.length > 0 && found.targets.length === 0)
+  ) {
+    throw projectRequired(cwd, found);
+  }
   // Like init, ask which project to check when there's a terminal.
   const targets =
     interactive && found.targets.length > 1
@@ -401,28 +415,53 @@ export async function main(argv: string[]) {
   }
 
   const all: Check[] = [];
-  let skippedFixes = false;
-  let questions = false;
+  // Without a terminal, which checks one project, what to say about the fixes it didn't apply.
+  let skipped: string | undefined;
   for (const target of targets) {
     if (multi) clack.log.step(color.bold(color.cta(`Project ${target.label}`)));
     const check = () => collectChecks(target.directory, argvFor(target), true);
     let checks = await check();
     printChecks(checks);
 
-    if (flags.fix && checks.some((c) => c.fix)) {
-      if (flags.yes || interactive) {
+    const applyCommand = (...ids: string[]) =>
+      doctorCommand(argvFor(target), [
+        '--project',
+        relativeOrDot(cwd, target.directory),
+        ...ids.flatMap((id) => ['--apply', id]),
+      ]);
+    const notOffered = notOfferedFailure(
+      checks,
+      apply,
+      relativeOrDot(cwd, target.directory),
+      applyCommand
+    );
+    if (fix && !notOffered && checks.some((c) => c.fix)) {
+      if (flags.yes || interactive || apply.length > 0) {
         clack.log.step(color.bold('Fixes'));
-        const options = { cwd: target.directory, yes: !!flags.yes, terminal: interactive };
-        checks = await applyFixes(check, options);
+        const before = checks;
+        checks = await applyFixes(check, {
+          cwd: target.directory,
+          yes: !!flags.yes,
+          terminal: interactive,
+          apply: new Set(apply),
+          applyCommand,
+        });
         clack.log.step(color.bold('After fixes'));
         printChecks(checks);
+        // --fix and --yes offer the fixes the applied ones unlocked; --apply names them next time.
+        const unlocked =
+          apply.length > 0 && !flags.yes
+            ? unlockedFixesMessage(before, checks, applyCommand)
+            : undefined;
+        if (unlocked) clack.log.info(unlocked);
       } else {
-        skippedFixes = true;
-        questions ||= checks.some((c) => c.fix?.question);
+        const rerun = doctorCommand(hintArgv, ['--fix', '--yes']);
+        skipped = skippedFixesMessage(checks, rerun, applyCommand);
       }
     }
     if (multi) clack.log.info(`${target.label}: ${summarize(checks)}`);
     all.push(...checks);
+    if (notOffered) throw notOffered;
   }
 
   if (notSetUp.length > 0) {
@@ -432,11 +471,9 @@ export async function main(argv: string[]) {
         .join('\n')}\nRun ${color.cta('npx chromatic init --project <dir>')} to add one.`
     );
   }
-  if (skippedFixes) {
-    clack.log.warn(
-      `Didn't apply fixes: there's no terminal to confirm them (CI or piped input).\nRun ${color.cta(doctorCommand(hintArgv, ['--fix', '--yes']))} to apply them${questions ? ', except the ones that ask a question, which need a terminal' : ''}.`
-    );
-  } else if (!flags.fix && all.some((c) => c.fix)) {
+  if (skipped) {
+    clack.log.warn(skipped);
+  } else if (!fix && all.some((c) => c.fix)) {
     clack.log.info(
       `Run ${color.cta(doctorCommand(hintArgv, ['--fix']))} to fix what's marked fixable.`
     );

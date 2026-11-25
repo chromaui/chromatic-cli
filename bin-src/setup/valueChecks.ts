@@ -91,6 +91,7 @@ function turnOnFix(input: DoctorInput) {
   const fix = configFix(
     input,
     'onlyChanged',
+    'onlyChanged.enable',
     'Turn on TurboSnap with "onlyChanged": true',
     (json) => {
       json.onlyChanged = true;
@@ -151,9 +152,15 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
         detail: 'TurboSnap only works with Storybook and Vitest.',
         fix: needsOnlyChanged(input)
           ? undefined
-          : configFix(input, 'onlyChanged', 'Remove onlyChanged from the config file', (json) => {
-              delete json.onlyChanged;
-            }),
+          : configFix(
+              input,
+              'onlyChanged',
+              'onlyChanged.remove',
+              'Remove onlyChanged from the config file',
+              (json) => {
+                delete json.onlyChanged;
+              }
+            ),
       },
     ];
   }
@@ -195,6 +202,7 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
               : configFix(
                   input,
                   'onlyChanged',
+                  'onlyChanged.setBoolean',
                   `Set "onlyChanged": ${trimmed} in the config file`,
                   (json) => {
                     json.onlyChanged = trimmed === 'true';
@@ -260,6 +268,7 @@ function configDirectoryChecks(input: DoctorInput): Check[] {
             configFix(
               input,
               'storybookConfigDir',
+              'storybookConfigDir.rebase',
               `Set storybookConfigDir to ${rebased}`,
               (json) => {
                 json.storybookConfigDir = rebased;
@@ -380,9 +389,15 @@ function unmatchedGlobCheck(
     detail: `Globs are matched from the repository root.${suggestion ? ` ${suggestion.glob} matches ${suggestion.count}${where}.` : ''}`,
     fix:
       suggestion && !folders
-        ? configFix(input, key, `Change ${key} ${glob} to ${suggestion.glob}`, (json) => {
-            json[key] = json[key].map((g: string) => (g === glob ? suggestion.glob : g));
-          })
+        ? configFix(
+            input,
+            key,
+            `${key}.retarget:${glob}`,
+            `Change ${key} ${glob} to ${suggestion.glob}`,
+            (json) => {
+              json[key] = json[key].map((g: string) => (g === glob ? suggestion.glob : g));
+            }
+          )
         : undefined,
   };
 }
@@ -411,6 +426,7 @@ function moveTokenFix(input: DoctorInput) {
   const removal = configFix(
     input,
     'projectToken',
+    'projectToken.moveToEnv',
     'Move the token to a gitignored .env and remove it from the config file',
     (json) => {
       delete json.projectToken;

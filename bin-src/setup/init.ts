@@ -27,6 +27,7 @@ import {
 } from './install';
 import { configValues, pickProject } from './project';
 import { applyFixes, printChecks, showEdits, skillsHint, summarize } from './report';
+import { doctorCommand } from './rerunHint';
 import {
   answered,
   color,
@@ -410,8 +411,8 @@ export async function main(argv: string[]) {
       `${session.writer.say('Added', 'add')} ${ignored} to ${session.writer.display(gitignore.file)}`
     );
   }
-
   // 7. Check the result, as storybook add runs doctor
+  const runFrom = relativeOrDot(startDirectory, project.directory);
   let failed = false;
   if (flags.dryRun) {
     clack.log.info(
@@ -440,6 +441,7 @@ export async function main(argv: string[]) {
         cwd: project.directory,
         yes: !!flags.yes || !session.interactive,
         terminal: session.interactive,
+        applyCommand: (id) => doctorCommand([], ['--project', runFrom, '--apply', id]),
       });
       const left = problemsIn(checks);
       clack.log.step(`Checked again: ${summarize(checks)}`);
@@ -449,7 +451,6 @@ export async function main(argv: string[]) {
   }
 
   // 8. Next steps
-  const runFrom = relativeOrDot(startDirectory, project.directory);
   // The script that runs Chromatic, whatever it's called; without one, such as after a no to
   // adding one, run the CLI directly.
   const commands = PACKAGE_MANAGER_COMMANDS[packageManager];
