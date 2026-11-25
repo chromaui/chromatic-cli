@@ -18,7 +18,11 @@ import * as git from '../../../git/git';
 import * as treeAtReference from '../../../git/treeAtReference';
 import getEnvironment from '../../getEnvironment';
 import TestLogger from '../../testLogger';
-import { BaselineCheckoutFailedError, LockFileMissingError } from './errors';
+import {
+  BaselineCheckoutFailedError,
+  LockFileMissingError,
+  LockFileUnresolvedError,
+} from './errors';
 import { findChangedDependencies } from './findChangedDependencies';
 
 vi.mock('snyk-nodejs-lockfile-parser');
@@ -507,6 +511,57 @@ describe('findChangedDependencies', () => {
     // Importers are relative to the lockfile's directory, not the repository root.
     expect(importers.toSorted()).toEqual(['.', '.', 'packages/ui', 'packages/ui']);
     expect(checkoutFile).toHaveBeenCalledWith(expect.anything(), 'A', 'web/pnpm-lock.yaml', tmpdir);
+  });
+
+  // npm's parser keeps the declared range for a copy npm installs under the workspace, which
+  // hides an upgrade of that copy. pnpm and Yarn resolve such copies. Only HEAD decides, because a
+  // baseline range already differs from an exact HEAD version.
+  it.each([
+    ['package-lock.json', 'example-lib@^1.0.0', 'example-lib@^1.0.0', true],
+    ['package-lock.json', 'example-lib@^1.0.0', 'example-lib@1.0.0', true],
+    ['package-lock.json', 'example-lib@1.1.0', 'example-lib@^1.0.0', false],
+    ['package-lock.json', 'example-lib@1.1.0', 'example-lib@1.1.0', false],
+    ['package-lock.json', 'example-lib@~1.0.0', 'example-lib@1.0.0', true],
+    // A versionless workspace linked with "*" comes back without a version.
+    ['package-lock.json', 'example-lib', 'example-lib', true],
+    ['yarn.lock', 'example-lib@^1.0.0', 'example-lib@^1.0.0', false],
+  ])(
+    'given %s resolving %s at HEAD and %s at the baseline, bails: %s',
+    async (lockfile, head, base, bails) => {
+      mockTrackedFiles(['web/package.json', `web/${lockfile}`, 'web/packages/ui/package.json']);
+      mockInspect(/* HEAD */ [head], /* Baseline A */ [base]);
+      mockChangedPackagesGraph(['example-lib@1.1.0']);
+
+      const context = getContext({
+        git: {
+          packageMetadataChanges: [{ changedFiles: ['web/packages/ui/package.json'], commit: 'A' }],
+        },
+      });
+
+      const result = findChangedDependencies(context, noStats);
+      await (bails
+        ? expect(result).rejects.toThrow(LockFileUnresolvedError)
+        : expect(result).resolves.toEqual(['example-lib']));
+    }
+  );
+
+  it('reports an unresolved npm entry over another pair that has no lockfile', async () => {
+    mockTrackedFiles([
+      'docs/package.json',
+      'web/package.json',
+      'web/package-lock.json',
+      'web/packages/ui/package.json',
+    ]);
+    mockInspect(/* HEAD */ ['example-lib@^1.0.0']);
+
+    const changedFiles = ['docs/package.json', 'web/package-lock.json'];
+    const context = getContext({
+      git: { packageMetadataChanges: [{ changedFiles, commit: 'A' }] },
+    });
+
+    await expect(findChangedDependencies(context, noStats)).rejects.toThrow(
+      LockFileUnresolvedError
+    );
   });
 });
 
