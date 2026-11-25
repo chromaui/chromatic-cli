@@ -9,7 +9,7 @@ import { getPackageManagerName } from '../../node-src/lib/getPackageManager';
 import type { Check } from './checks';
 import { git, readJson } from './shared';
 
-type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'yarn-classic';
+export type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'yarn-classic';
 
 // Lockfiles and pnpm's workspace file, which name the package manager of the folder they're in.
 const LOCKFILES: [string, string][] = [
@@ -47,7 +47,7 @@ const namedIn = (directory: string) =>
  *
  * @returns The package manager, npm when nothing says otherwise.
  */
-async function detectPackageManager(cwd: string, gitRoot: string): Promise<PackageManager> {
+export async function detectPackageManager(cwd: string, gitRoot: string): Promise<PackageManager> {
   const root = path.resolve(gitRoot);
   let directory = path.resolve(cwd);
   let name = namedIn(directory);
@@ -87,7 +87,7 @@ export async function projectInstall(cwd: string) {
  *
  * @returns The command and its arguments.
  */
-function installCommand(packageManager: PackageManager) {
+export function installCommand(packageManager: PackageManager) {
   const command = packageManager === 'yarn-classic' ? 'yarn' : packageManager;
   return { command, args: ['install', ...(INSTALL_MUTABLE[packageManager] ?? [])] };
 }

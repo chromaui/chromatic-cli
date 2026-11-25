@@ -12,13 +12,8 @@ import { collectChecks } from '../doctor';
 import { SubcommandFailure } from '../subcommandFailure';
 import type { Check } from './checks';
 import { chromaticScript } from './chromaticScript';
-import {
-  detectPackageManager,
-  findProjects,
-  listProjectFiles,
-  PACKAGE_MANAGER_COMMANDS,
-  Project,
-} from './detect';
+import { findProjects, listProjectFiles, PACKAGE_MANAGER_COMMANDS, Project } from './detect';
+import { detectPackageManager, installCommand, PackageManager } from './install';
 import { configValues, pickProject } from './project';
 import { applyFixes, printChecks, showEdits, summarize } from './report';
 import {
@@ -314,19 +309,8 @@ async function packageStep(session: Session, project: Project, dlx: string) {
   return false;
 }
 
-const INSTALL_MUTABLE: Partial<Record<string, string[]>> = {
-  pnpm: ['--no-frozen-lockfile'],
-  yarn: ['--no-immutable'],
-};
-
-async function installStep(
-  session: Session,
-  project: Project,
-  packageManager: keyof typeof PACKAGE_MANAGER_COMMANDS
-) {
-  const command = packageManager === 'yarn-classic' ? 'yarn' : packageManager;
-  // CI defaults pnpm and Yarn Berry to a frozen lockfile, which rejects the dependency init adds.
-  const args = ['install', ...(INSTALL_MUTABLE[packageManager] ?? [])];
+async function installStep(session: Session, project: Project, packageManager: PackageManager) {
+  const { command, args } = installCommand(packageManager);
   if (session.flags.skipInstall || session.flags.dryRun) {
     clack.log.info(`Skipped installing. Run ${color.cta(`${command} ${args.join(' ')}`)} later.`);
     return;
@@ -397,10 +381,6 @@ export async function main(argv: string[]) {
     clack.log.info(`Run ${color.cta('git init')} and commit, then run this again.`);
     throw new SubcommandFailure('Not a git repository', { exitCode: 1 });
   }
-  const packageManager = await detectPackageManager(gitRoot);
-  clack.log.info(
-    `Package manager: ${PACKAGE_MANAGER_COMMANDS[packageManager].label} ${color.muted('·')} chromatic ${pkg.version} ${color.muted('·')} Node ${process.versions.node}`
-  );
   const session: Session = {
     gitRoot,
     interactive,
@@ -411,6 +391,10 @@ export async function main(argv: string[]) {
   // 2. Detect
   const projects = findProjects(gitRoot, await listProjectFiles(gitRoot));
   const project = await pickProject(session, projects);
+  const packageManager = await detectPackageManager(project.directory, gitRoot);
+  clack.log.info(
+    `Package manager: ${PACKAGE_MANAGER_COMMANDS[packageManager].label} ${color.muted('·')} chromatic ${pkg.version} ${color.muted('·')} Node ${process.versions.node}`
+  );
 
   // 3. Token, 4. config file, 5. package.json and one install
   await tokenStep(session, project);
