@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import JSON5 from 'json5';
 
+import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { findConfigFlags, MAIN_CONFIG_PATTERN } from '../../node-src/lib/getStorybookMetadata';
 import type { PackageManager } from './install';
 import { forEachRepoFile, isEditableJson, readJson, relativeOrDot } from './shared';
@@ -183,6 +184,33 @@ export function existingConfig(directory: string) {
   // JSON and JSONC are edited in place, keeping comments; other JSON5 syntax can't be.
   const editable = parsed !== undefined && isEditableJson(previous);
   return { file, previous, parsed, json: editable ? parsed : undefined };
+}
+
+/**
+ * Whether a folder has a Chromatic config file.
+ *
+ * @param directory The folder.
+ *
+ * @returns True when it has one.
+ */
+export const hasConfigFile = (directory: string) =>
+  CONFIG_FILES.some((file) => existsSync(path.join(directory, file)));
+
+/**
+ * The Storybook config folder a folder's build script names with -c, as the build resolves it.
+ *
+ * @param directory The folder with the package.json.
+ *
+ * @returns The absolute path, which may be a file or missing, or undefined when the script names
+ * none.
+ */
+export function scriptConfigDirectory(directory: string) {
+  const packageJson = readJson(path.join(directory, 'package.json')) ?? {};
+  const { configDir } = findConfigFlags({
+    buildScriptName: findBuildScriptName(packageJson.scripts),
+    packageJson,
+  });
+  return configDir === undefined ? undefined : path.resolve(directory, configDir);
 }
 
 /**
