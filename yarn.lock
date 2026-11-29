@@ -819,7 +819,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@expo/config-types@npm:55.0.5, @expo/config-types@npm:^55.0.5":
+"@expo/config-types@npm:58.0.3":
+  version: 58.0.3
+  resolution: "@expo/config-types@npm:58.0.3"
+  checksum: 10c0/26b10fe6c0cb097dfd95c71572fca963507c2e4d4e924e7c7097371ae8b5f0106ba2f0db36090cb3f1a975ca6cae9fbc5b058753a1983a2336d085471fe3ec20
+  languageName: node
+  linkType: hard
+
+"@expo/config-types@npm:^55.0.5":
   version: 55.0.5
   resolution: "@expo/config-types@npm:55.0.5"
   checksum: 10c0/24ce0481cc465ddd3b53cfdde099ef4e899b1f8fff224a0f249b88c93e6c98930e99a55f3929eb53d08138b1b66102ece7b76e16f4e5fadcdf5bbac26c9c3d7e
@@ -4473,7 +4480,7 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.3.0"
     "@eslint/js": "npm:^9.39.4"
     "@expo/config-plugins": "npm:55.0.8"
-    "@expo/config-types": "npm:55.0.5"
+    "@expo/config-types": "npm:58.0.3"
     "@sentry/cli": "npm:^3.8.2"
     "@sentry/node": "npm:^8.30.0"
     "@snyk/dep-graph": "npm:^2.9.0"
