@@ -2888,8 +2888,8 @@ __metadata:
   linkType: hard
 
 "@snyk/dep-graph@npm:^2.12.0, @snyk/dep-graph@npm:^2.7.4, @snyk/dep-graph@npm:^2.9.0":
-  version: 2.16.8
-  resolution: "@snyk/dep-graph@npm:2.16.8"
+  version: 2.16.11
+  resolution: "@snyk/dep-graph@npm:2.16.11"
   dependencies:
     event-loop-spinner: "npm:^2.1.0"
     lodash.clone: "npm:^4.5.0"
@@ -2910,7 +2910,7 @@ __metadata:
     packageurl-js: "npm:2.0.1"
     semver: "npm:^7.0.0"
     tslib: "npm:^2"
-  checksum: 10c0/3899bcb64b57bd7d1cdeb84c28df1c180d06693bdda7b134c505f13b727ce69674f63c2f6e8aef46d0afa69c6e955e48780481dd6f2d0e9f01a69b0eb596d585
+  checksum: 10c0/c11f3f56d3e98ff6197a0baa4a269ad3876b7a6fd167b14d8bd0213e87671ad8d1a5ca67d384155ce1e0085c66531a72dd3e0f2a7e6c2d0ac99f5d8110309ff1
   languageName: node
   linkType: hard
 
