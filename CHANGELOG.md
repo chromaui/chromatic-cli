@@ -1,3 +1,28 @@
+# v18.15.4 (Mon Nov 30 2026)
+
+#### 🐛 Bug Fix
+
+- Stop reporting user-error task failures to Sentry [#1742](https://github.com/chromaui/chromatic-cli/pull/1742) ([@codykaup](https://github.com/codykaup))
+- Fail a missing build script as an invalid option [#1744](https://github.com/chromaui/chromatic-cli/pull/1744) ([@codykaup](https://github.com/codykaup))
+- List what a build found when it has errors or changes [#1719](https://github.com/chromaui/chromatic-cli/pull/1719) ([@justin-thurman](https://github.com/justin-thurman))
+- Keep class names when minifying the CLI and Action bundles [#1741](https://github.com/chromaui/chromatic-cli/pull/1741) ([@codykaup](https://github.com/codykaup))
+- Fail an upload the index rejects as a user error [#1749](https://github.com/chromaui/chromatic-cli/pull/1749) ([@codykaup](https://github.com/codykaup))
+- Redact the logger's secrets from Sentry events [#1746](https://github.com/chromaui/chromatic-cli/pull/1746) ([@codykaup](https://github.com/codykaup))
+- Bump storybook from 10.2.13 to removed in /e2e/fixtures/monorepo-npm in the npm_and_yarn group across 1 directory [#1761](https://github.com/chromaui/chromatic-cli/pull/1761) ([@dependabot[bot]](https://github.com/dependabot[bot]) [@codykaup](https://github.com/codykaup))
+- Bump the storybook group with 4 updates [#1757](https://github.com/chromaui/chromatic-cli/pull/1757) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump @snyk/dep-graph from 2.16.8 to 2.16.11 [#1759](https://github.com/chromaui/chromatic-cli/pull/1759) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump the vitest group with 2 updates [#1758](https://github.com/chromaui/chromatic-cli/pull/1758) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump @expo/config-types from 55.0.5 to 58.0.3 [#1760](https://github.com/chromaui/chromatic-cli/pull/1760) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Reject stats files without a modules array instead of crashing TurboSnap [#1737](https://github.com/chromaui/chromatic-cli/pull/1737) ([@codykaup](https://github.com/codykaup))
+
+#### Authors: 3
+
+- [@dependabot[bot]](https://github.com/dependabot[bot])
+- Cody Kaup ([@codykaup](https://github.com/codykaup))
+- Justin Thurman ([@justin-thurman](https://github.com/justin-thurman))
+
+---
+
 # v18.15.3 (Tue Nov 24 2026)
 
 #### 🐛 Bug Fix
