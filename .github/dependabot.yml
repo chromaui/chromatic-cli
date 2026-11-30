@@ -7,6 +7,13 @@ updates:
     labels:
       - "patch"
       - "skip-release"
+    # Match `npmMinimalAgeGate: 7d` in .yarnrc.yml. With Dependabot's default 3-day cooldown it
+    # offers versions Yarn still quarantines, and the update fails.
+    cooldown:
+      default-days: 7
+    # Version updates only: security updates ignore `exclude-paths` and still scan these. The
+    # TurboSnap mocks in node-src/__mocks__ store their manifests and lockfiles as `*.mock.*` so
+    # security updates don't find them either.
     exclude-paths:
       - "node-src/__mocks__/**"
       - "e2e/fixtures/**"
