@@ -144,6 +144,43 @@ describe('buildManifest for an E2E build', () => {
     );
   });
 
+  // The search stops at the first source, so it must still look past untracked files, and must
+  // not count the story itself when an import cycle leads back to it.
+  it('finds sources behind untracked files and ignores a cycle back to the story', async () => {
+    const { disk, input } = e2eFixture();
+    const generated = `${archives}/generated.js`;
+    const viaGenerated = `${archives}/src-button-2.stories.json`;
+    // Committed, so its own bytes are hashed; only its cycle leads anywhere.
+    const cyclic = `${projectRoot}/src/Cyclic.stories.json`;
+    const loop = `${archives}/loop.js`;
+    disk.fileHashes = {
+      ...disk.fileHashes,
+      [generated]: 'G',
+      [viaGenerated]: 'V',
+      [cyclic]: 'Y',
+      [loop]: 'L',
+    };
+    const graph: Stats = {
+      modules: [
+        ...stats.modules,
+        { id: 4, name: viaGenerated, reasons: [{ moduleName: './storybook-stories.js' }] },
+        { id: 5, name: generated, reasons: [{ moduleName: viaGenerated }] },
+        { id: 6, name: component, reasons: [{ moduleName: generated }] },
+        {
+          id: 7,
+          name: cyclic,
+          reasons: [{ moduleName: './storybook-stories.js' }, { moduleName: loop }],
+        },
+        { id: 8, name: loop, reasons: [{ moduleName: cyclic }] },
+      ],
+    };
+
+    const error = await buildManifest(graph, input).catch((error_: unknown) => error_);
+
+    expect(error).toBeInstanceOf(UninstrumentedStoriesError);
+    expect((error as UninstrumentedStoriesError).storyFiles).toEqual(['./src/Cyclic.stories.json']);
+  });
+
   // --untraced severs the edges below a file, which must not read as missing instrumentation.
   it.each(['packages/ui/src/**/*.test.tsx', 'packages/ui/.vitest/**'])(
     'builds when --untraced %s cuts the story off from its sources',

@@ -2,14 +2,7 @@ import path from 'path';
 import xxHashWasm from 'xxhash-wasm';
 
 import { Stats } from '../../../types';
-import {
-  collectTransitiveDependencies,
-  FileHash,
-  FilePath,
-  hasContentHash,
-  hashEntryIdentities,
-  TurboSnapFile,
-} from './graph';
+import { FileHash, FilePath, hasContentHash, hashEntryIdentities, TurboSnapFile } from './graph';
 import { ManifestInput } from './manifestInput';
 import {
   hashOutOfGraphFiles,
@@ -332,17 +325,41 @@ function assertEveryStoryReachesSources(
   storyFiles: Set<FilePath>
 ) {
   const isUntraced = (filePath: FilePath) => skippedFiles.get(filePath) === 'untraced';
+  const isSource = (filePath: FilePath) => hasContentHash(hashes, filePath) || isUntraced(filePath);
   const withoutSources = [...storyFiles].filter(
-    (storyFile) =>
-      !isUntraced(storyFile) &&
-      ![...collectTransitiveDependencies(files, storyFile)].some(
-        (filePath) =>
-          filePath !== storyFile && (hasContentHash(hashes, filePath) || isUntraced(filePath))
-      )
+    (storyFile) => !isUntraced(storyFile) && !reachesSource(files, storyFile, isSource)
   );
   if (withoutSources.length > 0) {
     throw new UninstrumentedStoriesError(withoutSources);
   }
+}
+
+/**
+ * Walks a story file's dependencies until one is a source, so a story that imports its test file
+ * stops after one step instead of walking everything the test imports. The story file itself never
+ * counts, even when an import cycle leads back to it.
+ *
+ * @param files The graph.
+ * @param storyFile The story file to start from.
+ * @param isSource Whether a file counts as a source.
+ *
+ * @returns Whether any file the story reaches is a source.
+ */
+function reachesSource(
+  files: Map<FilePath, TurboSnapFile>,
+  storyFile: FilePath,
+  isSource: (filePath: FilePath) => boolean
+): boolean {
+  const visited = new Set<FilePath>([storyFile]);
+  const unvisited = [...(files.get(storyFile)?.dependencies ?? [])];
+  while (unvisited.length > 0) {
+    const current = unvisited.pop();
+    if (current === undefined || visited.has(current)) continue;
+    if (isSource(current)) return true;
+    visited.add(current);
+    unvisited.push(...(files.get(current)?.dependencies ?? []));
+  }
+  return false;
 }
 
 function sortByKey<Value>(record: Record<string, Value>): Record<string, Value> {
