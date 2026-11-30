@@ -109,7 +109,7 @@ export class StoryFilesNotFoundError extends Error {
  * not reported as a CLI bug.
  */
 export class UninstrumentedStoriesError extends Error {
-  constructor(storyFiles: FilePath[]) {
+  constructor(public readonly storyFiles: FilePath[]) {
     const [first, ...rest] = storyFiles;
     const others =
       rest.length === 0 ? '' : ` and ${rest.length} more story file${rest.length === 1 ? '' : 's'}`;
