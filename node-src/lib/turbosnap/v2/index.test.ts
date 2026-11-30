@@ -230,30 +230,74 @@ describe('traceChangedFiles', () => {
     }
   );
 
-  // A builder whose stories entry we don't recognize is ours to support, so it is reported, and
-  // without the project root in the message so every project groups into one issue.
-  it('reports stats with no stories entry it recognizes, without the project root in the message', async () => {
+  // A Storybook with no stories is the user's: on Vite its stories entry is still in the stats but
+  // imports nothing, which must not pass for a builder we don't recognize.
+  it.each([
+    '/virtual:/@storybook/builder-vite/storybook-stories.js',
+    'virtual:@storybook/builder-vite/storybook-stories.js',
+  ])('falls back without reporting when the stories entry %s imports nothing', async (entry) => {
     const fixture = setup();
-    const unknownBuilder: Stats = {
-      modules: [{ id: 1, name: STORY, reasons: [{ moduleName: './unknown-builder-stories.js' }] }],
+    const noStories: Stats = {
+      modules: [
+        {
+          id: 1,
+          name: entry,
+          reasons: [{ moduleName: '/virtual:/@storybook/builder-vite/vite-app.js' }],
+        },
+      ],
     };
 
-    await expect(trace(fixture, {}, 'error', { stats: unknownBuilder })).resolves.toEqual({
+    await expect(trace(fixture, {}, 'error', { stats: noStories })).resolves.toEqual({
       status: 'fallback',
     });
 
-    expect(Sentry.captureException).toHaveBeenCalledOnce();
-    const [reported] = vi.mocked(Sentry.captureException).mock.calls[0];
-    expect(reported).toEqual(
-      expect.objectContaining({ message: expect.stringContaining('Found no stories entry') })
-    );
-    expect((reported as Error).message).not.toContain(projectRoot);
     expect(fixture.log.error).toHaveBeenCalledWith(
-      'Failed to build manifest for TurboSnap 2.0',
-      reported
+      expect.stringContaining('Storybook may have no stories')
     );
+    expect(Sentry.captureException).not.toHaveBeenCalled();
     expect(fixture.runQuery).not.toHaveBeenCalled();
   });
+
+  // A builder whose stories entry we don't recognize is ours to support, so it is reported, and
+  // without the project root in the message so every project groups into one issue. A config entry
+  // we know doesn't stand in for the stories entry, even when it imports an off-disk module.
+  it.each<[string, Stats['modules']]>([
+    ['alone', []],
+    [
+      'next to a known config entry',
+      [
+        { id: 2, name: 'virtual:preview-runtime', reasons: [{ moduleName: CONFIG_ENTRY }] },
+        { id: 3, name: CONFIG_ENTRY },
+      ],
+    ],
+  ])(
+    'reports stats with no stories entry it recognizes (%s), without the project root in the message',
+    async (_, others) => {
+      const fixture = setup();
+      const unknownBuilder: Stats = {
+        modules: [
+          { id: 1, name: STORY, reasons: [{ moduleName: './unknown-builder-stories.js' }] },
+          ...others,
+        ],
+      };
+
+      await expect(trace(fixture, {}, 'error', { stats: unknownBuilder })).resolves.toEqual({
+        status: 'fallback',
+      });
+
+      expect(Sentry.captureException).toHaveBeenCalledOnce();
+      const [reported] = vi.mocked(Sentry.captureException).mock.calls[0];
+      expect(reported).toEqual(
+        expect.objectContaining({ message: expect.stringContaining('Found no stories entry') })
+      );
+      expect((reported as Error).message).not.toContain(projectRoot);
+      expect(fixture.log.error).toHaveBeenCalledWith(
+        'Failed to build manifest for TurboSnap 2.0',
+        reported
+      );
+      expect(fixture.runQuery).not.toHaveBeenCalled();
+    }
+  );
 
   // The gitInfo task always sets the root, so its absence is a bug to report, not a state to handle.
   it('reports a missing git root as a failure and falls back without uploading', async () => {

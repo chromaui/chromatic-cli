@@ -81,15 +81,15 @@ interface ManifestFile {
 }
 
 /**
- * Thrown when a stories entry we recognize imports modules, but none of them is a story file on disk
- * relative to the project root. This usually means Storybook was built in another directory than the
- * one the CLI resolves the stats paths from, which the user fixes with `--storybook-base-dir`, so it
- * is not reported as a CLI bug.
+ * Thrown when the stats hold a stories entry we recognize, but no story file on disk relative to the
+ * project root. Storybook may have no stories, or it may have been built in another directory than the one the CLI
+ * resolves the stats paths from, which the user fixes with `--storybook-base-dir`. Both are the
+ * user's, so it is not reported as a CLI bug.
  */
 export class StoryFilesNotFoundError extends Error {
   constructor(public readonly projectRoot: string) {
     super(
-      `Found no story files in the stats file for the project at ${projectRoot}. A stories entry imports modules, but none of them is a story file on disk under that directory. If Storybook was built in another directory, pass --storybook-base-dir <dir> pointing at it.`
+      `Found no story files in the stats file for the project at ${projectRoot}. The stats file has a stories entry, but no story file on disk under that directory. Storybook may have no stories, or it may have been built in another directory; if so, pass --storybook-base-dir <dir> pointing at it.`
     );
     this.name = 'StoryFilesNotFoundError';
   }
@@ -124,10 +124,10 @@ export class UninstrumentedStoriesError extends Error {
  * @returns The manifest containing the file hashes, story file hashes, Storybook config file hashes,
  * and Storybook hash.
  *
- * @throws {StoryFilesNotFoundError} When a stories entry we recognize imports modules, but none of
- * them is a story file on disk.
+ * @throws {StoryFilesNotFoundError} When the stats hold a stories entry we recognize, but no story
+ * file on disk.
  * @throws {UninstrumentedStoriesError} For an E2E build, when a story file reaches no tracked file.
- * @throws {Error} When no stories entry we recognize imports anything; see the checks below.
+ * @throws {Error} When the stats hold no stories entry we recognize; see the checks below.
  */
 export async function buildManifest(
   stats: Stats,
