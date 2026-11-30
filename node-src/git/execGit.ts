@@ -310,7 +310,10 @@ function translateGitError(log: GitDeps['log'], command: string, error: any): Er
     return new Error(gitNotInitialized({ command }));
   }
 
-  if (message.includes('git not found')) {
+  // Git runs without a shell, so a missing binary fails the spawn itself with ENOENT. Only a failed
+  // spawn counts: opening a `stdout` file in a missing folder is ENOENT too, from `open`. On Windows,
+  // execa runs a command it can't resolve through cmd.exe, which fails with a localized message.
+  if (error.code === 'ENOENT' && error.cause?.syscall?.startsWith('spawn')) {
     return new Error(gitNotInstalled({ command }));
   }
 
