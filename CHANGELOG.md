@@ -1,3 +1,15 @@
+# v18.15.5 (Mon Nov 30 2026)
+
+#### 🐛 Bug Fix
+
+- Run every git command without a shell [#1751](https://github.com/chromaui/chromatic-cli/pull/1751) ([@jmhobbs](https://github.com/jmhobbs))
+
+#### Authors: 1
+
+- John Hobbs ([@jmhobbs](https://github.com/jmhobbs))
+
+---
+
 # v18.15.4 (Mon Nov 30 2026)
 
 #### 🐛 Bug Fix
