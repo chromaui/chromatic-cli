@@ -7,7 +7,7 @@ const MAX_LISTED = 10;
 
 /**
  * Warns that some Vitest stories reach no tracked file, so TurboSnap cannot see changes to them. The
- * title is a fixed phrase, so it can be searched for in uploaded logs; keep it unchanged.
+ * title is a fixed phrase, so it can be searched for in logs; keep it unchanged.
  *
  * @param storyFiles The story files that reach no tracked file.
  *

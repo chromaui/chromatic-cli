@@ -162,7 +162,9 @@ describe('traceChangedFiles', () => {
       ).resolves.toEqual({ status: 'fallback' });
 
       const warning = expect.stringMatching(
-        new RegExp(`TurboSnap found Vitest stories without instrumentation[^]*\\s${STORY}\\n`)
+        new RegExp(
+          `TurboSnap found Vitest stories without instrumentation[^]*\\s${STORY}\\n.*chromaticPlugin\\(\\{ turboSnap: true \\}\\)`
+        )
       );
       expect(fixture.log[level]).toHaveBeenCalledWith(warning);
       expect(fixture.log.error).not.toHaveBeenCalled();
@@ -170,6 +172,24 @@ describe('traceChangedFiles', () => {
       expect(fixture.runQuery).not.toHaveBeenCalled();
     }
   );
+
+  it('lists ten uninstrumented stories in the warning and counts the rest', async () => {
+    const fixture = setup();
+    const stories = Array.from({ length: 12 }, (_, index) => `./src/Story${index + 1}.stories.tsx`);
+    const uninstrumented: Stats = {
+      modules: stories.map((name, id) => ({ id, name, reasons: [{ moduleName: STORIES_ENTRY }] })),
+    };
+
+    await trace(fixture, {}, 'error', {
+      stats: uninstrumented,
+      e2ePackage: '@chromatic-com/vitest',
+    });
+
+    const [[warning]] = vi.mocked(fixture.log.warn).mock.calls as [[string]];
+    const listed = stories.filter((story) => warning.includes(`  ${story}\n`));
+    expect(listed).toHaveLength(10);
+    expect(warning).toContain('  and 2 more\n');
+  });
 
   // Storybook built from the repository root names its stories from there, so they resolve nowhere
   // from the project root. That is the user's to fix with --storybook-base-dir, not a bug to report.

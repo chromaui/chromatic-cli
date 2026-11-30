@@ -138,7 +138,8 @@ function logUserError(
   } else if (error instanceof UninstrumentedStoriesError) {
     // TurboSnap 1.0 then traces only the instrumented stories and can skip the others, so this is a
     // warning rather than a quiet fallback. It changes nothing about the build, and its fixed title
-    // lets uploaded logs show how often it happens.
+    // lets logs be searched for it. Uploaded logs undercount it: a build that bypasses every
+    // snapshot or fails before publishing uploads no metadata.
     input.log[input.failureLogLevel === 'error' ? 'warn' : 'debug'](
       uninstrumentedStories(error.storyFiles)
     );
