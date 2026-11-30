@@ -2,19 +2,17 @@ import fs, { statSync as unmockedStatSync } from 'fs';
 import os from 'os';
 import path from 'path';
 import { inspect as unmockedInspect } from 'snyk-nodejs-plugin';
-import { fileURLToPath } from 'url';
 import { afterAll, describe, expect, it, Mock, vi } from 'vitest';
 
-import packageJson from '../../../__mocks__/dependencyChanges/plain/package.json';
+import packageJson from '../../../__mocks__/dependencyChanges/plain/package.mock.json';
 import { checkoutFile } from '../../../git/git';
 import TestLogger from '../../testLogger';
+import { copyMockProject } from '../../testUtilities';
 import { SUPPORTED_LOCK_FILES } from '../../utilities';
 import { LockFileParseFailedError, LockFileSizeExceededError } from './errors';
 import { getDependencies } from './getDependencies';
 
 const MAX_LOCK_FILE_SIZE = 10_485_760; // The 10 MB default
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const ctx = { log: new TestLogger(), options: {} } as any;
 const statSync = unmockedStatSync as Mock;
@@ -45,7 +43,7 @@ describe('getDependencies', () => {
   it('should find top-level dependencies for each lock file type', async () => {
     for (const lockfile of SUPPORTED_LOCK_FILES) {
       const dependencies = await getDependencies(ctx, {
-        rootPath: path.join(__dirname, '../../../__mocks__/dependencyParsing'),
+        rootPath: copyMockProject('dependencyParsing'),
         manifestPath: 'package.json',
         lockfilePath: lockfile,
       });
@@ -122,7 +120,7 @@ describe('getDependencies', () => {
 
     await expect(() =>
       getDependencies(ctx, {
-        rootPath: path.join(__dirname, '../../__mocks__/dependencyChanges/plain'),
+        rootPath: copyMockProject('dependencyChanges/plain'),
         manifestPath: 'package.json',
         lockfilePath: 'yarn.lock',
       })
@@ -134,7 +132,7 @@ describe('getDependencies', () => {
     statSync.mockReturnValue({ size: MAX_LOCK_FILE_SIZE + 1000 });
 
     const dependencies = await getDependencies(ctx, {
-      rootPath: path.join(__dirname, '../../../__mocks__/dependencyChanges/plain'),
+      rootPath: copyMockProject('dependencyChanges/plain'),
       manifestPath: 'package.json',
       lockfilePath: 'yarn.lock',
     });
@@ -153,7 +151,7 @@ describe('getDependencies', () => {
 
     await expect(() =>
       getDependencies(ctx, {
-        rootPath: path.join(__dirname, '../../../__mocks__/dependencyChanges/plain'),
+        rootPath: copyMockProject('dependencyChanges/plain'),
         manifestPath: 'package.json',
         lockfilePath: 'yarn.lock',
       })
@@ -165,7 +163,7 @@ describe('getDependencies', () => {
 
     await expect(() =>
       getDependencies(ctx, {
-        rootPath: path.join(__dirname, '../../../__mocks__/dependencyChanges/plain'),
+        rootPath: copyMockProject('dependencyChanges/plain'),
         manifestPath: 'package.json',
         lockfilePath: 'yarn.lock',
       })
@@ -177,7 +175,7 @@ describe('getDependencies', () => {
     inspect.mockRejectedValueOnce(cause);
 
     const promise = getDependencies(ctx, {
-      rootPath: path.join(__dirname, '../../../__mocks__/dependencyChanges/plain'),
+      rootPath: copyMockProject('dependencyChanges/plain'),
       manifestPath: 'package.json',
       lockfilePath: 'yarn.lock',
     });
@@ -188,7 +186,7 @@ describe('getDependencies', () => {
 });
 
 describe('getDependencies in a pnpm workspace', () => {
-  const rootPath = path.join(__dirname, '../../../__mocks__/dependencyChanges/pnpm-workspace');
+  const rootPath = copyMockProject('dependencyChanges/pnpm-workspace');
   const manifestPath = 'packages/ui/package.json';
   const lockfilePath = 'pnpm-lock.yaml';
 
@@ -252,7 +250,7 @@ describe('getDependencies with an unparseable pnpm lockfile', () => {
 describe('getDependencies with a standalone pnpm v5 lockfile', () => {
   it('resolves the manifest even though the lockfile has no importers table', async () => {
     const dependencies = await getDependencies(ctx, {
-      rootPath: path.join(__dirname, '../../../__mocks__/dependencyChanges/pnpm-v5'),
+      rootPath: copyMockProject('dependencyChanges/pnpm-v5'),
       manifestPath: 'package.json',
       lockfilePath: 'pnpm-lock.yaml',
     });
@@ -264,7 +262,7 @@ describe('getDependencies with a standalone pnpm v5 lockfile', () => {
 describe('getDependencies with a pnpm 12 multi-document lockfile', () => {
   it('resolves the manifest against the project document, not the packageManager document', async () => {
     const dependencies = await getDependencies(ctx, {
-      rootPath: path.join(__dirname, '../../../__mocks__/dependencyParsing/pnpm-multi-document'),
+      rootPath: copyMockProject('dependencyParsing/pnpm-multi-document'),
       manifestPath: 'package.json',
       lockfilePath: 'pnpm-lock.yaml',
     });

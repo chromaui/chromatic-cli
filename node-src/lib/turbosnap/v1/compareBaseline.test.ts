@@ -1,12 +1,9 @@
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { describe, expect, it } from 'vitest';
 
 import TestLogger from '../../testLogger';
+import { copyMockProject } from '../../testUtilities';
 import { compareBaseline } from './compareBaseline';
 import { getDependencies } from './getDependencies';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const getContext: any = (baselineCommits: string[]) => ({
   log: new TestLogger(),
@@ -17,12 +14,12 @@ async function getMockedDependencies(headName: string, baseName: string) {
   const ctx = getContext();
   return {
     head: await getDependencies(ctx, {
-      rootPath: path.join(__dirname, `../../../__mocks__/dependencyChanges/${headName}`),
+      rootPath: copyMockProject(`dependencyChanges/${headName}`),
       manifestPath: 'package.json',
       lockfilePath: 'yarn.lock',
     }),
     base: await getDependencies(ctx, {
-      rootPath: path.join(__dirname, `../../../__mocks__/dependencyChanges/${baseName}`),
+      rootPath: copyMockProject(`dependencyChanges/${baseName}`),
       manifestPath: 'package.json',
       lockfilePath: 'yarn.lock',
     }),
