@@ -235,6 +235,10 @@ const LABELS: Record<TargetKey, string> = {
   patch: 'Patch update to',
 };
 
+// The updates --apply can name without crossing a major; with the latest release, :major too.
+const NON_MAJOR_IDS = ['chromatic.update', 'chromatic.update:minor', 'chromatic.update:patch'];
+const UPDATE_IDS = [...NON_MAJOR_IDS, 'chromatic.update:major'];
+
 /**
  * What to do about a range doctor doesn't rewrite.
  *
@@ -350,7 +354,23 @@ function updateDetail(
   // Last, since its links each take a line.
   const major = targets.find((target) => target.key === 'major');
   if (major) lines.push(majorWarning(installed, major.version));
-  return { detail: lines.join(' '), fix };
+  return { detail: lines.join(' '), fix, inPlace: inPlaceUpdates(targets) };
+}
+
+/**
+ * The updates --apply can name that have nothing left to apply. With no newer patch in the
+ * installed minor, :patch is in place. With no newer minor either, so are :minor and
+ * chromatic.update, and only a major is left, if any. One that the range keeps doctor from
+ * offering, such as catalog:, isn't.
+ *
+ * @param targets The update targets, from updateTargets.
+ *
+ * @returns The IDs, or undefined when a patch is left.
+ */
+function inPlaceUpdates(targets: ReturnType<typeof updateTargets>) {
+  const left = new Set(targets.map((target) => target.key));
+  if (left.has('patch')) return undefined;
+  return left.has('minor') ? ['chromatic.update:patch'] : NON_MAJOR_IDS;
 }
 
 /**
@@ -404,6 +424,7 @@ function cliVersionCheck(versions: CliVersions, range: string, packageJsonPath: 
       group: 'Loading',
       status: 'pass',
       title: `chromatic ${installed} is installed, the latest release`,
+      inPlace: UPDATE_IDS,
     };
   }
   if (semver.gt(installed, latest)) {
@@ -412,6 +433,7 @@ function cliVersionCheck(versions: CliVersions, range: string, packageJsonPath: 
       status: 'pass',
       title: `chromatic ${installed} is installed, newer than the latest release`,
       detail: `The latest release is ${latest}.`,
+      inPlace: UPDATE_IDS,
     };
   }
   const gap = behind(installed, latest);

@@ -1,3 +1,5 @@
+import * as clack from '@clack/prompts';
+
 import { SubcommandFailure } from '../subcommandFailure';
 import { type Check, type Fix, fixIds } from './checks';
 import { color } from './shared';
@@ -47,8 +49,44 @@ export function appliedIds(argv: string[], apply: unknown[] = []) {
   return ids;
 }
 
+// Whether an in-place entry covers an ID; one ending in :* covers every value, such as a glob.
+const covers = (entry: string, id: string) =>
+  entry === id || (entry.endsWith(':*') && id.startsWith(entry.slice(0, -1)));
+
 /**
- * The failure for fixes named with --apply that a project doesn't offer. Doctor then applies none
+ * The fixes named with --apply whose change is already in place, such as TurboSnap once it's on.
+ * They aren't offered, but naming one again applies nothing and doesn't fail.
+ *
+ * @param checks The project's checks.
+ * @param apply The IDs named with --apply.
+ *
+ * @returns The IDs, in the order named.
+ */
+function inPlaceIds(checks: Check[], apply: string[]) {
+  const offered = new Set(checks.flatMap((c) => (c.fix ? fixIds(c.fix) : [])));
+  const inPlace = checks.flatMap((c) => c.inPlace ?? []);
+  return apply.filter((id) => !offered.has(id) && inPlace.some((entry) => covers(entry, id)));
+}
+
+/**
+ * The fixes named with --apply that are left to apply. It says which are already in place.
+ *
+ * @param checks The project's checks.
+ * @param apply The IDs named with --apply.
+ *
+ * @returns The IDs that aren't in place.
+ */
+export function pendingIds(checks: Check[], apply: string[]) {
+  const done = inPlaceIds(checks, apply);
+  if (done.length > 0) {
+    clack.log.info(`Already in place, so there's nothing to apply: ${done.join(', ')}`);
+  }
+  return apply.filter((id) => !done.includes(id));
+}
+
+/**
+ * The failure for fixes named with --apply that a project doesn't offer, and that aren't already
+ * in place. Doctor then applies none
  * of the named fixes, so a run never applies only some of them. A fix can appear only once another
  * is applied, such as TurboSnap once storybookConfigDir finds the Storybook, so when other named
  * fixes are offered, it says to apply those first and run doctor again.
@@ -70,7 +108,8 @@ export function notOfferedFailure(
   const fixes = checks.flatMap((c) => (c.fix ? [c.fix] : []));
   const offered = fixes.flatMap((fix) => (fix.edits.length > 0 ? fixIds(fix) : []));
   const picked = new Set(fixes.flatMap((fix) => (fix.edits.length > 0 ? [] : fixIds(fix))));
-  const missing = apply.filter((id) => !offered.includes(id));
+  const done = inPlaceIds(checks, apply);
+  const missing = apply.filter((id) => !offered.includes(id) && !done.includes(id));
   if (missing.length === 0) return undefined;
   const first = apply.filter((id) => offered.includes(id));
   const toPick = missing.filter((id) => picked.has(id));

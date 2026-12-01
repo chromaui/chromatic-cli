@@ -8,7 +8,7 @@ import * as clack from '@clack/prompts';
 import { execa } from 'execa';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { notOfferedFailure, PICK_IN_TERMINAL, skippedFixesMessage } from './apply';
+import { notOfferedFailure, pendingIds, PICK_IN_TERMINAL, skippedFixesMessage } from './apply';
 import type { Check } from './checks';
 import { applyFixes, showEdits } from './report';
 import { doctorCommand } from './rerunHint';
@@ -256,6 +256,32 @@ describe('a fix that starts with nothing selected', () => {
       `If the answer is yes, ${PICK_IN_TERMINAL}`
     );
     expect(readFileSync(file, 'utf8')).toBe('{}\n');
+  });
+});
+
+describe('pendingIds', () => {
+  it('counts a fix as in place when a check names it, or a :* entry covers its value', () => {
+    const checks: Check[] = [
+      {
+        group: 'Values',
+        status: 'pass',
+        title: 'Every untraced glob matches',
+        inPlace: ['onlyChanged.enable', 'untraced.retarget:*'],
+      },
+    ];
+    const info = vi.spyOn(clack.log, 'info').mockClear();
+    expect(
+      pendingIds(checks, [
+        'onlyChanged.enable',
+        'untraced.retarget:src/*.css',
+        // Neither shares the :* entry's key: another key, and a longer one with the same start.
+        'externals.retarget:src/*.css',
+        'untraced.retargetExtra:src/*.css',
+      ])
+    ).toEqual(['externals.retarget:src/*.css', 'untraced.retargetExtra:src/*.css']);
+    expect(info).toHaveBeenCalledWith(
+      "Already in place, so there's nothing to apply: onlyChanged.enable, untraced.retarget:src/*.css"
+    );
   });
 });
 

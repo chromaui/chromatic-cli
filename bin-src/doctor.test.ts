@@ -40,6 +40,15 @@ function commit() {
   });
 }
 
+// Runs doctor on packages/ui without a terminal, applying the fixes with these IDs.
+const applyToUi = (...ids: string[]) =>
+  main([
+    '--project',
+    'packages/ui',
+    '--skip-update-check',
+    ...ids.flatMap((id) => ['--apply', id]),
+  ]);
+
 async function turboSnapCheck(argv: string[] = []) {
   const checks = await collectChecks(root, argv);
   return checks.find((check) => check.title.includes('TurboSnap'));
@@ -471,6 +480,52 @@ describe('doctor at a monorepo root', () => {
   });
 });
 
+describe('fixes already in place', () => {
+  it('are named by the checks that show them, so naming one with --apply again does nothing', async () => {
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        scripts: { 'build-storybook': 'storybook build' },
+        devDependencies: { chromatic: '^18.0.0' },
+      })
+    );
+    mkdirSync(path.join(root, '.storybook'));
+    writeFileSync(path.join(root, '.storybook', 'main.ts'), 'export default {}\n');
+    const config = (json: object) =>
+      writeFileSync(path.join(root, 'chromatic.config.json'), JSON.stringify(json));
+    config({ onlyChanged: true, storybookConfigDir: '.storybook' });
+    commit();
+    const inPlace = async () => {
+      const checks = await collectChecks(root);
+      return checks.flatMap((c) => c.inPlace ?? []);
+    };
+
+    expect(await inPlace()).toEqual(
+      expect.arrayContaining([
+        'chromatic.addDependency',
+        'buildScript.add',
+        'buildScriptName.set',
+        'onlyChanged.enable',
+        'onlyChanged.setBoolean',
+        'storybookConfigDir.rebase',
+        'projectToken.moveToEnv',
+      ])
+    );
+
+    config({ playwright: true });
+    expect(await inPlace()).toEqual(
+      expect.arrayContaining(['playwright.enable', 'onlyChanged.remove'])
+    );
+    config({ playwright: true, onlyChanged: true });
+    expect(await inPlace()).not.toContain('onlyChanged.remove');
+    // Each in-place ID is one the project no longer needs: the token isn't moved while it's there.
+    config({ projectToken: 'chpt_x', onlyChanged: 'true' });
+    const left = await inPlace();
+    expect(left).not.toContain('projectToken.moveToEnv');
+    expect(left).not.toContain('onlyChanged.setBoolean');
+  });
+});
+
 describe('doctor --apply', () => {
   it('applies a fix that asks a question, without a terminal', async () => {
     writePackage('ui', true);
@@ -490,6 +545,20 @@ describe('doctor --apply', () => {
     expect(readFileSync(path.join(root, 'packages', 'ui', 'package.json'), 'utf8')).not.toContain(
       'devDependencies'
     );
+
+    // Naming it again, once TurboSnap is on, applies nothing and doesn't fail.
+    const info = vi.spyOn(clack.log, 'info');
+    const step = vi.spyOn(clack.log, 'step').mockClear();
+    const config = readFileSync(uiConfig(), 'utf8');
+    await expect(
+      main(['--project', 'packages/ui', '--apply', 'onlyChanged.enable', '--skip-update-check'])
+    ).resolves.toBeUndefined();
+    expect(readFileSync(uiConfig(), 'utf8')).toBe(config);
+    expect(info.mock.calls.map(([message]) => String(message))).toContainEqual(
+      "Already in place, so there's nothing to apply: onlyChanged.enable"
+    );
+    // With nothing left to apply, there's no Fixes section.
+    expect(step.mock.calls.map(([message]) => String(message)).join('\n')).not.toContain('Fixes');
   });
 
   it('names the fixes the applied ones made available, with their commands', async () => {
@@ -518,6 +587,56 @@ describe('doctor --apply', () => {
       )
     );
     expect(printed.join('\n')).not.toContain('--apply chromatic.addDependency');
+
+    // The printed command still names the rebase, now in place, with the fix it made available.
+    const again = ['--project', 'packages/ui', '--skip-update-check'];
+    await main([...again, '--apply', 'storybookConfigDir.rebase', '--apply', 'onlyChanged.enable']);
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toEqual({
+      storybookConfigDir: '.storybook',
+      onlyChanged: true,
+    });
+    // A fix in place doesn't hide an ID the project doesn't know.
+    await expect(
+      main([...again, '--apply', 'storybookConfigDir.rebase', '--apply', 'nope.fix'])
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining("doesn't offer nope.fix"),
+    });
+  });
+
+  it('treats a retarget as in place once every glob of its kind matches', async () => {
+    writePackage('ui', true);
+    const ui = path.join(root, 'packages', 'ui');
+    for (const file of ['src/a.css', 'lib/b.css']) {
+      mkdirSync(path.dirname(path.join(ui, file)), { recursive: true });
+      writeFileSync(path.join(ui, file), '');
+    }
+    // Globs match from the repository root, so these match nothing until they name packages/ui.
+    // They need TurboSnap on.
+    const config = (json: object) => writeFileSync(uiConfig(), JSON.stringify(json));
+    config({ onlyChanged: true, untraced: ['src/*.css'], externals: ['lib/*.css'] });
+    commit();
+    process.chdir(root);
+
+    await applyToUi('untraced.retarget:src/*.css', 'externals.retarget:lib/*.css');
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toEqual({
+      onlyChanged: true,
+      untraced: ['packages/ui/src/*.css'],
+      externals: ['packages/ui/lib/*.css'],
+    });
+    await expect(
+      applyToUi('untraced.retarget:src/*.css', 'externals.retarget:lib/*.css')
+    ).resolves.toBeUndefined();
+
+    // Another untraced glob that matches nothing makes the old one unknown again.
+    config({ onlyChanged: true, untraced: ['packages/ui/src/*.css', 'lib/*.css'] });
+    commit();
+    await expect(applyToUi('untraced.retarget:src/*.css')).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringMatching(
+        /doesn't offer untraced\.retarget:src\/\*\.css\. It offers .*untraced\.retarget:lib\/\*\.css/
+      ),
+    });
   });
 
   it("exits 2 and applies nothing when a named fix isn't offered", async () => {

@@ -168,7 +168,12 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
   const script = onlyChanged === undefined ? onlyChangedScript(input) : undefined;
   if (script) {
     return [
-      { group: 'Values', status: 'pass', title: `TurboSnap is set in the "${script}" script` },
+      {
+        group: 'Values',
+        status: 'pass',
+        title: `TurboSnap is set in the "${script}" script`,
+        inPlace: ['onlyChanged.enable'],
+      },
     ];
   }
   if (onlyChanged === undefined || onlyChanged === false) {
@@ -177,6 +182,7 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
         group: 'Values',
         status: 'warn',
         title: onlyChanged === false ? 'TurboSnap is off' : "TurboSnap isn't on here",
+        ...(onlyChanged === false && { inPlace: ['onlyChanged.setBoolean'] }),
         detail:
           onlyChanged === false
             ? '"onlyChanged" is false, so every build captures every story.'
@@ -230,10 +236,18 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
         status: 'fail',
         title: "TurboSnap is on, but Vitest doesn't write what it reads",
         detail: missing.trim(),
+        inPlace: ['onlyChanged.enable', 'onlyChanged.setBoolean'],
       },
     ];
   }
-  return [{ group: 'Values', status: 'pass', title: 'TurboSnap is on' }];
+  return [
+    {
+      group: 'Values',
+      status: 'pass',
+      title: 'TurboSnap is on',
+      inPlace: ['onlyChanged.enable', 'onlyChanged.setBoolean'],
+    },
+  ];
 }
 
 function configDirectoryChecks(input: DoctorInput): Check[] {
@@ -241,7 +255,14 @@ function configDirectoryChecks(input: DoctorInput): Check[] {
   const value = options.storybookConfigDir;
   if (value === undefined) return [];
   if (isDirectory(input.storybookConfigDirectory)) {
-    return [{ group: 'Values', status: 'pass', title: `storybookConfigDir ${value} exists` }];
+    return [
+      {
+        group: 'Values',
+        status: 'pass',
+        title: `storybookConfigDir ${value} exists`,
+        inPlace: ['storybookConfigDir.rebase'],
+      },
+    ];
   }
   if (existsSync(input.storybookConfigDirectory)) {
     return [
@@ -333,7 +354,10 @@ function buildDirectoryChecks(input: DoctorInput): Check[] {
 function globChecks(input: DoctorInput): Check[] {
   const checks: Check[] = [];
   for (const key of ['untraced', 'externals'] as const) {
-    for (const glob of input.options[key] ?? []) {
+    const globs = input.options[key] ?? [];
+    // With every glob matching, any retarget of this key is in place, such as one already applied.
+    const matching = globs.every((glob) => (input.globMatches.get(glob) ?? 0) > 0);
+    for (const glob of globs) {
       const count = input.globMatches.get(glob) ?? 0;
       checks.push(
         count > 0
@@ -341,6 +365,7 @@ function globChecks(input: DoctorInput): Check[] {
               group: 'Values',
               status: 'pass',
               title: `${key} ${glob} matches ${count} file${count === 1 ? '' : 's'}`,
+              ...(matching && { inPlace: [`${key}.retarget:*`] }),
             }
           : unmatchedGlobCheck(input, key, glob)
       );

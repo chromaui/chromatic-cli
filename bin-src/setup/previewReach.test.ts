@@ -336,4 +336,45 @@ describe('files TurboSnap cannot see', () => {
       )
     ).toEqual([`${ui}/.storybook`, `${ui}/src`]);
   });
+
+  it('passes, with the externals fix in place, once globs cover every such file', async () => {
+    root = mkdtempSync(path.join(tmpdir(), 'chromatic-unseen-'));
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    const unseen = (input: DoctorInput) =>
+      unseenFileChecks(
+        input,
+        {
+          gitRoot: root ?? '',
+          projectRoot: root ?? '',
+          buildDirectory: path.join(root ?? '', 'out'),
+        },
+        []
+      );
+    const covering = (externals: string[]) =>
+      ({ ...inputFor(root ?? ''), options: { externals } }) as DoctorInput;
+
+    // No stylesheet, image or font at all: nothing to report, and no fix is in place.
+    write('src/a.ts', '');
+    expect(await unseen(covering([]))).toEqual([]);
+
+    // Once externals covers them all, as after --apply externals.addUnseen, naming it again is fine.
+    write('src/a.css', '');
+    write('src/b.png', '');
+    expect(await unseen(covering(['src/**']))).toEqual([
+      {
+        group: 'Values',
+        status: 'pass',
+        title:
+          'externals and untraced cover the 2 stylesheets, images and fonts outside the module graph and staticDirs',
+        inPlace: ['externals.addUnseen'],
+      },
+    ]);
+    // With one left out, it's listed again, not in place.
+    expect(await unseen(covering(['src/a.css']))).toEqual([
+      expect.objectContaining({
+        status: 'info',
+        title: '1 stylesheet, image or font outside the module graph and staticDirs',
+      }),
+    ]);
+  });
 });

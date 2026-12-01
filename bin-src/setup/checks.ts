@@ -97,6 +97,12 @@ export interface Check {
   title: string;
   detail?: string;
   fix?: Fix;
+  /**
+   * IDs of fixes whose change is already in place here, such as onlyChanged.enable once TurboSnap
+   * is on. --apply naming one again applies nothing and doesn't fail. An ID ending in :* covers
+   * every value, such as untraced.retarget:* once every untraced glob matches.
+   */
+  inPlace?: string[];
 }
 
 function loadingChecks(input: DoctorInput, configError?: string): Check[] {
@@ -138,7 +144,12 @@ function loadingChecks(input: DoctorInput, configError?: string): Check[] {
   const deps = { ...packageJson.dependencies, ...packageJson.devDependencies };
   checks.push(
     deps.chromatic
-      ? { group: 'Loading', status: 'pass', title: `chromatic ${deps.chromatic} is a dependency` }
+      ? {
+          group: 'Loading',
+          status: 'pass',
+          title: `chromatic ${deps.chromatic} is a dependency`,
+          inPlace: ['chromatic.addDependency'],
+        }
       : {
           group: 'Loading',
           status: 'warn',
@@ -317,6 +328,7 @@ function buildScriptCheck(
       group: 'Loading',
       status: 'pass',
       title: `Builds Storybook with the "${scriptName}" script`,
+      inPlace: ['buildScript.add', 'buildScriptName.set'],
     };
   }
   // A script under another name may already build Storybook, such as "build:storybook".
@@ -388,13 +400,15 @@ function environmentChecks(input: DoctorInput): Check[] {
       : { group: 'Environment', status: 'pass', title: 'Full git history' }
   );
 
+  const inPlace = input.configKeys.has('projectToken') ? [] : ['projectToken.moveToEnv'];
   if (input.options.projectToken || process.env.CHROMATIC_PROJECT_TOKEN) {
-    checks.push({ group: 'Environment', status: 'pass', title: 'Project token is set' });
+    checks.push({ group: 'Environment', status: 'pass', title: 'Project token is set', inPlace });
   } else {
     checks.push({
       group: 'Environment',
       status: 'warn',
       title: 'No project token in this environment',
+      inPlace,
       // Doctor doesn't read CI, so it can't tell whether CI sets the token.
       detail:
         "Doctor doesn't read your CI. If CI sets CHROMATIC_PROJECT_TOKEN or passes --project-token, builds there are fine. To run Chromatic here, set CHROMATIC_PROJECT_TOKEN, or put it in a gitignored .env.",

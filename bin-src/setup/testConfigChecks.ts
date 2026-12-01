@@ -23,8 +23,18 @@ import { relativeOrDot } from './shared';
  *
  * @returns The check, or none for a Storybook project.
  */
-// eslint-disable-next-line complexity -- one branch per place the archives can be
 export function testConfigChecks(input: DoctorInput): Check[] {
+  const { onlyChanged, playwright, cypress } = input.options;
+  // The framework is set, and E2E tests that don't set onlyChanged have none to remove.
+  const inPlace = [
+    ...TEST_FRAMEWORKS.filter((f) => input.options[f]).map((f) => `${f}.enable`),
+    ...((playwright || cypress) && !onlyChanged ? ['onlyChanged.remove'] : []),
+  ];
+  return archiveChecks(input).map((check) => ({ ...check, inPlace }));
+}
+
+// eslint-disable-next-line complexity -- one branch per place the archives can be
+function archiveChecks(input: DoctorInput): Check[] {
   const framework = TEST_FRAMEWORKS.find((f) => input.options[f]);
   if (!framework) return [];
   const { cwd, gitRoot } = input;

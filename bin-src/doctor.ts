@@ -12,6 +12,7 @@ import pkg from '../package.json';
 import {
   appliedIds,
   notOfferedFailure,
+  pendingIds,
   skippedFixesMessage,
   unlockedFixesMessage,
 } from './setup/apply';
@@ -437,7 +438,10 @@ export async function main(argv: string[]) {
       relativeOrDot(cwd, target.directory),
       applyCommand
     );
-    if (fix && !notOffered && checks.some((c) => c.fix)) {
+    // A named fix that's already in place has nothing to apply; with only those, doctor reports.
+    const pending = notOffered ? apply : pendingIds(checks, apply);
+    const fixing = apply.length === 0 || pending.length > 0 || flags.yes;
+    if (fix && fixing && !notOffered && checks.some((c) => c.fix)) {
       if (flags.yes || interactive || apply.length > 0) {
         clack.log.step(color.bold('Fixes'));
         const before = checks;

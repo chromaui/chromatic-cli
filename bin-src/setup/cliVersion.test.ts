@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { notOfferedFailure } from './apply';
 import { fixIds } from './checks';
 import { cliVersionChecks, readCliVersions } from './cliVersion';
 import type { DoctorInput } from './doctorInput';
@@ -76,6 +77,7 @@ describe('cliVersionCheck', () => {
     ]);
     // --yes applies the fix itself: the newest release in the installed major, without a question.
     expect(fixedRange(check)).toBe('16.14.0');
+    expect(check.inPlace).toBeUndefined();
     expect(check.fix?.question).toBeUndefined();
     // --apply chromatic.update names that same fix, so it never picks the major.
     expect(check.fix && fixIds(check.fix)).toEqual([
@@ -100,8 +102,15 @@ describe('cliVersionCheck', () => {
     expect(check.fix?.choices?.map((choice) => choice.key)).toEqual(['major']);
     expect(check.fix?.question).toBe('Major update to 18.0.0, a new major version?');
     expect(fixedRange(check)).toBe('~18.0.0');
-    // Only :major names it; chromatic.update isn't offered, so --apply chromatic.update exits 2.
+    // Only :major names it. The minor and patch updates are in place, so naming them, or
+    // chromatic.update, applies nothing and doesn't fail; an unknown ID still does.
     expect(check.fix && fixIds(check.fix)).toEqual(['chromatic.update:major']);
+    const named = (...ids: string[]) => notOfferedFailure([check], ids, '.', (id) => id);
+    expect(
+      named('chromatic.update', 'chromatic.update:minor', 'chromatic.update:patch')
+    ).toBeUndefined();
+    expect(named('chromatic.update:major')).toBeUndefined();
+    expect(named('chromatic.update:nope')).toMatchObject({ exitCode: 2 });
   });
 
   it('links the changelog for majors older than the first GitHub release, 8.0.0', () => {
@@ -161,6 +170,13 @@ describe('cliVersionCheck', () => {
       title: 'chromatic 18.15.1 is installed, 2 patch versions behind',
     });
     expect(fixedRange(patch)).toBe('~18.15.3');
+
+    // With no patch left in 18.10, naming :patch applies nothing and doesn't fail. With a patch
+    // left in 18.15, :minor isn't in place.
+    const named = (check: ReturnType<typeof cliVersionCheck>, ids: string[]) =>
+      notOfferedFailure([check], ids, '.', (id) => id);
+    expect(named(minor, ['chromatic.update:patch'])).toBeUndefined();
+    expect(named(patch, ['chromatic.update:minor'])).toMatchObject({ exitCode: 2 });
   });
 
   describe('when the package manager only installs releases older than a minimum age', () => {
@@ -289,17 +305,22 @@ describe('cliVersionCheck', () => {
       );
       expect(check.fix).toBeUndefined();
       expect(check.detail).toContain(`Update chromatic ${range} where it's defined`);
+      // The update doctor can't make here isn't in place; only :patch is, with no patch left.
+      expect(check.inPlace).toEqual(['chromatic.update:patch']);
     }
   );
 
   it('passes for the latest release, and tells a newer prerelease apart from it', () => {
     const file = packageJson('^18.15.3');
-    expect(
-      cliVersionCheck({ installed: '18.15.3', latest: '18.15.3' }, '^18.15.3', file)
-    ).toMatchObject({
+    const latest = cliVersionCheck({ installed: '18.15.3', latest: '18.15.3' }, '^18.15.3', file);
+    expect(latest).toMatchObject({
       status: 'pass',
       title: 'chromatic 18.15.3 is installed, the latest release',
     });
+    // Every update is in place, the major too.
+    expect(
+      notOfferedFailure([latest], ['chromatic.update:major'], '.', (id) => id)
+    ).toBeUndefined();
     expect(
       cliVersionCheck({ installed: '18.16.0-canary.1', latest: '18.15.3' }, '^18.15.3', file)
     ).toMatchObject({
