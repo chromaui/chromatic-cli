@@ -23,6 +23,11 @@ export interface Fix {
    * within a project; a fix that can repeat adds the value it's about.
    */
   id: string;
+  /**
+   * Another ID --apply takes for this fix, such as chromatic.update for whichever update --yes
+   * would pick, so a script can name it without knowing which versions are newer.
+   */
+  alias?: string;
   /** What --fix will do, in one line. */
   summary: string;
   /** The file it changes and its new content. */
@@ -72,14 +77,18 @@ export interface FixChoice {
 }
 
 /**
- * The IDs --apply takes for a fix: its own, and its choices'.
+ * The IDs --apply takes for a fix: its alias, its own, and its choices'.
  *
  * @param fix The fix.
  *
  * @returns The IDs, without repeats.
  */
 export const fixIds = (fix: Fix) => [
-  ...new Set([fix.id, ...(fix.choices ?? []).map((choice) => choice.fix.id)]),
+  ...new Set([
+    ...(fix.alias ? [fix.alias] : []),
+    fix.id,
+    ...(fix.choices ?? []).map((choice) => choice.fix.id),
+  ]),
 ];
 
 export interface Check {

@@ -295,11 +295,13 @@ function updateOffer(
     fix: updateFix(key, `${prefix}${version}`, packageJsonPath),
   }));
   const [first] = choices;
-  if (choices.length === 1 && !first.warning) return { fix: first.fix };
+  // --apply chromatic.update applies what --yes would, so it's never a major.
+  const alias = 'chromatic.update';
+  if (choices.length === 1 && !first.warning) return { fix: { ...first.fix, alias } };
   const safe = choices.find((choice) => !choice.warning);
   return {
     fix: safe
-      ? { ...safe.fix, choices }
+      ? { ...safe.fix, alias, choices }
       : { ...first.fix, question: `${first.label}, a new major version?`, choices },
   };
 }

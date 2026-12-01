@@ -1,6 +1,26 @@
 import { SubcommandFailure } from '../subcommandFailure';
-import { type Check, fixIds } from './checks';
+import { type Check, type Fix, fixIds } from './checks';
 import { color } from './shared';
+
+/**
+ * What to say instead of an --apply command for a fix that starts with nothing selected, such as
+ * externals when no folder of unseen files starts ticked: --apply writes a fix's edits as they
+ * are, so only a terminal can pick what it adds.
+ */
+export const PICK_IN_TERMINAL =
+  'nothing starts selected, so run doctor with --fix in a terminal and pick what to add';
+
+/**
+ * The command that applies a fix by its ID, or what to do instead when --apply would write nothing.
+ *
+ * @param fix The fix.
+ * @param applyCommand The command that applies one fix by its ID.
+ * @param id The ID to name, such as one of the fix's choices.
+ *
+ * @returns The command, colored, or PICK_IN_TERMINAL.
+ */
+const applyLater = (fix: Fix, applyCommand: (id: string) => string, id = fix.id) =>
+  fix.edits.length > 0 ? color.cta(applyCommand(id)) : PICK_IN_TERMINAL;
 
 /**
  * The fix IDs named with --apply. meow drops an --apply without an ID, so a bare --apply or
@@ -46,13 +66,18 @@ export function notOfferedFailure(
   project: string,
   applyCommand: (...ids: string[]) => string
 ) {
-  const offered = checks.flatMap((c) => (c.fix ? fixIds(c.fix) : []));
+  // A fix with nothing selected to start would write nothing, so --apply can't name it.
+  const fixes = checks.flatMap((c) => (c.fix ? [c.fix] : []));
+  const offered = fixes.flatMap((fix) => (fix.edits.length > 0 ? fixIds(fix) : []));
+  const picked = new Set(fixes.flatMap((fix) => (fix.edits.length > 0 ? [] : fixIds(fix))));
   const missing = apply.filter((id) => !offered.includes(id));
   if (missing.length === 0) return undefined;
   const first = apply.filter((id) => offered.includes(id));
+  const toPick = missing.filter((id) => picked.has(id));
   return new SubcommandFailure(
     [
       `Didn't apply any fixes: ${project} doesn't offer ${missing.join(', ')}${first.length > 0 ? ' yet' : ''}.`,
+      ...(toPick.length > 0 ? [`For ${toPick.join(', ')}, ${PICK_IN_TERMINAL}.`] : []),
       offered.length > 0 ? `It offers ${offered.join(', ')}.` : 'It offers no fixes.',
       ...(first.length > 0
         ? [
@@ -83,7 +108,7 @@ export function unlockedFixesMessage(
   const unlocked = after.flatMap(({ fix }) =>
     fix && !offered.has(fix.id)
       ? [
-          `- ${fix.summary}${fix.question ? `. It asks: ${fix.question}` : ''}\n  ${color.cta(applyCommand(fix.id))}`,
+          `- ${fix.summary}${fix.question ? `. It asks: ${fix.question}` : ''}\n  ${applyLater(fix, applyCommand)}`,
         ]
       : []
   );
@@ -109,16 +134,16 @@ export function skippedFixesMessage(
   rerun: string,
   applyCommand: (id: string) => string
 ) {
-  const item = (question: string, id: string, warning?: string) =>
-    [`- ${question}`, ...(warning?.split('\n') ?? []), color.cta(applyCommand(id))].join('\n  ');
+  const item = (question: string, fix: Fix, warning?: string) =>
+    [`- ${question}`, ...(warning?.split('\n') ?? []), applyLater(fix, applyCommand)].join('\n  ');
   // Fixes that ask a question, and choices --yes never picks, such as a major update.
   const asked = checks.flatMap(({ fix }) => [
     ...(fix?.question
-      ? [item(fix.question, fix.id, fix.choices?.find((c) => c.fix.id === fix.id)?.warning)]
+      ? [item(fix.question, fix, fix.choices?.find((c) => c.fix.id === fix.id)?.warning)]
       : []),
     ...(fix?.choices ?? [])
       .filter((choice) => choice.warning && choice.fix.id !== fix?.id)
-      .map((choice) => item(`${choice.label}?`, choice.fix.id, choice.warning)),
+      .map((choice) => item(`${choice.label}?`, choice.fix, choice.warning)),
   ]);
   return [
     "Didn't apply fixes: there's no terminal to confirm them (CI or piped input).",

@@ -3,6 +3,7 @@ import { stripVTControlCharacters } from 'node:util';
 
 import * as clack from '@clack/prompts';
 
+import { PICK_IN_TERMINAL } from './apply';
 import { type Check, type Fix, fixIds, type Group } from './checks';
 import { lineDiff, maskTokens } from './editPreview';
 import { pickFix } from './fixChoices';
@@ -243,7 +244,7 @@ async function offerFixes(recheck: () => Promise<Check[]>, options: ApplyOptions
     if (!named && apply.size > 0 && !yes) continue;
     if (!named && fix.question && yes) {
       clack.log.warn(
-        `Skipped: ${fix.summary}. It asks: ${fix.question}\n${choiceWarning(fix)}If the answer is yes, run ${color.cta(applyCommand(fix.id))}`
+        `Skipped: ${fix.summary}. It asks: ${fix.question}\n${choiceWarning(fix)}If the answer is yes, ${fix.edits.length > 0 ? `run ${color.cta(applyCommand(fix.id))}` : PICK_IN_TERMINAL}`
       );
       continue;
     }

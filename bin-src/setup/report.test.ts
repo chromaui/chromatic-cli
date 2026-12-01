@@ -8,7 +8,7 @@ import * as clack from '@clack/prompts';
 import { execa } from 'execa';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { skippedFixesMessage } from './apply';
+import { notOfferedFailure, PICK_IN_TERMINAL, skippedFixesMessage } from './apply';
 import type { Check } from './checks';
 import { applyFixes, showEdits } from './report';
 import { doctorCommand } from './rerunHint';
@@ -116,40 +116,47 @@ describe('applyFixes', () => {
   });
 });
 
+// A chromatic update with major, minor and patch choices, in a new folder.
+const updates = () => {
+  root = mkdtempSync(path.join(tmpdir(), 'chromatic-choices-'));
+  vi.mocked(clack.select).mockClear();
+  const file = path.join(root, 'package.json');
+  const update = (to: string) => ({
+    id: `update:${to}`,
+    summary: `Update to ${to}`,
+    edits: [{ file, content: to }],
+  });
+  const major = {
+    key: 'major',
+    label: 'Major',
+    warning: 'Read the release notes',
+    fix: update('major'),
+  };
+  // Like the version check, it reads package.json again on each recheck. This one models a
+  // recheck where only the major is left after the update, as a fix with a question.
+  const recheck = async (): Promise<Check[]> => {
+    const now = existsSync(file) ? readFileSync(file, 'utf8') : 'old';
+    let fix: Check['fix'];
+    if (now === 'old') {
+      fix = {
+        ...update('minor'),
+        alias: 'update',
+        choices: [
+          major,
+          ...['minor', 'patch'].map((key) => ({ key, label: key, fix: update(key) })),
+        ],
+      };
+    } else if (now !== 'major') {
+      fix = { ...major.fix, question: 'Update across a major version?', choices: [major] };
+    }
+    return [{ group: 'Loading', status: 'warn', title: 'Behind', fix }];
+  };
+  return { directory: root, file, recheck };
+};
+
 describe('applyFixes with choices', () => {
   it('applies the choice picked in a terminal, or nothing, and --yes applies the fix itself', async () => {
-    root = mkdtempSync(path.join(tmpdir(), 'chromatic-choices-'));
-    const file = path.join(root, 'package.json');
-    const update = (to: string) => ({
-      id: `update:${to}`,
-      summary: `Update to ${to}`,
-      edits: [{ file, content: to }],
-    });
-    const major = {
-      key: 'major',
-      label: 'Major',
-      warning: 'Read the release notes',
-      fix: update('major'),
-    };
-    // Like the version check, it reads package.json again on each recheck. This one models a
-    // recheck where only the major is left after the update, as a fix with a question.
-    const recheck = async (): Promise<Check[]> => {
-      const now = existsSync(file) ? readFileSync(file, 'utf8') : 'old';
-      let fix: Check['fix'];
-      if (now === 'old') {
-        fix = {
-          ...update('minor'),
-          choices: [
-            major,
-            ...['minor', 'patch'].map((key) => ({ key, label: key, fix: update(key) })),
-          ],
-        };
-      } else if (now !== 'major') {
-        fix = { ...major.fix, question: 'Update across a major version?', choices: [major] };
-      }
-      return [{ group: 'Loading', status: 'warn', title: 'Behind', fix }];
-    };
-
+    const { directory, file, recheck } = updates();
     // Without a terminal, the major that --yes never picks is listed with its warning and command;
     // the minor and patch updates aren't, as --fix --yes applies them.
     const listed = async () =>
@@ -160,7 +167,7 @@ describe('applyFixes with choices', () => {
     expect(await listed()).not.toMatch(/update:(minor|patch)/);
 
     vi.mocked(clack.select).mockResolvedValueOnce('patch');
-    await applyFixes(recheck, { cwd: root, yes: false, terminal: true, applyCommand });
+    await applyFixes(recheck, { cwd: directory, yes: false, terminal: true, applyCommand });
     expect(readFileSync(file, 'utf8')).toBe('patch');
     // With only the major left, it's listed once, as the question, still with its warning.
     expect(await listed()).toContain(
@@ -175,31 +182,80 @@ describe('applyFixes with choices', () => {
 
     rmSync(file);
     vi.mocked(clack.select).mockResolvedValueOnce('');
-    await applyFixes(recheck, { cwd: root, yes: false, terminal: true, applyCommand });
+    await applyFixes(recheck, { cwd: directory, yes: false, terminal: true, applyCommand });
     expect(existsSync(file)).toBe(false);
 
     const warn = vi.spyOn(clack.log, 'warn').mockClear();
-    await applyFixes(recheck, { cwd: root, yes: true, terminal: false, applyCommand });
+    await applyFixes(recheck, { cwd: directory, yes: true, terminal: false, applyCommand });
     expect(readFileSync(file, 'utf8')).toBe('minor');
     expect(clack.select).toHaveBeenCalledTimes(2);
     // --yes skips the major left after the recheck, and prints its warning and command.
     expect(stripVTControlCharacters(String(warn.mock.calls.at(-1)?.[0]))).toContain(
       'Read the release notes\nIf the answer is yes, run npx chromatic doctor --apply update:major'
     );
+  });
 
-    // --apply names a choice by its ID and applies only it, without the select.
-    rmSync(file);
+  it('applies a choice --apply names, or with its alias the fix --yes picks, without the select', async () => {
+    const { directory, file, recheck } = updates();
     const success = vi.spyOn(clack.log, 'success').mockClear();
-    await applyFixes(recheck, {
-      cwd: root,
-      yes: false,
-      terminal: false,
-      apply: new Set(['update:major']),
-      applyCommand,
-    });
+    const apply = (id: string) =>
+      applyFixes(recheck, {
+        cwd: directory,
+        yes: false,
+        terminal: false,
+        apply: new Set([id]),
+        applyCommand,
+      });
+
+    await apply('update:major');
     expect(readFileSync(file, 'utf8')).toBe('major');
     expect(success.mock.calls.map(([message]) => message)).toEqual(['Applied: Update to major']);
-    expect(clack.select).toHaveBeenCalledTimes(2);
+
+    // The alias names the fix itself, never a choice such as the major.
+    rmSync(file);
+    await apply('update');
+    expect(readFileSync(file, 'utf8')).toBe('minor');
+    expect(clack.select).not.toHaveBeenCalled();
+  });
+});
+
+describe('a fix that starts with nothing selected', () => {
+  it("can't be applied by ID, and points to a terminal instead of an --apply command", async () => {
+    root = mkdtempSync(path.join(tmpdir(), 'chromatic-pick-'));
+    const file = path.join(root, 'chromatic.config.json');
+    const checks: Check[] = [
+      {
+        group: 'Values',
+        status: 'info',
+        title: 'Files outside the graph',
+        fix: { id: 'pick.add', summary: 'Add files', edits: [], question: 'Add them?' },
+      },
+      {
+        group: 'Values',
+        status: 'warn',
+        title: 'Plain',
+        fix: { id: 'plain.change', summary: 'Change', edits: [{ file, content: '{}\n' }] },
+      },
+    ];
+
+    const failure = notOfferedFailure(checks, ['pick.add', 'plain.change'], '.', applyCommand);
+    expect(failure).toMatchObject({ exitCode: 2 });
+    expect(failure?.message).toContain(
+      `doesn't offer pick.add yet. For pick.add, ${PICK_IN_TERMINAL}.`
+    );
+    expect(failure?.message).toContain('It offers plain.change.');
+    expect(notOfferedFailure(checks, ['plain.change'], '.', applyCommand)).toBeUndefined();
+
+    const listed = stripVTControlCharacters(skippedFixesMessage(checks, 'rerun', applyCommand));
+    expect(listed).toContain(`- Add them?\n  ${PICK_IN_TERMINAL}`);
+    expect(listed).not.toContain('--apply pick.add');
+
+    const warn = vi.spyOn(clack.log, 'warn').mockClear();
+    await applyFixes(async () => checks, { cwd: root, yes: true, terminal: false, applyCommand });
+    expect(stripVTControlCharacters(String(warn.mock.calls[0][0]))).toContain(
+      `If the answer is yes, ${PICK_IN_TERMINAL}`
+    );
+    expect(readFileSync(file, 'utf8')).toBe('{}\n');
   });
 });
 

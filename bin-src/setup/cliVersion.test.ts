@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { fixIds } from './checks';
 import { cliVersionChecks, readCliVersions } from './cliVersion';
 import type { DoctorInput } from './doctorInput';
 
@@ -76,6 +77,13 @@ describe('cliVersionCheck', () => {
     // --yes applies the fix itself: the newest release in the installed major, without a question.
     expect(fixedRange(check)).toBe('16.14.0');
     expect(check.fix?.question).toBeUndefined();
+    // --apply chromatic.update names that same fix, so it never picks the major.
+    expect(check.fix && fixIds(check.fix)).toEqual([
+      'chromatic.update',
+      'chromatic.update:minor',
+      'chromatic.update:major',
+      'chromatic.update:patch',
+    ]);
     expect(check.fix?.install).toBe(true);
   });
 
@@ -92,6 +100,8 @@ describe('cliVersionCheck', () => {
     expect(check.fix?.choices?.map((choice) => choice.key)).toEqual(['major']);
     expect(check.fix?.question).toBe('Major update to 18.0.0, a new major version?');
     expect(fixedRange(check)).toBe('~18.0.0');
+    // Only :major names it; chromatic.update isn't offered, so --apply chromatic.update exits 2.
+    expect(check.fix && fixIds(check.fix)).toEqual(['chromatic.update:major']);
   });
 
   it('links the changelog for majors older than the first GitHub release, 8.0.0', () => {
@@ -124,6 +134,7 @@ describe('cliVersionCheck', () => {
     const caret = cliVersionCheck(versions, '^18.10.0', packageJson('^18.10.0'));
     expect(caret.fix?.choices).toBeUndefined();
     expect(fixedRange(caret)).toBe('^18.15.3');
+    expect(caret.fix && fixIds(caret.fix)).toEqual(['chromatic.update', 'chromatic.update:minor']);
   });
 
   it('shows a minor or patch gap without warning, and keeps how the range pins versions', () => {
