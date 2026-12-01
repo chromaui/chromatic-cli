@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -196,6 +196,28 @@ describe('init sets up', () => {
       await expect(main(['--yes', '--dry-run'])).resolves.toBeUndefined();
     }
   );
+});
+
+describe('init without a terminal', () => {
+  it("applies doctor's fixes that ask nothing, as --yes does, so the setup runs", async () => {
+    write('packages/app/.storybook/main.ts', 'export default {}\n');
+    write(
+      'packages/app/package.json',
+      JSON.stringify({ name: 'app', scripts: { 'build:storybook': 'storybook build' } })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await expect(
+      main(['--project', 'packages/app', '--framework', 'storybook', '--skip-install'])
+    ).resolves.toBeUndefined();
+
+    const config = readFileSync(path.join(root, 'packages/app/chromatic.config.json'), 'utf8');
+    expect(JSON.parse(config)).toMatchObject({ buildScriptName: 'build:storybook' });
+    // TurboSnap's fix asks how CI uploads Storybook, so it waits for a terminal.
+    expect(JSON.parse(config).onlyChanged).toBeUndefined();
+  });
 });
 
 describe('init in a terminal', () => {

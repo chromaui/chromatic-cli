@@ -42,6 +42,7 @@ const HELP = `
     Sets up Chromatic in this repository: finds your Storybook or E2E tests, checks your project
     token, writes chromatic.config.json, adds the chromatic package and script, and checks the
     result with chromatic doctor. It doesn't set up CI; it links to the steps for yours.
+    Without a terminal (in CI), it applies doctor's fixes that ask nothing, as --yes does.
 
     Options
       --project <dir>                  Package to set up, when the repository has several.
@@ -449,13 +450,13 @@ export async function main(argv: string[]) {
     let checks = await recheck();
     clack.log.step(`Checked the setup: ${summarize(checks)}`);
     printChecks(problemsIn(checks));
-    // Offer each fix like doctor --fix, then show what's left.
-    if (checks.some((c) => c.fix) && !flags.yes && !session.interactive) {
-      clack.log.info(
-        `Run ${color.cta('npx chromatic doctor --fix')} in a terminal to apply the fixes.`
-      );
-    } else if (checks.some((c) => c.fix)) {
-      checks = await applyFixes(recheck, { cwd: project.directory, yes: !!flags.yes });
+    // Offer each fix like doctor --fix, then show what's left. Without a terminal, apply the ones
+    // that ask nothing, as --yes does, so init doesn't stop with a setup that can't run.
+    if (checks.some((c) => c.fix)) {
+      checks = await applyFixes(recheck, {
+        cwd: project.directory,
+        yes: !!flags.yes || !session.interactive,
+      });
       const left = problemsIn(checks);
       clack.log.step(`Checked again: ${summarize(checks)}`);
       printChecks(left);
