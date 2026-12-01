@@ -30,9 +30,46 @@ Preconditions:
 - **TurboSnap 2.0.** In the `vitest-onechange` evidence, `grep -a 'could not find your Storybook config' stdout.txt stderr.txt` prints nothing, and stdout has `Uploaded hashes for TurboSnap 2.0 to Chromatic: {…"turboSnapHashBailReason":null}`. The first build after the baseline may say `NO_ANCESTOR_HASHES` instead, if the baseline ran an older CLI.
 - **Offline manifest.** Run `(cd "$F" && npx build-archive-storybook --stats-json=storybook-static --output-dir=storybook-static)`, then `$S run tsm-vitest --cwd "$F" -- turbosnap-manifest --vitest`. Exit code `0`. `jq -r '.storybookConfigHashes.storybookVersion' "$EVIDENCE/tsm-vitest/stdout.txt"` is `@chromatic-com/vitest@<installed version>`, and `jq -c '.storyFiles|keys' "$EVIDENCE/tsm-vitest/stdout.txt"` equals `jq -c '[.entries[].importPath]|unique' "$F/storybook-static/index.json"`. Without `--vitest` the command exits `1` with `Error: No Storybook main config file found in <F>/.storybook`.
 - **Without `turboSnap: true`.** Run this after the baseline and last. TurboSnap 1.0 only traces on a new commit with an ancestor build, and this step rewrites the archives. Turn the option off, commit, and rebuild: `sed -i 's/chromaticPlugin({ turboSnap: true })/chromaticPlugin()/' "$F/vitest.config.ts" && $S commit "$F" "Turn off turboSnap" && (cd "$F" && rm -rf .vitest storybook-static && npm test && npx build-archive-storybook --stats-json=storybook-static --output-dir=storybook-static)`. `ls "$F/.vitest/chromatic"` lists no `preview-stats.json`.
-  - Run `$S run tsm-vitest-no-turbosnap --cwd "$F" -- turbosnap-manifest --vitest`. Exit code `1`. stdout is empty, and stderr is `Error: Found no tracked files behind the story files of this E2E build. For Vitest, make sure you've enabled chromaticPlugin({ turboSnap: true }) in your Vitest configuration before running tests.`
-  - Run `LOG_LEVEL=debug $S run vitest-no-turbosnap --cwd "$F" -- --vitest --only-changed --exit-zero-on-changes`. Exit code `254`. stdout shows `found 1 parent build and 1 changed file`. stderr has `Failed to build manifest for TurboSnap 2.0 Found no tracked files behind the story files …`, `grep -a 'Uploaded hashes' stdout.txt` prints nothing, and stdout's prepare failure shows `✖ TurboSnap failed` and `Make sure you've enabled chromaticPlugin({ turboSnap: true }) in your test Vitest configuration before running tests.`, followed by `ℹ Read more at https://www.chromatic.com/docs/vitest/turbosnap`.
+  - Run `$S run tsm-vitest-no-turbosnap --cwd "$F" -- turbosnap-manifest --vitest`. Exit code `1`. stdout is empty, and stderr starts with `Error: Found no tracked files behind the E2E story file ./.vitest/chromatic/chromatic-archives/` and names one of the two archives, `and 1 more story file`.
+  - Run `LOG_LEVEL=debug $S run vitest-no-turbosnap --cwd "$F" -- --vitest --only-changed --exit-zero-on-changes`. Exit code `254`. stdout shows `found 1 parent build and 1 changed file`. stderr has the warning `TurboSnap found Vitest stories without instrumentation`, listing both archives, `grep -a 'Uploaded hashes' stdout.txt` prints nothing, and stdout's prepare failure shows `✖ TurboSnap failed` and `Make sure you've enabled chromaticPlugin({ turboSnap: true }) in your test Vitest configuration before running tests.`, followed by `ℹ Read more at https://www.chromatic.com/docs/vitest/turbosnap`.
   - Restore the fixture: `sed -i 's/chromaticPlugin()/chromaticPlugin({ turboSnap: true })/' "$F/vitest.config.ts" && $S commit "$F" "Turn on turboSnap" && (cd "$F" && rm -rf .vitest storybook-static && npm test)`.
+- **Partly instrumented.** Use its own copy, so the other journeys keep their fixture: `P=$($S e2e-fixture react-vitest partial | tail -1)`. Split the config into two projects, only one with the option. Each project needs its own `browser` object; a shared one makes Vitest reject the duplicate project name.
+
+  ```bash
+  cat > "$P/vitest.config.ts" <<'EOF'
+  import { chromaticPlugin } from '@chromatic-com/vitest/plugin';
+  import react from '@vitejs/plugin-react';
+  import { playwright } from '@vitest/browser-playwright';
+  import { defineConfig } from 'vitest/config';
+
+  const browser = () => ({
+    enabled: true,
+    headless: true,
+    provider: playwright(),
+    instances: [{ browser: 'chromium' as const }],
+  });
+
+  export default defineConfig({
+    test: {
+      projects: [
+        {
+          plugins: [react(), chromaticPlugin({ turboSnap: true })],
+          test: { name: 'tracked-project', include: ['src/Button.test.tsx'], browser: browser() },
+        },
+        {
+          plugins: [react(), chromaticPlugin()],
+          test: { name: 'untracked-project', include: ['src/Badge.test.tsx'], browser: browser() },
+        },
+      ],
+    },
+  });
+  EOF
+  $S commit "$P" "Two Vitest projects, one instrumented" && (cd "$P" && rm -rf .vitest && npm test)
+  ```
+
+  - Baseline: run `$S run vitest-partial-baseline --cwd "$P" -- --vitest --only-changed --exit-zero-on-changes`. Exit code `0`.
+  - Change only the uninstrumented project's test: `sed -i 's/text="New"/text="Changed"/' "$P/src/Badge.test.tsx" && $S commit "$P" "Badge change" && (cd "$P" && rm -rf .vitest && npm test)`. Run `$S run vitest-partial --cwd "$P" -- --vitest --only-changed --exit-zero-on-changes --log-file "$EVIDENCE/vitest-partial.log"`. Exit code `0`. stderr and the log file have `TurboSnap found Vitest stories without instrumentation`, listing `./.vitest/chromatic/chromatic-archives/untracked-project-chromium-src-badge-<n>.stories.json`, and `Add chromaticPlugin({ turboSnap: true }) to each Vitest project`. stdout shows `Found 0 test files potentially affected by recent changes` and `Bypassed 2 snapshots`: TurboSnap 1.0 decides the build from the instrumented project, so the Badge change is bypassed and the warning is the only signal.
+  - With `--untraced '.vitest/**'` added to the same build, stderr has no `TurboSnap found Vitest stories without instrumentation`.
 - **Playwright and Cypress.** There is no fixture for them yet. Only the unit tests in `node-src/lib/turbosnap/index.test.ts` cover `vitest-pw-cypress`; say so when reporting.
 - **Proof.** Keep `stdout.txt`, `stderr.txt` and `exit_code` for each label, and copy the written manifest into the label dir: with `LOG_LEVEL=debug`, its path is on the `Wrote manifest for TurboSnap 2.0 to …` line.
 

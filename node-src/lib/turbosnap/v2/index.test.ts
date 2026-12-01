@@ -141,6 +141,56 @@ describe('traceChangedFiles', () => {
     expect(fixture.runQuery).not.toHaveBeenCalled();
   });
 
+  // A Vitest project without chromaticPlugin({ turboSnap: true }) is the user's to fix, not a bug.
+  // The warning's title is searched for in uploaded logs, so it must stay as is.
+  it.each<[FailureLogLevel, 'warn' | 'debug']>([
+    ['error', 'warn'],
+    ['debug', 'debug'],
+  ])(
+    'warns at %s without reporting when an E2E story reaches no tracked file',
+    async (failureLevel, level) => {
+      const fixture = setup();
+      const uninstrumented: Stats = {
+        modules: [{ id: 1, name: STORY, reasons: [{ moduleName: STORIES_ENTRY }] }],
+      };
+
+      await expect(
+        trace(fixture, {}, failureLevel, {
+          stats: uninstrumented,
+          e2ePackage: '@chromatic-com/vitest',
+        })
+      ).resolves.toEqual({ status: 'fallback' });
+
+      const warning = expect.stringMatching(
+        new RegExp(
+          `TurboSnap found Vitest stories without instrumentation[^]*\\s${STORY}\\n.*chromaticPlugin\\(\\{ turboSnap: true \\}\\)`
+        )
+      );
+      expect(fixture.log[level]).toHaveBeenCalledWith(warning);
+      expect(fixture.log.error).not.toHaveBeenCalled();
+      expect(Sentry.captureException).not.toHaveBeenCalled();
+      expect(fixture.runQuery).not.toHaveBeenCalled();
+    }
+  );
+
+  it('lists ten uninstrumented stories in the warning and counts the rest', async () => {
+    const fixture = setup();
+    const stories = Array.from({ length: 12 }, (_, index) => `./src/Story${index + 1}.stories.tsx`);
+    const uninstrumented: Stats = {
+      modules: stories.map((name, id) => ({ id, name, reasons: [{ moduleName: STORIES_ENTRY }] })),
+    };
+
+    await trace(fixture, {}, 'error', {
+      stats: uninstrumented,
+      e2ePackage: '@chromatic-com/vitest',
+    });
+
+    const [[warning]] = vi.mocked(fixture.log.warn).mock.calls as [[string]];
+    const listed = stories.filter((story) => warning.includes(`  ${story}\n`));
+    expect(listed).toHaveLength(10);
+    expect(warning).toContain('  and 2 more\n');
+  });
+
   // Storybook built from the repository root names its stories from there, so they resolve nowhere
   // from the project root. That is the user's to fix with --storybook-base-dir, not a bug to report.
   it.each<[FailureLogLevel, FailureLogLevel]>([
@@ -417,6 +467,7 @@ function trace(
     externals?: string[];
     onlyChanged?: boolean;
     stats?: Stats;
+    e2ePackage?: string;
   } = {}
 ) {
   return traceChangedFiles({

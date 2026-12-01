@@ -5,12 +5,14 @@ import GraphQLClient from '../../../io/graphqlClient';
 import type { AbsolutePath, HashBasedTurboSnap, Stats } from '../../../types';
 import missingStorybookConfig from '../../../ui/messages/warnings/missingStorybookConfig';
 import storyFilesNotFound from '../../../ui/messages/warnings/storyFilesNotFound';
+import uninstrumentedStories from '../../../ui/messages/warnings/uninstrumentedStories';
 import { VersionNotFoundError } from '../../installedPackages';
 import { TraceChangedFilesResult } from '../types';
 import {
   buildManifest,
   StoryFilesNotFoundError,
   TurboSnapManifest,
+  UninstrumentedStoriesError,
   writeManifest,
 } from './manifest';
 import { ManifestInput } from './manifestInput';
@@ -74,20 +76,7 @@ export async function traceChangedFiles(
       gitRoot: requireGitRoot(input.gitRoot),
     });
   } catch (error) {
-    // A misconfigured project is the user's to fix, not a bug to report.
-    if (error instanceof MissingStorybookConfigError) {
-      input.log[input.failureLogLevel](missingStorybookConfig(error.configDirectory));
-      return { status: 'fallback' };
-    }
-    if (error instanceof StoryFilesNotFoundError) {
-      input.log[input.failureLogLevel](storyFilesNotFound(error.projectRoot));
-      return { status: 'fallback' };
-    }
-    // Install problems the user can fix, so they're logged and left to TurboSnap 1.0, not reported.
-    if (error instanceof NoTrackedFilesError || error instanceof VersionNotFoundError) {
-      input.log[input.failureLogLevel](
-        `${error.message} TurboSnap 2.0 skipped this build. When TurboSnap is enabled, the build uses TurboSnap 1.0, so your current TurboSnap behavior is unaffected.`
-      );
+    if (logUserError(input, error)) {
       return { status: 'fallback' };
     }
     return failed(input, 'Failed to build manifest for TurboSnap 2.0', error);
@@ -127,6 +116,41 @@ export async function traceChangedFiles(
   // V1 still runs and sends its result either way; this only tells the caller whether the Index
   // decides this build by hash, so the terminal can report that instead of v1's result.
   return { status: 'fallback', hashBased: toHashBased(response.build) };
+}
+
+/**
+ * Logs a manifest failure the user has to fix, such as a misconfigured project or a missing install,
+ * so it is left to TurboSnap 1.0 instead of being reported as a bug.
+ *
+ * @param input Where and how loudly to log; see `TraceChangedFilesInput`.
+ * @param error The error `buildManifest` threw.
+ *
+ * @returns Whether the error was the user's to fix and was logged.
+ */
+function logUserError(
+  input: Pick<TraceChangedFilesInput, 'log' | 'failureLogLevel'>,
+  error: unknown
+): boolean {
+  if (error instanceof MissingStorybookConfigError) {
+    input.log[input.failureLogLevel](missingStorybookConfig(error.configDirectory));
+  } else if (error instanceof StoryFilesNotFoundError) {
+    input.log[input.failureLogLevel](storyFilesNotFound(error.projectRoot));
+  } else if (error instanceof UninstrumentedStoriesError) {
+    // TurboSnap 1.0 then traces only the instrumented stories and can skip the others, so this is a
+    // warning rather than a quiet fallback. It changes nothing about the build, and its fixed title
+    // lets logs be searched for it. Uploaded logs undercount it: a build that bypasses every
+    // snapshot or fails before publishing uploads no metadata.
+    input.log[input.failureLogLevel === 'error' ? 'warn' : 'debug'](
+      uninstrumentedStories(error.storyFiles)
+    );
+  } else if (error instanceof NoTrackedFilesError || error instanceof VersionNotFoundError) {
+    input.log[input.failureLogLevel](
+      `${error.message} TurboSnap 2.0 skipped this build. When TurboSnap is enabled, the build uses TurboSnap 1.0, so your current TurboSnap behavior is unaffected.`
+    );
+  } else {
+    return false;
+  }
+  return true;
 }
 
 function toHashBased(build: BuildUploadHashesResponse['build']): HashBasedTurboSnap | undefined {
