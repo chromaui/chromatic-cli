@@ -54,7 +54,7 @@ export interface StatsGraph {
   untracedSubtrees: Set<FilePath>;
   /** The canonical paths the builder's entries identify as story files. */
   storyFiles: Set<FilePath>;
-  /** Whether a stories entry we recognize imports any module; see `detectStoryFiles`. */
+  /** Whether the stats hold a stories entry we recognize; see `detectStoryFiles`. */
   foundStoriesEntry: boolean;
   /**
    * Known builder-generated modules that load preview annotations for every story. The paths are
