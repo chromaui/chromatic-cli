@@ -32,3 +32,7 @@ updates:
       # yazl is pinned to 3.3.1 through a Yarn patch (.yarn/patches/), which a version bump would
       # break. Bump it by hand and regenerate or drop the patch.
       - dependency-name: "yazl"
+      # @types/node tracks the oldest Node version in engines. Newer majors let code type-check
+      # against APIs that crash on that Node, so bump it by hand when engines changes.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
