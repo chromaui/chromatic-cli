@@ -4554,7 +4554,7 @@ __metadata:
     semver: "npm:^7.3.5"
     simple-plist: "npm:^1.4.0"
     snyk-nodejs-lockfile-parser: "npm:2.10.4"
-    snyk-nodejs-plugin: "npm:2.2.1"
+    snyk-nodejs-plugin: "npm:2.2.4"
     storybook: "npm:^10.6.5"
     string-argv: "npm:^0.4.0"
     strip-ansi: "npm:^7.1.0"
@@ -7421,7 +7421,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lodash.clonedeep@npm:^4.3.0, lodash.clonedeep@npm:^4.5.0":
+"lodash.clonedeep@npm:^4.5.0":
   version: 4.5.0
   resolution: "lodash.clonedeep@npm:4.5.0"
   checksum: 10c0/2caf0e4808f319d761d2939ee0642fa6867a4bbf2cfce43276698828380756b99d4c4fa226d881655e6ac298dd453fe12a5ec8ba49861777759494c534936985
@@ -7640,15 +7640,6 @@ __metadata:
     pseudomap: "npm:^1.0.2"
     yallist: "npm:^2.1.2"
   checksum: 10c0/1ca5306814e5add9ec63556d6fd9b24a4ecdeaef8e9cea52cbf30301e6b88c8d8ddc7cab45b59b56eb763e6c45af911585dc89925a074ab65e1502e3fe8103cf
-  languageName: node
-  linkType: hard
-
-"lru-cache@npm:^5.1.1":
-  version: 5.1.1
-  resolution: "lru-cache@npm:5.1.1"
-  dependencies:
-    yallist: "npm:^3.0.2"
-  checksum: 10c0/89b2ef2ef45f543011e38737b8a8622a2f8998cddf0e5437174ef8f1f70a8b9d14a918ab3e232cb3ba343b7abddffa667f0b59075b2b80e6b4d63c3de6127482
   languageName: node
   linkType: hard
 
@@ -9984,9 +9975,37 @@ __metadata:
   languageName: node
   linkType: hard
 
-"snyk-nodejs-plugin@npm:2.2.1":
-  version: 2.2.1
-  resolution: "snyk-nodejs-plugin@npm:2.2.1"
+"snyk-nodejs-lockfile-parser@npm:2.10.9":
+  version: 2.10.9
+  resolution: "snyk-nodejs-lockfile-parser@npm:2.10.9"
+  dependencies:
+    "@snyk/dep-graph": "npm:^2.12.0"
+    "@snyk/error-catalog-nodejs-public": "npm:^5.82.1"
+    "@snyk/graphlib": "npm:2.1.9-patch.3"
+    "@yarnpkg/lockfile": "npm:^1.1.0"
+    debug: "npm:^4.4.3"
+    dependency-path: "npm:^9.2.8"
+    event-loop-spinner: "npm:^2.0.0"
+    js-yaml: "npm:^5.2.2"
+    lodash.clonedeep: "npm:^4.5.0"
+    lodash.flatmap: "npm:^4.5.0"
+    lodash.isempty: "npm:^4.4.0"
+    lodash.topairs: "npm:^4.3.0"
+    micromatch: "npm:^4.0.8"
+    p-map: "npm:^4.0.0"
+    semver: "npm:^7.6.0"
+    snyk-config: "npm:^5.2.0"
+    tslib: "npm:^1.9.3"
+    uuid: "npm:^11.1.1"
+  bin:
+    parse-nodejs-lockfile: bin/index.js
+  checksum: 10c0/ce72fc6280057f6db5e7e2892332e5d9336bd73ebfeb84abeb6cf285e1e89a0de9558cd36fefb6a3b776a4060a40c92ca303776a459206bad86e15448803da4f
+  languageName: node
+  linkType: hard
+
+"snyk-nodejs-plugin@npm:2.2.4":
+  version: 2.2.4
+  resolution: "snyk-nodejs-plugin@npm:2.2.4"
   dependencies:
     "@snyk/cli-interface": "npm:^2.13.0"
     "@snyk/dep-graph": "npm:^2.7.4"
@@ -9996,27 +10015,26 @@ __metadata:
     lodash.isempty: "npm:^4.4.0"
     lodash.sortby: "npm:^4.7.0"
     micromatch: "npm:4.0.8"
-    snyk-nodejs-lockfile-parser: "npm:2.10.4"
-    snyk-resolve-deps: "npm:4.8.0"
-  checksum: 10c0/e4d159e4d29a509fcc4abaf0f097fa0042f715e3173c00fea7ecc878008ae564ca7a58e0a3d08f7ed40fdc164d00ee1f220769b90707ab5eb73f17f473a53546
+    snyk-nodejs-lockfile-parser: "npm:2.10.9"
+    snyk-resolve-deps: "npm:4.10.2"
+  checksum: 10c0/4b50791a174021472b4a285fe482b170bba9a9b41bc5f54d8293ed2b52e07ff68802348ddbc5b6a09c2110aa1b5e0d1a89f08c865f36fddac1d342646291fc26
   languageName: node
   linkType: hard
 
-"snyk-resolve-deps@npm:4.8.0":
-  version: 4.8.0
-  resolution: "snyk-resolve-deps@npm:4.8.0"
+"snyk-resolve-deps@npm:4.10.2":
+  version: 4.10.2
+  resolution: "snyk-resolve-deps@npm:4.10.2"
   dependencies:
     ansicolors: "npm:^0.3.2"
     debug: "npm:^4.3.4"
-    lodash: "npm:^4.17.21"
+    lodash: "npm:^4.18.1"
     lru-cache: "npm:^4.1.5"
     semver: "npm:^5.7.2"
     snyk-module: "npm:^3.2.0"
     snyk-resolve: "npm:^1.1.0"
     snyk-tree: "npm:^1.0.0"
-    snyk-try-require: "npm:^2.0.2"
     then-fs: "npm:^2.0.0"
-  checksum: 10c0/4f436a707da89926bd9b5013a7ec245a657747a5484ae0ffdd40142175081d77ca24f0602981981c8b8895f1fb28d04cd1534544e3908f7c27505aa756b468c7
+  checksum: 10c0/42f1c571c4a81b94aec534592570e4b24776f1747e63aa586b5fe466646f6acd03e67b2a2aee93623963c1511f89ec35d5c17831accc026a5803f2853a2aeecd
   languageName: node
   linkType: hard
 
@@ -10038,17 +10056,6 @@ __metadata:
   bin:
     npm-tree: lib/index.js
   checksum: 10c0/fd4d47623a45a485b0ba986fccd389678ab2032ba24f6293ffa0a18f1659b6157dd932077f5748469224a0b2af65445461909129f1dcb67c442a5792833ca98d
-  languageName: node
-  linkType: hard
-
-"snyk-try-require@npm:^2.0.2":
-  version: 2.0.2
-  resolution: "snyk-try-require@npm:2.0.2"
-  dependencies:
-    debug: "npm:^4.1.1"
-    lodash.clonedeep: "npm:^4.3.0"
-    lru-cache: "npm:^5.1.1"
-  checksum: 10c0/0f833a2fcfb7e39b8effb4e9cd38237bef395409e5bd8f755259de9bdd87c7aab6f60a3c011ad3c99da27e39fc11044f949c101cf2ef07f2542132d22e694b29
   languageName: node
   linkType: hard
 
@@ -11530,13 +11537,6 @@ __metadata:
   version: 2.1.2
   resolution: "yallist@npm:2.1.2"
   checksum: 10c0/0b9e25aa00adf19e01d2bcd4b208aee2b0db643d9927131797b7af5ff69480fc80f1c3db738cbf3946f0bddf39d8f2d0a5709c644fd42d4aa3a4e6e786c087b5
-  languageName: node
-  linkType: hard
-
-"yallist@npm:^3.0.2":
-  version: 3.1.1
-  resolution: "yallist@npm:3.1.1"
-  checksum: 10c0/c66a5c46bc89af1625476f7f0f2ec3653c1a1791d2f9407cfb4c2ba812a1e1c9941416d71ba9719876530e3340a99925f697142989371b72d93b9ee628afd8c1
   languageName: node
   linkType: hard
 
