@@ -58,11 +58,18 @@ function vitestTurboSnap(cwd: string) {
     .reverse();
   for (const file of files) {
     const text = readFileSync(path.join(cwd, file), 'utf8');
-    const value = /chromaticPlugin\(\s*\{[^}]*\bturboSnap\b\s*:?\s*([^,}\s]*)/.exec(text)?.[1];
-    if (value === 'true' || value === 'false') return { file, turboSnap: value === 'true' };
-    // Set from a variable or an expression, such as isCI, which only CI knows.
-    if (value !== undefined) return { file };
-    if (/chromaticPlugin\(\s*(?:\{[^}]*\}\s*)?\)/.test(text)) return { file, turboSnap: false };
+    // Only options written out in full say; chromaticPlugin(options) is read on the next file.
+    const call = /chromaticPlugin\(\s*(\{[^{}]*\})?\s*\)/.exec(text);
+    if (!call) continue;
+    const [, options = '{}'] = call;
+    // A comment or a spread can hide or override turboSnap.
+    if (/\/\/|\/\*|\.\.\./.test(options)) return { file };
+    const value = /\bturboSnap\b\s*(?::([^,}]*))?/.exec(options);
+    if (!value) return { file, turboSnap: false };
+    // Shorthand, a variable or an expression, such as isCI, which only CI knows.
+    const literal = (value[1] || '').trim();
+    if (literal !== 'true' && literal !== 'false') return { file };
+    return { file, turboSnap: literal === 'true' };
   }
   return { file: files[0] };
 }
@@ -124,6 +131,12 @@ function vitestPluginNote(input: DoctorInput) {
     : '';
 }
 
+// externals, untraced and traceChanged need onlyChanged, so a fix that turns it off would break
+// the options.
+// As getOptions does: an empty list counts as set.
+const needsOnlyChanged = ({ options }: DoctorInput) =>
+  !!(options.externals || options.untraced || options.traceChanged);
+
 // eslint-disable-next-line complexity -- prototype; split into smaller steps if this ships
 function onlyChangedChecks(input: DoctorInput): Check[] {
   const { onlyChanged, playwright, cypress } = input.options;
@@ -136,9 +149,11 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
         status: 'warn',
         title: `onlyChanged has no effect on ${playwright ? 'Playwright' : 'Cypress'} tests`,
         detail: 'TurboSnap only works with Storybook and Vitest.',
-        fix: configFix(input, 'onlyChanged', 'Remove onlyChanged from the config file', (json) => {
-          delete json.onlyChanged;
-        }),
+        fix: needsOnlyChanged(input)
+          ? undefined
+          : configFix(input, 'onlyChanged', 'Remove onlyChanged from the config file', (json) => {
+              delete json.onlyChanged;
+            }),
       },
     ];
   }
@@ -174,14 +189,17 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
           status: 'fail',
           title: `onlyChanged is the text "${onlyChanged}", not ${trimmed}`,
           detail: `Chromatic reads it as a branch name, so TurboSnap only runs on a branch called "${onlyChanged}".`,
-          fix: configFix(
-            input,
-            'onlyChanged',
-            `Set "onlyChanged": ${trimmed} in the config file`,
-            (json) => {
-              json.onlyChanged = trimmed === 'true';
-            }
-          ),
+          fix:
+            trimmed === 'false' && needsOnlyChanged(input)
+              ? undefined
+              : configFix(
+                  input,
+                  'onlyChanged',
+                  `Set "onlyChanged": ${trimmed} in the config file`,
+                  (json) => {
+                    json.onlyChanged = trimmed === 'true';
+                  }
+                ),
         },
       ];
     }
@@ -379,6 +397,15 @@ function unmatchedGlobCheck(
 function moveTokenFix(input: DoctorInput) {
   const token = input.configJson?.projectToken;
   if (!input.gitRoot || typeof token !== 'string') return {};
+  const fromEnvironment = process.env.CHROMATIC_PROJECT_TOKEN;
+  // One from the shell or CI wins over .env, so moving this one there would switch projects. The CLI
+  // has already loaded .env, so doctor can't tell the two apart and holds back for either.
+  if (fromEnvironment && fromEnvironment !== token) {
+    return {
+      reason:
+        "doctor can't move it to .env: CHROMATIC_PROJECT_TOKEN is set to another token here, which would win over .env.",
+    };
+  }
   const saved = tokenEnvironmentEdits(input.gitRoot, input.cwd, token);
   if (!saved.edits) return { reason: `doctor can't move it to .env: ${saved.reason}.` };
   const removal = configFix(

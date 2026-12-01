@@ -31,6 +31,9 @@ beforeEach(() => {
   // npm, whichever package manager runs the tests: a lockfile and a git repository of its own.
   writeFileSync(path.join(directory, 'package-lock.json'), '{}');
   execFileSync('git', ['init', '-q'], { cwd: directory });
+  // npm reads its user and global config, such as a developer's min-release-age; not here.
+  vi.stubEnv('npm_config_userconfig', path.join(directory, 'user.npmrc'));
+  vi.stubEnv('npm_config_globalconfig', path.join(directory, 'global.npmrc'));
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => ({
@@ -53,6 +56,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   rmSync(directory, { recursive: true, force: true });
 });
 

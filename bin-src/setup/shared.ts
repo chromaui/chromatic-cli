@@ -114,8 +114,9 @@ export function tokenEnvironmentEdits(gitRoot: string, directory: string, token:
   const edits = [
     {
       file,
-      content: /^CHROMATIC_PROJECT_TOKEN=/m.test(text)
-        ? text.replace(/^CHROMATIC_PROJECT_TOKEN=.*$/m, line)
+      // Every assignment dotenv reads, with or without export.
+      content: /^[\t ]*(?:export[\t ]+)?CHROMATIC_PROJECT_TOKEN[\t ]*=/m.test(text)
+        ? text.replaceAll(/^[\t ]*(?:export[\t ]+)?CHROMATIC_PROJECT_TOKEN[\t ]*=.*$/gm, line)
         : `${text}${text && !text.endsWith('\n') ? '\n' : ''}${line}\n`,
     },
   ];
@@ -313,12 +314,20 @@ class JsonEdit {
     return text.slice(0, node.offset) + rendered + text.slice(node.offset + node.length);
   }
 
+  // Removes a property that shares its line. jsonc-parser leaves the comma behind when it removes
+  // an object's only key, as in {"a": 1,}, so that object is emptied instead.
+  removeInline(property: JsonNode) {
+    const { parent } = property;
+    if (parent?.children?.length !== 1) return this.fallback();
+    return `${this.text.slice(0, parent.offset)}{}${this.text.slice(parent.offset + parent.length)}`;
+  }
+
   // Removes the property's lines when it has them to itself.
   remove(property: JsonNode) {
     const { text } = this;
     const end = property.offset + property.length;
     const after = LINE_END.exec(text.slice(end));
-    if (this.ownLine(property.offset) === undefined || !after) return this.fallback();
+    if (this.ownLine(property.offset) === undefined || !after) return this.removeInline(property);
     const start = this.lineStart(property.offset);
     const rest = text.slice(end + after[0].length).replace(/^\r?\n/, '');
     const siblings = property.parent?.children ?? [];

@@ -26,6 +26,18 @@ function repoWith(files: Record<string, string>, tracked: string[] = []) {
 }
 
 describe('tokenEnvironmentEdits', () => {
+  it('replaces every assignment in .env, since dotenv uses the last', () => {
+    const before =
+      'CHROMATIC_PROJECT_TOKEN=chpt_old1\nOTHER=1\nexport CHROMATIC_PROJECT_TOKEN = chpt_old2\n';
+    const gitRoot = repoWith({ '.gitignore': '.env\n', '.env': before });
+
+    const { edits } = tokenEnvironmentEdits(gitRoot, gitRoot, 'chpt_abc123');
+
+    expect(edits?.[0].content).toBe(
+      'CHROMATIC_PROJECT_TOKEN=chpt_abc123\nOTHER=1\nCHROMATIC_PROJECT_TOKEN=chpt_abc123\n'
+    );
+  });
+
   it('writes .env and ignores it when nothing covers it yet', () => {
     // Git doesn't read ./.env as .env, though it looks like it covers it.
     const gitRoot = repoWith({ '.gitignore': 'node_modules\n./.env\n' });
@@ -95,6 +107,13 @@ describe('tokenEnvironmentEdits', () => {
 const crlf = (text: string) => text.replaceAll('\n', '\r\n');
 
 describe('rewriteJson', () => {
+  it.each(['{"projectToken":"chpt_a",}\n', '{ "onlyChanged": true }\n'])(
+    'empties an object when it removes the only key on its line: %s',
+    (before) => {
+      expect(rewriteJson({}, before)).toBe('{}\n');
+    }
+  );
+
   it('edits a config file with comments in place, keeping every comment', () => {
     const before = `{
   // Where Storybook's config lives

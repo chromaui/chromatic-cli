@@ -182,7 +182,13 @@ async function chooseTargets(cwd: string, flags: Record<string, any>, mainFlags:
     .filter((file) => path.basename(file) === 'package.json')
     .map((file) => path.join(gitRoot ?? '', path.dirname(file)));
   const here = (directory: string) => ({
-    targets: [{ directory, label: gitRoot ? relativeOrDot(gitRoot, directory) : '.' }],
+    targets: [
+      {
+        directory,
+        label: gitRoot ? relativeOrDot(gitRoot, directory) : '.',
+        framework: undefined as Project['framework'] | undefined,
+      },
+    ],
     notSetUp: [] as Project[],
   });
 
@@ -216,7 +222,6 @@ async function chooseTargets(cwd: string, flags: Record<string, any>, mainFlags:
   if (ownPackage !== gitRoot && isSetUp(ownPackage)) return here(ownPackage);
   const containing = nearest(gitRoot);
   if (containing) return here(containing.directory);
-  if (projects.length === 0) return here(cwd);
 
   // A package set up with a config file or a chromatic script, but no Storybook or E2E config
   // doctor can find, is checked too, so it fails instead of going unmentioned. The root's config or
@@ -224,6 +229,7 @@ async function chooseTargets(cwd: string, flags: Record<string, any>, mainFlags:
   const configured = packageDirectories
     .filter((directory) => directory !== gitRoot && isSetUp(directory))
     .filter((directory) => !projects.some((p) => p.directory === directory));
+  if (projects.length === 0 && configured.length === 0) return here(cwd);
   return {
     targets: [
       ...projects
@@ -232,8 +238,13 @@ async function chooseTargets(cwd: string, flags: Record<string, any>, mainFlags:
           directory: p.directory,
           // Relative to where doctor runs, so a label can be passed straight back as --project.
           label: `${relativeOrDot(cwd, p.directory)} ${color.muted(`· ${describeProject(p)}`)}`,
+          framework: p.framework,
         })),
-      ...configured.map((directory) => ({ directory, label: relativeOrDot(cwd, directory) })),
+      ...configured.map((directory) => ({
+        directory,
+        label: relativeOrDot(cwd, directory),
+        framework: undefined,
+      })),
     ],
     notSetUp: projects.filter((p) => !isSetUp(p.directory)),
   };
@@ -317,7 +328,12 @@ export async function main(argv: string[]) {
 
   const cwd = process.cwd();
   // Prompts only when someone can answer them; in CI a prompt would hold the job forever.
-  const interactive = !!process.stdin.isTTY && !!process.stdout.isTTY && !process.env.CI;
+  const interactive =
+    !!process.stdin.isTTY &&
+    !!process.stdout.isTTY &&
+    !process.env.CI &&
+    !mainFlags.ci &&
+    mainFlags.interactive !== false;
 
   // Same frame title as the main command, with what this command does on the line below.
   clack.intro(`Chromatic CLI v${pkg.version}`);
@@ -347,7 +363,14 @@ export async function main(argv: string[]) {
   // One project picked from several reads like a run from inside it, without per-project headers.
   const multi = !picked && (targets.length > 1 || notSetUp.length > 0);
   // The closing hints check the same project without asking again.
-  const hintArgv = picked ? [...argv, '--project', relativeOrDot(cwd, targets[0].directory)] : argv;
+  // A test project picked at the root runs in its framework's mode, as its own flag would set.
+  const argvFor = ({ framework }: (typeof targets)[number]) =>
+    framework && framework !== 'storybook' && !mainFlags[framework]
+      ? [...argv, `--${framework}`]
+      : argv;
+  const hintArgv = picked
+    ? [...argvFor(targets[0]), '--project', relativeOrDot(cwd, targets[0].directory)]
+    : argv;
   if (picked) {
     clack.log.info(
       `Next time, pass ${color.cta(`--project ${relativeOrDot(cwd, targets[0].directory)}`)} to skip the question.`
@@ -363,7 +386,7 @@ export async function main(argv: string[]) {
   let questions = false;
   for (const target of targets) {
     if (multi) clack.log.step(color.bold(color.cta(`Project ${target.label}`)));
-    const check = () => collectChecks(target.directory, argv);
+    const check = () => collectChecks(target.directory, argvFor(target));
     let checks = await check();
     printChecks(checks);
 

@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from 'node:util';
 import * as clack from '@clack/prompts';
 
 import type { Check, Fix, Group } from './checks';
-import { installDependencies } from './install';
+import { installDependencies, projectInstall } from './install';
 import { answered, color, relativeOrDot } from './shared';
 
 const GROUP_TITLES: Record<Group, string> = {
@@ -171,7 +171,7 @@ function maskTokens(text: string, secrets: string[]) {
     if (secret && secret.length > 4) masked = masked.replaceAll(secret, `…${secret.slice(-4)}`);
   }
   return masked.replaceAll(
-    /(CHROMATIC_PROJECT_TOKEN\s*=\s*|"projectToken"\s*:\s*")([^"\s…]+)/g,
+    /(CHROMATIC_PROJECT_TOKEN\s*=\s*["']?|"projectToken"\s*:\s*")([^"'\s…]+)/g,
     (_, key: string, token: string) => `${key}…${token.slice(-4)}`
   );
 }
@@ -183,19 +183,20 @@ function maskTokens(text: string, secrets: string[]) {
  * @param options How to apply.
  * @param options.cwd Directory paths are shown relative to.
  * @param options.yes Apply every fix without asking, except those with a question.
+ * @param applied Collects the fixes applied, which a cancelled run keeps.
  *
- * @returns The checks after the last fix, and the fixes applied.
+ * @returns The checks after the last fix.
  */
 async function offerFixes(
   recheck: () => Promise<Check[]>,
-  { cwd, yes }: { cwd: string; yes: boolean }
+  { cwd, yes }: { cwd: string; yes: boolean },
+  applied: Fix[]
 ) {
   const skipped = new Set<string>();
-  const applied: Fix[] = [];
   for (;;) {
     const checks = await recheck();
     const next = checks.find((c) => c.fix && !skipped.has(c.fix.summary));
-    if (!next?.fix) return { checks, applied };
+    if (!next?.fix) return checks;
     const { fix } = next;
     skipped.add(fix.summary);
     if (fix.question && yes) {
@@ -235,7 +236,21 @@ export async function applyFixes(
   recheck: () => Promise<Check[]>,
   options: { cwd: string; yes: boolean }
 ) {
-  const { checks, applied } = await offerFixes(recheck, options);
+  const applied: Fix[] = [];
+  let checks: Check[];
+  try {
+    checks = await offerFixes(recheck, options, applied);
+  } catch (err) {
+    // Cancelled after a fix that changed dependencies, so say how to install them.
+    if (applied.some((fix) => fix.install)) {
+      const { shown } = await projectInstall(options.cwd);
+      const where = relativeOrDot(process.cwd(), options.cwd);
+      clack.log.warn(
+        `package.json keeps the fixes applied so far. Run ${shown}${where === '.' ? '' : ` in ${where}`} to install them.`
+      );
+    }
+    throw err;
+  }
   if (!applied.some((fix) => fix.install)) return checks;
   // One install for every fix that changed dependencies, then check what it installed.
   const failed = await installDependencies(options.cwd);
@@ -251,6 +266,26 @@ const shellQuote = (argument: string) =>
 const RERUN_DROPPED = new Set(['fix', 'nofix', 'yes', 'noyes']);
 // The project token's long flag; its value is a secret, kept out of printed commands.
 const SECRET_FLAG = 'projecttoken';
+
+/**
+ * What the rerun command keeps of a group of short flags. Short flags can be grouped, as in
+ * -yt <token>, and take a value after =, as in -c=my.json. Everything after -t is its value, else
+ * the next argument is; a group with -t is left out whole. -y goes, even grouped as in -yc, since
+ * the rerun adds what it needs.
+ *
+ * @param argument An argument that starts with one dash.
+ *
+ * @returns The argument to keep, if any, and whether the next argument is a token to leave out.
+ */
+function rerunShortFlags(argument: string) {
+  const [letters, ...value] = argument.slice(1).split('=');
+  const attached = value.length > 0 ? `=${value.join('=')}` : '';
+  if (letters.includes('t')) {
+    return { tokenNext: !attached && letters.indexOf('t') === letters.length - 1 };
+  }
+  const rest = letters.replaceAll('y', '');
+  return { kept: rest ? `-${rest}${attached}` : undefined, tokenNext: false };
+}
 
 /**
  * The command to run doctor again with the same arguments, such as --config-file, plus more, so a
@@ -276,17 +311,9 @@ export function doctorCommand(argv: string[], extra: string[]) {
         continue;
       }
     } else if (/^-[a-z]/i.test(argument)) {
-      // Short flags can be grouped, as in -yt <token>. Everything after -t is its value, else the
-      // next argument is. A group with -t is left out whole.
-      const letters = argument.slice(1);
-      if (letters.includes('t')) {
-        if (letters.indexOf('t') === letters.length - 1) index += 1;
-        continue;
-      }
-      // -y goes, even grouped as in -yc, since the rerun adds what it needs.
-      const rest = letters.replaceAll('y', '');
-      if (!rest) continue;
-      kept.push(`-${rest}`);
+      const short = rerunShortFlags(argument);
+      if (short.tokenNext) index += 1;
+      if (short.kept) kept.push(short.kept);
       continue;
     }
     kept.push(argument);

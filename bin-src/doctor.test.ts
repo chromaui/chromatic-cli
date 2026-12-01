@@ -175,7 +175,14 @@ describe('TurboSnap for Vitest', () => {
     expect(unreadable?.fix?.question).toContain('turboSnap: true');
   });
 
-  it.each(['{ turboSnap: isCI }', '{ turboSnap }'])(
+  it.each([
+    '{ turboSnap: isCI }',
+    '{ turboSnap }',
+    '{ turboSnap: false || isCI }',
+    '{ ...options }',
+    '{ turboSnap: true, ...options }',
+    '{\n    // turboSnap: true\n  }',
+  ])(
     "asks when chromaticPlugin(%s) leaves turboSnap to CI, and doesn't fail TurboSnap",
     async (options) => {
       writeFileSync(
@@ -202,5 +209,84 @@ describe('TurboSnap without a project', () => {
       expect(check?.title).toBe("TurboSnap isn't on here");
       expect(check?.fix).toBeUndefined();
     }
+  });
+});
+
+async function findCheck(title: string) {
+  const checks = await collectChecks(root);
+  return checks.find((check) => check.title.includes(title));
+}
+
+describe('fixes doctor holds back', () => {
+  it("doesn't turn onlyChanged off while options that need it are set", async () => {
+    writeFileSync(path.join(root, 'chromatic.config.json'), '{ "onlyChanged": "false" }\n');
+    commit();
+    const plain = await findCheck('onlyChanged is the text');
+    expect(plain?.fix).toBeDefined();
+
+    writeFileSync(
+      path.join(root, 'chromatic.config.json'),
+      '{ "onlyChanged": "false", "externals": ["assets/**"] }\n'
+    );
+    const withExternals = await findCheck('onlyChanged is the text');
+    expect(withExternals?.fix).toBeUndefined();
+
+    // A build rejects an empty list without onlyChanged too.
+    writeFileSync(
+      path.join(root, 'chromatic.config.json'),
+      '{ "onlyChanged": "false", "untraced": [] }\n'
+    );
+    const withEmpty = await findCheck('onlyChanged is the text');
+    expect(withEmpty?.fix).toBeUndefined();
+  });
+
+  it("doesn't move the config's token when the environment has another one", async () => {
+    writeFileSync(path.join(root, 'chromatic.config.json'), '{ "projectToken": "chpt_config1" }\n');
+    commit();
+
+    vi.stubEnv('CHROMATIC_PROJECT_TOKEN', 'chpt_shell22');
+    const other = await findCheck('token is in the config file');
+    expect(other?.fix).toBeUndefined();
+    expect(other?.detail).toContain('set to another token here');
+
+    // The shell's token wins over .env either way, even when .env already has the same one.
+    writeFileSync(path.join(root, '.env'), 'CHROMATIC_PROJECT_TOKEN=chpt_shell22\n');
+    const both = await findCheck('token is in the config file');
+    expect(both?.fix).toBeUndefined();
+
+    vi.stubEnv('CHROMATIC_PROJECT_TOKEN', 'chpt_config1');
+    const same = await findCheck('token is in the config file');
+    expect(same?.fix).toBeDefined();
+  });
+});
+
+describe('doctor at a monorepo root', () => {
+  it('asks no question with --ci, even in a terminal', async () => {
+    writePackage('ui', true);
+    writePackage('web', true);
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CI', '');
+    const tty = [process.stdin, process.stdout].map((stream) => {
+      const before = stream.isTTY;
+      stream.isTTY = true;
+      return () => (stream.isTTY = before);
+    });
+
+    try {
+      await expect(main(['--ci'])).rejects.toMatchObject({ exitCode: 2 });
+    } finally {
+      for (const restore of tty) restore();
+    }
+  });
+
+  it('checks a set-up package even when no package has a Storybook or test config', async () => {
+    mkdirSync(path.join(root, 'packages', 'lib'), { recursive: true });
+    writeFileSync(path.join(root, 'packages', 'lib', 'package.json'), '{ "name": "lib" }');
+    writeFileSync(path.join(root, 'packages', 'lib', 'chromatic.config.json'), '{}\n');
+    commit();
+    process.chdir(root);
+
+    await expect(main([])).rejects.toMatchObject({ message: 'Some checks failed' });
   });
 });

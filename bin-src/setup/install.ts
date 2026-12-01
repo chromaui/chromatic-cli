@@ -68,6 +68,19 @@ const INSTALL_MUTABLE: Partial<Record<PackageManager, string[]>> = {
 };
 
 /**
+ * The project's install, which updates the lockfile after a change to package.json.
+ *
+ * @param cwd Directory the install runs in.
+ *
+ * @returns The command, its arguments, and the two as shown to the user.
+ */
+export async function projectInstall(cwd: string) {
+  const { packageManager } = await projectPackageManager(cwd);
+  const { command, args } = installCommand(packageManager);
+  return { command, args, shown: `${command} ${args.join(' ')}` };
+}
+
+/**
  * The install that updates the lockfile after a change to package.json, even in CI.
  *
  * @param packageManager The project's package manager.
@@ -415,9 +428,7 @@ function releaseAgeFailure(output: string, shown: string) {
  * @returns A failing check when the install fails, else undefined.
  */
 export async function installDependencies(cwd: string): Promise<Check | undefined> {
-  const gitRoot = git(['rev-parse', '--show-toplevel'], cwd) ?? cwd;
-  const { command, args } = installCommand(await detectPackageManager(cwd, gitRoot));
-  const shown = `${command} ${args.join(' ')}`;
+  const { command, args, shown } = await projectInstall(cwd);
   // Without a terminal, such as in CI, a spinner prints a line per frame, so log the start instead.
   const spinner = process.stdout.isTTY ? clack.spinner() : undefined;
   if (spinner) spinner.start(`Installing with ${command}`);
