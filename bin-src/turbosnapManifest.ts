@@ -1,6 +1,10 @@
 import { allowPnpRuntime } from '@cli/installedPackages';
 import { getE2EPackage } from '@cli/turbosnap/e2ePackage';
-import { buildManifest, serializeManifest } from '@cli/turbosnap/v2/manifest';
+import {
+  buildManifest,
+  readIndexedStoryFiles,
+  serializeManifest,
+} from '@cli/turbosnap/v2/manifest';
 import { realProjectFiles } from '@cli/turbosnap/v2/projectFiles';
 import { existsSync } from 'fs';
 import meow from 'meow';
@@ -51,7 +55,7 @@ export async function main(argv: string[]) {
       --static-dir <dirnames>               Comma-separated static directories, relative to the Storybook project root. (default: none)
       --externals <glob>                    Glob of files that disable TurboSnap when changed, relative to the repository root. Can be specified multiple times. (default: none)
       --untraced, -u <glob>                 Glob of files to disregard, with their dependencies, when tracing dependent stories, relative to the repository root. Can be specified multiple times. (default: none)
-      --vitest                              Build the manifest of a 'chromatic --vitest' build, whose Storybook ships inside @chromatic-com/vitest. Does not sweep --config-dir, but still counts files under it in the graph as preview. Run 'build-archive-storybook --stats-json=storybook-static' first: the stats Vitest writes to .vitest/chromatic have no story files. (default: false)
+      --vitest                              Build the manifest of a 'chromatic --vitest' build, whose Storybook ships inside @chromatic-com/vitest. Does not sweep --config-dir, but still counts files under it in the graph as preview. Run 'build-archive-storybook --stats-json=storybook-static --output-dir=storybook-static' first: the stories the stats leave out are found through the index.json beside the stats file, and the stats Vitest writes to .vitest/chromatic have none. (default: false)
     `,
     {
       importMeta: meowImportMeta,
@@ -113,13 +117,19 @@ export async function main(argv: string[]) {
     throw new Error(`No stats file at ${statsPath}\n\n${cli.help}`);
   }
 
+  const e2ePackage = getE2EPackage({ vitest: cli.flags.vitest });
   const manifest = await buildManifest(await readStatsFile(statsPath), {
     log,
     projectRoot,
     gitRoot,
     untraced: cli.flags.untraced ?? [],
     configDir: path.resolve(projectRoot, cli.flags.configDir),
-    e2ePackage: getE2EPackage({ vitest: cli.flags.vitest }),
+    e2ePackage,
+    // Read from beside the stats, so `build-archive-storybook` must write both to one directory, as
+    // the help says; elsewhere, stories the stats leave out go unreported.
+    indexedStoryFiles: e2ePackage
+      ? await readIndexedStoryFiles(path.dirname(statsPath))
+      : undefined,
     staticDirs: (cli.flags.staticDir?.split(',') ?? []).map((directory) =>
       path.resolve(projectRoot, directory)
     ),

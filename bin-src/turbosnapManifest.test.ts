@@ -1,4 +1,8 @@
-import { buildManifest, serializeManifest } from '@cli/turbosnap/v2/manifest';
+import {
+  buildManifest,
+  readIndexedStoryFiles,
+  serializeManifest,
+} from '@cli/turbosnap/v2/manifest';
 import { realProjectFiles } from '@cli/turbosnap/v2/projectFiles';
 import { existsSync } from 'fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +24,7 @@ vi.mock('fs', async (importOriginal) => ({
 
 vi.mock('@cli/turbosnap/v2/manifest', () => ({
   buildManifest: vi.fn(() => manifest),
+  readIndexedStoryFiles: vi.fn(async () => ['./a.stories.json']),
   serializeManifest: vi.fn(() => serialized),
 }));
 
@@ -137,12 +142,16 @@ describe('turbosnap-manifest', () => {
     );
   });
 
-  it('builds a Vitest manifest from @chromatic-com/vitest with --vitest', async () => {
-    await main(['--vitest']);
+  it('builds a Vitest manifest from @chromatic-com/vitest with --vitest, reading the index.json next to the stats', async () => {
+    await main(['--vitest', '-s', 'dist/stats.json']);
 
+    expect(readIndexedStoryFiles).toHaveBeenCalledWith('/repo/dist');
     expect(buildManifest).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ e2ePackage: '@chromatic-com/vitest' })
+      expect.objectContaining({
+        e2ePackage: '@chromatic-com/vitest',
+        indexedStoryFiles: ['./a.stories.json'],
+      })
     );
   });
 
