@@ -71,7 +71,12 @@ describe('execGitCommand', () => {
   });
 
   it('shows an argv command with its argument boundaries in errors', async () => {
-    execa.mockRejectedValue(new Error('git not found'));
+    execa.mockRejectedValue(
+      Object.assign(new Error('spawn failed'), {
+        code: 'ENOENT',
+        cause: { syscall: 'spawn git' },
+      })
+    );
 
     await expect(
       execGitCommand(ctx, ['git', 'log', '--format=%H ## %an', "it's-a-branch"])
@@ -80,12 +85,13 @@ describe('execGitCommand', () => {
     );
   });
 
-  it('handles git not found error', async () => {
-    execa.mockRejectedValue(new Error('git not found'));
+  it('reports git as not installed when it is not on PATH', async () => {
+    const { execa: realExeca } = await vi.importActual<{ execa: typeof execa }>('execa');
+    execa.mockImplementationOnce(realExeca);
 
-    await expect(execGitCommand(ctx, ['git', 'some-command'])).rejects.toThrow(
-      gitNotInstalled({ command: 'git some-command' })
-    );
+    await expect(
+      execGitCommand(ctx, ['git', '--version'], { env: { LANG: 'C', LC_ALL: 'C', PATH: '' } })
+    ).rejects.toThrow(gitNotInstalled({ command: 'git --version' }));
   });
 
   it('handles no commits yet', async () => {
@@ -145,6 +151,17 @@ describe('execGitCommandToFile', () => {
 
     expect(readFileSync(filePath, 'utf8')).toBe(
       execFileSync('git', ['--version'], { encoding: 'utf8' })
+    );
+  });
+
+  it('keeps the error for an output file it cannot open', async () => {
+    const { execa: realExeca } = await vi.importActual<{ execa: typeof execa }>('execa');
+    execa.mockImplementationOnce(realExeca);
+    const { path: directory } = await tmp.dir({ unsafeCleanup: true });
+    const filePath = path.join(directory, 'missing', 'version.txt');
+
+    await expect(execGitCommandToFile(ctx, ['git', '--version'], filePath)).rejects.toThrow(
+      `ENOENT: no such file or directory, open '${filePath}'`
     );
   });
 });
