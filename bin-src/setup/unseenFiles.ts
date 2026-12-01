@@ -6,7 +6,7 @@ import { createLogger } from '../../node-src/lib/log';
 import { isSyntheticFile } from '../../node-src/lib/turbosnap/v2/paths';
 import { matchesFile } from '../../node-src/lib/utilities';
 import type { StorybookInfoDeps } from '../../node-src/tasks/storybookInfo';
-import type { Check } from './checks';
+import type { Check, Fix } from './checks';
 import { configFix, type DoctorInput } from './doctorInput';
 import { forEachRepoFile, relativeOrDot } from './shared';
 
@@ -23,6 +23,87 @@ const asGlob = (file: string) => file.replaceAll(/[*?[\]{}()!+@]/g, String.raw`\
 
 const under = (file: string, directory: string) =>
   directory === '.' || file === directory || file.startsWith(`${directory}/`);
+
+/**
+ * The folders the unseen files are in, each ticked when the graph suggests the build reads from it:
+ * it holds a file from the module graph, it's the Storybook config folder, or it holds an unseen
+ * stylesheet and sits below a folder with a stylesheet in the graph. It's a guess: a ticked folder
+ * can hold files nothing reads, and a folder that meets none of these, such as test screenshots or
+ * docs, starts unticked even when a plugin reads it.
+ *
+ * @param unseen The unseen files, from the repository root, sorted.
+ * @param inGraph The graph's files, from the repository root.
+ * @param configDirectory The Storybook config folder, from the repository root.
+ *
+ * @returns The folders, in order, with their files.
+ */
+function foldersToPick(unseen: string[], inGraph: Set<string>, configDirectory: string) {
+  const graphFolders = new Set([...inGraph].map((file) => path.posix.dirname(file)));
+  // Sass partials often sit in folders below the stylesheet that imports them, which Sass reads
+  // without the bundler seeing it.
+  const styleFolders = [...inGraph]
+    .filter((file) => STYLESHEET.test(file))
+    .map((file) => path.posix.dirname(file));
+  const byFolder = new Map<string, string[]>();
+  for (const file of unseen) {
+    const folder = path.posix.dirname(file);
+    byFolder.set(folder, [...(byFolder.get(folder) ?? []), file]);
+  }
+  return [...byFolder].map(([folder, files]) => ({
+    folder,
+    files,
+    ticked:
+      graphFolders.has(folder) ||
+      folder === configDirectory ||
+      (files.some((file) => STYLESHEET.test(file)) &&
+        styleFolders.some((styles) => under(folder, styles))),
+  }));
+}
+
+/**
+ * The fix that adds unseen files to externals, one escaped glob each. In a terminal the user picks
+ * the folders, then optionally the files; the fix's own edits, which --apply writes, are for the
+ * folders that start ticked.
+ *
+ * @param input What loadDoctorInput read.
+ * @param unseen The unseen files, from the repository root, sorted.
+ * @param inGraph The graph's files, from the repository root.
+ * @param gitRoot Absolute repository root.
+ *
+ * @returns The fix, or undefined when doctor can't edit the config file.
+ */
+function externalsFix(
+  input: DoctorInput,
+  unseen: string[],
+  inGraph: Set<string>,
+  gitRoot: string
+): Fix | undefined {
+  const fixFor = (files: string[]) =>
+    configFix(
+      input,
+      'externals',
+      `Add ${files.length === 1 ? '1 file' : `${files.length} files`} to externals`,
+      (json) => {
+        json.externals = [...(json.externals ?? []), ...files.map((file) => asGlob(file))];
+      },
+      { adds: true }
+    );
+  if (!fixFor(unseen)) return undefined;
+  const configDirectory = relativeOrDot(gitRoot, input.storybookConfigDirectory);
+  const folders = foldersToPick(unseen, inGraph, configDirectory);
+  const ticked = folders.filter((f) => f.ticked).flatMap((f) => f.files);
+  return {
+    // The same summary whatever is picked, so a recheck after some folders doesn't offer it again.
+    summary: 'Add stylesheets, images and fonts to externals',
+    edits: ticked.length > 0 ? (fixFor(ticked)?.edits ?? []) : [],
+    question: 'Does Storybook read these files when it builds?',
+    pick: {
+      message: 'Which folders does Storybook read files from when it builds?',
+      folders,
+      fixFor,
+    },
+  };
+}
 
 /**
  * The Storybook's static directories, read the way a build reads them.
@@ -101,15 +182,7 @@ export async function unseenFileChecks(
       ? '1 stylesheet, image or font'
       : `${unseen.length} stylesheets, images and fonts`;
   const more = unseen.length - FILES_SHOWN;
-  const fix = configFix(
-    input,
-    'externals',
-    `Add ${unseen.length === 1 ? 'it' : `these ${unseen.length} files`} to externals`,
-    (json) => {
-      json.externals = [...(json.externals ?? []), ...unseen.map((file) => asGlob(file))];
-    },
-    { adds: true }
-  );
+  const fix = externalsFix(input, unseen, inGraph, gitRoot);
   return [
     {
       group: 'Values',
@@ -120,7 +193,7 @@ export async function unseenFileChecks(
         ...unseen.slice(0, FILES_SHOWN).map((file) => `- ${file}`),
         ...(more > 0 ? [`- and ${more} more`] : []),
       ].join('\n'),
-      fix: fix && { ...fix, question: 'Does Storybook read these files when it builds?' },
+      fix,
     },
   ];
 }
