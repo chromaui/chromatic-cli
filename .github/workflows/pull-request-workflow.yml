@@ -52,9 +52,6 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    secrets:
-      UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
-      UPSTASH_API_KEY: ${{ secrets.UPSTASH_API_KEY }}
 
   lint-and-test:
     needs: changes

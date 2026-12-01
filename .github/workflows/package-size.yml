@@ -2,11 +2,6 @@ name: Chromatic Package Size
 
 on:
   workflow_call:
-    secrets:
-      UPSTASH_REDIS_REST_URL:
-        required: true
-      UPSTASH_API_KEY:
-        required: true
 
 permissions:
   contents: read
@@ -46,72 +41,74 @@ jobs:
             ${{ runner.temp }}/bundle-head.json
             ${{ runner.temp }}/bundle-base.json
             ${{ runner.temp }}/bundled-dependencies.md
-      - name: Remove Sourcemaps
+      # Measures what npm would publish for this PR and for its base, so the comparison needs no
+      # stored history. Growth is reported, never enforced. `prepack` cleans package.json as
+      # publishing does and `postpack` restores it; --foreground-scripts=false keeps their output
+      # out of the JSON.
+      - name: Compare package size
+        # `bash` adds pipefail, so a failing npm stops the step instead of reporting 0 KB.
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          yarn clean:sourcemaps
-      - name: Get Package Size
-        id: package_size
-        run: |
-          export DIST_SIZE="$(du -sk ./dist | cut -f1)"
-          echo "Package Size: $DIST_SIZE KB"
-          echo "size=$DIST_SIZE" >> "$GITHUB_OUTPUT"
-      - name: Update Database
-        run: |
-          curl "${{ secrets.UPSTASH_REDIS_REST_URL }}/set/$GITHUB_SHA/${{ steps.package_size.outputs.size }}" -H "Authorization: Bearer ${{ secrets.UPSTASH_API_KEY }}"
-      - name: Get Previous Size
-        id: previous
-        run: |
-          export MAIN_HEAD_SHA="$(git rev-parse origin/main)"
-          echo "origin/main: $MAIN_HEAD_SHA"
-
-          export MAIN_HEAD_SIZE="$(curl -s "${{ secrets.UPSTASH_REDIS_REST_URL }}/get/$MAIN_HEAD_SHA" -H "Authorization: Bearer ${{ secrets.UPSTASH_API_KEY }}")"
-          echo "origin/main: $MAIN_HEAD_SIZE"
-
-          echo "main_head_sha=$MAIN_HEAD_SHA" >> "$GITHUB_OUTPUT"
-          echo "main_head_size=$MAIN_HEAD_SIZE" >> "$GITHUB_OUTPUT"
-      - uses: actions/github-script@v7
+          pack_sizes() {
+            (cd "$1" && npm pack --dry-run --json --foreground-scripts=false) |
+              jq -r '.[0] | "\(.unpackedSize) \(.size)"'
+          }
+          # Plain assignments, so -e sees a failure in either measurement.
+          head_sizes="$(pack_sizes .)"
+          base_sizes="$(pack_sizes "$RUNNER_TEMP/bundle-base")"
+          read -r head_unpacked head_packed <<< "$head_sizes"
+          read -r base_unpacked base_packed <<< "$base_sizes"
+          awk -v head="$head_unpacked" -v packed="$head_packed" -v base="$base_unpacked" -v sha="$BASE_SHA" 'BEGIN {
+            diff = sprintf("%.0f", (head - base) / 1024) + 0
+            printf "📦 Package Size: %.0f KB (%.0f KB packed)\n", head / 1024, packed / 1024
+            printf "%s Compared to base: %s%d KB %s (%.0f KB)\n", (diff > 0 ? "⚠️" : "✅"), (diff > 0 ? "+" : ""), diff, sha, base / 1024
+            print ""
+            print "Unpacked size of `npm pack`, which is what users install."
+          }' > "$RUNNER_TEMP/package-size.md"
+          cat "$RUNNER_TEMP/package-size.md" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Runs triggered by Dependabot or a fork get a read-only token, so they can't comment. The
+      # report is in the job summary instead.
+      - name: Comment on the pull request
+        if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         with:
           script: |
             const fs = require('node:fs');
             const path = require('node:path');
-            // 1. Retrieve existing bot comments for the PR
-            const { data: comments } = await github.rest.issues.listComments({
+            const read = (file) => fs.readFileSync(path.join(process.env.RUNNER_TEMP, file), 'utf8');
+
+            const body = [
+              read('package-size.md'),
+              `Bundled dependencies compared with PR base ${process.env.BASE_SHA}.`,
+              read('bundled-dependencies.md'),
+            ].join('\n');
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
-            })
-
-            const botComment = comments.find(comment => {
-              return comment.user.type === 'Bot' && comment.body.includes('Package Size')
             });
-
-            const output = ["📦 Package Size: ${{ steps.package_size.outputs.size }} KB"];
-
-            const main_head_json = JSON.parse(`${{ steps.previous.outputs.main_head_size }}`);
-            if(main_head_json && main_head_json.result) {
-              const diff = parseInt("${{ steps.package_size.outputs.size }}") - parseInt(main_head_json.result);
-              const diffEmoji = diff > 0 ? '⚠️' : '✅';
-              const diffSymbol = diff > 0 ? '+' : '';
-              output.push(`${diffEmoji} Compared to main: ${diffSymbol}${diff} KB ${{ steps.previous.outputs.main_head_sha }} (${main_head_json.result} KB)`);
-            }
-
-            output.push('', `Bundled dependencies compared with PR base ${process.env.BASE_SHA}.`,
-              fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'bundled-dependencies.md'), 'utf8'));
+            const botComment = comments.find(
+              (comment) =>
+                comment.user.login === 'github-actions[bot]' && comment.body.includes('Package Size')
+            );
 
             if (botComment) {
-              github.rest.issues.updateComment({
+              await github.rest.issues.updateComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 comment_id: botComment.id,
-                body: output.join('\n'),
-              })
+                body,
+              });
             } else {
-              github.rest.issues.createComment({
-                issue_number: context.issue.number,
+              await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                body: output.join('\n'),
-              })
+                issue_number: context.issue.number,
+                body,
+              });
             }
