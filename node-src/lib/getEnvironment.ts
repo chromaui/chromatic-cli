@@ -1,6 +1,7 @@
 export interface Environment {
   CHROMATIC_DNS_FAILOVER_SERVERS: string[];
   CHROMATIC_DNS_SERVERS: string[];
+  CHROMATIC_EXPERIMENTAL_EARLY_BUILD: boolean;
   CHROMATIC_HASH_CONCURRENCY: number;
   CHROMATIC_INDEX_URL: string;
   CHROMATIC_NOTIFY_SERVICE_URL: string;
@@ -26,6 +27,7 @@ export interface Environment {
 const {
   CHROMATIC_DNS_FAILOVER_SERVERS = '1.1.1.1, 8.8.8.8', // Cloudflare, Google
   CHROMATIC_DNS_SERVERS = '',
+  CHROMATIC_EXPERIMENTAL_EARLY_BUILD,
   CHROMATIC_HASH_CONCURRENCY = '48',
   CHROMATIC_INDEX_URL = 'https://index.chromatic.com',
   CHROMATIC_NOTIFY_SERVICE_URL,
@@ -62,6 +64,7 @@ export default function getEnvironment(): Environment {
     CHROMATIC_DNS_SERVERS: CHROMATIC_DNS_SERVERS.split(',')
       .map((ip) => ip.trim())
       .filter(Boolean),
+    CHROMATIC_EXPERIMENTAL_EARLY_BUILD: CHROMATIC_EXPERIMENTAL_EARLY_BUILD === 'true',
     CHROMATIC_HASH_CONCURRENCY: Number.parseInt(CHROMATIC_HASH_CONCURRENCY, 10),
     CHROMATIC_INDEX_URL,
     CHROMATIC_NOTIFY_SERVICE_URL:

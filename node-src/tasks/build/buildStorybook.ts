@@ -147,10 +147,29 @@ function trackBuildFailure(
   }
 }
 
-export const buildStorybook = async (
-  deps: BuildStorybookDeps,
-  input: BuildStorybookInput
-): Promise<BuildStorybookOutput> => {
+export interface RunningBuildCommand {
+  buildLogFile?: string;
+  // Rejects with the raw command error. `buildStorybook` turns that into the user-facing failure.
+  completion: Promise<void>;
+}
+
+/**
+ * Spawn the build command without waiting for it. Failures are not reported here, so the command
+ * can run in the background while earlier pipeline steps finish.
+ *
+ * @param deps Options, environment, and logger.
+ * @param input The build command and the project ID passed to it.
+ * @param input.buildCommand The command to run.
+ * @param input.projectId Passed to the command as `CHROMATIC_PROJECT_ID`.
+ * @param signal Kills the command's process tree when aborted.
+ *
+ * @returns The build log file and a promise that settles when the command exits.
+ */
+export async function startBuildCommand(
+  deps: Pick<Deps, 'options' | 'log' | 'env'>,
+  input: { buildCommand?: string; projectId?: string },
+  signal?: AbortSignal
+): Promise<RunningBuildCommand> {
   let logFile;
   let buildLogFile: string | undefined;
   if (deps.options.storybookLogFile) {
@@ -158,34 +177,52 @@ export const buildStorybook = async (
     logFile = await openLogFileStream(buildLogFile);
   }
 
-  const { experimental_abortSignal: signal } = deps.options;
-  try {
-    deps.log.debug('Running build command:', input.buildCommand);
-    deps.log.debug('Runtime metadata:', JSON.stringify(input.runtimeMetadata, undefined, 2));
+  const run = async () => {
+    try {
+      deps.log.debug('Running build command:', input.buildCommand);
 
-    if (!input.buildCommand) {
-      throw new Error('No build command configured');
+      if (!input.buildCommand) {
+        throw new Error('No build command configured');
+      }
+
+      await runCommand(input.buildCommand, {
+        stdio: [undefined, logFile, undefined],
+        // When `true`, this will run in the node version set by the
+        // action (node20), not the version set in the workflow
+        preferLocal: false,
+        cancelSignal: signal,
+        timeout: deps.env.STORYBOOK_BUILD_TIMEOUT,
+        env: {
+          CI: '1',
+          NODE_ENV: deps.env.STORYBOOK_NODE_ENV || 'production',
+          STORYBOOK_INVOKED_BY: 'chromatic',
+          CHROMATIC_PROJECT_ID: input.projectId,
+        },
+      });
+    } finally {
+      logFile?.end();
     }
+  };
+  const completion = run();
+  // Whoever awaits `completion` handles the error; this only stops an unhandled rejection while
+  // the command runs in the background.
+  completion.catch(() => {});
+  return { buildLogFile, completion };
+}
 
-    await runCommand(input.buildCommand, {
-      stdio: [undefined, logFile, undefined],
-      // When `true`, this will run in the node version set by the
-      // action (node20), not the version set in the workflow
-      preferLocal: false,
-      cancelSignal: signal,
-      timeout: deps.env.STORYBOOK_BUILD_TIMEOUT,
-      env: {
-        CI: '1',
-        NODE_ENV: deps.env.STORYBOOK_NODE_ENV || 'production',
-        STORYBOOK_INVOKED_BY: 'chromatic',
-        CHROMATIC_PROJECT_ID: input.projectId,
-      },
-    });
+export const buildStorybook = async (
+  deps: BuildStorybookDeps,
+  input: BuildStorybookInput,
+  running?: RunningBuildCommand
+): Promise<BuildStorybookOutput> => {
+  const { experimental_abortSignal: signal } = deps.options;
+  deps.log.debug('Runtime metadata:', JSON.stringify(input.runtimeMetadata, undefined, 2));
+  const build = running ?? (await startBuildCommand(deps, input, signal));
+  try {
+    await build.completion;
   } catch (err) {
-    handleBuildFailure(deps, input, err, buildLogFile, signal);
-  } finally {
-    logFile?.end();
+    handleBuildFailure(deps, input, err, build.buildLogFile, signal);
   }
 
-  return { buildLogFile };
+  return { buildLogFile: build.buildLogFile };
 };

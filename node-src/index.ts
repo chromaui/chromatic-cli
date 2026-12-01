@@ -49,6 +49,7 @@ import { renderStorybookInfo } from './renderer/storybookInfo';
 import { renderUpload } from './renderer/upload';
 import { renderVerify } from './renderer/verify';
 import getTasks from './tasks';
+import { canStartEarlyBuild, EarlyBuild, startEarlyBuild } from './tasks/build/earlyBuild';
 import { runRestoreWorkspace } from './tasks/restoreWorkspace';
 import { CloneDepth, CloneFilter, Context, Flags, Options } from './types';
 import buildCanceled from './ui/messages/errors/buildCanceled';
@@ -308,6 +309,7 @@ async function getBranchForSkip(ctx: InitialContext, partialOptions: Partial<Opt
 // TODO: refactor this function (remove max-lines from file when we do)
 // eslint-disable-next-line complexity, max-statements
 async function runBuild(ctx: Context) {
+  let earlyBuild: EarlyBuild | undefined;
   try {
     try {
       // This is an `any` because any parameters set here will be passed in as `options` to the
@@ -328,10 +330,14 @@ async function runBuild(ctx: Context) {
         await renderPrepareWorkspace(ctx);
       }
       await renderAuth(ctx);
+      if (canStartEarlyBuild(ctx)) {
+        await renderStorybookInfo(ctx);
+        earlyBuild = await startEarlyBuild(ctx);
+      }
       await renderGitInfo(ctx);
-      await renderStorybookInfo(ctx);
+      if (!earlyBuild) await renderStorybookInfo(ctx);
       await renderInitialize(ctx);
-      await renderBuild(ctx);
+      await renderBuild(ctx, earlyBuild);
       await renderPrepare(ctx);
       await renderUpload(ctx);
       await renderVerify(ctx);
@@ -358,6 +364,8 @@ async function runBuild(ctx: Context) {
       }
       throw rewriteErrorMessage(err, taskError(ctx, err));
     } finally {
+      // Stop a background build the pipeline never reached, before restoring the workspace.
+      await earlyBuild?.cancel();
       if (ctx.mergeBase) {
         try {
           // Always restore the original branch, even if the pipeline above failed partway

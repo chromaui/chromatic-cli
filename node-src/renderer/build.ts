@@ -1,4 +1,5 @@
 import { applyBuildOutput, BuildOutput, buildProject, extractBuildInput } from '../tasks/build';
+import { awaitEarlyBuild, EarlyBuild } from '../tasks/build/earlyBuild';
 import { Context } from '../types';
 import { initial, pending, skipped, success } from '../ui/tasks/build';
 import {
@@ -14,8 +15,9 @@ import { getRenderer } from './engine/getRenderer';
  * Render the build task.
  *
  * @param ctx The CLI context.
+ * @param earlyBuild A build already started by `startEarlyBuild`, to wait for instead of starting one.
  */
-export async function renderBuild(ctx: Context): Promise<void> {
+export async function renderBuild(ctx: Context, earlyBuild?: EarlyBuild): Promise<void> {
   await runTask(
     ctx,
     {
@@ -33,8 +35,12 @@ export async function renderBuild(ctx: Context): Promise<void> {
         },
       },
       extractInput: extractBuildInput,
-      run: buildProject,
-      applyOutput: applyBuildOutput,
+      run: earlyBuild ? awaitEarlyBuild(earlyBuild) : buildProject,
+      applyOutput: (context: Context, output: BuildOutput) => {
+        applyBuildOutput(context, output);
+        // Report the build's own duration, not just the wait at this step.
+        if (earlyBuild) context.startedAt = earlyBuild.startedAt;
+      },
     },
     getRenderer(ctx, clackSpinnerRenderer)
   );
