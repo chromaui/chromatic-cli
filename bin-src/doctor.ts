@@ -438,7 +438,7 @@ export async function main(argv: string[]) {
       relativeOrDot(cwd, target.directory),
       applyCommand
     );
-    // A named fix that's already in place has nothing to apply; with only those, doctor reports.
+    // A named fix that's in place or has nothing selected has nothing to apply; then doctor reports.
     const pending = notOffered ? apply : pendingIds(checks, apply);
     const fixing = apply.length === 0 || pending.length > 0 || flags.yes;
     if (fix && fixing && !notOffered && checks.some((c) => c.fix)) {

@@ -220,7 +220,7 @@ describe('applyFixes with choices', () => {
 });
 
 describe('a fix that starts with nothing selected', () => {
-  it("can't be applied by ID, and points to a terminal instead of an --apply command", async () => {
+  it('applies nothing by ID without failing, and points to a terminal instead of an --apply command', async () => {
     root = mkdtempSync(path.join(tmpdir(), 'chromatic-pick-'));
     const file = path.join(root, 'chromatic.config.json');
     const checks: Check[] = [
@@ -238,13 +238,20 @@ describe('a fix that starts with nothing selected', () => {
       },
     ];
 
-    const failure = notOfferedFailure(checks, ['pick.add', 'plain.change'], '.', applyCommand);
+    expect(
+      notOfferedFailure(checks, ['pick.add', 'plain.change'], '.', applyCommand)
+    ).toBeUndefined();
+    expect(notOfferedFailure(checks, ['pick.add'], '.', applyCommand)).toBeUndefined();
+    // Another ID the project doesn't offer still fails, and only that one is named.
+    const failure = notOfferedFailure(checks, ['pick.add', 'nope.fix'], '.', applyCommand);
     expect(failure).toMatchObject({ exitCode: 2 });
-    expect(failure?.message).toContain(
-      `doesn't offer pick.add yet. For pick.add, ${PICK_IN_TERMINAL}.`
-    );
-    expect(failure?.message).toContain('It offers plain.change.');
-    expect(notOfferedFailure(checks, ['plain.change'], '.', applyCommand)).toBeUndefined();
+    expect(failure?.message).toContain("Didn't apply any fixes: . doesn't offer nope.fix.");
+
+    const info = vi.spyOn(clack.log, 'info').mockClear();
+    expect(pendingIds(checks, ['pick.add', 'plain.change'])).toEqual(['plain.change']);
+    expect(info.mock.calls.map(([message]) => message)).toEqual([
+      `Nothing to apply for pick.add: ${PICK_IN_TERMINAL}.`,
+    ]);
 
     const listed = stripVTControlCharacters(skippedFixesMessage(checks, 'rerun', applyCommand));
     expect(listed).toContain(`- Add them?\n  ${PICK_IN_TERMINAL}`);

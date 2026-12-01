@@ -69,25 +69,46 @@ function inPlaceIds(checks: Check[], apply: string[]) {
 }
 
 /**
- * The fixes named with --apply that are left to apply. It says which are already in place.
+ * The fixes named with --apply that start with nothing selected, such as externals when no folder
+ * of unseen files starts ticked. --apply has nothing to write for them, but naming one doesn't fail.
  *
  * @param checks The project's checks.
  * @param apply The IDs named with --apply.
  *
- * @returns The IDs that aren't in place.
+ * @returns The IDs, in the order named.
+ */
+function toPickIds(checks: Check[], apply: string[]) {
+  const ids = new Set(
+    checks.flatMap(({ fix }) => (fix && fix.edits.length === 0 ? fixIds(fix) : []))
+  );
+  return apply.filter((id) => ids.has(id));
+}
+
+/**
+ * The fixes named with --apply that are left to apply. It says which are already in place, and
+ * which need a pick in a terminal.
+ *
+ * @param checks The project's checks.
+ * @param apply The IDs named with --apply.
+ *
+ * @returns The IDs that have something to apply.
  */
 export function pendingIds(checks: Check[], apply: string[]) {
   const done = inPlaceIds(checks, apply);
   if (done.length > 0) {
     clack.log.info(`Already in place, so there's nothing to apply: ${done.join(', ')}`);
   }
-  return apply.filter((id) => !done.includes(id));
+  const toPick = toPickIds(checks, apply);
+  if (toPick.length > 0) {
+    clack.log.info(`Nothing to apply for ${toPick.join(', ')}: ${PICK_IN_TERMINAL}.`);
+  }
+  return apply.filter((id) => !done.includes(id) && !toPick.includes(id));
 }
 
 /**
- * The failure for fixes named with --apply that a project doesn't offer, and that aren't already
- * in place. Doctor then applies none
- * of the named fixes, so a run never applies only some of them. A fix can appear only once another
+ * The failure for fixes named with --apply that a project doesn't offer, that aren't already in
+ * place, and that don't start with nothing selected. Doctor then applies none of the named fixes,
+ * so a run never applies only some of them. A fix can appear only once another
  * is applied, such as TurboSnap once storybookConfigDir finds the Storybook, so when other named
  * fixes are offered, it says to apply those first and run doctor again.
  *
@@ -104,19 +125,14 @@ export function notOfferedFailure(
   project: string,
   applyCommand: (...ids: string[]) => string
 ) {
-  // A fix with nothing selected to start would write nothing, so --apply can't name it.
-  const fixes = checks.flatMap((c) => (c.fix ? [c.fix] : []));
-  const offered = fixes.flatMap((fix) => (fix.edits.length > 0 ? fixIds(fix) : []));
-  const picked = new Set(fixes.flatMap((fix) => (fix.edits.length > 0 ? [] : fixIds(fix))));
-  const done = inPlaceIds(checks, apply);
-  const missing = apply.filter((id) => !offered.includes(id) && !done.includes(id));
+  const offered = checks.flatMap(({ fix }) => (fix && fix.edits.length > 0 ? fixIds(fix) : []));
+  const done = new Set([...inPlaceIds(checks, apply), ...toPickIds(checks, apply)]);
+  const missing = apply.filter((id) => !offered.includes(id) && !done.has(id));
   if (missing.length === 0) return undefined;
   const first = apply.filter((id) => offered.includes(id));
-  const toPick = missing.filter((id) => picked.has(id));
   return new SubcommandFailure(
     [
       `Didn't apply any fixes: ${project} doesn't offer ${missing.join(', ')}${first.length > 0 ? ' yet' : ''}.`,
-      ...(toPick.length > 0 ? [`For ${toPick.join(', ')}, ${PICK_IN_TERMINAL}.`] : []),
       offered.length > 0 ? `It offers ${offered.join(', ')}.` : 'It offers no fixes.',
       ...(first.length > 0
         ? [
