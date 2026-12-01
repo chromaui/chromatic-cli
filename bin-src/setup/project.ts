@@ -16,6 +16,7 @@ import {
   Project,
   readConfig,
   runsAbove,
+  TEST_FRAMEWORKS,
 } from './detect';
 import { answered, color, readJson, relativeOrDot } from './shared';
 import type { Session } from './token';
@@ -212,11 +213,14 @@ export async function pickProject(session: Session, projects: Project[]): Promis
     return candidates[0];
   }
 
-  // Prefer the one in or above where init was run.
+  // Prefer the nearest one in or above where init was run, and among equally near ones the
+  // framework the folder's config already names, so init keeps an existing setup.
   const cwd = process.cwd();
-  const here = candidates.find(
-    (p) => cwd === p.directory || cwd.startsWith(`${p.directory}${path.sep}`)
-  );
+  const named = (p: Project) => (readConfig(p.directory)[p.framework] ? 1 : 0);
+  const here = candidates
+    .filter((p) => cwd === p.directory || cwd.startsWith(`${p.directory}${path.sep}`))
+    .sort((a, b) => b.directory.length - a.directory.length || named(b) - named(a))
+    .at(0);
   if (!interactive) {
     if (here) {
       clack.log.info(`Found ${candidates.length} ${kind}; using ${label(here)}, where init ran`);
@@ -258,6 +262,12 @@ export function configValues(
 ): Record<string, any> {
   const values: Record<string, any> =
     project.framework === 'storybook' ? {} : { [project.framework]: true };
+  // Remove another framework the config names: its flag would switch the build's mode, and two of
+  // them make it fail.
+  const others = TEST_FRAMEWORKS.filter(
+    (framework) => framework !== project.framework && parsed?.[framework] !== undefined
+  );
+  for (const framework of others) values[framework] = undefined;
   // Vitest names files from the folder it runs in, which TurboSnap has to match.
   const vitestConfig =
     project.framework === 'vitest'

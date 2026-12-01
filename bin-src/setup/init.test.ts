@@ -10,7 +10,11 @@ import { main } from './init';
 
 vi.mock('@clack/prompts', async (importOriginal) => {
   const original = await importOriginal<typeof import('@clack/prompts')>();
-  return { ...original, confirm: vi.fn(), log: { ...original.log, error: vi.fn() } };
+  return {
+    ...original,
+    confirm: vi.fn(),
+    log: { ...original.log, error: vi.fn(), info: vi.fn(), success: vi.fn() },
+  };
 });
 
 let root: string;
@@ -257,5 +261,86 @@ describe('init in a terminal', () => {
       expect.objectContaining({ message: "Add Chromatic's log files to .gitignore?" })
     );
     expect(changedFiles()).not.toContain('.gitignore');
+  });
+});
+
+describe('init with an existing config', () => {
+  it.each([
+    ['storybook', {}],
+    ['cypress', { cypress: true }],
+  ])('keeps only the framework --framework %s names', async (framework, flags) => {
+    write('packages/app/.storybook/main.ts', 'export default {}\n');
+    write('packages/app/cypress.config.ts', 'export default {}\n');
+    write('packages/app/playwright.config.ts', 'export default {}\n');
+    write(
+      'packages/app/package.json',
+      JSON.stringify({ name: 'app', scripts: { 'build-storybook': 'storybook build' } })
+    );
+    write('packages/app/chromatic.config.json', '{ "playwright": true }\n');
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await main(['--yes', '--skip-install', '--project', 'packages/app', '--framework', framework]);
+
+    const config = readFileSync(path.join(root, 'packages/app/chromatic.config.json'), 'utf8');
+    expect(JSON.parse(config)).not.toHaveProperty('playwright');
+    expect(JSON.parse(config)).toMatchObject(flags);
+    const logged = vi.mocked(clack.log.success).mock.calls.map(([text]) => String(text));
+    expect(logged.some((line) => line.includes('removed "playwright"'))).toBe(true);
+  });
+
+  it('keeps the framework the config names when setups are equally near', async () => {
+    write('packages/app/.storybook/main.ts', 'export default {}\n');
+    write('packages/app/playwright.config.ts', 'export default {}\n');
+    write('packages/app/chromatic.config.json', '{ "playwright": true }\n');
+    // Run from below the project, so reading the config where init ran finds none.
+    write('packages/app/src/index.ts', '');
+    commit();
+    process.chdir(path.join(root, 'packages/app/src'));
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await main(['--skip-install']);
+
+    const config = readFileSync(path.join(root, 'packages/app/chromatic.config.json'), 'utf8');
+    expect(JSON.parse(config)).toMatchObject({ playwright: true });
+  });
+});
+
+describe('init in a monorepo', () => {
+  it("uses the package manager of the project's own folder", async () => {
+    write('packages/app/.storybook/main.ts', 'export default {}\n');
+    write(
+      'packages/app/package.json',
+      JSON.stringify({ name: 'app', scripts: { 'build-storybook': 'storybook build' } })
+    );
+    // npm in the project, so the test runs no package manager that might need downloading.
+    write('packages/app/package-lock.json', '{}');
+    write('pnpm-lock.yaml', '');
+    commit();
+    process.chdir(path.join(root, 'packages/app'));
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await main(['--yes', '--dry-run', '--skip-install', '--framework', 'storybook']);
+
+    const logged = vi.mocked(clack.log.info).mock.calls.map(([text]) => String(text));
+    expect(logged.some((line) => line.startsWith('Package manager: npm'))).toBe(true);
+  });
+
+  it('sets up the nearest project to where init ran, not one above it', async () => {
+    write('.storybook/main.ts', 'export default {}\n');
+    write('packages/app/.storybook/main.ts', 'export default {}\n');
+    write(
+      'packages/app/package.json',
+      JSON.stringify({ name: 'app', scripts: { 'build-storybook': 'storybook build' } })
+    );
+    commit();
+    process.chdir(path.join(root, 'packages/app'));
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await main(['--yes', '--skip-install']);
+
+    expect(changedFiles()).toContain('packages/app/chromatic.config.json');
+    expect(changedFiles()).not.toMatch(/^\?\? chromatic\.config\.json$/m);
   });
 });

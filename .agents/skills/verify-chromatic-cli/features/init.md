@@ -69,7 +69,7 @@ Preconditions:
 - With the real index and a real project token, init checks the token for real. Use the unreachable `CHROMATIC_INDEX_URL` everywhere except `init-bad-token`, which uses a fake token that the index rejects.
 - Without `--skip-install`, init runs a real install, which needs the registry. Use `--skip-install` in journeys that aren't about installing.
 - The release-age result depends on the date and on what's published. Work out `<V>` from `npm view chromatic time --json` when you run it.
-- Init reads the package manager from the lockfile, and uses npm without one. Yarn 4.15 and later refuse releases younger than a day by default.
+- Init reads the package manager from the nearest folder, from the project it sets up up to the repository root, with a `packageManager` field or a lockfile; in one folder the field wins. Without any, it uses npm. Yarn 4.15 and later refuse releases younger than a day by default.
 - Without a terminal, init applies edits to existing files without asking. In a terminal, it shows each diff and asks first.
 - `$S tty` sends no keys, so every prompt waits until `--timeout`. Answer with `tmux -L vcc-$RUN_ID-<label> send-keys`, and stop the session with `tmux -L vcc-$RUN_ID-<label> kill-server`. Don't use `$S cleanup` for that: it deletes `$WORK`, with `$FIXTURE` and every repository the later journeys use, so run it only after the last journey.
 - Never run init in the chromatic-cli checkout. It would set up this repository's own Storybook.

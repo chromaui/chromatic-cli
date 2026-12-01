@@ -151,6 +151,10 @@ async function configStep(session: Session, project: Project) {
   Object.assign(next, wanted);
   const content = rewriteJson(next, previous);
   const added = Object.keys(next).filter((key) => key !== '$schema' && !(key in existing));
+  const removed = Object.keys(wanted).filter((key) => wanted[key] === undefined && key in existing);
+  const summary = [describe(added, next), ...removed.map((key) => `removed "${key}"`)]
+    .filter(Boolean)
+    .join(', ');
   if (
     !(await confirmEdit(
       session,
@@ -165,7 +169,7 @@ async function configStep(session: Session, project: Project) {
   const changed = writer.write(file, content);
   clack.log.success(
     changed
-      ? `${writer.say(previous ? 'Updated' : 'Wrote', previous ? 'update' : 'write')} ${writer.display(file)}${added.length > 0 ? ` ${color.muted(`(${describe(added, next)})`)}` : ''}`
+      ? `${writer.say(previous ? 'Updated' : 'Wrote', previous ? 'update' : 'write')} ${writer.display(file)}${summary ? ` ${color.muted(`(${summary})`)}` : ''}`
       : `${writer.display(file)} already has what Chromatic needs`
   );
 }
