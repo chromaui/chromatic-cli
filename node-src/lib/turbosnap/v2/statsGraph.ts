@@ -90,8 +90,10 @@ const VITE_COMPOSITION_ROOTS = new Set([
  * @param context The context the stats file was built in, which is needed to resolve module paths to
  * absolute files; see `StatsContext`.
  * @param skipRule Which on-disk files to leave unhashed; see `buildSkipRule`.
- * @param onDiskFiles The graph's files on disk, from `locateOnDiskFiles`; the same inventory
- * the skip rule was built from.
+ * @param onDiskFiles The graph's files on disk, from `locateOnDiskFiles` and `findCssReferences`;
+ * the same inventory the skip rule was built from.
+ * @param extraDependencies Dependencies the stats leave out, per file, such as the files CSS
+ * references on Vite; see `findCssReferences`. Every path in them is a key of `onDiskFiles`.
  *
  * @returns The unpruned graph; see `StatsGraph`.
  */
@@ -99,7 +101,8 @@ export async function readStatsGraph(
   stats: Stats,
   context: StatsContext,
   skipRule: SkipRule,
-  onDiskFiles: Map<FilePath, AbsolutePath>
+  onDiskFiles: Map<FilePath, AbsolutePath>,
+  extraDependencies: Map<FilePath, Set<FilePath>>
 ): Promise<StatsGraph> {
   const { projectRoot, statsRoot = projectRoot, projectFiles } = context;
   const roots = { projectRoot, statsRoot };
@@ -127,6 +130,14 @@ export async function readStatsGraph(
       // script block): a self-edge carries no information and would survive serialization.
       if (importer === sourceFilePath) continue;
       ensureFile(files, importer, hashes).dependencies.add(sourceFilePath);
+    }
+  }
+
+  // Before the untraced walls go up, so an untraced stylesheet walls off what it references too.
+  for (const [filePath, dependencies] of extraDependencies) {
+    for (const dependency of dependencies) {
+      ensureFile(files, filePath, hashes).dependencies.add(dependency);
+      ensureFile(files, dependency, hashes);
     }
   }
 
