@@ -380,11 +380,11 @@ describe('files TurboSnap cannot see', () => {
       },
     ]);
     // With one left out, it's listed again, not in place.
-    expect(await unseen(covering(['src/a.css']))).toEqual([
-      expect.objectContaining({
-        status: 'info',
-        title: '1 stylesheet, image or font outside the module graph and staticDirs',
-      }),
-    ]);
+    const [left] = await unseen(covering(['src/a.css']));
+    expect(left).toMatchObject({
+      status: 'info',
+      title: '1 stylesheet, image or font outside the module graph and staticDirs',
+    });
+    expect(left.inPlace).toBeUndefined();
   });
 });

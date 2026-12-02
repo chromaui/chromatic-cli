@@ -257,7 +257,8 @@ async function offerFixes(recheck: () => Promise<Check[]>, options: ApplyOptions
     const chosen = named
       ? pickNamed(fix, apply, options)
       : await chooseFix(fix, { ...options, title: next.title, skipped: offered });
-    if (!chosen) continue;
+    // A fix with nothing selected, such as externals.addUnseen named with --apply, writes nothing.
+    if (!chosen || chosen.edits.length === 0) continue;
     for (const { file, content } of chosen.edits) writeFileSync(file, content);
     applied.push(chosen);
     clack.log.success(`Applied: ${chosen.summary}`);

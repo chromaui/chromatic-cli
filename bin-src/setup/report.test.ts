@@ -257,6 +257,18 @@ describe('a fix that starts with nothing selected', () => {
     expect(listed).toContain(`- Add them?\n  ${PICK_IN_TERMINAL}`);
     expect(listed).not.toContain('--apply pick.add');
 
+    // Named with a fix that has something to apply, it isn't reported as applied.
+    const success = vi.spyOn(clack.log, 'success').mockClear();
+    await applyFixes(async () => checks, {
+      cwd: root,
+      yes: false,
+      terminal: false,
+      apply: new Set(['pick.add', 'plain.change']),
+      applyCommand,
+    });
+    expect(success.mock.calls.map(([message]) => message)).toEqual(['Applied: Change']);
+    writeFileSync(file, '{}\n');
+
     const warn = vi.spyOn(clack.log, 'warn').mockClear();
     await applyFixes(async () => checks, { cwd: root, yes: true, terminal: false, applyCommand });
     expect(stripVTControlCharacters(String(warn.mock.calls[0][0]))).toContain(
