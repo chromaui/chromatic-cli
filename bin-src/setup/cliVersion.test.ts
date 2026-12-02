@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { notOfferedFailure } from './apply';
+import { conflictingChoicesFailure, notOfferedFailure } from './apply';
 import { fixIds } from './checks';
 import { cliVersionChecks, readCliVersions } from './cliVersion';
 import type { DoctorInput } from './doctorInput';
@@ -87,6 +87,20 @@ describe('cliVersionCheck', () => {
       'chromatic.update:patch',
     ]);
     expect(check.fix?.install).toBe(true);
+
+    // Two different choices fail rather than doctor picking one; chromatic.update is the minor here.
+    const conflict = (...ids: string[]) => conflictingChoicesFailure([check], ids);
+    expect(conflict('chromatic.update:minor', 'chromatic.update:major')).toMatchObject({
+      exitCode: 2,
+      message:
+        "Didn't apply any fixes: chromatic.update:minor and chromatic.update:major are different choices of one fix. Name only the one you want.",
+    });
+    expect(conflict('chromatic.update:patch', 'chromatic.update:minor')).toMatchObject({
+      exitCode: 2,
+    });
+    expect(conflict('chromatic.update', 'chromatic.update:major')).toMatchObject({ exitCode: 2 });
+    expect(conflict('chromatic.update', 'chromatic.update:minor')).toBeUndefined();
+    expect(conflict('chromatic.update:major', 'chromatic.update:major')).toBeUndefined();
   });
 
   it('asks before a major update when it is the only one, so --yes skips it', () => {

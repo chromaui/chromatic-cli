@@ -22,6 +22,14 @@ vi.mock('@clack/prompts', async (importOriginal) => {
   return { ...original, note: vi.fn(original.note) };
 });
 
+// The registry, as doctor's update check reads it: releases a year old, past any release-age gate.
+vi.mock('../node-src/lib/checkForUpdates', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../node-src/lib/checkForUpdates')>();
+  const old = '2025-01-01T00:00:00.000Z';
+  const published = { '16.9.9': old, '16.9.12': old, '16.14.0': old, '18.0.1': old };
+  return { ...original, fetchReleases: async () => ({ latest: '18.0.1', published }) };
+});
+
 let root: string;
 const uiConfig = () => path.join(root, 'packages', 'ui', 'chromatic.config.json');
 const previous = process.cwd();
@@ -696,6 +704,42 @@ describe('doctor --apply', () => {
       ),
     });
     expect(readFileSync(uiConfig(), 'utf8')).toBe('{}\n');
+  });
+
+  it('exits 2 and applies nothing when it names two choices of one fix', async () => {
+    const packageJson = JSON.stringify({
+      scripts: { 'build-storybook': 'storybook build' },
+      devDependencies: { chromatic: '16.9.9' },
+    });
+    writeFileSync(path.join(root, 'package.json'), packageJson);
+    mkdirSync(path.join(root, 'node_modules', 'chromatic'), { recursive: true });
+    writeFileSync(
+      path.join(root, 'node_modules', 'chromatic', 'package.json'),
+      JSON.stringify({ name: 'chromatic', version: '16.9.9' })
+    );
+    mkdirSync(path.join(root, '.storybook'));
+    writeFileSync(path.join(root, '.storybook', 'main.ts'), 'export default {}\n');
+    writeFileSync(path.join(root, 'chromatic.config.json'), '{}\n');
+    commit();
+    process.chdir(root);
+
+    // onlyChanged.enable is offered too, and isn't applied either.
+    await expect(
+      main([
+        '--apply',
+        'chromatic.update:minor',
+        '--apply',
+        'chromatic.update:major',
+        '--apply',
+        'onlyChanged.enable',
+      ])
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message:
+        "Didn't apply any fixes: chromatic.update:minor and chromatic.update:major are different choices of one fix. Name only the one you want.",
+    });
+    expect(readFileSync(path.join(root, 'package.json'), 'utf8')).toBe(packageJson);
+    expect(readFileSync(path.join(root, 'chromatic.config.json'), 'utf8')).toBe('{}\n');
   });
 
   it('exits 2 and applies nothing when an --apply names no fix', async () => {

@@ -9,6 +9,7 @@ import parseArguments from '../node-src/lib/parseArguments';
 import pkg from '../package.json';
 import {
   appliedIds,
+  conflictingChoicesFailure,
   notOfferedFailure,
   pendingIds,
   skippedFixesMessage,
@@ -196,12 +197,9 @@ export async function main(argv: string[]) {
         relativeOrDot(cwd, target.directory),
         ...ids.flatMap((id) => ['--apply', id]),
       ]);
-    const notOffered = notOfferedFailure(
-      checks,
-      apply,
-      relativeOrDot(cwd, target.directory),
-      applyCommand
-    );
+    const notOffered =
+      conflictingChoicesFailure(checks, apply) ??
+      notOfferedFailure(checks, apply, relativeOrDot(cwd, target.directory), applyCommand);
     // A named fix that's in place or has nothing selected has nothing to apply; then doctor reports.
     const pending = notOffered ? apply : pendingIds(checks, apply);
     const fixing = apply.length === 0 || pending.length > 0 || flags.yes;

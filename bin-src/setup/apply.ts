@@ -102,6 +102,32 @@ export function pendingIds(checks: Check[], apply: string[]) {
 }
 
 /**
+ * The failure for --apply naming two different choices of one fix, such as
+ * chromatic.update:minor and chromatic.update:major. Doctor won't pick one for the caller, so it
+ * applies none of the named fixes. An alias counts as the choice it applies, so chromatic.update
+ * with the choice --yes would pick isn't a conflict.
+ *
+ * @param checks The project's checks before any fix.
+ * @param apply The IDs named with --apply.
+ *
+ * @returns The failure to throw, or undefined when each fix is named with one choice.
+ */
+export function conflictingChoicesFailure(checks: Check[], apply: string[]) {
+  for (const { fix } of checks) {
+    if (!fix?.choices) continue;
+    const named = fixIds(fix).filter((id) => apply.includes(id));
+    const answers = new Set(named.map((id) => (id === fix.alias ? fix.id : id)));
+    if (answers.size > 1) {
+      return new SubcommandFailure(
+        `Didn't apply any fixes: ${named.join(' and ')} are different choices of one fix. Name only the one you want.`,
+        { exitCode: 2 }
+      );
+    }
+  }
+  return undefined;
+}
+
+/**
  * The failure for fixes named with --apply that a project doesn't offer, that aren't already in
  * place, and that don't start with nothing selected. Doctor then applies none of the named fixes,
  * so a run never applies only some of them. For the unseen-file fix, it says how to make the stats
