@@ -135,37 +135,43 @@ describe('applyFixes with choices', () => {
   });
 });
 
+// Like the unseen-file check, a recheck lists what's still unwritten, with the same summary.
+function filePicker() {
+  root = mkdtempSync(path.join(tmpdir(), 'chromatic-pick-'));
+  const file = path.join(root, 'config.json');
+  const written = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []);
+  const fixFor = (files: string[]) => ({
+    summary: `Add ${files.length} files`,
+    edits: [{ file, content: JSON.stringify([...written(), ...files]) }],
+  });
+  const folders = [
+    { folder: 'src', files: ['src/a.scss', 'src/b.scss'], ticked: true },
+    { folder: 'docs', files: ['docs/c.png'], ticked: false },
+  ];
+  const recheck = async (): Promise<Check[]> => {
+    const left = folders
+      .map((f) => ({ ...f, files: f.files.filter((name) => !written().includes(name)) }))
+      .filter((f) => f.files.length > 0);
+    const fix = {
+      summary: 'Add files',
+      edits: fixFor(left.filter((f) => f.ticked).flatMap((f) => f.files)).edits,
+      question: 'Does it read these?',
+      pick: { message: 'Which folders?', folders: left, fixFor },
+    };
+    return left.length > 0 ? [{ group: 'Values', status: 'info', title: 'Unseen', fix }] : [];
+  };
+  return { cwd: root, file, written, recheck };
+}
+
 describe('applyFixes with files to pick', () => {
   it('writes only the folders and files picked, and offers the rest no more', async () => {
-    root = mkdtempSync(path.join(tmpdir(), 'chromatic-pick-'));
-    const file = path.join(root, 'config.json');
-    const written = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []);
-    const fixFor = (files: string[]) => ({
-      summary: `Add ${files.length} files`,
-      edits: [{ file, content: JSON.stringify([...written(), ...files]) }],
-    });
-    const folders = [
-      { folder: 'src', files: ['src/a.scss', 'src/b.scss'], ticked: true },
-      { folder: 'docs', files: ['docs/c.png'], ticked: false },
-    ];
-    // Like the unseen-file check, a recheck lists what's still unwritten, with the same summary.
-    const recheck = async (): Promise<Check[]> => {
-      const left = folders
-        .map((f) => ({ ...f, files: f.files.filter((name) => !written().includes(name)) }))
-        .filter((f) => f.files.length > 0);
-      const fix = {
-        summary: 'Add files',
-        edits: fixFor(left.filter((f) => f.ticked).flatMap((f) => f.files)).edits,
-        question: 'Does it read these?',
-        pick: { message: 'Which folders?', folders: left, fixFor },
-      };
-      return left.length > 0 ? [{ group: 'Values', status: 'info', title: 'Unseen', fix }] : [];
-    };
+    const { cwd, file, written, recheck } = filePicker();
 
-    // The folders start as ticked; the user keeps src, declines the file step, and src is written.
+    // The folders start as ticked; the user keeps src, declines the file step, confirms, and src
+    // is written.
     vi.mocked(clack.multiselect).mockResolvedValueOnce(['src']);
-    vi.mocked(clack.confirm).mockResolvedValueOnce(false);
-    await applyFixes(recheck, { cwd: root, yes: false, terminal: true });
+    vi.mocked(clack.confirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await applyFixes(recheck, { cwd, yes: false, terminal: true });
     expect(clack.multiselect).toHaveBeenCalledWith(
       expect.objectContaining({ initialValues: ['src'] })
     );
@@ -179,8 +185,8 @@ describe('applyFixes with files to pick', () => {
     vi.mocked(clack.multiselect)
       .mockResolvedValueOnce(['src', 'docs'])
       .mockResolvedValueOnce(['src/b.scss', 'docs/c.png']);
-    vi.mocked(clack.confirm).mockResolvedValueOnce(true);
-    await applyFixes(recheck, { cwd: root, yes: false, terminal: true });
+    vi.mocked(clack.confirm).mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+    await applyFixes(recheck, { cwd, yes: false, terminal: true });
     expect(clack.multiselect).toHaveBeenLastCalledWith(
       expect.objectContaining({ initialValues: ['src/a.scss', 'src/b.scss', 'docs/c.png'] })
     );
@@ -194,14 +200,36 @@ describe('applyFixes with files to pick', () => {
       .mockResolvedValueOnce(['src'])
       .mockResolvedValueOnce([]);
     vi.mocked(clack.confirm).mockResolvedValueOnce(true);
-    await applyFixes(recheck, { cwd: root, yes: false, terminal: true });
-    await applyFixes(recheck, { cwd: root, yes: false, terminal: true });
-    await applyFixes(recheck, { cwd: root, yes: true, terminal: false });
+    await applyFixes(recheck, { cwd, yes: false, terminal: true });
+    await applyFixes(recheck, { cwd, yes: false, terminal: true });
+    await applyFixes(recheck, { cwd, yes: true, terminal: false });
     expect(existsSync(file)).toBe(false);
     expect(clack.multiselect).toHaveBeenCalledTimes(6);
     for (const [prompt] of vi.mocked(clack.multiselect).mock.calls) {
       expect(prompt).toMatchObject({ required: false });
     }
+  });
+
+  it('asks once more after the diff, and writes nothing when that is turned down', async () => {
+    const { cwd, file, recheck } = filePicker();
+
+    // Every folder picked, as select-all does, and the file step declined. When the last question
+    // comes, the diff with every picked path is already on screen and nothing is written yet.
+    vi.mocked(clack.note).mockClear();
+    vi.mocked(clack.multiselect).mockResolvedValueOnce(['src', 'docs']);
+    vi.mocked(clack.confirm)
+      .mockResolvedValueOnce(false)
+      .mockImplementationOnce(async () => {
+        const shown = vi.mocked(clack.note).mock.calls.map(([text]) => String(text));
+        for (const name of ['src/a.scss', 'src/b.scss', 'docs/c.png']) {
+          expect(shown.some((text) => text.includes(name))).toBe(true);
+        }
+        expect(existsSync(file)).toBe(false);
+        return false;
+      });
+    await applyFixes(recheck, { cwd, yes: false, terminal: true });
+    expect(clack.confirm).toHaveBeenLastCalledWith({ message: 'Add 3 files?' });
+    expect(existsSync(file)).toBe(false);
   });
 });
 

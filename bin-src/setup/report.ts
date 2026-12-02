@@ -354,7 +354,7 @@ interface ApplyOptions {
 /**
  * Shows a fix's change and asks whether to apply it. For a fix with choices, it shows their
  * warnings and asks which one to apply, or none; for a fix with files to pick, it asks which
- * folders and files. Then it shows the picked fix's change.
+ * folders and files. Then it shows the picked fix's change, and asks again for picked files.
  *
  * @param fix The fix.
  * @param options How to apply, as for applyFixes, where yes applies the fix itself without asking.
@@ -376,8 +376,23 @@ async function chooseFix(
   // A choice turned down isn't offered again when a recheck makes it the fix.
   for (const choice of fix.choices ?? []) skipped.add(choice.fix.summary);
   const chosen = await pickFix(fix, title);
-  if (chosen) showEdits(chosen.summary, chosen.edits, cwd, chosen.secrets, terminal);
-  return chosen;
+  if (!chosen) return undefined;
+  showEdits(chosen.summary, chosen.edits, cwd, chosen.secrets, terminal);
+  return confirmPicked(fix, chosen);
+}
+
+/**
+ * Asks once more, after the diff, before writing picked files, because a picker's select-all is
+ * one key away. A picked choice is the answer already.
+ *
+ * @param fix The fix offered.
+ * @param chosen The fix for what was picked.
+ *
+ * @returns The fix to apply, or undefined.
+ */
+async function confirmPicked(fix: Fix, chosen: Fix) {
+  if (!fix.pick) return chosen;
+  return answered(await clack.confirm({ message: `${chosen.summary}?` })) ? chosen : undefined;
 }
 
 /**
