@@ -1,3 +1,33 @@
+# v18.15.6 (Wed Dec 02 2026)
+
+#### 🐛 Bug Fix
+
+- Bail to a full build when the npm lockfile parser can't resolve a dependency [#1755](https://github.com/chromaui/chromatic-cli/pull/1755) ([@codykaup](https://github.com/codykaup))
+- Don't report a Storybook with no stories as an unknown builder [#1764](https://github.com/chromaui/chromatic-cli/pull/1764) ([@codykaup](https://github.com/codykaup))
+- Require every Vitest story to reach a tracked file, and warn when some don't [#1756](https://github.com/chromaui/chromatic-cli/pull/1756) ([@codykaup](https://github.com/codykaup))
+- Show the git-not-installed error when git is missing [#1763](https://github.com/chromaui/chromatic-cli/pull/1763) ([@codykaup](https://github.com/codykaup))
+- Bump browserslist from 4.28.2 to 4.29.6 [#1776](https://github.com/chromaui/chromatic-cli/pull/1776) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump picomatch and @types/picomatch [#1774](https://github.com/chromaui/chromatic-cli/pull/1774) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump cross-spawn from 7.0.6 to 7.1.0 [#1778](https://github.com/chromaui/chromatic-cli/pull/1778) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump tar from 7.5.13 to 7.5.23 [#1777](https://github.com/chromaui/chromatic-cli/pull/1777) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump js-yaml from 4.1.1 to 4.3.2 [#1775](https://github.com/chromaui/chromatic-cli/pull/1775) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump baseline-browser-mapping from 2.10.21 to 2.11.39 [#1773](https://github.com/chromaui/chromatic-cli/pull/1773) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump tmp from 0.2.5 to 0.2.7 [#1770](https://github.com/chromaui/chromatic-cli/pull/1770) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump @xmldom/xmldom from 0.8.13 to 0.8.15 [#1769](https://github.com/chromaui/chromatic-cli/pull/1769) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump ws and @types/ws [#1768](https://github.com/chromaui/chromatic-cli/pull/1768) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Compare package size against the PR base and quiet Dependabot failures [#1762](https://github.com/chromaui/chromatic-cli/pull/1762) ([@codykaup](https://github.com/codykaup))
+- Report each failed metadata upload to Sentry with its cause [#1743](https://github.com/chromaui/chromatic-cli/pull/1743) ([@codykaup](https://github.com/codykaup))
+- Stop reporting update check failures to Sentry [#1740](https://github.com/chromaui/chromatic-cli/pull/1740) ([@codykaup](https://github.com/codykaup))
+- Let the GitHub Action flush Sentry events before it exits [#1745](https://github.com/chromaui/chromatic-cli/pull/1745) ([@codykaup](https://github.com/codykaup))
+- Show help for -h or --help anywhere instead of starting a build [#1753](https://github.com/chromaui/chromatic-cli/pull/1753) ([@codykaup](https://github.com/codykaup))
+
+#### Authors: 2
+
+- [@dependabot[bot]](https://github.com/dependabot[bot])
+- Cody Kaup ([@codykaup](https://github.com/codykaup))
+
+---
+
 # v18.15.5 (Mon Nov 30 2026)
 
 #### 🐛 Bug Fix
