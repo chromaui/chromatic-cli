@@ -26,7 +26,7 @@ export default defineConfig((options) => [
     shims: true, // Make `import.meta.url` work in CJS output (meow uses it to find package.json)
     target: 'node20', // Lowest supported Node version
     env: {
-      SENTRY_ENVIRONMENT: process.env.CI ? 'production' : 'development',
+      SENTRY_ENVIRONMENT: process.env.SENTRY_RELEASE ? 'production' : 'development',
       SENTRY_RELEASE: process.env.SENTRY_RELEASE || 'development',
       SENTRY_DIST: 'cli',
     },
@@ -51,7 +51,7 @@ export default defineConfig((options) => [
     target: 'node20', // Lowest supported Node version
     external: ['semver'],
     env: {
-      SENTRY_ENVIRONMENT: process.env.CI ? 'production' : 'development',
+      SENTRY_ENVIRONMENT: process.env.SENTRY_RELEASE ? 'production' : 'development',
       SENTRY_RELEASE: process.env.SENTRY_RELEASE || 'development',
       SENTRY_DIST: 'action',
     },

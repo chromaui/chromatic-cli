@@ -142,15 +142,42 @@ function filterBreadcrumb(breadcrumb: Sentry.Breadcrumb) {
   return breadcrumb;
 }
 
+/**
+ * Whether the CLI talks to production Chromatic: the default index, or a `chromatic.com` host.
+ * Staging, dev, PR apps, and local indexes are Chromatic's own test runs.
+ *
+ * @param indexUrl The `CHROMATIC_INDEX_URL` the run uses, if any.
+ *
+ * @returns true for production Chromatic.
+ */
+function isProductionIndex(indexUrl: string | undefined) {
+  // Only an unset variable gets the default index; an empty one is an invalid URL.
+  if (indexUrl === undefined) return true;
+  try {
+    const { hostname } = new URL(indexUrl);
+    return hostname === 'chromatic.com' || hostname.endsWith('.chromatic.com');
+  } catch {
+    // A malformed URL can't reach any index, so its failures are not worth reporting.
+    return false;
+  }
+}
+
+// By default, only release builds (built with `SENTRY_ENVIRONMENT=production`, see tsdown.config.ts)
+// that talk to production Chromatic report. Other runs, such as CI builds of this repo or runs
+// against staging, can opt in with DISABLE_ERROR_MONITORING=false and report as `development`.
+const isCustomerRun =
+  process.env.SENTRY_ENVIRONMENT === 'production' &&
+  isProductionIndex(process.env.CHROMATIC_INDEX_URL);
+
 Sentry.init({
   dsn: 'https://4fa173db2ef3fb073b8ea153a5466d28@o4504181686599680.ingest.us.sentry.io/4507930289373184',
   release: process.env.SENTRY_RELEASE || process.env.npm_package_version,
   dist: process.env.SENTRY_DIST,
   sampleRate: 1,
-  environment: process.env.SENTRY_ENVIRONMENT,
+  environment: isCustomerRun ? 'production' : 'development',
   enabled:
-    process.env.DISABLE_ERROR_MONITORING !== 'true' &&
-    process.env.SENTRY_ENVIRONMENT !== 'development',
+    process.env.DISABLE_ERROR_MONITORING === 'false' ||
+    (process.env.DISABLE_ERROR_MONITORING !== 'true' && isCustomerRun),
   enableTracing: false,
   integrations: [],
   initialScope: {
