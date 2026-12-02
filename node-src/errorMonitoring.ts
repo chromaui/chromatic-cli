@@ -7,6 +7,46 @@ import { TaskFailure } from './lib/setExitCode';
 import { scrubSecrets } from './lib/utilities';
 
 /**
+ * Credentials with a known prefix from GitHub, npm, or Chromatic. Users put them where the CLI can't
+ * know they are secret, such as a build command or an environment variable that ends up in an error
+ * message, so Sentry gets them redacted by their shape. This is a heuristic: the minimum length
+ * (12 characters after the prefix, 20 for `github_pat_`) keeps names such as `npm_config_registry`
+ * intact, but a long name such as `npm_configurationfile` is redacted too. There is no word
+ * boundary before the prefix, so a token that ANSI codes run into, as in `\x1b[1mghp_…`, is still
+ * found.
+ */
+const TOKEN_PATTERN = /(?:gh[opsur]|npm|chpt?)_[A-Za-z0-9]{12,}|github_pat_\w{20,}/g;
+
+const stackFrames = (event: Pick<Sentry.ErrorEvent, 'exception'>) =>
+  (event.exception?.values ?? []).flatMap((exception) => exception.stacktrace?.frames ?? []);
+
+/**
+ * Redact token-shaped strings everywhere in an event except stack frame `filename` and `abs_path`,
+ * the fingerprint, `release`, and `dist`, so a file or name that only looks like a token doesn't
+ * split grouping or break source-map lookup. Sentry's own `**` scrubbing selector leaves these
+ * fields alone too, along with many others this still covers, such as exception values and tags
+ * (see "Wildcards" in https://docs.sentry.io/security-legal-pii/scrubbing/advanced-datascrubbing/).
+ * The CLI only reports stack traces under `exception`, so frames elsewhere are not exempt.
+ *
+ * @param event The event to redact, without `sdkProcessingMetadata`.
+ *
+ * @returns A copy of the event with token-shaped strings replaced.
+ */
+function redactTokens<T extends Omit<Sentry.ErrorEvent, 'sdkProcessingMetadata'>>(event: T): T {
+  const { fingerprint, release, dist, ...rest } = event;
+  const redacted = scrubSecrets(rest, [TOKEN_PATTERN]);
+  // scrubSecrets keeps the event's shape, so the frames line up one to one.
+  const originals = stackFrames(event);
+  for (const [index, frame] of stackFrames(redacted).entries()) {
+    Object.assign(frame, {
+      filename: originals[index].filename,
+      abs_path: originals[index].abs_path,
+    });
+  }
+  return { ...redacted, fingerprint, release, dist } as T;
+}
+
+/**
  * Groups a failed git command by its subcommand and how it failed, rather than by its message.
  * The message holds the full command line and exit code or signal, so Sentry would otherwise open a
  * new issue for every branch name, path, flag, or signal.
@@ -67,15 +107,18 @@ function filterErrorEvent(event: Sentry.ErrorEvent, hint: Sentry.EventHint) {
     }
   }
   // The CLI prints tokens, such as in "Invalid --project-token", and every printed line becomes a
-  // breadcrumb on later events. Users sometimes pass other credentials as tokens, so redact them
-  // in every string value of the event. Leave out `sdkProcessingMetadata`: it holds Sentry's own
-  // scope objects, which have circular references, and the SDK sends only its sampling context.
+  // breadcrumb on later events. Users sometimes pass other credentials as tokens, so redact them,
+  // and anything shaped like a token, in every string value of the event. Leave out
+  // `sdkProcessingMetadata`: it holds Sentry's own scope objects, which have circular references,
+  // and the SDK sends only its sampling context.
   const { sdkProcessingMetadata, ...sent } = event;
-  return Object.assign(event, scrubSecrets(sent, getRedactedSecrets()));
+  return Object.assign(event, redactTokens(scrubSecrets(sent, getRedactedSecrets())));
 }
 
 /**
- * Remove ANSI escape codes from console breadcrumbs, and skip breadcrumbs for empty lines.
+ * Remove ANSI escape codes from console breadcrumbs, skip breadcrumbs for empty lines, and redact
+ * token-shaped strings from messages. Breadcrumb data is redacted in `filterErrorEvent` instead:
+ * here it holds the raw values an integration recorded, which can have circular references.
  *
  * @param breadcrumb A breadcrumb captured by Sentry.
  *
@@ -92,6 +135,9 @@ function filterBreadcrumb(breadcrumb: Sentry.Breadcrumb) {
     if (breadcrumb.message) {
       breadcrumb.message = stripAnsi(breadcrumb.message);
     }
+  }
+  if (breadcrumb.message) {
+    breadcrumb.message = breadcrumb.message.replaceAll(TOKEN_PATTERN, '<redacted>');
   }
   return breadcrumb;
 }
