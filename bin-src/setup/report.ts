@@ -8,7 +8,7 @@ import { type Check, type Fix, fixIds, type Group } from './checks';
 import { lineDiff, maskTokens } from './editPreview';
 import { pickFix } from './fixChoices';
 import { installDependencies, projectInstall } from './install';
-import { answered, color, relativeOrDot } from './shared';
+import { answered, color, relativeOrDot, shellQuote } from './shared';
 
 const GROUP_TITLES: Record<Group, string> = {
   Loading: 'Project',
@@ -73,9 +73,14 @@ export function printChecks(checks: Check[]) {
     const inGroup = checks.filter((c) => c.group === group);
     if (inGroup.length === 0) return [];
     const lines = inGroup.flatMap((check) => {
-      // A no-break space keeps the ID on the same line as "fixable:" when the title wraps.
+      // A no-break space keeps the ID on the same line as "fixable:" when the title wraps. A glob in
+      // an ID is quoted, so a copied ID reaches doctor as it is.
       const fixable = check.fix
-        ? ` ${color.cta(`(fixable:\u00A0${fixIds(check.fix).join(', ')})`)}`
+        ? ` ${color.cta(
+            `(fixable:\u00A0${fixIds(check.fix)
+              .map((id) => shellQuote(id))
+              .join(', ')})`
+          )}`
         : '';
       const [first, ...rest] = wrap(`${check.title}${fixable}`, width - 2);
       const details = check.detail

@@ -2,7 +2,7 @@ import * as clack from '@clack/prompts';
 
 import { SubcommandFailure } from '../subcommandFailure';
 import { type Check, type Fix, fixIds } from './checks';
-import { color } from './shared';
+import { color, shellQuote } from './shared';
 
 /**
  * What to say instead of an --apply command for a fix that starts with nothing selected, such as
@@ -139,7 +139,9 @@ export function notOfferedFailure(
       ...(missing.includes('externals.addUnseen') && statsHint
         ? [`externals.addUnseen needs Storybook's stats file. ${statsHint}`]
         : []),
-      offered.length > 0 ? `It offers ${offered.join(', ')}.` : 'It offers no fixes.',
+      offered.length > 0
+        ? `It offers ${offered.map((id) => shellQuote(id)).join(', ')}.`
+        : 'It offers no fixes.',
       ...(first.length > 0
         ? [
             `Some fixes appear only after another is applied. Apply ${first.join(', ')} first with ${applyCommand(...first)}, then run doctor again to see whether it offers ${missing.join(', ')}.`,

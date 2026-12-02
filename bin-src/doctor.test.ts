@@ -17,6 +17,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { collectChecks, main } from './doctor';
 
+vi.mock('@clack/prompts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@clack/prompts')>();
+  return { ...original, note: vi.fn(original.note) };
+});
+
 let root: string;
 const uiConfig = () => path.join(root, 'packages', 'ui', 'chromatic.config.json');
 const previous = process.cwd();
@@ -617,8 +622,15 @@ describe('doctor --apply', () => {
     config({ onlyChanged: true, untraced: ['src/*.css'], externals: ['lib/*.css'] });
     commit();
     process.chdir(root);
+    vi.mocked(clack.note).mockClear();
 
     await applyToUi('untraced.retarget:src/*.css', 'externals.retarget:lib/*.css');
+    // Quoted, so a copied ID reaches doctor as it is instead of a shell expanding its glob.
+    const report = vi
+      .mocked(clack.note)
+      .mock.calls.map(([text]) => stripVTControlCharacters(String(text)).replaceAll('\u00A0', ' '))
+      .join('\n');
+    expect(report).toContain("(fixable: 'untraced.retarget:src/*.css')");
     expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toEqual({
       onlyChanged: true,
       untraced: ['packages/ui/src/*.css'],
@@ -634,7 +646,7 @@ describe('doctor --apply', () => {
     await expect(applyToUi('untraced.retarget:src/*.css')).rejects.toMatchObject({
       exitCode: 2,
       message: expect.stringMatching(
-        /doesn't offer untraced\.retarget:src\/\*\.css\. It offers .*untraced\.retarget:lib\/\*\.css/
+        /doesn't offer untraced\.retarget:src\/\*\.css\. It offers .*'untraced\.retarget:lib\/\*\.css'/
       ),
     });
   });

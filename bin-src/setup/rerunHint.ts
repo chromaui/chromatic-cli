@@ -1,6 +1,4 @@
-// Quotes an argument for a POSIX shell when it needs it.
-const shellQuote = (argument: string) =>
-  /^[\w@%+=:,./-]+$/.test(argument) ? argument : `'${argument.replaceAll("'", String.raw`'\''`)}'`;
+import { shellQuote } from './shared';
 
 // Long flags the rerun command leaves out, with dashes dropped (the parser also takes camelCase,
 // such as --projectToken), and whether each takes a value: doctor's own flags, which the command
