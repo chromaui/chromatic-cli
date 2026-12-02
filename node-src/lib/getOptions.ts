@@ -160,11 +160,6 @@ export const getPartialOptions = (ctx: InitialContext): Partial<Options> => {
     storybookBuildDir: takeLast(flags.storybookBuildDir),
     storybookBaseDir: flags.storybookBaseDir,
     storybookConfigDir: flags.storybookConfigDir,
-    // We should rename this flag so it makes more sense in E2E contexts
-    storybookLogFile:
-      flags.playwright || flags.cypress || flags.vitest
-        ? defaultUnlessSet(flags.storybookLogFile, DEFAULT_E2E_LOG_FILE)
-        : defaultUnlessSet(flags.storybookLogFile, DEFAULT_STORYBOOK_LOG_FILE),
 
     ownerName: branchOwner || repositoryOwner,
     repositorySlug: flags.repositorySlug,
@@ -190,13 +185,22 @@ export const getPartialOptions = (ctx: InitialContext): Partial<Options> => {
     logFile: defaultUnlessSetOrFalse(logFile, DEFAULT_LOG_FILE),
     diagnosticsFile: defaultUnlessSetOrFalse(diagnosticsFile, DEFAULT_DIAGNOSTICS_FILE),
     junitReport: defaultUnlessSetOrFalse(junitReport, DEFAULT_REPORT_FILE),
-    storybookLogFile: defaultUnlessSetOrFalse(storybookLogFile, DEFAULT_STORYBOOK_LOG_FILE),
   });
 
   const partialOptions: Partial<Options> = {
     ...defaultOptions,
     ...configurationOptions,
     ...optionsFromFlags,
+    // Use the flag when it's passed, otherwise the config file. False keeps no log; true, empty or
+    // absent logs to the default file. Options types this as a string, but both the config file and
+    // `--no-storybook-log-file` can set false.
+    // We should rename this flag so it makes more sense in E2E contexts
+    storybookLogFile: defaultUnlessSet(
+      flags.storybookLogFile ?? (storybookLogFile as Options['storybookLogFile']),
+      flags.playwright || flags.cypress || flags.vitest
+        ? DEFAULT_E2E_LOG_FILE
+        : DEFAULT_STORYBOOK_LOG_FILE
+    ),
     ...extraOptions,
 
     // This option is sort of weird

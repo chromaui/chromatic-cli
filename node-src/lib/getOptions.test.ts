@@ -195,6 +195,23 @@ describe('getOptions', () => {
     });
   });
 
+  it.each([
+    [[], 'config.log', 'config.log'],
+    [[], false, false],
+    [[], true, 'build-storybook.log'],
+    [['--playwright'], true, 'build-archive.log'],
+    [['--playwright'], false, false],
+    [['--storybook-log-file', 'flag.log'], 'config.log', 'flag.log'],
+    [['--storybook-log-file', 'flag.log'], false, 'flag.log'],
+    [['--no-storybook-log-file'], 'config.log', false],
+  ])(
+    'with %j and storybookLogFile %j in configuration, logs to %j',
+    (argv, configured, expected) => {
+      const ctx = { ...getContext(argv), configuration: { storybookLogFile: configured } };
+      expect(getOptions(ctx).storybookLogFile).toBe(expected);
+    }
+  );
+
   it('allows you to set options with extraOptions', async () => {
     expect(
       getOptions({ ...getContext([]), extraOptions: { projectToken: 'extra-token' } })
