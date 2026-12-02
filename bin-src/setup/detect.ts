@@ -102,8 +102,16 @@ export function findTestConfig(framework: TestFramework, directory: string, gitR
  *
  * @returns True when it's a folder.
  */
-export const isDirectory = (folder: string) =>
-  !!statSync(folder, { throwIfNoEntry: false })?.isDirectory();
+export function isDirectory(folder: string) {
+  try {
+    return !!statSync(folder, { throwIfNoEntry: false })?.isDirectory();
+  } catch (err) {
+    // Early Node 22 releases, such as 22.0.0, throw ENOTDIR for a path under a file. Other errors,
+    // such as EACCES, mean something is there that doctor can't read, so they still stop it.
+    if ((err as NodeJS.ErrnoException).code === 'ENOTDIR') return false;
+    throw err;
+  }
+}
 
 /**
  * The nearest folder above a project where its tests or Storybook run, such as a repo-root
