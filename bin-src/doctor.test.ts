@@ -619,12 +619,12 @@ describe('doctor --apply', () => {
     // Globs match from the repository root, so these match nothing until they name packages/ui.
     // They need TurboSnap on.
     const config = (json: object) => writeFileSync(uiConfig(), JSON.stringify(json));
-    config({ onlyChanged: true, untraced: ['src/*.css'], externals: ['lib/*.css'] });
+    config({ onlyChanged: true, untraced: ['src/*.css'], externals: ['./lib/*.css'] });
     commit();
     process.chdir(root);
     vi.mocked(clack.note).mockClear();
 
-    await applyToUi('untraced.retarget:src/*.css', 'externals.retarget:lib/*.css');
+    await applyToUi('untraced.retarget:src/*.css', 'externals.retarget:./lib/*.css');
     // Quoted, so a copied ID reaches doctor as it is instead of a shell expanding its glob.
     const report = vi
       .mocked(clack.note)
@@ -637,8 +637,31 @@ describe('doctor --apply', () => {
       externals: ['packages/ui/lib/*.css'],
     });
     await expect(
-      applyToUi('untraced.retarget:src/*.css', 'externals.retarget:lib/*.css')
+      applyToUi('untraced.retarget:src/*.css', 'externals.retarget:./lib/*.css')
     ).resolves.toBeUndefined();
+
+    // *.css is a shorter path of packages/ui/src/*.css, but doctor would have suggested **/*.css,
+    // which matches in two folders, so that retarget isn't in place and nothing else applies.
+    config({ onlyChanged: 'true', untraced: ['packages/ui/src/*.css'] });
+    commit();
+    await expect(
+      applyToUi('onlyChanged.setBoolean', 'untraced.retarget:*.css')
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining("doesn't offer untraced.retarget:*.css"),
+    });
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8')).onlyChanged).toBe('true');
+
+    // Once src/*.css matches files of its own, doctor wouldn't have retargeted it, so it isn't in
+    // place either.
+    mkdirSync(path.join(root, 'src'));
+    writeFileSync(path.join(root, 'src', 'b.css'), '');
+    commit();
+    await expect(
+      applyToUi('onlyChanged.setBoolean', 'untraced.retarget:src/*.css')
+    ).rejects.toMatchObject({ exitCode: 2 });
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8')).onlyChanged).toBe('true');
+    rmSync(path.join(root, 'src'), { recursive: true });
 
     // Another untraced glob that matches nothing makes the old one unknown again.
     config({ onlyChanged: true, untraced: ['packages/ui/src/*.css', 'lib/*.css'] });

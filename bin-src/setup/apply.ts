@@ -49,10 +49,6 @@ export function appliedIds(argv: string[], apply: unknown[] = []) {
   return ids;
 }
 
-// Whether an in-place entry covers an ID; one ending in :* covers every value, such as a glob.
-const covers = (entry: string, id: string) =>
-  entry === id || (entry.endsWith(':*') && id.startsWith(entry.slice(0, -1)));
-
 /**
  * The fixes named with --apply whose change is already in place, such as TurboSnap once it's on.
  * They aren't offered, but naming one again applies nothing and doesn't fail.
@@ -64,8 +60,8 @@ const covers = (entry: string, id: string) =>
  */
 function inPlaceIds(checks: Check[], apply: string[]) {
   const offered = new Set(checks.flatMap((c) => (c.fix ? fixIds(c.fix) : [])));
-  const inPlace = checks.flatMap((c) => c.inPlace ?? []);
-  return apply.filter((id) => !offered.has(id) && inPlace.some((entry) => covers(entry, id)));
+  const inPlace = new Set(checks.flatMap((c) => c.inPlace ?? []));
+  return apply.filter((id) => !offered.has(id) && inPlace.has(id));
 }
 
 /**

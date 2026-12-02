@@ -1,5 +1,5 @@
 import type { Check } from './checks';
-import { configFix, DoctorInput, globSuggestions } from './doctorInput';
+import { configFix, DoctorInput, globSuggestions, retargetCandidates } from './doctorInput';
 import { relativeOrDot } from './shared';
 
 /**
@@ -14,7 +14,7 @@ export function globChecks(input: DoctorInput): Check[] {
   const checks: Check[] = [];
   for (const key of ['untraced', 'externals'] as const) {
     const globs = input.options[key] ?? [];
-    // With every glob matching, any retarget of this key is in place, such as one already applied.
+    // With every glob matching, a retarget doctor would have made to one of them is in place.
     const matching = globs.every((glob) => (input.globMatches.get(glob) ?? 0) > 0);
     for (const glob of globs) {
       const count = input.globMatches.get(glob) ?? 0;
@@ -24,13 +24,32 @@ export function globChecks(input: DoctorInput): Check[] {
               group: 'Values',
               status: 'pass',
               title: `${key} ${glob} matches ${count} file${count === 1 ? '' : 's'}`,
-              ...(matching && { inPlace: [`${key}.retarget:*`] }),
+              ...(matching && {
+                inPlace: retargetedTo(input, glob).map((g) => `${key}.retarget:${g}`),
+              }),
             }
           : unmatchedGlobCheck(input, key, glob)
       );
     }
   }
   return checks;
+}
+
+/**
+ * The globs doctor would have retargeted to this one: those that match nothing and whose
+ * suggestion, as unmatchedGlobCheck offers it, is this glob.
+ *
+ * @param input What doctor read.
+ * @param glob A glob that matches files.
+ *
+ * @returns The globs.
+ */
+function retargetedTo(input: DoctorInput, glob: string) {
+  return retargetCandidates(glob).filter((old) => {
+    if ((input.globMatches.get(old) ?? 0) > 0) return false;
+    const suggestion = globSuggestion(input, old);
+    return suggestion?.glob === glob && !suggestion.folders;
+  });
 }
 
 /**

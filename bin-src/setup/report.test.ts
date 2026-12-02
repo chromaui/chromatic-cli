@@ -267,13 +267,14 @@ describe('a fix that starts with nothing selected', () => {
 });
 
 describe('pendingIds', () => {
-  it('counts a fix as in place when a check names it, or a :* entry covers its value', () => {
+  it('counts a fix as in place only when a check names that exact ID', () => {
     const checks: Check[] = [
       {
         group: 'Values',
         status: 'pass',
-        title: 'Every untraced glob matches',
-        inPlace: ['onlyChanged.enable', 'untraced.retarget:*'],
+        title: 'untraced packages/ui/src/*.css matches 2 files',
+        // An old glob can be * itself, which is a value, not a pattern for other IDs.
+        inPlace: ['onlyChanged.enable', 'untraced.retarget:src/*.css', 'untraced.retarget:*'],
       },
     ];
     const info = vi.spyOn(clack.log, 'info').mockClear();
@@ -281,13 +282,13 @@ describe('pendingIds', () => {
       pendingIds(checks, [
         'onlyChanged.enable',
         'untraced.retarget:src/*.css',
-        // Neither shares the :* entry's key: another key, and a longer one with the same start.
-        'externals.retarget:src/*.css',
-        'untraced.retargetExtra:src/*.css',
+        'untraced.retarget:*',
+        // Another glob of the same kind, which doctor can't confirm it retargeted.
+        'untraced.retarget:lib/*.css',
       ])
-    ).toEqual(['externals.retarget:src/*.css', 'untraced.retargetExtra:src/*.css']);
+    ).toEqual(['untraced.retarget:lib/*.css']);
     expect(info).toHaveBeenCalledWith(
-      "Already in place, so there's nothing to apply: onlyChanged.enable, untraced.retarget:src/*.css"
+      "Already in place, so there's nothing to apply: onlyChanged.enable, untraced.retarget:src/*.css, untraced.retarget:*"
     );
   });
 });

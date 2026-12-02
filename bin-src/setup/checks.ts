@@ -99,8 +99,7 @@ export interface Check {
   fix?: Fix;
   /**
    * IDs of fixes whose change is already in place here, such as onlyChanged.enable once TurboSnap
-   * is on. --apply naming one again applies nothing and doesn't fail. An ID ending in :* covers
-   * every value, such as untraced.retarget:* once every untraced glob matches.
+   * is on. --apply naming one again applies nothing and doesn't fail.
    */
   inPlace?: string[];
   /** How to make the stats file this check needs, which the unseen-file fix needs too. */

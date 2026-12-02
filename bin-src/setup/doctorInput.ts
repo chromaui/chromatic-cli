@@ -263,8 +263,27 @@ export function globSuggestions(glob: string, prefix: string) {
 }
 
 /**
- * Counts the repository files each untraced and externals glob, and each suggestion for it,
- * matches, the way TurboSnap matches them, in one pass over the repository.
+ * The globs doctor may have retargeted to this one. A retarget puts a folder in front of the glob,
+ * either the project's or the one folder all its matches are in, so they're its shorter paths, as
+ * written or with ./ in front. Whether doctor would have suggested this glob for one is up to the
+ * glob checks.
+ *
+ * @param glob A glob that matches files.
+ *
+ * @returns The globs.
+ */
+export function retargetCandidates(glob: string) {
+  const parts = glob.split('/');
+  return parts.slice(1).flatMap((_, index) => {
+    const shorter = parts.slice(index + 1).join('/');
+    return [shorter, `./${shorter}`];
+  });
+}
+
+/**
+ * Counts the repository files each untraced and externals glob, each glob it may have been
+ * retargeted from, and each suggestion for those, matches, the way TurboSnap matches them, in one
+ * pass over the repository.
  *
  * @param gitRoot Absolute repository root, if in a git repository.
  * @param cwd Working directory Chromatic runs from.
@@ -274,10 +293,11 @@ export function globSuggestions(glob: string, prefix: string) {
  */
 async function countGlobMatches(gitRoot: string | undefined, cwd: string, options: CheckedOptions) {
   const prefix = gitRoot ? relativeOrDot(gitRoot, cwd) : '.';
-  const globs = [...(options.untraced ?? []), ...(options.externals ?? [])].flatMap((glob) => [
-    glob,
-    ...globSuggestions(glob, prefix),
-  ]);
+  // A matching glob's retarget candidates too, with their suggestions, so a rerun of a retarget
+  // can check that doctor would have offered it.
+  const globs = [...(options.untraced ?? []), ...(options.externals ?? [])]
+    .flatMap((glob) => [glob, ...retargetCandidates(glob)])
+    .flatMap((glob) => [glob, ...globSuggestions(glob, prefix)]);
   const counts = new Map(globs.map((glob) => [glob, 0]));
   const folders = new Map<string, Set<string>>();
   if (!gitRoot || globs.length === 0) return { globMatches: counts, globFolders: folders };
