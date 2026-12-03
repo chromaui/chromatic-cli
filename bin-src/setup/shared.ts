@@ -63,35 +63,39 @@ export function git(args: string[], cwd: string) {
 }
 
 /**
- * Calls visit with each file in the repository that git doesn't ignore, tracked or not, relative
- * to the root. Reads git's output as it streams, so a large repository's file list never sits in
- * memory at once.
+ * Calls visit with each record git prints, split on NUL. Reads git's output as it streams, so a
+ * large repository's output never sits in memory at once.
  *
- * @param gitRoot Absolute repository root.
- * @param visit Called once per file.
+ * @param cwd Where git runs.
+ * @param args git's arguments.
+ * @param visit Called once per record, including the text after the last NUL.
  *
- * @returns A promise that settles when git has listed every file, and rejects when git fails.
+ * @returns A promise that settles when git has finished, and rejects when git fails.
  */
-export function forEachRepoFile(gitRoot: string, visit: (file: string) => void) {
+export function forEachGitRecord(cwd: string, args: string[], visit: (record: string) => void) {
   return new Promise<void>((resolve, reject) => {
-    // -z ends each path with a NUL and leaves non-ASCII paths unquoted.
-    const child = spawn('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-      cwd: gitRoot,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
+    const child = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
     let partial = '';
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
-      const paths = (partial + chunk).split('\0');
-      partial = paths.pop() ?? '';
-      for (const file of paths) visit(file);
+      const records = (partial + chunk).split('\0');
+      partial = records.pop() ?? '';
+      for (const record of records) visit(record);
     });
     child.on('error', reject);
-    child.on('close', (code) =>
-      code === 0 ? resolve() : reject(new Error(`git ls-files failed in ${gitRoot}`))
-    );
+    child.on('close', (code) => {
+      if (code !== 0) return reject(new Error(`git ${args.join(' ')} failed in ${cwd}`));
+      if (partial) visit(partial);
+      resolve();
+    });
   });
 }
+
+// Each file in the repository that git doesn't ignore, tracked or not, relative to the root. -z
+// ends each path with a NUL and leaves non-ASCII paths unquoted.
+const LS_FILES = ['ls-files', '-z', '--cached', '--others', '--exclude-standard'];
+export const forEachRepoFile = (gitRoot: string, visit: (file: string) => void) =>
+  forEachGitRecord(gitRoot, LS_FILES, visit);
 
 /**
  * The edits that save a project token in a .env and keep git from committing it, or why that isn't
