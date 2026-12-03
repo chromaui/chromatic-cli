@@ -103,6 +103,7 @@ const buildInput = (overrides: Partial<GitInfoInput> = {}): GitInfoInput => ({
   isLocalBuild: false,
   skip: false,
   onlyChanged: false,
+  turboSnapByDefault: false,
   ...overrides,
 });
 
@@ -163,6 +164,39 @@ describe('gatherGitInfo', () => {
     expectKind(result, 'continue');
     expect(result.output.git.changedFiles).toEqual(['styles/main.scss', 'lib/utils.js']);
     expect(result.output.git.replacementBuildIds).toEqual([]);
+  });
+
+  it('marks TurboSnap that is on only by default', async () => {
+    getBaselineBuilds.mockResolvedValue([{ commit: '012qwes' } as any]);
+    getChangedFilesWithReplacement.mockResolvedValue({ changedFiles: ['lib/utils.js'] });
+
+    const byDefault = await gatherGitInfo(
+      buildDeps(),
+      buildInput({ onlyChanged: true, turboSnapByDefault: true })
+    );
+    const explicit = await gatherGitInfo(buildDeps(), buildInput({ onlyChanged: true }));
+
+    expectKind(byDefault, 'continue');
+    expectKind(explicit, 'continue');
+    expect(byDefault.output.turboSnap).toMatchObject({ byDefault: true });
+    expect(explicit.output.turboSnap?.byDefault).toBeUndefined();
+  });
+
+  it('turns TurboSnap off for the build when the baseline lookup fails and it is on only by default', async () => {
+    getBaselineBuilds.mockRejectedValue(new Error('index unavailable'));
+    const warnings = new TestLogger();
+
+    const byDefault = await gatherGitInfo(
+      buildDeps({ log: warnings }),
+      buildInput({ onlyChanged: true, turboSnapByDefault: true })
+    );
+    expectKind(byDefault, 'continue');
+    expect(byDefault.output.turboSnap).toBeUndefined();
+    expect(warnings.warn).toHaveBeenCalledTimes(1);
+    expect(warnings.warn).toHaveBeenCalledWith(expect.stringContaining('index unavailable'));
+    await expect(gatherGitInfo(buildDeps(), buildInput({ onlyChanged: true }))).rejects.toThrow(
+      'index unavailable'
+    );
   });
 
   it('sets changedFiles on a branch name containing a slash', async () => {
@@ -612,7 +646,23 @@ describe('extractGitInfoInput', () => {
       onlyChanged: false,
       externals: ['foo'],
       untraced: ['bar'],
+      turboSnapByDefault: false,
     });
+  });
+
+  it.each([
+    [{}, true, true],
+    [{ onlyChanged: 'feature/*' }, 'feature/*', false],
+    [{ onlyStoryFiles: ['src/Button.stories.tsx'] }, false, true],
+    [{ onlyStoryNames: ['Button/Primary'] }, false, true],
+    [{ playwright: true }, false, true],
+    [{ cypress: true }, false, true],
+    [{ vitest: true }, false, true],
+    [{ vitest: true, onlyChanged: true }, true, false],
+  ])('turns TurboSnap on by default for %o', (options, onlyChanged, turboSnapByDefault) => {
+    const input = extractGitInfoInput({ runtime: {}, options } as any);
+
+    expect(input).toMatchObject({ onlyChanged, turboSnapByDefault });
   });
 });
 

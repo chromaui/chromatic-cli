@@ -62,29 +62,29 @@ const MAIN_OPTIONS: [heading: string, options: OptionSpec[]][] = [
     [
       [
         '--only-changed [branch]',
-        'Enables TurboSnap: Only run stories potentially affected by files changed since the baseline build. Only for [branch], if specified. Globs are supported via picomatch. For all other snapshots, TurboSnap will copy the baselines from the previous commit.',
+        'TurboSnap, on by default: Only run stories potentially affected by files changed since the baseline build. Only for [branch], if specified. Globs are supported via picomatch. For all other snapshots, TurboSnap will copy the baselines from the previous commit. Turn it off with --no-only-changed.',
       ],
       [
         '--externals <filepath>',
-        'Disable TurboSnap when any of these files have changed since the baseline build. Globs are supported via picomatch. This flag can be specified multiple times. Requires --only-changed.',
+        'Disable TurboSnap when any of these files have changed since the baseline build. Globs are supported via picomatch. This flag can be specified multiple times. Not with --no-only-changed.',
         { repeatable: true },
       ],
       [
         '--untraced <filepath>',
-        'Disregard these files and their dependencies when tracing dependent stories for TurboSnap. Globs are supported via picomatch. This flag can be specified multiple times. Requires --only-changed.',
+        'Disregard these files and their dependencies when tracing dependent stories for TurboSnap. Globs are supported via picomatch. This flag can be specified multiple times. Not with --no-only-changed.',
         { repeatable: true },
       ],
       [
         '--storybook-base-dir <dirname>',
-        'Relative path from repository root to Storybook project root. Use with --only-changed and --storybook-build-dir when running Chromatic from a different directory than your Storybook.',
+        'Relative path from repository root to Storybook project root. Use with --storybook-build-dir when running Chromatic from a different directory than your Storybook.',
       ],
       [
         '--storybook-config-dir <dirname>',
-        "Relative path from where you run Chromatic to your Storybook config directory ('.storybook'). Use with --only-changed and --storybook-build-dir when using a custom --config-dir (-c) flag for Storybook. [.storybook]",
+        "Relative path from where you run Chromatic to your Storybook config directory ('.storybook'). Use with --storybook-build-dir when using a custom --config-dir (-c) flag for Storybook. [.storybook]",
       ],
       [
         '--trace-changed [mode]',
-        'Print dependency trace for changed files to potentially affected story files. Set to "expanded" to list individual modules. Requires --only-changed.',
+        'Print dependency trace for changed files to potentially affected story files. Set to "expanded" to list individual modules. Not with --no-only-changed.',
       ],
     ],
   ],

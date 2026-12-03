@@ -23,6 +23,7 @@ import {
 import { getHasRouter } from '../lib/getHasRouter';
 import matchesBranch from '../lib/matchesBranch';
 import { exitCodes, setExitCode } from '../lib/setExitCode';
+import { resolveOnlyChanged } from '../lib/turbosnap/onlyChanged';
 import { captureBailException } from '../lib/turbosnap/v1/captureBailException';
 import { classifyInvalidChangedFilesDetail } from '../lib/turbosnap/v1/classifyBailDetail';
 import { isPackageMetadataFile, matchesFile } from '../lib/utilities';
@@ -41,8 +42,10 @@ import replacedBuild from '../ui/messages/info/replacedBuild';
 import externalsChanged from '../ui/messages/warnings/externalsChanged';
 import invalidChangedFiles from '../ui/messages/warnings/invalidChangedFiles';
 import isRebuild from '../ui/messages/warnings/isRebuild';
+import turboSnapOffByDefault from '../ui/messages/warnings/turboSnapOffByDefault';
 import undefinedBranchOwner from '../ui/messages/warnings/undefinedBranchOwner';
 import { skipFailed, skippingBuild } from '../ui/tasks/gitInfo';
+import { testType } from '../ui/tasks/utilities';
 
 export type GitInfoDeps = Pick<
   Deps,
@@ -60,6 +63,8 @@ export interface GitInfoInput {
   skip: boolean | string;
   ignoreLastBuildOnBranch?: string;
   onlyChanged: boolean | string;
+  // Whether onlyChanged is on only because the user left it unset.
+  turboSnapByDefault: boolean;
   externals?: string[];
   untraced?: string[];
 }
@@ -158,6 +163,7 @@ export async function gatherGitInfo(
     skip,
     ignoreLastBuildOnBranch,
     onlyChanged,
+    turboSnapByDefault,
     externals,
     untraced,
   } = input;
@@ -322,7 +328,9 @@ export async function gatherGitInfo(
     }
   }
 
-  const turboSnap: TurboSnap | undefined = git.matchesBranch(onlyChanged) ? {} : undefined;
+  const turboSnap: TurboSnap | undefined = git.matchesBranch(onlyChanged)
+    ? { ...(turboSnapByDefault && { byDefault: true }) }
+    : undefined;
   let build: BaselineBuild | undefined;
 
   // Retrieve a list of changed file paths since the actual baseline commit(s), which will be used
@@ -364,10 +372,26 @@ export async function gatherGitInfo(
       };
     }
 
-    const baselineBuilds = await getBaselineBuilds(
-      { options, client },
-      { branch, parentCommits, git }
-    );
+    let baselineBuilds: BaselineBuild[];
+    try {
+      baselineBuilds = await getBaselineBuilds({ options, client }, { branch, parentCommits, git });
+    } catch (err) {
+      // A build that didn't ask for TurboSnap captures everything instead of failing.
+      if (!turboSnap.byDefault) throw err;
+      log.warn(turboSnapOffByDefault({ reason: err.message, testType: testType(deps) }));
+      return {
+        kind: 'continue',
+        output: {
+          git,
+          projectMetadata,
+          isOnboarding,
+          turboSnap: undefined,
+          build,
+          setForceRebuild: isOnboarding,
+          rebuildForBuildId,
+        },
+      };
+    }
     git.baselineCommits = baselineBuilds.map((build) => build.commit);
     log.debug(`Found baselineCommits: ${git.baselineCommits.join(', ')}`);
 
@@ -479,7 +503,8 @@ export const extractGitInfoInput = (ctx: Context): GitInfoInput => ({
   isLocalBuild: ctx.options.isLocalBuild,
   skip: ctx.options.skip,
   ignoreLastBuildOnBranch: ctx.options.ignoreLastBuildOnBranch,
-  onlyChanged: ctx.options.onlyChanged,
+  onlyChanged: resolveOnlyChanged(ctx.options),
+  turboSnapByDefault: ctx.options.onlyChanged === undefined,
   externals: ctx.options.externals,
   untraced: ctx.options.untraced,
 });

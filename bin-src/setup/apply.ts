@@ -42,7 +42,7 @@ export function appliedIds(argv: string[], apply: unknown[] = []) {
   const ids = apply.filter((id): id is string => typeof id === 'string' && id.trim() !== '');
   if (ids.length < Math.max(named, apply.length)) {
     throw new SubcommandFailure(
-      '--apply needs the ID of a fix, such as --apply onlyChanged.enable. The report shows each fixable item with its ID.',
+      '--apply needs the ID of a fix, such as --apply buildScript.add. The report shows each fixable item with its ID.',
       { exitCode: 2 }
     );
   }
@@ -50,7 +50,7 @@ export function appliedIds(argv: string[], apply: unknown[] = []) {
 }
 
 /**
- * The fixes named with --apply whose change is already in place, such as TurboSnap once it's on.
+ * The fixes named with --apply whose change is already in place, such as the build script once it exists.
  * They aren't offered, but naming one again applies nothing and doesn't fail.
  *
  * @param checks The project's checks.
@@ -132,7 +132,7 @@ export function conflictingChoicesFailure(checks: Check[], apply: string[]) {
  * place, and that don't start with nothing selected. Doctor then applies none of the named fixes,
  * so a run never applies only some of them. For the unseen-file fix, it says how to make the stats
  * file that fix needs when there's none. A fix can appear only once another
- * is applied, such as TurboSnap once storybookConfigDir finds the Storybook, so when other named
+ * is applied, such as the build script once storybookConfigDir finds the Storybook, so when other named
  * fixes are offered, it says to apply those first and run doctor again.
  *
  * @param checks The project's checks before any fix.
@@ -175,8 +175,8 @@ export function notOfferedFailure(
 }
 
 /**
- * What to print after --apply when the applied fixes made other fixes available, such as TurboSnap
- * once storybookConfigDir finds the Storybook: each new fix with the command that applies it.
+ * What to print after --apply when the applied fixes made other fixes available, such as the build
+ * script once storybookConfigDir finds the Storybook: each new fix with the command that applies it.
  *
  * @param before The project's checks before the fixes.
  * @param after The project's checks after them.

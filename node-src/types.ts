@@ -83,7 +83,8 @@ export interface Options extends Omit<Configuration, 'gitTimeout'> {
   persistLogFile?: boolean;
   logLevel?: Flags['logLevel'];
   logPrefix?: Flags['logPrefix'];
-  onlyChanged: boolean | string;
+  // Unset turns TurboSnap on by default; see resolveOnlyChanged.
+  onlyChanged?: boolean | string;
   onlyStoryFiles: Flags['onlyStoryFiles'];
   onlyStoryNames: Flags['onlyStoryNames'];
   untraced: Flags['untraced'];
@@ -705,6 +706,9 @@ export interface UntracedFile {
 
 export interface TurboSnap {
   unavailable?: boolean;
+  // True when TurboSnap is on because the user left onlyChanged unset. Then a TurboSnap failure that
+  // would fail the build turns it off for the build instead, and it stays quiet where it's unavailable.
+  byDefault?: boolean;
   rootPath?: string;
   baseDir?: string;
   storybookDir?: string;
