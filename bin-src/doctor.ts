@@ -12,6 +12,7 @@ import parseArguments from '../node-src/lib/parseArguments';
 import type { Flags } from '../node-src/types';
 import pkg from '../package.json';
 import { Check, runChecks } from './setup/checks';
+import { readCliVersions } from './setup/cliVersion';
 import {
   describeProject,
   findProjects,
@@ -23,7 +24,8 @@ import {
 } from './setup/detect';
 import { loadDoctorInput } from './setup/doctorInput';
 import { previewReachChecks } from './setup/previewReach';
-import { applyFixes, doctorCommand, printChecks, skillsHint, summarize } from './setup/report';
+import { applyFixes, printChecks, skillsHint, summarize } from './setup/report';
+import { doctorCommand } from './setup/rerunHint';
 import { answered, color, git, readJson, relativeOrDot } from './setup/shared';
 import { SubcommandFailure } from './subcommandFailure';
 
@@ -36,8 +38,8 @@ const hasConfigFile = (directory: string) =>
  *
  * @param cwd Directory Chromatic runs from.
  * @param argv Arguments for the main command's parser; flags win over the config file.
- * @param withPreviewReach Whether to add what the Storybook preview reaches, which only doctor
- * shows, not init's closing check.
+ * @param withPreviewReach Whether to add the checks only doctor shows, not init's closing check:
+ * what the Storybook preview reaches, and the installed chromatic against the latest release.
  *
  * @returns The check results.
  */
@@ -57,10 +59,14 @@ export async function collectChecks(cwd: string, argv: string[] = [], withPrevie
       argv,
       flags,
     });
+    if (withPreviewReach) {
+      // Like a build, read a Yarn Plug'n'Play project's packages through its runtime.
+      allowPnpRuntime();
+      // Only doctor looks up the latest release, so init's closing check makes no network call.
+      doctorInput.cliVersions = await readCliVersions(doctorInput);
+    }
     const checks = runChecks(doctorInput, configError, optionsError);
     if (!withPreviewReach || configError || optionsError) return checks;
-    // Like a build, read a Yarn Plug'n'Play project's packages through its runtime.
-    allowPnpRuntime();
     return [...checks, ...(await previewReachChecks(doctorInput))];
   } finally {
     process.chdir(previous);
@@ -315,7 +321,12 @@ export async function main(argv: string[]) {
       --fix               Offer to fix what can be fixed, one change at a time.
                           Without a terminal (in CI), fixes are listed, not applied.
       --yes, -y           With --fix, apply every fix without asking, except fixes that
-                          ask how your CI runs Chromatic, which need a terminal.
+                          ask how your CI runs Chromatic or whether to update chromatic to a
+                          new major version, which need a terminal. When chromatic is behind,
+                          it updates to the newest release in the installed major.
+
+    Doctor also asks your npm registry for the latest chromatic release, to show how far behind
+    the installed one is; --skip-update-check skips that.
 
     Every option chromatic takes, such as --config-file, --only-changed or --build-command, is
     read the same way as in a build, and flags win over the config file.
@@ -423,7 +434,7 @@ export async function main(argv: string[]) {
   }
   if (skippedFixes) {
     clack.log.warn(
-      `Didn't apply fixes: there's no terminal to confirm them (CI or piped input).\nRun ${color.cta(doctorCommand(hintArgv, ['--fix', '--yes']))} to apply them${questions ? ', except the ones that ask how your CI runs Chromatic, which need a terminal' : ''}.`
+      `Didn't apply fixes: there's no terminal to confirm them (CI or piped input).\nRun ${color.cta(doctorCommand(hintArgv, ['--fix', '--yes']))} to apply them${questions ? ', except the ones that ask a question, which need a terminal' : ''}.`
     );
   } else if (!flags.fix && all.some((c) => c.fix)) {
     clack.log.info(

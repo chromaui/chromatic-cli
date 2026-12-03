@@ -48,7 +48,10 @@ describe('checkForUpdates', () => {
       mockedSpawn.mockRejectedValue(new Error('spawn error'));
       await checkForUpdates(ctx as any);
       expect(spawn).toHaveBeenCalledWith(['config', 'get', 'registry']);
-      expect(ctx.http.fetch).toHaveBeenCalledWith('https://registry.npmjs.org/chromatic');
+      expect(ctx.http.fetch).toHaveBeenCalledWith(
+        'https://registry.npmjs.org/chromatic',
+        expect.anything()
+      );
     });
 
     it('uses custom registries', async () => {
@@ -59,7 +62,26 @@ describe('checkForUpdates', () => {
       expect(ctx.log.info).toHaveBeenCalledWith(
         expect.stringContaining('https://custom-registry.example.com/')
       );
-      expect(ctx.http.fetch).toHaveBeenCalledWith('https://custom-registry.example.com/chromatic');
+      expect(ctx.http.fetch).toHaveBeenCalledWith(
+        'https://custom-registry.example.com/chromatic',
+        expect.anything()
+      );
+    });
+
+    it('falls back to the npm registry on Yarn 2 and later, which have no registry setting', async () => {
+      const ctx = getContext();
+      mockedSpawn.mockImplementation(async (args) => {
+        if (args.at(-1) === 'registry') throw new Error('Usage Error: no setting named "registry"');
+        return 'https://registry.example.com/api/npm';
+      });
+      await checkForUpdates(ctx as any);
+      // npmRegistryServer often needs credentials the lookup doesn't send, so it isn't asked for.
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(ctx.http.fetch).toHaveBeenCalledWith(
+        'https://registry.npmjs.org/chromatic',
+        expect.anything()
+      );
+      mockedSpawn.mockReset();
     });
   });
 
@@ -96,12 +118,13 @@ describe('checkForUpdates', () => {
       expect(Sentry.captureException).not.toHaveBeenCalled();
     });
 
-    it('warns without reporting to Sentry when the registry fetch times out', async () => {
+    it('gives up after 5 seconds, even while reading the reply, and aborts the request without reporting to Sentry', async () => {
       vi.useFakeTimers();
       try {
         const ctx = getContext();
         mockedSpawn.mockResolvedValue('https://registry.npmjs.org/');
-        http.fetch.mockReturnValue(new Promise(() => {}));
+        // The registry sends headers, then never finishes the body.
+        http.fetch.mockResolvedValue({ json: () => new Promise(() => {}) });
         const promise = checkForUpdates(ctx as any);
         await vi.advanceTimersByTimeAsync(5000);
         await expect(promise).resolves.toBeUndefined();
@@ -109,6 +132,8 @@ describe('checkForUpdates', () => {
           expect.objectContaining({ message: expect.stringContaining('Timed out after 5000ms') })
         );
         expect(Sentry.captureException).not.toHaveBeenCalled();
+        // An unaborted request to a registry that stops answering keeps the process alive for minutes.
+        expect(http.fetch.mock.lastCall?.[1].signal.aborted).toBe(true);
       } finally {
         vi.useRealTimers();
       }
