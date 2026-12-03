@@ -1,3 +1,39 @@
+# v18.16.0 (Thu Dec 03 2026)
+
+### Release Notes
+
+#### Drop .env.vault support with dotenv 18, and pin @types/node to 22.x ([#1779](https://github.com/chromaui/chromatic-cli/pull/1779))
+
+dotenv 18 no longer supports `.env.vault`. If you keep your Chromatic project token in an encrypted `.env.vault` and decrypt it with `DOTENV_KEY`, move the token to a regular `.env` file or an environment variable, or the CLI fails with "Missing project token". The `dotenv_config_path=` option is also no longer read.
+
+---
+
+#### 🚀 Enhancement
+
+- Give each doctor fix an ID, and apply one with --apply [#1750](https://github.com/chromaui/chromatic-cli/pull/1750) ([@codykaup](https://github.com/codykaup))
+- Show files TurboSnap can't see in doctor, and offer them as externals [#1748](https://github.com/chromaui/chromatic-cli/pull/1748) ([@codykaup](https://github.com/codykaup))
+- Show the installed chromatic version in doctor, and how far behind it is [#1747](https://github.com/chromaui/chromatic-cli/pull/1747) ([@codykaup](https://github.com/codykaup))
+- Show in doctor what the Storybook preview reaches [#1731](https://github.com/chromaui/chromatic-cli/pull/1731) ([@codykaup](https://github.com/codykaup))
+- Rebuild chromatic init as a step-by-step setup [#1730](https://github.com/chromaui/chromatic-cli/pull/1730) ([@codykaup](https://github.com/codykaup))
+- Add chromatic doctor to check a project's setup without a build [#1729](https://github.com/chromaui/chromatic-cli/pull/1729) ([@codykaup](https://github.com/codykaup))
+
+#### 🐛 Bug Fix
+
+- Bump the storybook group with 4 updates [#1787](https://github.com/chromaui/chromatic-cli/pull/1787) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump @tsconfig/node16 from 16.1.8 to 16.1.10 [#1790](https://github.com/chromaui/chromatic-cli/pull/1790) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump the vitest group with 2 updates [#1788](https://github.com/chromaui/chromatic-cli/pull/1788) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Drop .env.vault support with dotenv 18, and pin @types/node to 22.x [#1779](https://github.com/chromaui/chromatic-cli/pull/1779) ([@codykaup](https://github.com/codykaup))
+- Check storybook.apk is an APK before upload [#1754](https://github.com/chromaui/chromatic-cli/pull/1754) ([@jmhobbs](https://github.com/jmhobbs))
+- Bump dotenv from 17.4.2 to 18.0.10 [#1767](https://github.com/chromaui/chromatic-cli/pull/1767) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+
+#### Authors: 3
+
+- [@dependabot[bot]](https://github.com/dependabot[bot])
+- Cody Kaup ([@codykaup](https://github.com/codykaup))
+- John Hobbs ([@jmhobbs](https://github.com/jmhobbs))
+
+---
+
 # v18.15.6 (Wed Dec 02 2026)
 
 #### 🐛 Bug Fix
