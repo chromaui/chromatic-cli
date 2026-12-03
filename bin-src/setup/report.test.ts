@@ -9,7 +9,8 @@ import { execa } from 'execa';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Check } from './checks';
-import { applyFixes, doctorCommand, showEdits } from './report';
+import { applyFixes, showEdits } from './report';
+import { doctorCommand } from './rerunHint';
 
 vi.mock('@clack/prompts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@clack/prompts')>()),

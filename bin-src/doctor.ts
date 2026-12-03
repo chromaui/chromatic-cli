@@ -23,7 +23,8 @@ import {
 } from './setup/detect';
 import { loadDoctorInput } from './setup/doctorInput';
 import { previewReachChecks } from './setup/previewReach';
-import { applyFixes, doctorCommand, printChecks, skillsHint, summarize } from './setup/report';
+import { applyFixes, printChecks, skillsHint, summarize } from './setup/report';
+import { doctorCommand } from './setup/rerunHint';
 import { answered, color, git, readJson, relativeOrDot } from './setup/shared';
 import { SubcommandFailure } from './subcommandFailure';
 
