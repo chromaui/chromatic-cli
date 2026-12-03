@@ -6,6 +6,7 @@ import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { startFakeIndex } from './chromaticIndex.fake';
 import { main } from './init';
 
 vi.mock('@clack/prompts', async (importOriginal) => {
@@ -13,7 +14,7 @@ vi.mock('@clack/prompts', async (importOriginal) => {
   return {
     ...original,
     confirm: vi.fn(),
-    log: { ...original.log, error: vi.fn(), info: vi.fn(), success: vi.fn() },
+    log: { ...original.log, error: vi.fn(), info: vi.fn(), success: vi.fn(), warn: vi.fn() },
   };
 });
 
@@ -353,5 +354,60 @@ describe('init in a monorepo', () => {
 
     expect(changedFiles()).toContain('packages/app/chromatic.config.json');
     expect(changedFiles()).not.toMatch(/^\?\? chromatic\.config\.json$/m);
+  });
+});
+
+const config = () =>
+  JSON.parse(readFileSync(path.join(root, 'packages/app/chromatic.config.json'), 'utf8'));
+
+describe("init writes the project token's project ID", () => {
+  const id = '6af754c5146235893e94bea3';
+
+  async function initApp(project: { readsId?: boolean; hasBuilds?: boolean } = {}) {
+    write('packages/app/.storybook/main.ts', 'export default {}\n');
+    write(
+      'packages/app/package.json',
+      JSON.stringify({ name: 'app', scripts: { 'build-storybook': 'storybook build' } })
+    );
+    commit();
+    process.chdir(root);
+    const index = await startFakeIndex({ chpt_test: id }, project);
+    vi.stubEnv('CHROMATIC_INDEX_URL', index.url);
+    try {
+      await main(['--yes', '--skip-install', '--project', 'packages/app']);
+    } finally {
+      await index.close();
+    }
+  }
+
+  it('when Chromatic tells it', async () => {
+    await initApp();
+
+    expect(config().projectId).toBe(`Project:${id}`);
+  });
+
+  it("from the last build when Chromatic won't tell a project token its project", async () => {
+    await initApp({ readsId: false, hasBuilds: true });
+
+    expect(config().projectId).toBe(`Project:${id}`);
+  });
+
+  it("and skips it, without failing, for a project with no builds that Chromatic won't tell", async () => {
+    await initApp({ readsId: false, hasBuilds: false });
+
+    expect(config()).not.toHaveProperty('projectId');
+  });
+
+  it('but keeps a projectId the config already has', async () => {
+    write(
+      'packages/app/chromatic.config.json',
+      '{ "projectId": "Project:0123456789abcdef01234567" }\n'
+    );
+
+    await initApp();
+
+    expect(config().projectId).toBe('Project:0123456789abcdef01234567');
+    const warned = vi.mocked(clack.log.warn).mock.calls.map(([text]) => String(text));
+    expect(warned).toContainEqual(expect.stringContaining(`project token is for Project:${id}`));
   });
 });

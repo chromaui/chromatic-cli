@@ -2,6 +2,7 @@ import * as clack from '@clack/prompts';
 
 import { SubcommandFailure } from '../subcommandFailure';
 import type { Project } from './detect';
+import { lookUpToken, projectHex } from './projectId';
 import { answered, color, FileWriter, tokenEnvironmentEdits } from './shared';
 
 /** State shared by init's steps. */
@@ -10,28 +11,8 @@ export interface Session {
   interactive: boolean;
   writer: FileWriter;
   flags: Record<string, any>;
-}
-
-async function verifyToken(token: string) {
-  const index = process.env.CHROMATIC_INDEX_URL || 'https://index.chromatic.com';
-  try {
-    const response = await fetch(`${index}/graphql`, {
-      // Never hold a CI job on a slow network: give up and continue unchecked.
-      signal: AbortSignal.timeout(10_000),
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query:
-          'mutation CreateAppTokenMutation($projectToken: String!) { appToken: createAppToken(code: $projectToken) }',
-        variables: { projectToken: token },
-      }),
-    });
-    const { data, errors } = await response.json();
-    if (data?.appToken) return 'valid';
-    return errors?.[0]?.message?.includes('No app with code') ? 'invalid' : 'unknown';
-  } catch {
-    return 'unknown';
-  }
+  /** The project token's project, as Project:<id>, when Chromatic told. */
+  projectId?: string;
 }
 
 /**
@@ -64,22 +45,25 @@ async function askForToken(fromEnvironment: string | undefined) {
 }
 
 /**
- * Checks a token with Chromatic, showing the result in a spinner.
+ * Checks a token with Chromatic, showing the result in a spinner, and keeps the project Chromatic
+ * says it's for.
  *
+ * @param session The init run.
  * @param token The project token.
  *
  * @returns Whether Chromatic rejected it.
  */
-async function rejected(token: string) {
+async function rejected(session: Session, token: string) {
   const spinner = clack.spinner();
   spinner.start('Checking the token with Chromatic');
-  const result = await verifyToken(token);
-  if (result === 'invalid') {
+  const { status, projectId } = await lookUpToken(token);
+  if (status === 'invalid') {
     spinner.error("Chromatic doesn't know this token. Check it on your project's Manage page.");
     return true;
   }
+  session.projectId = projectId;
   spinner.stop(
-    result === 'valid' ? 'Token works' : "Couldn't reach Chromatic to check the token; continuing"
+    status === 'valid' ? 'Token works' : "Couldn't reach Chromatic to check the token; continuing"
   );
   return false;
 }
@@ -110,7 +94,7 @@ export async function tokenStep(session: Session, project: Project) {
     );
     for (;;) {
       const asked = await askForToken(fromEnvironment);
-      if (!(await rejected(asked.token))) {
+      if (!(await rejected(session, asked.token))) {
         token = asked.token;
         given = asked.fromEnvironment;
         break;
@@ -129,7 +113,7 @@ export async function tokenStep(session: Session, project: Project) {
   // Nobody can correct a token passed as a flag or read without a terminal, so stop.
   // The interactive prompt already checked its token.
   const checked = interactive && !flags.projectToken;
-  if (!checked && (await rejected(token))) {
+  if (!checked && (await rejected(session, token))) {
     throw new SubcommandFailure('Invalid project token', { exitCode: 1 });
   }
 
@@ -155,4 +139,34 @@ export async function tokenStep(session: Session, project: Project) {
   // The CLI read .env before init wrote it, so set the variable for the checks that follow, the
   // way dotenv would: a value already in the environment wins.
   process.env.CHROMATIC_PROJECT_TOKEN ??= token;
+}
+
+/**
+ * The token's project ID for the config file, which Chromatic's addon and MCP server read. A
+ * projectId already in the file stays: init warns when it's another project's, and the closing
+ * check reports one that isn't a project ID.
+ *
+ * @param session The setup session.
+ * @param session.projectId The project Chromatic said the token is for.
+ * @param session.writer Shows the file's path.
+ * @param file The config file.
+ * @param parsed The config file's contents, if it parses.
+ *
+ * @returns The projectId to set, or nothing.
+ */
+export function projectIdValue(
+  { projectId, writer }: Session,
+  file: string,
+  parsed?: Record<string, any>
+) {
+  if (!projectId) return {};
+  const existing = parsed?.projectId;
+  if (existing === undefined) return { projectId };
+  const kept = typeof existing === 'string' ? projectHex(existing) : undefined;
+  if (kept && kept !== projectHex(projectId)) {
+    clack.log.warn(
+      `${writer.display(file)} has "projectId": "${existing}", but the project token is for ${projectId}. Check that both are this project's.`
+    );
+  }
+  return {};
 }

@@ -20,6 +20,7 @@ import pkg from '../../package.json';
 import type { Fix } from './checks';
 import type { CliVersions } from './cliVersion';
 import { installableVersion } from './install';
+import type { TokenLookup } from './projectId';
 import { forEachRepoFile, isEditableJson, readJson, relativeOrDot, rewriteJson } from './shared';
 
 // One logger for every check run: each createLogger adds a process listener, so `--fix`, which
@@ -68,6 +69,8 @@ export interface DoctorInput {
   prebuilt: boolean;
   /** The installed chromatic and the latest release. Only doctor reads these, not init's closing check. */
   cliVersions?: CliVersions;
+  /** What Chromatic says about the project token. Only doctor asks, not init's closing check. */
+  projectLookup?: TokenLookup;
 }
 
 function nearestPackageJson(cwd: string, stopAt?: string) {
