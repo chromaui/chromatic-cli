@@ -30,6 +30,8 @@ export interface InMemoryDisk {
   isAbsent?: (absolutePath: AbsolutePath) => boolean;
   /** The absolute paths in the git index, whatever repository root is asked. Empty when unset. */
   trackedFiles?: AbsolutePath[];
+  /** Text per absolute file path, for `readText`. A file with no entry here reads as empty. */
+  fileContents?: Record<AbsolutePath, string>;
   /** Contents written by `writeFile`, keyed by absolute path, so a suite can read them back. */
   writtenFiles?: Record<AbsolutePath, string>;
   /** Whether git does not track a path. Everything is tracked unless a suite says so. */
@@ -99,6 +101,10 @@ export function inMemoryProjectFiles(disk: InMemoryDisk): ProjectFiles {
     listTree,
     trackedFiles: async function* () {
       yield* disk.trackedFiles ?? [];
+    },
+    readText: (absolutePath: AbsolutePath) => {
+      if (!isFile(absolutePath)) throw new Error(`Could not read ${absolutePath}`);
+      return disk.fileContents?.[absolutePath] ?? '';
     },
     writeFile: (absolutePath: AbsolutePath, contents: string) => {
       disk.writtenFiles ??= {};

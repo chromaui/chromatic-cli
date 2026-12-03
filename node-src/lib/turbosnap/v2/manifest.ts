@@ -2,6 +2,7 @@ import path from 'path';
 import xxHashWasm from 'xxhash-wasm';
 
 import { Stats } from '../../../types';
+import { findCssReferences } from './cssReferences';
 import { FileHash, FilePath, hasContentHash, hashEntryIdentities, TurboSnapFile } from './graph';
 import { ManifestInput } from './manifestInput';
 import {
@@ -138,7 +139,12 @@ export async function buildManifest(
   const swept = listConfigAndStaticFiles(input);
   // Before anything resolves or reads a dependency, which under Plug'n'Play only its runtime can.
   loadPnpRuntime(stats, input);
-  const graphFiles = locateOnDiskFiles(stats, input);
+  // Files the CSS reaches that Vite's stats leave out join the graph as dependencies of that CSS.
+  const { files: graphFiles, dependencies: cssDependencies } = findCssReferences(
+    stats,
+    input,
+    locateOnDiskFiles(stats, input)
+  );
   const skipRule = await buildSkipRule(input, [
     ...graphFiles.values(),
     ...swept.configTree,
@@ -152,7 +158,7 @@ export async function buildManifest(
     globalRoots,
     skippedFiles: skippedGraphFiles,
     untracedSubtrees,
-  } = await readStatsGraph(stats, input, skipRule, graphFiles);
+  } = await readStatsGraph(stats, input, skipRule, graphFiles, cssDependencies);
   input.log.debug(`Found ${storyFiles.size} story files from preview-stats.json`);
   // The Index compares each story by its key in both builds, so a manifest without story files would
   // look unchanged for every story and recapture nothing.

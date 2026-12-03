@@ -21,7 +21,7 @@ const skipNothing: SkipRule = () => undefined;
 // the graph's own.
 type GraphArguments = Parameters<typeof readStatsGraph>;
 const readGraph = (stats: GraphArguments[0], input: GraphArguments[1], skipRule: SkipRule) =>
-  readStatsGraph(stats, input, skipRule, locateOnDiskFiles(stats, input));
+  readStatsGraph(stats, input, skipRule, locateOnDiskFiles(stats, input), new Map());
 
 describe('readStatsGraph concatenated modules', () => {
   // Webpack/rspack concatenate the story and its local imports into one module: the module name
