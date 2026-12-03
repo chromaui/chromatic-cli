@@ -103,6 +103,8 @@ export interface Check {
    * every value, such as untraced.retarget:* once every untraced glob matches.
    */
   inPlace?: string[];
+  /** How to make the stats file this check needs, which the unseen-file fix needs too. */
+  statsHint?: string;
 }
 
 function loadingChecks(input: DoctorInput, configError?: string): Check[] {

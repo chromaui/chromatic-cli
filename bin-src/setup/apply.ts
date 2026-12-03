@@ -108,7 +108,8 @@ export function pendingIds(checks: Check[], apply: string[]) {
 /**
  * The failure for fixes named with --apply that a project doesn't offer, that aren't already in
  * place, and that don't start with nothing selected. Doctor then applies none of the named fixes,
- * so a run never applies only some of them. A fix can appear only once another
+ * so a run never applies only some of them. For the unseen-file fix, it says how to make the stats
+ * file that fix needs when there's none. A fix can appear only once another
  * is applied, such as TurboSnap once storybookConfigDir finds the Storybook, so when other named
  * fixes are offered, it says to apply those first and run doctor again.
  *
@@ -130,9 +131,14 @@ export function notOfferedFailure(
   const missing = apply.filter((id) => !offered.includes(id) && !done.has(id));
   if (missing.length === 0) return undefined;
   const first = apply.filter((id) => offered.includes(id));
+  const statsHint = checks.find((check) => check.statsHint)?.statsHint;
   return new SubcommandFailure(
     [
       `Didn't apply any fixes: ${project} doesn't offer ${missing.join(', ')}${first.length > 0 ? ' yet' : ''}.`,
+      // The unseen-file check needs the stats file, which the user builds.
+      ...(missing.includes('externals.addUnseen') && statsHint
+        ? [`externals.addUnseen needs Storybook's stats file. ${statsHint}`]
+        : []),
       offered.length > 0 ? `It offers ${offered.join(', ')}.` : 'It offers no fixes.',
       ...(first.length > 0
         ? [
