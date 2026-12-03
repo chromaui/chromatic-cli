@@ -393,7 +393,8 @@ export async function main(argv: string[]) {
     if (flags.fix && checks.some((c) => c.fix)) {
       if (flags.yes || interactive) {
         clack.log.step(color.bold('Fixes'));
-        checks = await applyFixes(check, { cwd: target.directory, yes: !!flags.yes });
+        const options = { cwd: target.directory, yes: !!flags.yes, terminal: interactive };
+        checks = await applyFixes(check, options);
         clack.log.step(color.bold('After fixes'));
         printChecks(checks);
       } else {

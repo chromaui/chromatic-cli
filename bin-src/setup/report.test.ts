@@ -59,7 +59,7 @@ describe('applyFixes', () => {
       },
     ];
 
-    await applyFixes(async () => checks, { cwd: root, yes: true });
+    await applyFixes(async () => checks, { cwd: root, yes: true, terminal: false });
 
     expect(readFileSync(plain, 'utf8')).toBe('{}\n');
     expect(existsSync(asked)).toBe(false);
@@ -79,6 +79,7 @@ describe('applyFixes', () => {
     await applyFixes(async () => [{ group: 'Values', status: 'warn', title: 'Token', fix }], {
       cwd: root,
       yes: true,
+      terminal: true,
     });
 
     const shown = vi
@@ -110,14 +111,14 @@ describe('applyFixes installs', () => {
     writeFileSync(path.join(root, 'package-lock.json'), '{}');
     execFileSync('git', ['init', '-q'], { cwd: root });
 
-    await applyFixes(async () => checks, { cwd: root, yes: true });
+    await applyFixes(async () => checks, { cwd: root, yes: true, terminal: false });
     expect(execa).toHaveBeenCalledOnce();
     expect(execa).toHaveBeenCalledWith('npm', ['install'], expect.objectContaining({ cwd: root }));
 
     vi.mocked(execa).mockRejectedValueOnce(
       Object.assign(new Error('x'), { all: 'E404 chromatic' })
     );
-    const after = await applyFixes(async () => checks, { cwd: root, yes: true });
+    const after = await applyFixes(async () => checks, { cwd: root, yes: true, terminal: false });
     expect(after.at(-1)).toMatchObject({ status: 'fail', title: 'npm install failed' });
   });
 
@@ -142,9 +143,9 @@ describe('applyFixes installs', () => {
       .mockResolvedValueOnce(Symbol('cancel') as never);
     const warn = vi.spyOn(clack.log, 'warn');
 
-    await expect(applyFixes(async () => checks, { cwd: root, yes: false })).rejects.toThrow(
-      'Cancelled'
-    );
+    await expect(
+      applyFixes(async () => checks, { cwd: root, yes: false, terminal: true })
+    ).rejects.toThrow('Cancelled');
     expect(execa).not.toHaveBeenCalled();
     const where = path.relative(process.cwd(), root);
     expect(warn).toHaveBeenCalledWith(
@@ -190,6 +191,22 @@ describe('doctorCommand', () => {
 });
 
 describe('showEdits', () => {
+  it('names the files without a diff unless someone can answer, so no value reaches a log', () => {
+    root = mkdtempSync(path.join(tmpdir(), 'chromatic-edits-'));
+    const file = path.join(root, 'package.json');
+    // A spelling the masking misses: a line continuation between the flag and the token.
+    writeFileSync(
+      file,
+      JSON.stringify({ scripts: { a: 'chromatic --project-token \\\n spelled1234' } })
+    );
+
+    showEdits('Add chromatic', [{ file, content: '{"scripts":{}}\n' }], root, []);
+
+    const preview = stripVTControlCharacters(vi.mocked(clack.note).mock.calls.at(-1)?.[0] ?? '');
+    expect(preview).toBe('package.json');
+    expect(vi.mocked(clack.note).mock.calls.at(-1)?.[1]).toBe('Add chromatic');
+  });
+
   it('masks project tokens in package scripts', () => {
     root = mkdtempSync(path.join(tmpdir(), 'chromatic-edits-'));
     const file = path.join(root, 'package.json');
@@ -214,7 +231,9 @@ describe('showEdits', () => {
     showEdits(
       'Add chromatic',
       [{ file, content: JSON.stringify({ scripts, devDependencies: {} }) }],
-      root
+      root,
+      [],
+      true
     );
 
     const preview = vi.mocked(clack.note).mock.calls[0][0];
@@ -247,7 +266,7 @@ describe('showEdits', () => {
     const content =
       '{\n  "scripts": {\n    "build": "vite build",\n    "test": "vitest",\n    "chromatic": "chromatic"\n  }\n}\n';
 
-    showEdits('Add a script', [{ file, content }], root);
+    showEdits('Add a script', [{ file, content }], root, [], true);
 
     const preview = stripVTControlCharacters(vi.mocked(clack.note).mock.calls.at(-1)?.[0] ?? '');
     expect(preview).toBe(
@@ -291,7 +310,9 @@ describe('showEdits', () => {
           content: '{\n  "buildCommand": "KEY=other5432 build",\n  "onlyChanged": true\n}\n',
         },
       ],
-      root
+      root,
+      [],
+      true
     );
 
     const preview = stripVTControlCharacters(vi.mocked(clack.note).mock.calls.at(-1)?.[0] ?? '');

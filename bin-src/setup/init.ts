@@ -107,7 +107,7 @@ async function confirmEdit(
 ) {
   if (!session.interactive || session.flags.dryRun || !existsSync(edit.file)) return true;
   if (readFileSync(edit.file, 'utf8') === edit.content) return true;
-  showEdits(title, [edit], process.cwd());
+  showEdits(title, [edit], process.cwd(), [], true);
   return answered(await clack.confirm({ message: question }));
 }
 
@@ -460,6 +460,7 @@ export async function main(argv: string[]) {
       checks = await applyFixes(recheck, {
         cwd: project.directory,
         yes: !!flags.yes || !session.interactive,
+        terminal: session.interactive,
       });
       const left = problemsIn(checks);
       clack.log.step(`Checked again: ${summarize(checks)}`);

@@ -292,9 +292,8 @@ const gap = (line: string) => `${line.slice(0, line.search(/\S|$/))}...`;
 const muted = (line: string) => color.muted(`  ${line}`);
 
 /**
- * Hides all but the last 4 characters of project tokens, so fix previews are safe in CI logs: the
- * fix's known secrets and the token in the environment wherever they appear, and any other value
- * of CHROMATIC_PROJECT_TOKEN or projectToken.
+ * Hides all but the last 4 characters of project tokens in a fix preview: the fix's known secrets
+ * and the environment's token wherever they appear, and other CHROMATIC_PROJECT_TOKEN values.
  *
  * @param text Preview text.
  * @param secrets Values to hide wherever they appear.
@@ -318,44 +317,48 @@ function maskTokens(text: string, secrets: string[]) {
 }
 
 /**
- * Shows changes to files as line diffs in a titled box, with tokens masked.
+ * Shows changes to files in a titled box: masked line diffs in a terminal, else only file names.
  *
  * @param title What the change does.
  * @param edits The files and their new content.
  * @param cwd Directory paths are shown relative to.
  * @param secrets Values to hide wherever they appear.
+ * @param terminal Whether someone can answer a prompt, as the command decides it.
  */
 export function showEdits(
   title: string,
   edits: { file: string; content: string }[],
   cwd: string,
-  secrets: string[] = []
+  secrets: string[] = [],
+  terminal = false
 ) {
   const preview = edits
     .map(({ file, content }) => {
+      const name = color.bold(relativeOrDot(cwd, file));
+      if (!terminal) return name;
       const before = existsSync(file) ? readFileSync(file, 'utf8') : '';
-      return `${color.bold(relativeOrDot(cwd, file))}\n${maskTokens(lineDiff(before, content, /\.json[5c]?$/.test(file)), secrets)}`;
+      return `${name}\n${maskTokens(lineDiff(before, content, /\.json[5c]?$/.test(file)), secrets)}`;
     })
     .join('\n\n');
   clack.note(preview, title);
+}
+
+interface ApplyOptions {
+  cwd: string;
+  yes: boolean;
+  terminal: boolean;
 }
 
 /**
  * Offers each fix in turn and applies the ones accepted.
  *
  * @param recheck Runs the checks against the files as they are now.
- * @param options How to apply.
- * @param options.cwd Directory paths are shown relative to.
- * @param options.yes Apply every fix without asking, except those with a question.
+ * @param options How to apply, as for applyFixes.
  * @param applied Collects the fixes applied, which a cancelled run keeps.
  *
  * @returns The checks after the last fix.
  */
-async function offerFixes(
-  recheck: () => Promise<Check[]>,
-  { cwd, yes }: { cwd: string; yes: boolean },
-  applied: Fix[]
-) {
+async function offerFixes(recheck: () => Promise<Check[]>, options: ApplyOptions, applied: Fix[]) {
   const skipped = new Set<string>();
   for (;;) {
     const checks = await recheck();
@@ -363,14 +366,15 @@ async function offerFixes(
     if (!next?.fix) return checks;
     const { fix } = next;
     skipped.add(fix.summary);
-    if (fix.question && yes) {
+    if (fix.question && options.yes) {
       clack.log.warn(
         `Skipped: ${fix.summary}. Run ${color.cta('npx chromatic doctor --fix')} in a terminal to answer: ${fix.question}`
       );
       continue;
     }
-    showEdits(fix.summary, fix.edits, cwd, fix.secrets);
-    const ok = yes || answered(await clack.confirm({ message: fix.question ?? 'Apply this fix?' }));
+    showEdits(fix.summary, fix.edits, options.cwd, fix.secrets, options.terminal);
+    const ok =
+      options.yes || answered(await clack.confirm({ message: fix.question ?? 'Apply this fix?' }));
     if (!ok) continue;
     for (const { file, content } of fix.edits) writeFileSync(file, content);
     applied.push(fix);
@@ -387,13 +391,11 @@ async function offerFixes(
  * @param options How to apply.
  * @param options.cwd Directory paths are shown relative to, and the install runs in.
  * @param options.yes Apply every fix without asking, except those with a question.
+ * @param options.terminal Whether someone can answer a prompt; only then do previews show diffs.
  *
  * @returns The checks after the last fix, and the install's failure when there is one.
  */
-export async function applyFixes(
-  recheck: () => Promise<Check[]>,
-  options: { cwd: string; yes: boolean }
-) {
+export async function applyFixes(recheck: () => Promise<Check[]>, options: ApplyOptions) {
   const applied: Fix[] = [];
   let checks: Check[];
   try {
