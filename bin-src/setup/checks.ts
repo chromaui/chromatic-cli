@@ -45,6 +45,20 @@ export interface Fix {
    * doctor shows their warnings and asks which one to apply, if any. --yes applies this fix.
    */
   choices?: FixChoice[];
+  /**
+   * Files to pick from, by folder, for a fix whose files doctor can't choose for the user. In a
+   * terminal, doctor asks for folders, starting with the ticked ones, then optionally files, and
+   * applies `fixFor` the picked files. The fix's own edits are for the folders that start ticked.
+   */
+  pick?: FilePick;
+}
+
+/** The folders a fix's files are in, and the fix for the files the user picks. */
+export interface FilePick {
+  /** Asked above the folders, such as which ones Storybook reads. */
+  message: string;
+  folders: { folder: string; files: string[]; ticked: boolean }[];
+  fixFor: (files: string[]) => Fix | undefined;
 }
 
 /** One version of a fix the user can pick. */

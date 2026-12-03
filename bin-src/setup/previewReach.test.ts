@@ -5,8 +5,11 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { matchesFile } from '../../node-src/lib/utilities';
+import type { Check, FilePick, Fix } from './checks';
 import type { DoctorInput } from './doctorInput';
 import { previewReachChecks } from './previewReach';
+import { unseenFileChecks } from './unseenFiles';
 
 let root: string | undefined;
 
@@ -195,5 +198,136 @@ Imports`
     expect(checks).toMatchObject([
       { status: 'info', title: 'No out/preview-stats.json to show what preview imports' },
     ]);
+  });
+});
+
+// The folders the unseen-file check's picker starts with ticked.
+const tickedFolders = ([check]: Check[]) =>
+  (check.fix?.pick as FilePick).folders.filter((f) => f.ticked).map((f) => f.folder);
+
+describe('files TurboSnap cannot see', () => {
+  it('lists project stylesheets and assets outside the graph and staticDirs, from the repository root', async () => {
+    root = mkdtempSync(path.join(tmpdir(), 'chromatic-unseen-'));
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    write('.gitignore', 'node_modules\nstorybook-static\n');
+    const ui = 'packages/ui';
+    write('node_modules/storybook/package.json', '{ "name": "storybook", "version": "9.1.0" }');
+    write(`${ui}/.storybook/main.js`, "module.exports = { staticDirs: ['../public'] };\n");
+    // The preview imports a stylesheet; a story imports a component, which imports an icon.
+    const imports: Record<string, string[]> = {
+      '.storybook/preview.ts': ['src/styles.scss'],
+      'src/Button.stories.tsx': ['src/Button.tsx'],
+      'src/Button.tsx': ['src/icon.svg'],
+    };
+    const inGraph = [
+      ...new Set(Object.entries(imports).flatMap(([file, deps]) => [file, ...deps])),
+    ];
+    const others = [
+      // Seen: in a static dir, named by externals or untraced, not an asset, or in another package.
+      `${ui}/public/logo.png`,
+      `${ui}/src/legacy.css`,
+      `${ui}/src/generated.css`,
+      `${ui}/src/Button.test.ts`,
+      'packages/other/src/other.css',
+      // Unseen: a Sass partial, an image, and a stylesheet whose name has glob characters.
+      `${ui}/src/_partial.scss`,
+      `${ui}/src/assets/hero.png`,
+      `${ui}/src/[theme].scss`,
+      // A partial in a folder below the graph's stylesheet, a stylesheet in the config folder, and
+      // test screenshots and docs, which no build reads.
+      `${ui}/src/styles/base/_reset.scss`,
+      `${ui}/.storybook/fonts.css`,
+      `${ui}/tests/__screenshots__/a.png`,
+      `${ui}/tests/__screenshots__/b.png`,
+      `${ui}/docs/diagram.png`,
+    ];
+    for (const file of [...inGraph.map((f) => `${ui}/${f}`), ...others]) write(file, '');
+    const entries: Record<string, string> = {
+      '.storybook/preview.ts': './storybook-config-entry.js',
+      'src/Button.stories.tsx': './storybook-stories.js',
+    };
+    const modules = inGraph.map((file, id) => ({
+      id,
+      name: path.join(root ?? '', ui, file),
+      reasons: [
+        entries[file],
+        ...Object.keys(imports)
+          .filter((parent) => imports[parent].includes(file))
+          .map((parent) => path.join(root ?? '', ui, parent)),
+      ]
+        .filter(Boolean)
+        .map((moduleName) => ({ moduleName })),
+    }));
+    write(`${ui}/storybook-static/preview-stats.json`, JSON.stringify({ modules }));
+    const cwd = path.join(root, ui);
+    const input = {
+      ...inputFor(cwd, 'storybook-static'),
+      gitRoot: root,
+      options: {
+        storybookBuildDir: 'storybook-static',
+        storybookBaseDir: ui,
+        externals: [`${ui}/src/legacy.css`],
+        untraced: [`${ui}/src/generated.css`],
+      },
+      // Uploads a prebuilt Storybook, so a build never runs this script or reads its static dir.
+      packageJson: { scripts: { 'build-storybook': 'storybook build -s src' } },
+      configEditable: true,
+      configKeys: new Set<string>(),
+      flagKeys: new Set<string>(),
+    } as DoctorInput;
+
+    const all = await previewReachChecks(input);
+    const unseen = all.find((check) => check.title.includes('staticDirs'));
+
+    expect(unseen).toMatchObject({
+      status: 'info',
+      title: '8 stylesheets, images and fonts outside the module graph and staticDirs',
+      fix: { question: 'Does Storybook read these files when it builds?' },
+    });
+    expect(unseen?.detail).toContain(`- ${ui}/.storybook/fonts.css\n- ${ui}/docs/diagram.png`);
+    // Folders the build reads from start ticked: ones holding a module, the config folder, and a
+    // stylesheet's folder below a stylesheet in the graph. Screenshots, docs and a lone image don't.
+    const fix = unseen?.fix as Fix;
+    const pick = fix.pick as FilePick;
+    expect(pick.folders.map(({ folder, files, ticked }) => [folder, files.length, ticked])).toEqual(
+      [
+        [`${ui}/.storybook`, 1, true],
+        [`${ui}/docs`, 1, false],
+        [`${ui}/src`, 2, true],
+        [`${ui}/src/assets`, 1, false],
+        [`${ui}/src/styles/base`, 1, true],
+        [`${ui}/tests/__screenshots__`, 2, false],
+      ]
+    );
+    // The fix's own edit, which --apply writes, has only the ticked folders' files: one glob per
+    // file, from the repository root, as TurboSnap matches externals.
+    const externalsOf = (picked?: Fix) => JSON.parse(picked?.edits[0].content ?? '{}').externals;
+    expect(fix.edits[0].file).toBe(path.join(cwd, 'chromatic.config.json'));
+    const externals = externalsOf(fix);
+    expect(externals).toEqual([
+      'packages/ui/.storybook/fonts.css',
+      String.raw`packages/ui/src/\[theme\].scss`,
+      'packages/ui/src/_partial.scss',
+      'packages/ui/src/styles/base/_reset.scss',
+    ]);
+    // Glob characters in a name are escaped, so the glob matches that file and no other.
+    expect(matchesFile(externals[1], `${ui}/src/[theme].scss`)).toBe(true);
+    expect(matchesFile(externals[1], `${ui}/src/t.scss`)).toBe(false);
+    // What the user picks is what's written, and nothing else.
+    expect(externalsOf(pick.fixFor([`${ui}/docs/diagram.png`]))).toEqual([
+      'packages/ui/docs/diagram.png',
+    ]);
+
+    // With no stylesheet or preview in the graph, src starts ticked only for holding a module, and
+    // .storybook only for being the config folder; the partial's folder below src doesn't.
+    expect(
+      tickedFolders(
+        await unseenFileChecks(
+          input,
+          { gitRoot: root, projectRoot: cwd, buildDirectory: path.join(cwd, 'storybook-static') },
+          ['./src/Button.stories.tsx', './src/Button.tsx']
+        )
+      )
+    ).toEqual([`${ui}/.storybook`, `${ui}/src`]);
   });
 });

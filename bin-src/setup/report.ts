@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from 'node:util';
 import * as clack from '@clack/prompts';
 
 import type { Check, Fix, Group } from './checks';
-import { pickChoice } from './fixChoices';
+import { pickFix } from './fixChoices';
 import { installDependencies, projectInstall } from './install';
 import { answered, color, relativeOrDot } from './shared';
 
@@ -353,7 +353,8 @@ interface ApplyOptions {
 
 /**
  * Shows a fix's change and asks whether to apply it. For a fix with choices, it shows their
- * warnings and asks which one to apply, or none, then shows that one's change.
+ * warnings and asks which one to apply, or none; for a fix with files to pick, it asks which
+ * folders and files. Then it shows the picked fix's change, and asks again for picked files.
  *
  * @param fix The fix.
  * @param options How to apply, as for applyFixes, where yes applies the fix itself without asking.
@@ -367,16 +368,31 @@ async function chooseFix(
   options: ApplyOptions & { title: string; skipped: Set<string> }
 ) {
   const { cwd, yes, terminal, title, skipped } = options;
-  if (yes || !fix.choices) {
+  if (yes || !(fix.choices || fix.pick)) {
     showEdits(fix.summary, fix.edits, cwd, fix.secrets, terminal);
     const ok = yes || answered(await clack.confirm({ message: fix.question ?? 'Apply this fix?' }));
     return ok ? fix : undefined;
   }
   // A choice turned down isn't offered again when a recheck makes it the fix.
-  for (const choice of fix.choices) skipped.add(choice.fix.summary);
-  const chosen = await pickChoice(fix.choices, title);
-  if (chosen) showEdits(chosen.summary, chosen.edits, cwd, chosen.secrets, terminal);
-  return chosen;
+  for (const choice of fix.choices ?? []) skipped.add(choice.fix.summary);
+  const chosen = await pickFix(fix, title);
+  if (!chosen) return undefined;
+  showEdits(chosen.summary, chosen.edits, cwd, chosen.secrets, terminal);
+  return confirmPicked(fix, chosen);
+}
+
+/**
+ * Asks once more, after the diff, before writing picked files, because a picker's select-all is
+ * one key away. A picked choice is the answer already.
+ *
+ * @param fix The fix offered.
+ * @param chosen The fix for what was picked.
+ *
+ * @returns The fix to apply, or undefined.
+ */
+async function confirmPicked(fix: Fix, chosen: Fix) {
+  if (!fix.pick) return chosen;
+  return answered(await clack.confirm({ message: `${chosen.summary}?` })) ? chosen : undefined;
 }
 
 /**
