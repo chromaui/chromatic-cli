@@ -55,6 +55,19 @@ describe('prepareProject', () => {
 describe('applyPrepareOutput', () => {
   const fileInfo = { lengths: [], paths: [], statsPath: '', total: 0 };
 
+  it('turns TurboSnap off when it was on by default and could not run', () => {
+    const ctx = { git: {}, turboSnap: { byDefault: true } } as any;
+
+    applyPrepareOutput(ctx, {
+      fileInfo,
+      sourceDir: '/storybook-static',
+      turboSnapOutcome: { mechanism: 'none' },
+      turnedOffTurboSnap: true,
+    });
+
+    expect(ctx.turboSnap).toBeUndefined();
+  });
+
   it('writes the TurboSnap results onto the context', () => {
     const ctx = { git: {} } as any;
 
