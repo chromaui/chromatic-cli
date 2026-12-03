@@ -162,23 +162,29 @@ describe('setBuildCommand', () => {
     );
   });
 
-  it('stays silent when the Storybook version is unsupported and TurboSnap was not requested', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
-    const log = new TestLogger();
+  it.each([
+    ['off', undefined],
+    ['on by default', { byDefault: true }],
+  ])(
+    'stays silent when the Storybook version is unsupported and TurboSnap is %s',
+    async (_, turboSnap) => {
+      getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+      const log = new TestLogger();
 
-    const result = await setBuildCommand(
-      { ...baseDeps, options: { buildScriptName: 'build:storybook' }, log },
-      { ...baseInput, sourceDir: './source-dir/', storybook: { version: '6.1.0' } }
-    );
+      const result = await setBuildCommand(
+        { ...baseDeps, options: { buildScriptName: 'build:storybook' }, log },
+        { ...baseInput, sourceDir: './source-dir/', storybook: { version: '6.1.0' }, turboSnap }
+      );
 
-    expect(log.warn).not.toHaveBeenCalled();
-    expect(getCliCommand).toHaveBeenCalledWith(
-      expect.anything(),
-      ['build:storybook', '--output-dir=./source-dir/'],
-      { programmatic: true }
-    );
-    expect(result).toEqual('npm run build:storybook');
-  });
+      expect(log.warn).not.toHaveBeenCalled();
+      expect(getCliCommand).toHaveBeenCalledWith(
+        expect.anything(),
+        ['build:storybook', '--output-dir=./source-dir/'],
+        { programmatic: true }
+      );
+      expect(result).toEqual('npm run build:storybook');
+    }
+  );
 
   it('emits the stats file for an E2E build that requested TurboSnap', async () => {
     const revertPatch = patchModulePath(

@@ -164,17 +164,19 @@ describe('traceChangedFiles', () => {
   });
 
   it.each([
-    ['/static/preview-stats.json', 'TurboSnap is off for this build'],
-    [undefined, 'your Storybook has no stats file'],
+    ['/static/preview-stats.json', '8.0.0', 'TurboSnap is off for this build'],
+    [undefined, '8.0.0', 'your Storybook has no stats file'],
+    [undefined, '6.1.0', undefined],
   ])(
-    'turns TurboSnap off with a warning when it is on by default (stats file %s)',
-    async (statsPath, warning) => {
+    'turns TurboSnap off when it is on by default (stats file %s, Storybook %s)',
+    async (statsPath, version, warning) => {
       const d = deps();
       traceChangedFilesTurbosnap.mockRejectedValue(new Error('TurboSnap could not trace'));
 
       const result = await traceChangedFiles(d, {
         ...input(),
         statsPath,
+        storybook: { version } as any,
         turboSnap: { byDefault: true },
       });
 
@@ -182,7 +184,11 @@ describe('traceChangedFiles', () => {
         turboSnapOutcome: { mechanism: 'none' },
         turnedOffTurboSnap: true,
       });
-      expect(d.log.warn).toHaveBeenCalledWith(expect.stringContaining(warning));
+      if (warning) {
+        expect(d.log.warn).toHaveBeenCalledWith(expect.stringContaining(warning));
+      } else {
+        expect(d.log.warn).not.toHaveBeenCalled();
+      }
     }
   );
 

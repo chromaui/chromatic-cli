@@ -10,6 +10,7 @@ import turboSnapNeedsStatsFile from '../../ui/messages/warnings/turboSnapNeedsSt
 import turboSnapOffByDefault from '../../ui/messages/warnings/turboSnapOffByDefault';
 import { bailed, hashBased, traced, tracing } from '../../ui/tasks/prepare';
 import { testType } from '../../ui/tasks/utilities';
+import { isStatsFlagSupported } from '../build/setBuildCommand';
 
 // These are the special characters that need to be escaped in the filename
 // because they are used as special characters in picomatch
@@ -71,13 +72,14 @@ export async function traceChangedFiles(
     }
 
     // A build that didn't ask for TurboSnap captures everything instead of failing. Without a stats
-    // file, such as from a prebuilt Storybook, it says how to get TurboSnap.
+    // file, such as from a prebuilt Storybook, it says how to get TurboSnap, unless its Storybook is
+    // too old to write one.
     if (input.turboSnap?.byDefault) {
-      log.warn(
-        input.statsPath
-          ? turboSnapOffByDefault({ reason: err.message, testType: testType(deps) })
-          : turboSnapNeedsStatsFile()
-      );
+      if (input.statsPath) {
+        log.warn(turboSnapOffByDefault({ reason: err.message, testType: testType(deps) }));
+      } else if (isStatsFlagSupported(input.storybook)) {
+        log.warn(turboSnapNeedsStatsFile());
+      }
       return { turboSnapOutcome: { mechanism: 'none' }, turnedOffTurboSnap: true };
     }
 
