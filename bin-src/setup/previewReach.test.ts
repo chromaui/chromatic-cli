@@ -93,7 +93,11 @@ describe('previewReachChecks', () => {
     });
     expect(check.fix).toBeUndefined();
     expect(check.detail).toContain(
-      '3 commits in the last 90 days changed one of the project files. Most often: src/b.ts (2), src/theme.ts (1).'
+      `3 commits in the last 90 days changed one of the project files. (Packages change through the lockfile, so they aren't counted.)
+Changed most often:
+- src/b.ts: 2 commits
+- src/theme.ts: 1 commit
+Imports`
     );
     // src/a.ts is also reached through the theme, so removing the barrel keeps it.
     expect(check.detail).toContain(

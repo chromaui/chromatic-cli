@@ -13,6 +13,7 @@ import { forEachGitRecord, git, relativeOrDot } from './shared';
 
 const HISTORY_DAYS = 90;
 const IMPORTS_SHOWN = 5;
+const FILES_SHOWN = 5;
 const PREVIEW_FILE = /^preview\.[cm]?[jt]sx?$/;
 
 type Graph = Map<string, { dependencies: Set<string> }>;
@@ -124,12 +125,16 @@ async function historyLine(gitRoot: string, files: Set<string>) {
     };
   }
   const often = [...changes.perFile]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map(([file, n]) => `${file} (${n})`);
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, FILES_SHOWN)
+    .map(([file, n]) => `- ${file}: ${plural(n, 'commit')}`);
   return {
     commits: changes.commits,
-    line: `${plural(changes.commits, 'commit')} in the last ${HISTORY_DAYS} days changed one of the project files. Most often: ${often.join(', ')}. (Packages change through the lockfile, so they aren't counted.)`,
+    line: [
+      `${plural(changes.commits, 'commit')} in the last ${HISTORY_DAYS} days changed one of the project files. (Packages change through the lockfile, so they aren't counted.)`,
+      'Changed most often:',
+      ...often,
+    ].join('\n'),
   };
 }
 
