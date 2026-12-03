@@ -3,7 +3,6 @@ import path from 'node:path';
 
 import * as clack from '@clack/prompts';
 import { execa } from 'execa';
-import JSON5 from 'json5';
 import meow from 'meow';
 
 import { meowImportMeta } from '../../node-src/lib/meowImportMeta';
@@ -12,7 +11,13 @@ import { collectChecks } from '../doctor';
 import { SubcommandFailure } from '../subcommandFailure';
 import type { Check } from './checks';
 import { chromaticScript } from './chromaticScript';
-import { findProjects, listProjectFiles, PACKAGE_MANAGER_COMMANDS, Project } from './detect';
+import {
+  existingConfig,
+  findProjects,
+  listProjectFiles,
+  PACKAGE_MANAGER_COMMANDS,
+  Project,
+} from './detect';
 import {
   detectPackageManager,
   installableVersion,
@@ -28,7 +33,6 @@ import {
   FileWriter,
   git,
   gitignoreAdditions,
-  isEditableJson,
   readJson,
   relativeOrDot,
   rewriteJson,
@@ -60,31 +64,6 @@ const GITIGNORE_ENTRIES = [
   'chromatic-build-*.xml',
   'chromatic-diagnostics.json',
 ];
-
-/**
- * The config file init edits: the one the main command reads, or a new chromatic.config.json.
- *
- * @param directory The project's directory.
- *
- * @returns The file, its text, and its parsed JSON, which is undefined when init mustn't rewrite it.
- */
-function existingConfig(directory: string) {
-  const file =
-    ['chromatic.config.json', 'chromatic.config.jsonc', 'chromatic.config.json5']
-      .map((name) => path.join(directory, name))
-      .find((candidate) => existsSync(candidate)) ?? path.join(directory, 'chromatic.config.json');
-  if (!existsSync(file)) return { file, json: {} };
-  const previous = readFileSync(file, 'utf8');
-  let parsed: Record<string, any> | undefined;
-  try {
-    parsed = JSON5.parse<Record<string, any>>(previous);
-  } catch {
-    // The user's to fix; doctor reports it.
-  }
-  // JSON and JSONC are edited in place, keeping comments; other JSON5 syntax can't be.
-  const editable = parsed !== undefined && isEditableJson(previous);
-  return { file, previous, parsed, json: editable ? parsed : undefined };
-}
 
 /**
  * Shows a change to a file the user already has and asks before making it. A new file, or a run

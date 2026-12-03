@@ -5,7 +5,7 @@ import JSON5 from 'json5';
 
 import { findConfigFlags, MAIN_CONFIG_PATTERN } from '../../node-src/lib/getStorybookMetadata';
 import type { PackageManager } from './install';
-import { forEachRepoFile, readJson, relativeOrDot } from './shared';
+import { forEachRepoFile, isEditableJson, readJson, relativeOrDot } from './shared';
 
 export type Framework = 'storybook' | 'playwright' | 'cypress' | 'vitest';
 
@@ -148,6 +148,31 @@ function versionOf(directory: string, gitRoot: string, name: string) {
 }
 
 const CONFIG_FILES = ['chromatic.config.json', 'chromatic.config.jsonc', 'chromatic.config.json5'];
+
+/**
+ * The config file init edits: the one the main command reads, or a new chromatic.config.json.
+ *
+ * @param directory The project's directory.
+ *
+ * @returns The file, its text, and its parsed JSON, which is undefined when init mustn't rewrite it.
+ */
+export function existingConfig(directory: string) {
+  const file =
+    ['chromatic.config.json', 'chromatic.config.jsonc', 'chromatic.config.json5']
+      .map((name) => path.join(directory, name))
+      .find((candidate) => existsSync(candidate)) ?? path.join(directory, 'chromatic.config.json');
+  if (!existsSync(file)) return { file, json: {} };
+  const previous = readFileSync(file, 'utf8');
+  let parsed: Record<string, any> | undefined;
+  try {
+    parsed = JSON5.parse<Record<string, any>>(previous);
+  } catch {
+    // The user's to fix; doctor reports it.
+  }
+  // JSON and JSONC are edited in place, keeping comments; other JSON5 syntax can't be.
+  const editable = parsed !== undefined && isEditableJson(previous);
+  return { file, previous, parsed, json: editable ? parsed : undefined };
+}
 
 /**
  * The folder's Chromatic config file, as the main command finds it without --config-file.
