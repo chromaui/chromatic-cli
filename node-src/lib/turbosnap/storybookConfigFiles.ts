@@ -12,10 +12,7 @@ import { MAIN_CONFIG_PATTERN, PREVIEW_CONFIG_PATTERN } from '../getStorybookMeta
  * bail subreasons sent to the index.
  */
 export type StorybookConfigFileKind =
-  | 'mainConfig'
-  | 'previewConfig'
-  | 'previewHead'
-  | 'previewBody';
+  'mainConfig' | 'previewConfig' | 'previewHead' | 'previewBody';
 
 /**
  * Finds which allowlisted Storybook config file a path is, if any: `main.*`, `preview.*`,
