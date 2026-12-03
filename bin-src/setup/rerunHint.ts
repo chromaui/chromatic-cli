@@ -1,12 +1,18 @@
-// Quotes an argument for a POSIX shell when it needs it.
-const shellQuote = (argument: string) =>
-  /^[\w@%+=:,./-]+$/.test(argument) ? argument : `'${argument.replaceAll("'", String.raw`'\''`)}'`;
+import { shellQuote } from './shared';
 
-// Doctor's own flags, which the rerun command sets itself, with dashes dropped: the parser also
-// takes camelCase, such as --projectToken.
-const RERUN_DROPPED = new Set(['fix', 'nofix', 'yes', 'noyes']);
-// The project token's long flag; its value is a secret, kept out of printed commands.
-const SECRET_FLAG = 'projecttoken';
+// Long flags the rerun command leaves out, with dashes dropped (the parser also takes camelCase,
+// such as --projectToken), and whether each takes a value: doctor's own flags, which the command
+// sets itself, and the project token, a secret kept out of printed commands.
+const RERUN_DROPPED = new Map([
+  ['fix', false],
+  ['nofix', false],
+  ['yes', false],
+  ['noyes', false],
+  ['projecttoken', true],
+]);
+
+// A long flag's name without dashes or case, as the parser matches it.
+const flagName = (argument: string) => argument.split('=')[0].replaceAll('-', '').toLowerCase();
 
 /**
  * What the rerun command keeps of a group of short flags. Short flags can be grouped, as in
@@ -34,21 +40,28 @@ function rerunShortFlags(argument: string) {
  * printed.
  *
  * @param argv The arguments doctor ran with.
- * @param extra Arguments to add, such as --fix.
+ * @param extra Arguments to add, such as --fix. A flag here replaces the same flag in argv, with its
+ * value, such as --project or --apply.
  *
  * @returns The command, quoted for a POSIX shell.
  */
 export function doctorCommand(argv: string[], extra: string[]) {
+  const dropped = new Map([
+    ...RERUN_DROPPED,
+    ...extra.flatMap((argument, index) =>
+      argument.startsWith('--')
+        ? [[flagName(argument), !(extra[index + 1] ?? '-').startsWith('-')] as const]
+        : []
+    ),
+  ]);
   const kept: string[] = [];
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
-    const [name] = argument.split('=');
-    if (name.startsWith('--')) {
-      const flag = name.replaceAll('-', '').toLowerCase();
-      if (RERUN_DROPPED.has(flag)) continue;
-      if (flag === SECRET_FLAG) {
+    if (argument.startsWith('--')) {
+      const takesValue = dropped.get(flagName(argument));
+      if (takesValue !== undefined) {
         // The value is the next argument unless it's attached with =.
-        if (!argument.includes('=')) index += 1;
+        if (takesValue && !argument.includes('=')) index += 1;
         continue;
       }
     } else if (/^-[a-z]/i.test(argument)) {

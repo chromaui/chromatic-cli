@@ -8,6 +8,7 @@ import { isInstalledPackagePath, isSyntheticFile } from '../../node-src/lib/turb
 import { realProjectFiles } from '../../node-src/lib/turbosnap/v2/projectFiles';
 import { readStatsFile } from '../../node-src/tasks/readStatsFile';
 import type { Check } from './checks';
+import { isDirectory } from './detect';
 import type { DoctorInput } from './doctorInput';
 import { forEachGitRecord, git, relativeOrDot } from './shared';
 import { unseenFileChecks } from './unseenFiles';
@@ -256,6 +257,31 @@ async function readManifest(
 }
 
 /**
+ * The check when there's no stats file: how to make one.
+ *
+ * @param statsFile Absolute path of the missing stats file.
+ * @param shown The stats file, as shown.
+ *
+ * @returns The check.
+ */
+function missingStatsCheck(statsFile: string, shown: string): Check {
+  const folder = path.dirname(shown);
+  // A file where Storybook would build, such as storybook-static, can't hold a stats file.
+  const inFile = existsSync(path.dirname(statsFile)) && !isDirectory(path.dirname(statsFile));
+  const move = inFile
+    ? `${folder} is a file, so Storybook can't build into it. Move it, then build`
+    : 'Build';
+  const statsHint = `${move} Storybook into ${folder} with --stats-json, then run doctor again.`;
+  return {
+    group: 'Values',
+    status: 'info',
+    title: `No ${shown} to show what preview imports`,
+    detail: `${statsHint} With TurboSnap, a change to any file preview imports recaptures every story.`,
+    statsHint,
+  };
+}
+
+/**
  * Where `storybook build --stats-json` writes the stats file: the prebuilt folder, else the
  * default output folder.
  *
@@ -286,16 +312,7 @@ export async function previewReachChecks(input: DoctorInput): Promise<Check[]> {
   const statsFile = statsFileFor(input);
   const relative = relativeOrDot(input.cwd, statsFile);
   const shown = relative.startsWith('..') ? statsFile : relative;
-  if (!existsSync(statsFile)) {
-    return [
-      {
-        group: 'Values',
-        status: 'info',
-        title: `No ${shown} to show what preview imports`,
-        detail: `Build Storybook into ${path.dirname(shown)} with --stats-json, then run doctor again. With TurboSnap, a change to any file preview imports recaptures every story.`,
-      },
-    ];
-  }
+  if (!existsSync(statsFile)) return [missingStatsCheck(statsFile, shown)];
 
   const projectRoot = getStorybookProjectRoot({
     storybookBaseDir: options.storybookBaseDir,

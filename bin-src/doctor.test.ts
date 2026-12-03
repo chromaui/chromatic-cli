@@ -1,13 +1,37 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
+import * as clack from '@clack/prompts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { collectChecks, main } from './doctor';
 
+vi.mock('@clack/prompts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@clack/prompts')>();
+  return { ...original, note: vi.fn(original.note) };
+});
+
+// The registry, as doctor's update check reads it: releases a year old, past any release-age gate.
+vi.mock('../node-src/lib/checkForUpdates', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../node-src/lib/checkForUpdates')>();
+  const old = '2025-01-01T00:00:00.000Z';
+  const published = { '16.9.9': old, '16.9.12': old, '16.14.0': old, '18.0.1': old };
+  return { ...original, fetchReleases: async () => ({ latest: '18.0.1', published }) };
+});
+
 let root: string;
+const uiConfig = () => path.join(root, 'packages', 'ui', 'chromatic.config.json');
 const previous = process.cwd();
 
 function writePackage(name: string, setUp: boolean) {
@@ -28,6 +52,15 @@ function commit() {
     cwd: root,
   });
 }
+
+// Runs doctor on packages/ui without a terminal, applying the fixes with these IDs.
+const applyToUi = (...ids: string[]) =>
+  main([
+    '--project',
+    'packages/ui',
+    '--skip-update-check',
+    ...ids.flatMap((id) => ['--apply', id]),
+  ]);
 
 async function turboSnapCheck(argv: string[] = []) {
   const checks = await collectChecks(root, argv);
@@ -87,6 +120,105 @@ describe('doctor where there is no project', () => {
     expect(existsSync(path.join(root, 'packages', 'lib', 'chromatic.config.json'))).toBe(false);
   });
 
+  it("fails a check when the build script's -c names a file, not a folder", async () => {
+    // Absolute, as a script can pass it; doctor checks it rather than finding no project.
+    const readme = path.join(root, 'README.md');
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ scripts: { 'build-storybook': `storybook build -c ${readme}` } })
+    );
+    writeFileSync(readme, '# app\n');
+    commit();
+    process.chdir(root);
+
+    expect(await collectChecks(root)).toContainEqual(
+      expect.objectContaining({ status: 'fail', title: 'No Storybook found at README.md' })
+    );
+    await expect(main(['--skip-update-check'])).rejects.toMatchObject({ exitCode: 1 });
+    expect(await collectChecks(root, ['--storybook-build-dir', 'README.md'])).toContainEqual(
+      expect.objectContaining({
+        status: 'fail',
+        title: "storybookBuildDir README.md isn't a folder",
+        detail: "Point it at Storybook's build folder.",
+      })
+    );
+
+    // storybookConfigDir naming the same file fails once, with the option values.
+    writeFileSync(
+      path.join(root, 'chromatic.config.json'),
+      '{ "storybookConfigDir": "README.md" }'
+    );
+    const checks = await collectChecks(root);
+    expect(checks).toContainEqual(
+      expect.objectContaining({
+        group: 'Values',
+        status: 'fail',
+        title: "storybookConfigDir README.md isn't a folder",
+        detail: expect.stringContaining('.storybook'),
+      })
+    );
+    const titles = checks.map((check) => check.title).join('\n');
+    expect(titles).not.toMatch(/No Storybook found|README.md exists/);
+  });
+
+  it('points to init when a .storybook here or above is a file, not a folder', async () => {
+    writeFileSync(path.join(root, '.storybook'), 'not a folder\n');
+    mkdirSync(path.join(root, 'packages', 'lib'), { recursive: true });
+    writeFileSync(path.join(root, 'packages', 'lib', 'package.json'), '{ "name": "lib" }');
+    commit();
+    process.chdir(root);
+
+    await expect(main(['--project', 'packages/lib'])).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining('Run npx chromatic init --project packages/lib'),
+    });
+    await expect(main([])).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining('Run npx chromatic init to set one up'),
+    });
+    // --project names a folder.
+    await expect(main(['--project', 'package.json'])).rejects.toMatchObject({
+      exitCode: 1,
+      message: 'No directory at package.json',
+    });
+    // Nor does it hide a set-up package from the root.
+    writePackage('ui', true);
+    commit();
+    await expect(main(['--skip-update-check'])).resolves.toBeUndefined();
+    // Unless the root's build script names it, which makes it the root's broken Storybook.
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ scripts: { 'build-storybook': 'storybook build -c .storybook' } })
+    );
+    commit();
+    await expect(main(['--skip-update-check'])).rejects.toMatchObject({
+      exitCode: 1,
+      message: 'Some checks failed',
+    });
+  });
+
+  it("offers no rebase onto a file, and fails a storybookBaseDir that's a file", async () => {
+    const ui = path.join(root, 'packages', 'ui');
+    mkdirSync(ui, { recursive: true });
+    writeFileSync(path.join(ui, 'package.json'), '{ "name": "ui" }');
+    writeFileSync(path.join(ui, '.storybook'), 'not a folder\n');
+    writeFileSync(uiConfig(), '{ "storybookConfigDir": "packages/ui/.storybook" }\n');
+    commit();
+
+    const checks = await collectChecks(ui);
+    const configDirectory = checks.find((c) => c.title.includes('ConfigDir'));
+    expect(configDirectory?.status).toBe('fail');
+    expect(configDirectory?.fix).toBeUndefined();
+    // Relative to the repository root, where README.md is; packages/ui has none.
+    writeFileSync(path.join(root, 'README.md'), '# app\n');
+    expect(await collectChecks(ui, ['--storybook-base-dir', 'README.md'])).toContainEqual(
+      expect.objectContaining({
+        status: 'fail',
+        title: "storybookBaseDir README.md isn't a folder",
+      })
+    );
+  });
+
   it('still checks a set-up folder without a Storybook', async () => {
     writeFileSync(path.join(root, 'chromatic.config.json'), '{}\n');
     commit();
@@ -134,6 +266,35 @@ describe('tests that run from a folder above the project', () => {
     // A variable already set wins over .env, as it does for a build.
     vi.stubEnv('CHROMATIC_ARCHIVE_LOCATION', 'elsewhere');
     expect(await status()).toBe('fail');
+    // The folder test-results links to is the same folder; another folder isn't.
+    mkdirSync(path.join(root, 'real-results'));
+    mkdirSync(path.join(root, 'other-results'));
+    symlinkSync('real-results', path.join(root, 'test-results'));
+    vi.stubEnv('CHROMATIC_ARCHIVE_LOCATION', '../../real-results');
+    expect(await status()).toBe('pass');
+    vi.stubEnv('CHROMATIC_ARCHIVE_LOCATION', '../../other-results');
+    expect(await status()).toBe('fail');
+  });
+
+  it('fails a CHROMATIC_ARCHIVE_LOCATION that names a file, here or above', async () => {
+    writeFileSync(path.join(root, 'playwright.config.ts'), 'export default {};\n');
+    writeFileSync(path.join(root, 'test-results'), 'not a folder\n');
+    commit();
+    const failure = (location: string) =>
+      expect.objectContaining({
+        status: 'fail',
+        title: `CHROMATIC_ARCHIVE_LOCATION ${location} isn't a folder`,
+        detail: expect.stringContaining('the folder Playwright writes its test results to'),
+      });
+
+    vi.stubEnv('CHROMATIC_ARCHIVE_LOCATION', '../../test-results');
+    const app = path.join(root, 'packages', 'app');
+    expect(await collectChecks(app, ['--playwright'])).toContainEqual(
+      failure('../../test-results')
+    );
+    // The config here doesn't skip it: a build from here reads the same location.
+    vi.stubEnv('CHROMATIC_ARCHIVE_LOCATION', 'package.json');
+    expect(await collectChecks(root, ['--playwright'])).toContainEqual(failure('package.json'));
   });
 
   it('points the no-project gate at that folder instead of init', async () => {
@@ -329,5 +490,280 @@ describe('doctor at a monorepo root', () => {
     process.chdir(root);
 
     await expect(main([])).rejects.toMatchObject({ message: 'Some checks failed' });
+  });
+});
+
+describe('fixes already in place', () => {
+  it('are named by the checks that show them, so naming one with --apply again does nothing', async () => {
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        scripts: { 'build-storybook': 'storybook build' },
+        devDependencies: { chromatic: '^18.0.0' },
+      })
+    );
+    mkdirSync(path.join(root, '.storybook'));
+    writeFileSync(path.join(root, '.storybook', 'main.ts'), 'export default {}\n');
+    const config = (json: object) =>
+      writeFileSync(path.join(root, 'chromatic.config.json'), JSON.stringify(json));
+    config({ onlyChanged: true, storybookConfigDir: '.storybook' });
+    commit();
+    const inPlace = async () => {
+      const checks = await collectChecks(root);
+      return checks.flatMap((c) => c.inPlace ?? []);
+    };
+
+    expect(await inPlace()).toEqual(
+      expect.arrayContaining([
+        'chromatic.addDependency',
+        'buildScript.add',
+        'buildScriptName.set',
+        'onlyChanged.enable',
+        'onlyChanged.setBoolean',
+        'storybookConfigDir.rebase',
+        'projectToken.moveToEnv',
+      ])
+    );
+
+    config({ playwright: true });
+    expect(await inPlace()).toEqual(
+      expect.arrayContaining(['playwright.enable', 'onlyChanged.remove'])
+    );
+    config({ playwright: true, onlyChanged: true });
+    expect(await inPlace()).not.toContain('onlyChanged.remove');
+    // Each in-place ID is one the project no longer needs: the token isn't moved while it's there.
+    config({ projectToken: 'chpt_x', onlyChanged: 'true' });
+    const left = await inPlace();
+    expect(left).not.toContain('projectToken.moveToEnv');
+    expect(left).not.toContain('onlyChanged.setBoolean');
+  });
+});
+
+describe('doctor --apply', () => {
+  it('applies a fix that asks a question, without a terminal', async () => {
+    writePackage('ui', true);
+    commit();
+    process.chdir(root);
+
+    await main([
+      '--project',
+      'packages/ui',
+      '--apply',
+      'onlyChanged.enable',
+      '--skip-update-check',
+    ]);
+
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toMatchObject({ onlyChanged: true });
+    // Only the named fix: chromatic.addDependency is offered too, but needs --yes.
+    expect(readFileSync(path.join(root, 'packages', 'ui', 'package.json'), 'utf8')).not.toContain(
+      'devDependencies'
+    );
+
+    // Naming it again, once TurboSnap is on, applies nothing and doesn't fail.
+    const info = vi.spyOn(clack.log, 'info');
+    const step = vi.spyOn(clack.log, 'step').mockClear();
+    const config = readFileSync(uiConfig(), 'utf8');
+    await expect(
+      main(['--project', 'packages/ui', '--apply', 'onlyChanged.enable', '--skip-update-check'])
+    ).resolves.toBeUndefined();
+    expect(readFileSync(uiConfig(), 'utf8')).toBe(config);
+    expect(info.mock.calls.map(([message]) => String(message))).toContainEqual(
+      "Already in place, so there's nothing to apply: onlyChanged.enable"
+    );
+    // With nothing left to apply, there's no Fixes section.
+    expect(step.mock.calls.map(([message]) => String(message)).join('\n')).not.toContain('Fixes');
+  });
+
+  it('names the fixes the applied ones made available, with their commands', async () => {
+    writePackage('ui', true);
+    writeFileSync(uiConfig(), '{ "storybookConfigDir": "packages/ui/.storybook" }\n');
+    commit();
+    process.chdir(root);
+    const info = vi.spyOn(clack.log, 'info');
+
+    await main([
+      '--project',
+      'packages/ui',
+      '--apply',
+      'storybookConfigDir.rebase',
+      '--skip-update-check',
+    ]);
+
+    // TurboSnap is offered only once doctor finds the Storybook, so this run can't apply it.
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toEqual({
+      storybookConfigDir: '.storybook',
+    });
+    const printed = info.mock.calls.map(([message]) => stripVTControlCharacters(String(message)));
+    expect(printed).toContainEqual(
+      expect.stringContaining(
+        'npx chromatic doctor --skip-update-check --project packages/ui --apply onlyChanged.enable'
+      )
+    );
+    expect(printed.join('\n')).not.toContain('--apply chromatic.addDependency');
+
+    // The printed command still names the rebase, now in place, with the fix it made available.
+    const again = ['--project', 'packages/ui', '--skip-update-check'];
+    await main([...again, '--apply', 'storybookConfigDir.rebase', '--apply', 'onlyChanged.enable']);
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toEqual({
+      storybookConfigDir: '.storybook',
+      onlyChanged: true,
+    });
+    // A fix in place doesn't hide an ID the project doesn't know.
+    await expect(
+      main([...again, '--apply', 'storybookConfigDir.rebase', '--apply', 'nope.fix'])
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining("doesn't offer nope.fix"),
+    });
+  });
+
+  it('treats a retarget as in place once every glob of its kind matches', async () => {
+    writePackage('ui', true);
+    const ui = path.join(root, 'packages', 'ui');
+    for (const file of ['src/a.css', 'lib/b.css']) {
+      mkdirSync(path.dirname(path.join(ui, file)), { recursive: true });
+      writeFileSync(path.join(ui, file), '');
+    }
+    // Globs match from the repository root, so these match nothing until they name packages/ui.
+    // They need TurboSnap on.
+    const config = (json: object) => writeFileSync(uiConfig(), JSON.stringify(json));
+    config({ onlyChanged: true, untraced: ['src/*.css'], externals: ['./lib/*.css'] });
+    commit();
+    process.chdir(root);
+    vi.mocked(clack.note).mockClear();
+
+    await applyToUi('untraced.retarget:src/*.css', 'externals.retarget:./lib/*.css');
+    // Quoted, so a copied ID reaches doctor as it is instead of a shell expanding its glob.
+    const report = vi
+      .mocked(clack.note)
+      .mock.calls.map(([text]) => stripVTControlCharacters(String(text)).replaceAll('\u00A0', ' '))
+      .join('\n');
+    expect(report).toContain("(fixable: 'untraced.retarget:src/*.css')");
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toEqual({
+      onlyChanged: true,
+      untraced: ['packages/ui/src/*.css'],
+      externals: ['packages/ui/lib/*.css'],
+    });
+    await expect(
+      applyToUi('untraced.retarget:src/*.css', 'externals.retarget:./lib/*.css')
+    ).resolves.toBeUndefined();
+
+    // *.css is a shorter path of packages/ui/src/*.css, but doctor would have suggested **/*.css,
+    // which matches in two folders, so that retarget isn't in place and nothing else applies.
+    config({ onlyChanged: 'true', untraced: ['packages/ui/src/*.css'] });
+    commit();
+    await expect(
+      applyToUi('onlyChanged.setBoolean', 'untraced.retarget:*.css')
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining("doesn't offer untraced.retarget:*.css"),
+    });
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8')).onlyChanged).toBe('true');
+
+    // Once src/*.css matches files of its own, doctor wouldn't have retargeted it, so it isn't in
+    // place either.
+    mkdirSync(path.join(root, 'src'));
+    writeFileSync(path.join(root, 'src', 'b.css'), '');
+    commit();
+    await expect(
+      applyToUi('onlyChanged.setBoolean', 'untraced.retarget:src/*.css')
+    ).rejects.toMatchObject({ exitCode: 2 });
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8')).onlyChanged).toBe('true');
+    rmSync(path.join(root, 'src'), { recursive: true });
+
+    // Another untraced glob that matches nothing makes the old one unknown again.
+    config({ onlyChanged: true, untraced: ['packages/ui/src/*.css', 'lib/*.css'] });
+    commit();
+    await expect(applyToUi('untraced.retarget:src/*.css')).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringMatching(
+        /doesn't offer untraced\.retarget:src\/\*\.css\. It offers .*'untraced\.retarget:lib\/\*\.css'/
+      ),
+    });
+  });
+
+  it("exits 2 and applies nothing when a named fix isn't offered", async () => {
+    writePackage('ui', true);
+    commit();
+    process.chdir(root);
+
+    await expect(
+      main([
+        '--project',
+        'packages/ui',
+        '--apply',
+        'onlyChanged.enable',
+        '--apply',
+        'storybookConfigDir.rebase',
+        '--skip-update-check',
+      ])
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining(
+        "doesn't offer storybookConfigDir.rebase yet. It offers chromatic.addDependency, onlyChanged.enable. Some fixes appear only after another is applied. Apply onlyChanged.enable first with npx chromatic doctor --skip-update-check --project packages/ui --apply onlyChanged.enable, then run doctor again"
+      ),
+    });
+    expect(readFileSync(uiConfig(), 'utf8')).toBe('{}\n');
+  });
+
+  it('exits 2 and applies nothing when it names two choices of one fix', async () => {
+    const packageJson = JSON.stringify({
+      scripts: { 'build-storybook': 'storybook build' },
+      devDependencies: { chromatic: '16.9.9' },
+    });
+    writeFileSync(path.join(root, 'package.json'), packageJson);
+    mkdirSync(path.join(root, 'node_modules', 'chromatic'), { recursive: true });
+    writeFileSync(
+      path.join(root, 'node_modules', 'chromatic', 'package.json'),
+      JSON.stringify({ name: 'chromatic', version: '16.9.9' })
+    );
+    mkdirSync(path.join(root, '.storybook'));
+    writeFileSync(path.join(root, '.storybook', 'main.ts'), 'export default {}\n');
+    writeFileSync(path.join(root, 'chromatic.config.json'), '{}\n');
+    commit();
+    process.chdir(root);
+
+    // onlyChanged.enable is offered too, and isn't applied either.
+    await expect(
+      main([
+        '--apply',
+        'chromatic.update:minor',
+        '--apply',
+        'chromatic.update:major',
+        '--apply',
+        'onlyChanged.enable',
+      ])
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message:
+        "Didn't apply any fixes: chromatic.update:minor and chromatic.update:major are different choices of one fix. Name only the one you want.",
+    });
+    expect(readFileSync(path.join(root, 'package.json'), 'utf8')).toBe(packageJson);
+    expect(readFileSync(path.join(root, 'chromatic.config.json'), 'utf8')).toBe('{}\n');
+  });
+
+  it('exits 2 and applies nothing when an --apply names no fix', async () => {
+    writePackage('ui', true);
+    commit();
+    process.chdir(root);
+
+    for (const apply of [
+      ['--apply'],
+      ['--apply='],
+      ['--apply', ''],
+      ['--apply', ' '],
+      ['--no-apply'],
+      ['--apply', 'onlyChanged.enable', '--apply'],
+    ]) {
+      await expect(main(['--project', 'packages/ui', ...apply])).rejects.toMatchObject({
+        exitCode: 2,
+        message: expect.stringContaining('--apply needs the ID of a fix'),
+      });
+    }
+    expect(readFileSync(uiConfig(), 'utf8')).toBe('{}\n');
+    // After --, it's an argument, not the flag.
+    await expect(
+      main(['--project', 'packages/ui', '--skip-update-check', '--', '--apply'])
+    ).resolves.toBeUndefined();
   });
 });

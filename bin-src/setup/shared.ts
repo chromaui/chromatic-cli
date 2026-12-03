@@ -28,6 +28,11 @@ export const color = {
   error: picocolors.red,
 };
 
+// Quotes an argument for a POSIX shell when it needs it, such as a fix ID with a glob, which bash
+// would expand and zsh would stop on.
+export const shellQuote = (argument: string) =>
+  /^[\w@%+=:,./-]+$/.test(argument) ? argument : `'${argument.replaceAll("'", String.raw`'\''`)}'`;
+
 /**
  * Stops the command when the user cancels a prompt (Ctrl+C or Escape).
  *

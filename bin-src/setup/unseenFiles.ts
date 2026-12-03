@@ -82,6 +82,7 @@ function externalsFix(
     configFix(
       input,
       'externals',
+      'externals.addUnseen',
       `Add ${files.length === 1 ? '1 file' : `${files.length} files`} to externals`,
       (json) => {
         json.externals = [...(json.externals ?? []), ...files.map((file) => asGlob(file))];
@@ -93,7 +94,8 @@ function externalsFix(
   const folders = foldersToPick(unseen, inGraph, configDirectory);
   const ticked = folders.filter((f) => f.ticked).flatMap((f) => f.files);
   return {
-    // The same summary whatever is picked, so a recheck after some folders doesn't offer it again.
+    // The same ID whatever is picked, so a recheck after some folders doesn't offer it again.
+    id: 'externals.addUnseen',
     summary: 'Add stylesheets, images and fonts to externals',
     edits: ticked.length > 0 ? (fixFor(ticked)?.edits ?? []) : [],
     question: 'Does Storybook read these files when it builds?',
@@ -130,6 +132,9 @@ async function staticDirectories(input: DoctorInput, projectRoot: string) {
   return staticDirs;
 }
 
+const count = (n: number) =>
+  n === 1 ? '1 stylesheet, image or font' : `${n} stylesheets, images and fonts`;
+
 /**
  * Lists the stylesheets, images and fonts in the Storybook project that TurboSnap can't see: they're in
  * neither the stats file's module graph nor `staticDirs`, and no `externals` or `untraced` glob
@@ -162,32 +167,44 @@ export async function unseenFileChecks(
   const named = [...(input.options.externals ?? []), ...(input.options.untraced ?? [])];
 
   const unseen: string[] = [];
+  let covered = 0;
   try {
     await forEachRepoFile(gitRoot, (file) => {
       if (!STYLESHEET.test(file) && !ASSET.test(file)) return;
       if (!under(file, project) || inGraph.has(file)) return;
       if (seen.some((directory) => under(file, directory))) return;
-      if (named.some((glob) => matchesFile(glob, file))) return;
+      if (named.some((glob) => matchesFile(glob, file))) {
+        covered += 1;
+        return;
+      }
       unseen.push(file);
     });
   } catch {
     // Without git's file list there's nothing to compare the graph with.
     return [];
   }
-  if (unseen.length === 0) return [];
+  if (unseen.length === 0) {
+    // Globs cover every such file, as after --apply externals.addUnseen, so naming it again does nothing.
+    return covered === 0
+      ? []
+      : [
+          {
+            group: 'Values',
+            status: 'pass',
+            title: `externals and untraced cover the ${count(covered)} outside the module graph and staticDirs`,
+            inPlace: ['externals.addUnseen'],
+          },
+        ];
+  }
 
   unseen.sort();
-  const count =
-    unseen.length === 1
-      ? '1 stylesheet, image or font'
-      : `${unseen.length} stylesheets, images and fonts`;
   const more = unseen.length - FILES_SHOWN;
   const fix = externalsFix(input, unseen, inGraph, gitRoot);
   return [
     {
       group: 'Values',
       status: 'info',
-      title: `${count} outside the module graph and staticDirs`,
+      title: `${count(unseen.length)} outside the module graph and staticDirs`,
       detail: [
         "TurboSnap doesn't track them, so a change to one alone recaptures no stories. If Storybook reads them when it builds, such as Sass partials, files preview-head.html links, or files a plugin loads, list them in externals, from the repository root:",
         ...unseen.slice(0, FILES_SHOWN).map((file) => `- ${file}`),

@@ -208,13 +208,15 @@ function majorWarning(installed: string, target: string) {
 /**
  * The fix that sets chromatic's range in package.json and installs it.
  *
+ * @param key The target, such as major, which names the fix for --apply.
  * @param wanted The new range, such as ^18.15.3.
  * @param packageJsonPath The package.json that lists chromatic.
  *
  * @returns The fix.
  */
-function updateFix(wanted: string, packageJsonPath: string): Fix {
+function updateFix(key: TargetKey, wanted: string, packageJsonPath: string): Fix {
   return {
+    id: `chromatic.update:${key}`,
     summary: `Update chromatic to ${wanted} in package.json and install it`,
     install: true,
     edits: [
@@ -232,6 +234,10 @@ const LABELS: Record<TargetKey, string> = {
   minor: 'Minor update to',
   patch: 'Patch update to',
 };
+
+// The updates --apply can name without crossing a major; with the latest release, :major too.
+const NON_MAJOR_IDS = ['chromatic.update', 'chromatic.update:minor', 'chromatic.update:patch'];
+const UPDATE_IDS = [...NON_MAJOR_IDS, 'chromatic.update:major'];
 
 /**
  * What to do about a range doctor doesn't rewrite.
@@ -290,14 +296,16 @@ function updateOffer(
     key,
     label: `${LABELS[key]} ${version}`,
     ...(key === 'major' && { warning: majorWarning(installed, version) }),
-    fix: updateFix(`${prefix}${version}`, packageJsonPath),
+    fix: updateFix(key, `${prefix}${version}`, packageJsonPath),
   }));
   const [first] = choices;
-  if (choices.length === 1 && !first.warning) return { fix: first.fix };
+  // --apply chromatic.update applies what --yes would, so it's never a major.
+  const alias = 'chromatic.update';
+  if (choices.length === 1 && !first.warning) return { fix: { ...first.fix, alias } };
   const safe = choices.find((choice) => !choice.warning);
   return {
     fix: safe
-      ? { ...safe.fix, choices }
+      ? { ...safe.fix, alias, choices }
       : { ...first.fix, question: `${first.label}, a new major version?`, choices },
   };
 }
@@ -346,7 +354,23 @@ function updateDetail(
   // Last, since its links each take a line.
   const major = targets.find((target) => target.key === 'major');
   if (major) lines.push(majorWarning(installed, major.version));
-  return { detail: lines.join(' '), fix };
+  return { detail: lines.join(' '), fix, inPlace: inPlaceUpdates(targets) };
+}
+
+/**
+ * The updates --apply can name that have nothing left to apply. With no newer patch in the
+ * installed minor, :patch is in place. With no newer minor either, so are :minor and
+ * chromatic.update, and only a major is left, if any. One that the range keeps doctor from
+ * offering, such as catalog:, isn't.
+ *
+ * @param targets The update targets, from updateTargets.
+ *
+ * @returns The IDs, or undefined when a patch is left.
+ */
+function inPlaceUpdates(targets: ReturnType<typeof updateTargets>) {
+  const left = new Set(targets.map((target) => target.key));
+  if (left.has('patch')) return undefined;
+  return left.has('minor') ? ['chromatic.update:patch'] : NON_MAJOR_IDS;
 }
 
 /**
@@ -400,6 +424,7 @@ function cliVersionCheck(versions: CliVersions, range: string, packageJsonPath: 
       group: 'Loading',
       status: 'pass',
       title: `chromatic ${installed} is installed, the latest release`,
+      inPlace: UPDATE_IDS,
     };
   }
   if (semver.gt(installed, latest)) {
@@ -408,6 +433,7 @@ function cliVersionCheck(versions: CliVersions, range: string, packageJsonPath: 
       status: 'pass',
       title: `chromatic ${installed} is installed, newer than the latest release`,
       detail: `The latest release is ${latest}.`,
+      inPlace: UPDATE_IDS,
     };
   }
   const gap = behind(installed, latest);

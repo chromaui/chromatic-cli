@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { matchesFile } from '../../node-src/lib/utilities';
+import { notOfferedFailure } from './apply';
 import type { Check, FilePick, Fix } from './checks';
 import type { DoctorInput } from './doctorInput';
 import { previewReachChecks } from './previewReach';
@@ -198,6 +199,21 @@ Imports`
     expect(checks).toMatchObject([
       { status: 'info', title: 'No out/preview-stats.json to show what preview imports' },
     ]);
+    expect(checks[0].detail).toMatch(/^Build Storybook into out/);
+    // --apply externals.addUnseen says the same, since that fix needs the stats file too.
+    const failure = notOfferedFailure(checks, ['externals.addUnseen'], '.', (id) => id);
+    expect(failure).toMatchObject({ exitCode: 2 });
+    expect(failure?.message).toBe(
+      "Didn't apply any fixes: . doesn't offer externals.addUnseen. externals.addUnseen needs Storybook's stats file. Build Storybook into out with --stats-json, then run doctor again. It offers no fixes."
+    );
+    expect(notOfferedFailure(checks, ['nope.fix'], '.', (id) => id)?.message).not.toContain(
+      'stats file'
+    );
+
+    // A file where Storybook would build can't hold a stats file, so building into it won't help.
+    write('out', 'not a folder');
+    const [inFile] = await previewReachChecks(inputFor(root, 'out'));
+    expect(inFile.detail).toMatch(/^out is a file, so Storybook can't build into it/);
   });
 });
 
@@ -329,5 +345,46 @@ describe('files TurboSnap cannot see', () => {
         )
       )
     ).toEqual([`${ui}/.storybook`, `${ui}/src`]);
+  });
+
+  it('passes, with the externals fix in place, once globs cover every such file', async () => {
+    root = mkdtempSync(path.join(tmpdir(), 'chromatic-unseen-'));
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    const unseen = (input: DoctorInput) =>
+      unseenFileChecks(
+        input,
+        {
+          gitRoot: root ?? '',
+          projectRoot: root ?? '',
+          buildDirectory: path.join(root ?? '', 'out'),
+        },
+        []
+      );
+    const covering = (externals: string[]) =>
+      ({ ...inputFor(root ?? ''), options: { externals } }) as DoctorInput;
+
+    // No stylesheet, image or font at all: nothing to report, and no fix is in place.
+    write('src/a.ts', '');
+    expect(await unseen(covering([]))).toEqual([]);
+
+    // Once externals covers them all, as after --apply externals.addUnseen, naming it again is fine.
+    write('src/a.css', '');
+    write('src/b.png', '');
+    expect(await unseen(covering(['src/**']))).toEqual([
+      {
+        group: 'Values',
+        status: 'pass',
+        title:
+          'externals and untraced cover the 2 stylesheets, images and fonts outside the module graph and staticDirs',
+        inPlace: ['externals.addUnseen'],
+      },
+    ]);
+    // With one left out, it's listed again, not in place.
+    const [left] = await unseen(covering(['src/a.css']));
+    expect(left).toMatchObject({
+      status: 'info',
+      title: '1 stylesheet, image or font outside the module graph and staticDirs',
+    });
+    expect(left.inPlace).toBeUndefined();
   });
 });
