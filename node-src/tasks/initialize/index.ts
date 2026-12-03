@@ -74,6 +74,15 @@ export const applyInitializeOutput = async (ctx: Context, output: InitializeOutp
 
   ctx.isReactNativeApp = output.announcedBuild.features?.isReactNativeApp ?? false;
 
+  // TurboSnap that is on by default turns off quietly where it can't run, rather than warning or
+  // failing a build that didn't ask for it.
+  if (
+    ctx.turboSnap?.byDefault &&
+    (ctx.isReactNativeApp || output.announcedBuild.app.turboSnapAvailability === 'UNAVAILABLE')
+  ) {
+    ctx.log.debug('TurboSnap is unavailable for this build, so it is off');
+    ctx.turboSnap = undefined;
+  }
   if (ctx.turboSnap && output.announcedBuild.app.turboSnapAvailability === 'UNAVAILABLE') {
     ctx.turboSnap.unavailable = true;
   }

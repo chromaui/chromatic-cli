@@ -20,7 +20,7 @@ export type Group = 'Loading' | 'Values' | 'Environment';
 
 export interface Fix {
   /**
-   * Names the fix for --apply, such as "onlyChanged.enable". Stable across releases and unique
+   * Names the fix for --apply, such as "buildScript.add". Stable across releases and unique
    * within a project; a fix that can repeat adds the value it's about.
    */
   id: string;
@@ -99,8 +99,8 @@ export interface Check {
   detail?: string;
   fix?: Fix;
   /**
-   * IDs of fixes whose change is already in place here, such as onlyChanged.enable once TurboSnap
-   * is on. --apply naming one again applies nothing and doesn't fail.
+   * IDs of fixes whose change is already in place here, such as buildScript.add once the build
+   * script exists. --apply naming one again applies nothing and doesn't fail.
    */
   inPlace?: string[];
   /** How to make the stats file this check needs, which the unseen-file fix needs too. */

@@ -21,6 +21,7 @@ import {
 import { getHasRouter } from '../lib/getHasRouter';
 import matchesBranch from '../lib/matchesBranch';
 import { exitCodes, setExitCode } from '../lib/setExitCode';
+import { resolveOnlyChanged } from '../lib/turbosnap/onlyChanged';
 import { captureBailException } from '../lib/turbosnap/v1/captureBailException';
 import { classifyInvalidChangedFilesDetail } from '../lib/turbosnap/v1/classifyBailDetail';
 import { isPackageMetadataFile, matchesFile } from '../lib/utilities';
@@ -58,6 +59,8 @@ export interface GitInfoInput {
   skip: boolean | string;
   ignoreLastBuildOnBranch?: string;
   onlyChanged: boolean | string;
+  // Whether onlyChanged is on only because the user left it unset.
+  turboSnapByDefault: boolean;
   externals?: string[];
   untraced?: string[];
 }
@@ -152,6 +155,7 @@ export async function gatherGitInfo(
     skip,
     ignoreLastBuildOnBranch,
     onlyChanged,
+    turboSnapByDefault,
     externals,
     untraced,
   } = input;
@@ -316,7 +320,9 @@ export async function gatherGitInfo(
     }
   }
 
-  const turboSnap: TurboSnap | undefined = git.matchesBranch(onlyChanged) ? {} : undefined;
+  const turboSnap: TurboSnap | undefined = git.matchesBranch(onlyChanged)
+    ? { ...(turboSnapByDefault && { byDefault: true }) }
+    : undefined;
   let build: BaselineBuild | undefined;
 
   // Retrieve a list of changed file paths since the actual baseline commit(s), which will be used
@@ -470,7 +476,8 @@ export const extractGitInfoInput = (ctx: Context): GitInfoInput => ({
   isLocalBuild: ctx.options.isLocalBuild,
   skip: ctx.options.skip,
   ignoreLastBuildOnBranch: ctx.options.ignoreLastBuildOnBranch,
-  onlyChanged: ctx.options.onlyChanged,
+  onlyChanged: resolveOnlyChanged(ctx.options),
+  turboSnapByDefault: ctx.options.onlyChanged === undefined,
   externals: ctx.options.externals,
   untraced: ctx.options.untraced,
 });
