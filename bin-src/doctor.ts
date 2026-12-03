@@ -11,7 +11,12 @@ import { meowImportMeta } from '../node-src/lib/meowImportMeta';
 import parseArguments from '../node-src/lib/parseArguments';
 import type { Flags } from '../node-src/types';
 import pkg from '../package.json';
-import { notOfferedFailure, skippedFixesMessage, unlockedFixesMessage } from './setup/apply';
+import {
+  appliedIds,
+  notOfferedFailure,
+  skippedFixesMessage,
+  unlockedFixesMessage,
+} from './setup/apply';
 import { Check, runChecks } from './setup/checks';
 import { readCliVersions } from './setup/cliVersion';
 import {
@@ -363,7 +368,7 @@ export async function main(argv: string[]) {
   clack.intro(`Chromatic CLI v${pkg.version}`);
   clack.log.message(color.muted('doctor · checking your setup without starting a build'));
 
-  const apply = flags.apply ?? [];
+  const apply = appliedIds(argv, flags.apply);
   const fix = flags.fix || apply.length > 0;
 
   const found = await chooseTargets(cwd, flags, mainFlags);
