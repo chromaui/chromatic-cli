@@ -498,6 +498,33 @@ describe('TurboSnap on by default', () => {
       title: 'The "chromatic" script turns TurboSnap off',
     });
     expect(check?.fix).toBeUndefined();
+
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        name: 'root',
+        scripts: { chromatic: 'chromatic --no-only-changed release/** --debug' },
+      })
+    );
+    commit();
+    const perBranch = await turboSnapCheck();
+    expect(perBranch?.title).not.toBe('The "chromatic" script turns TurboSnap off');
+    expect(await turboSnapCheck(['--no-only-changed=*'])).toMatchObject({
+      status: 'warn',
+      title: 'TurboSnap is off on this branch',
+    });
+    const otherBranch = await turboSnapCheck(['--no-only-changed=release/**']);
+    expect(otherBranch?.title).not.toBe('TurboSnap is off on this branch');
+    expect(
+      await turboSnapCheck(['--no-only-changed=release/**', '--branch-name', 'release/1.0'])
+    ).toMatchObject({
+      title: 'TurboSnap is off on this branch',
+      detail: expect.stringContaining('the branch "release/1.0"'),
+    });
+    // A build reads --branch-name HEAD as the checkout's branch, which !HEAD matches.
+    expect(
+      await turboSnapCheck(['--no-only-changed=!HEAD', '--branch-name', 'HEAD'])
+    ).toMatchObject({ title: 'TurboSnap is off on this branch' });
   });
 });
 

@@ -41,7 +41,8 @@ function onlyChangedOffScript(input: DoctorInput) {
   return Object.keys(scripts).find(
     (name) =>
       /\bchromatic\b/.test(scripts[name]) &&
-      /--(?:no-only-changed|only-changed=false)(?=\s|$)/.test(scripts[name])
+      // `--no-only-changed <branch>` only turns it off on that branch.
+      /--(?:no-only-changed(?!\s+[^\s&|;-])|only-changed=false)(?=\s|$)/.test(scripts[name])
   );
 }
 
@@ -186,6 +187,20 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
         },
       ];
     }
+  }
+  const { noOnlyChanged } = input.options;
+  // As in a build, --branch-name names the branch over the checkout's, unless it's HEAD.
+  const { branchName } = input.options;
+  const branch = (branchName !== 'HEAD' && branchName) || input.branch;
+  if (noOnlyChanged && branch && matchesBranch(branch, noOnlyChanged)) {
+    return [
+      {
+        group: 'Values',
+        status: 'warn',
+        title: `TurboSnap is off on this branch`,
+        detail: `--no-only-changed is "${noOnlyChanged}", which matches the branch "${branch}".`,
+      },
+    ];
   }
   const byDefault = onlyChanged === undefined;
   const missing = vitestPluginNote(input);

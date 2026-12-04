@@ -24,6 +24,22 @@ const looksLikeFlag = (argument: string) => argument.length > 1 && argument.star
 const added = new WeakSet<Option>();
 // The main command's flags that take no value and have no default; see `matchAnySpelling`.
 const anySpelling = new WeakSet<Option>();
+// Hidden options that only a value after a `--no-` flag reaches; see `takeValueAfterNegation`.
+const afterNegation = new WeakMap<Option, string>();
+
+/**
+ * Lets a `--no-` flag take a value, as in `--no-only-changed <branch>` or `--no-only-changed=`,
+ * by reading it as a hidden option that takes one. Without a value, the `--no-` flag keeps its
+ * meaning. The hidden option can't be passed by its own name.
+ *
+ * @param option The hidden option that holds the value.
+ * @param negated The `--no-` flag, such as `--no-only-changed`.
+ */
+export function takeValueAfterNegation(option: Option, negated: string) {
+  afterNegation.set(option, negated);
+}
+
+const routedOnly = (option: Option) => afterNegation.has(option);
 
 /**
  * Lets a main command option match regardless of case or of underscores when it takes no value and
@@ -45,7 +61,13 @@ export function matchAnySpelling(option: Option) {
 function readLikeMeow(command: Command) {
   command.allowExcessArguments();
   for (const option of command.options) {
-    if (!option.long || option.argChoices || option.long === '--version' || added.has(option)) {
+    if (
+      !option.long ||
+      option.argChoices ||
+      option.long === '--version' ||
+      added.has(option) ||
+      routedOnly(option)
+    ) {
       continue;
     }
     const other = option.negate ? `--${option.long.slice(5)}` : `--no-${option.long.slice(2)}`;
@@ -65,7 +87,9 @@ function readLikeMeow(command: Command) {
  * @returns The flags, such as `--only-changed`.
  */
 export const declaredFlags = (command: Command) =>
-  command.options.filter((o) => o.long && !added.has(o)).map((o) => o.long as string);
+  command.options
+    .filter((o) => o.long && !added.has(o) && !routedOnly(o))
+    .map((o) => o.long as string);
 
 /**
  * The option a flag names on the command, if any. Long flags match their kebab-case or camelCase
@@ -78,7 +102,7 @@ export const declaredFlags = (command: Command) =>
  *
  * @returns The option, or `help` for the command's help flag.
  */
-const exactName = (flag: string) =>
+export const exactName = (flag: string) =>
   flag.startsWith('--')
     ? `--${flag.slice(2).replaceAll(/([\da-z])([A-Z])/g, (_, a, b) => `${a}-${b.toLowerCase()}`)}`
     : flag;
@@ -100,20 +124,20 @@ const matchesAnySpelling = (option: Option) =>
   (takesValue(option) || anySpelling.has(option));
 
 function findOption(command: Command, flag: string) {
+  const options = command.options.filter((o) => !routedOnly(o));
   const exact = exactName(flag);
   const loose = looseName(flag);
   const anyCase = (name: string) =>
-    command.options.find((o) => !o.negate && o.long === name && matchesAnySpelling(o));
+    options.find((o) => !o.negate && o.long === name && matchesAnySpelling(o));
   // --no- followed by another spelling of such a flag, as in --no-DRY-RUN, is its negation.
   const negated = flag.startsWith('--no-') ? anyCase(looseName(`--${flag.slice(5)}`)) : undefined;
   const option =
     // A --no- flag spelled as one word, as in --noFileHashing, isn't its negation.
-    command.options.find(
+    options.find(
       (o) => (o.long === exact || o.short === exact) && (!o.negate || flag.startsWith('--no-'))
     ) ??
     anyCase(loose) ??
-    (negated &&
-      command.options.find((o) => o.negate && o.long === `--no-${negated.long?.slice(2)}`));
+    (negated && options.find((o) => o.negate && o.long === `--no-${negated.long?.slice(2)}`));
   if (option) return option;
   // The help flag isn't one of the command's options, but help lists it when it's on.
   const help = command
@@ -239,6 +263,19 @@ export function adaptArgv(command: Command, argv: string[]) {
       flag = flag.slice(0, 2);
     }
 
+    // A value after a --no- flag that takes one, as in --no-only-changed <branch>.
+    const routed = long && command.options.find((o) => afterNegation.get(o) === exactName(flag));
+    if (routed) {
+      const next = rest[index + 1];
+      const routedValue =
+        inline ?? (index + 1 < rest.length && !looksLikeFlag(next) ? next : undefined);
+      if (routedValue !== undefined) {
+        if (inline === undefined) index++;
+        setOnce(routed);
+        args.push(`${routed.long}=${routedValue}`);
+        continue;
+      }
+    }
     const option = findOption(command, flag);
     if (option === 'help') {
       help ||= !quiet;

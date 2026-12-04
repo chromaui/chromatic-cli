@@ -144,6 +144,7 @@ describe('register', () => {
     expect(help).toContain('--only-changed [branch]');
     // The --no- forms commander accepts aren't listed as options of their own.
     expect(help).not.toMatch(/^ {2}--no-only-changed/m);
+    expect(help).not.toContain('--only-changed-off');
   });
 
   it.each([[['--help']], [['trace', '--version']]])(
