@@ -57,6 +57,8 @@ export function hasProject(directory: string, mainFlags: Flags) {
     return true;
   }
   if (TEST_FRAMEWORKS.some((framework) => findTestConfig(framework, directory))) return true;
+  // A React Native build reads .rnstorybook whatever a web build script names.
+  if (isDirectory(path.join(directory, RN_STORYBOOK_DIRECTORY))) return true;
   // A script's -c counts even as a file, so doctor reports it; .storybook only as a folder.
   const named = scriptConfigDirectory(directory);
   return named ? existsSync(named) : hasStorybookFolder(directory);

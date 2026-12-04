@@ -170,7 +170,7 @@ function versionOf(directory: string, gitRoot: string, name: string) {
 }
 
 // A web Storybook's main config names its framework; React Native Storybook's doesn't.
-const FRAMEWORK_FIELD = /framework\s*:\s*(?:\{\s*name\s*:\s*)?['"]([^'"]+)['"]/;
+const FRAMEWORK_FIELD = /['"]?framework['"]?\s*:\s*(?:\{\s*['"]?name['"]?\s*:\s*)?['"]([^'"]+)['"]/;
 
 function readMain(configDirectory: string) {
   const name = isDirectory(configDirectory)
@@ -308,16 +308,17 @@ function storybookMains(gitRoot: string, present: Set<string>) {
   };
   for (const file of [...present].filter((f) => path.basename(f) === 'package.json')) {
     const directory = path.dirname(file);
-    if (mains.has(directory)) continue;
     const packageJson = readJson(path.join(gitRoot, file)) ?? {};
     const scripts: Record<string, string> = packageJson.scripts ?? {};
     const { storybookConfigDir } = readConfig(path.join(gitRoot, directory));
-    const main = [
-      storybookConfigDir,
-      ...Object.keys(scripts)
-        .filter((name) => /\b(storybook build|build-storybook)\b/.test(scripts[name]))
-        .map((buildScriptName) => findConfigFlags({ buildScriptName, packageJson }).configDir),
-    ]
+    // The config's storybookConfigDir wins over .storybook and .rnstorybook, as in a build; a
+    // build script's -c only counts where neither is there.
+    const scriptFolders = mains.has(directory)
+      ? []
+      : Object.keys(scripts)
+          .filter((name) => /\b(storybook build|build-storybook)\b/.test(scripts[name]))
+          .map((buildScriptName) => findConfigFlags({ buildScriptName, packageJson }).configDir);
+    const main = [storybookConfigDir, ...scriptFolders]
       .filter((configDirectory) => typeof configDirectory === 'string')
       // Relative to the package, or absolute.
       .map((configDirectory) => mainIn(path.resolve(gitRoot, directory, configDirectory)))
