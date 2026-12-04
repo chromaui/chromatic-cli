@@ -108,14 +108,12 @@ const scriptBranches = (command = '') => {
 const offBranch = (branch?: string, branches?: string) =>
   !!branch && !!branches && !matchesBranch(branch, branches);
 
-// Without the project's own setting from Chromatic, React Native is a guess from local files,
-// which can't tell which Chromatic project a package publishes to. Then a fix that only a React
-// Native build needs asks first, so --yes and init never rewrite a web Storybook's config on a
-// wrong guess.
+// When Chromatic says the project is React Native, its build is one, so a fix that only a React
+// Native build needs applies. Otherwise React Native is a guess from local files, which can't tell
+// which Chromatic project a package publishes to, so the fix asks first and --yes and init never
+// rewrite a web Storybook's config on a wrong guess.
 const askingReactNative = (input: DoctorInput, fix: Fix | undefined, change: string) =>
-  // Only when Chromatic and the config here agree. A web config with another project's token
-  // isn't rewritten unasked.
-  input.projectLookup?.isReactNativeApp && input.reactNativeFiles
+  input.projectLookup?.isReactNativeApp
     ? fix
     : withQuestion(
         fix,
@@ -181,8 +179,8 @@ export function reactNativeNoStorybookCheck(input: DoctorInput): Check {
 }
 
 /**
- * Whether Chromatic's setting for the project and the config a build reads agree on React Native,
- * such as an Expo app whose project token is for a web Storybook project.
+ * Whether Chromatic's setting for the project and the local files and options agree on React
+ * Native, such as an Expo app whose project token is for a web Storybook project.
  *
  * @param input What loadDoctorInput read, with the token's lookup when doctor made one.
  *
@@ -190,7 +188,7 @@ export function reactNativeNoStorybookCheck(input: DoctorInput): Check {
  */
 export function reactNativeProjectCheck(input: DoctorInput): Check[] {
   const fromProject = input.projectLookup?.isReactNativeApp;
-  if (fromProject === undefined || fromProject === input.reactNativeFiles) return [];
+  if (fromProject === undefined || fromProject === input.reactNativeGuess) return [];
   return [
     {
       group: 'Loading',
@@ -199,7 +197,7 @@ export function reactNativeProjectCheck(input: DoctorInput): Check[] {
         ? 'Chromatic builds this project as a React Native app'
         : "Chromatic builds this project as a web Storybook, but it's set up for React Native",
       detail: fromProject
-        ? "The Storybook config here is a web Storybook's, so doctor checks it as the React Native build reads it. If this package is a web Storybook, use its own project's token."
+        ? "The Storybook config or build options here are a web Storybook's. Doctor checks it as the React Native build reads it, and its fixes apply. If this package is a web Storybook, use its own project's token."
         : "Doctor checks it as the web build reads it. If this package is a React Native app, use its own project's token, or ask Chromatic to set the project up for React Native.",
     },
   ];

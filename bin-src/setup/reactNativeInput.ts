@@ -31,7 +31,7 @@ const webBuildOptions = (cwd: string, options: Partial<Options>) => {
  * @param webConfigDirectory The config folder a web build reads.
  * @param isReactNativeApp The project's setting, when Chromatic told it.
  *
- * @returns Whether it is, and whether the Storybook config alone says so.
+ * @returns Whether it is, and what doctor would guess from the files and options alone.
  */
 export function decideReactNative(
   cwd: string,
@@ -40,10 +40,10 @@ export function decideReactNative(
   isReactNativeApp?: boolean
 ) {
   // E2E builds upload test archives, whatever the project.
-  if (isE2EBuild(options)) return { reactNative: false, reactNativeFiles: false };
-  const reactNativeFiles = isReactNativeStorybook(cwd, webConfigDirectory);
-  const guess = reactNativeFiles && !webBuildOptions(cwd, options);
-  return { reactNative: isReactNativeApp ?? guess, reactNativeFiles };
+  if (isE2EBuild(options)) return { reactNative: false, reactNativeGuess: false };
+  const reactNativeGuess =
+    isReactNativeStorybook(cwd, webConfigDirectory) && !webBuildOptions(cwd, options);
+  return { reactNative: isReactNativeApp ?? reactNativeGuess, reactNativeGuess };
 }
 
 /**

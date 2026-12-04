@@ -118,7 +118,7 @@ describe('doctor on a React Native Storybook', () => {
     expect(fromFlag).toMatchObject({ status: 'fail' });
     expect(fromFlag?.fix).toBeUndefined();
 
-    // Detection can't see the Chromatic project, so --yes leaves a web Storybook's TurboSnap alone.
+    // Without Chromatic's answer this is a guess, so --yes leaves what may be a web Storybook alone.
     await expect(main(['--skip-update-check', '--fix', '--yes'])).rejects.toMatchObject({
       exitCode: 1,
     });
@@ -245,32 +245,8 @@ describe('doctor on a React Native Storybook', () => {
 
 describe('doctor keeps web checks', () => {
   it.each([
+    // init's tests cover the other web configs detection keeps web.
     ['naming its framework', "{ framework: '@storybook/react-native-web-vite' }"],
-    [
-      'naming it through getAbsolutePath',
-      "{ framework: { name: getAbsolutePath('@storybook/react-native-web-vite'), options: {} } }",
-    ],
-    ['naming it in a variable', '{ framework }'],
-    ['naming none', "{ stories: ['../src/**/*.stories.tsx'] }"],
-    // Storybook 5 and 6 ran React Native stories on the web by aliasing the package.
-    [
-      'aliasing @storybook/react-native',
-      "{ webpackFinal: (c) => ({ ...c, resolve: { alias: { '@storybook/react-native': '@storybook/react' } } }) }",
-    ],
-    [
-      'naming its framework and aliasing @storybook/react-native',
-      "{ framework: '@storybook/react-vite', viteFinal: (c) => ({ ...c, resolve: { alias: { '@storybook/react-native': '@storybook/react' } } }) }",
-    ],
-    [
-      'aliasing an on-device addon',
-      "{ webpackFinal: (c) => ({ ...c, resolve: { alias: { '@storybook/addon-ondevice-knobs': '@storybook/addon-knobs' } } }) }",
-    ],
-    [
-      'built by a script not named build-storybook',
-      "{ framework: '@storybook/react-vite' }",
-      '.storybook-web',
-      { 'build:storybook': 'storybook build -c .storybook-web' },
-    ],
     [
       'in .rnstorybook, built by its script',
       "{ framework: '@storybook/react-native-web-vite' }",
@@ -326,7 +302,7 @@ describe('doctor keeps web checks', () => {
   });
 
   it('for a web Storybook whose main config is a dangling symlink', async () => {
-    reactNativeApp();
+    reactNativeApp({ scripts: { 'build-storybook': 'storybook build' } });
     mkdirSync(path.join(root, '.storybook'));
     symlinkSync(path.join(root, 'shared/main.js'), path.join(root, '.storybook/main.js'));
 
@@ -344,17 +320,23 @@ describe('doctor keeps web checks', () => {
 });
 
 // Doctor looks each token up once per run, so each test names its own.
-async function withIndex(token: string, isReactNativeApp: boolean | undefined) {
+async function withIndex(
+  token: string,
+  isReactNativeApp: boolean | undefined,
+  features?: 'error' | 'not-json'
+) {
   vi.stubEnv('CHROMATIC_PROJECT_TOKEN', token);
-  const index = await startFakeIndex({ [token]: '6af754c5146235893e94bea3' }, { isReactNativeApp });
+  const index = await startFakeIndex(
+    { [token]: '6af754c5146235893e94bea3' },
+    { isReactNativeApp, features }
+  );
   vi.stubEnv('CHROMATIC_INDEX_URL', index.url);
   return index;
 }
 
 describe("doctor follows the project's own setting when the token tells it", () => {
   it('checks a React Native project as React Native, and removes TurboSnap without asking', async () => {
-    // A prebuilt folder that isn't built yet, which the files alone would read as web.
-    reactNativeApp({ config: { storybookBuildDir: 'dist', onlyChanged: true } });
+    reactNativeApp({ config: { onlyChanged: true } });
     const index = await withIndex('chpt_rn_project', true);
     try {
       const check = await turboSnapCheck();
@@ -366,16 +348,39 @@ describe("doctor follows the project's own setting when the token tells it", () 
       expect(await titlesOf()).not.toMatch(/Chromatic builds this project/);
 
       await expect(main(['--skip-update-check', '--fix', '--yes'])).resolves.toBeUndefined();
-      expect(readConfig()).toEqual({
-        storybookBuildDir: 'dist',
-        projectId: 'Project:6af754c5146235893e94bea3',
-      });
+      expect(readConfig()).toEqual({ projectId: 'Project:6af754c5146235893e94bea3' });
     } finally {
       await index.close();
     }
   });
 
-  it("warns when a React Native project has a web Storybook config here, and --yes doesn't rewrite it", async () => {
+  // Each of these alone makes doctor guess web, which the project's setting overrides.
+  it.each([
+    ['a prebuilt folder not built yet', 'chpt_rn_prebuilt', { storybookBuildDir: 'dist' }],
+    [
+      'a buildCommand',
+      'chpt_rn_command',
+      { buildCommand: 'nx run web:build-storybook', outputDir: 'dist' },
+    ],
+  ])(
+    'checks a React Native project with %s as React Native, warns, and removes TurboSnap',
+    async (_name, token, config) => {
+      reactNativeApp({ config: { ...config, onlyChanged: true } });
+      const index = await withIndex(token, true);
+      try {
+        const titles = await titlesOf();
+        expect(titles).toMatch(/Chromatic builds this project as a React Native app/);
+        expect(titles).toMatch(/TurboSnap doesn't work with React Native Storybook/);
+
+        await main(['--skip-update-check', '--fix', '--yes']).catch(() => undefined);
+        expect(readConfig()).not.toHaveProperty('onlyChanged');
+      } finally {
+        await index.close();
+      }
+    }
+  );
+
+  it('warns when a React Native project has a web Storybook config here, and --yes applies its fixes', async () => {
     reactNativeApp({
       configDirectory: '.storybook',
       main: "export default { framework: '@storybook/react-vite' }\n",
@@ -392,12 +397,12 @@ describe("doctor follows the project's own setting when the token tells it", () 
       );
       expect(checks.map((check) => check.title)).toContain('No Storybook found at .rnstorybook');
 
-      // The token may be another project's, so both React Native fixes still ask first.
-      await expect(main(['--skip-update-check', '--fix', '--yes'])).rejects.toMatchObject({
-        exitCode: 1,
+      // The project's setting decides how Chromatic builds it, so its fixes don't ask.
+      await main(['--skip-update-check', '--fix', '--yes']).catch(() => undefined);
+      expect(readConfig()).toEqual({
+        storybookConfigDir: '.storybook',
+        projectId: 'Project:6af754c5146235893e94bea3',
       });
-      expect(readConfig()).toMatchObject({ onlyChanged: true });
-      expect(readConfig().storybookConfigDir).toBeUndefined();
     } finally {
       await index.close();
     }
@@ -416,4 +421,32 @@ describe("doctor follows the project's own setting when the token tells it", () 
       await index.close();
     }
   });
+
+  it("doesn't warn for a web build in a React Native package linked to a web project", async () => {
+    reactNativeApp({ config: { buildCommand: 'nx run web:build-storybook', outputDir: 'dist' } });
+    const index = await withIndex('chpt_web_command', undefined);
+    try {
+      expect(await titlesOf()).not.toMatch(/React Native/);
+    } finally {
+      await index.close();
+    }
+  });
+
+  it.each(['error', 'not-json'] as const)(
+    'guesses from the files when the lookup gets back %s',
+    async (features) => {
+      reactNativeApp({ config: { onlyChanged: true } });
+      const index = await withIndex(`chpt_features_${features}`, undefined, features);
+      try {
+        const check = await turboSnapCheck();
+        expect(check).toMatchObject({
+          title: "TurboSnap doesn't work with React Native Storybook",
+        });
+        expect(check?.fix?.question).toMatch(/Does Chromatic build this package/);
+        expect(await titlesOf()).not.toMatch(/Chromatic builds this project/);
+      } finally {
+        await index.close();
+      }
+    }
+  );
 });
