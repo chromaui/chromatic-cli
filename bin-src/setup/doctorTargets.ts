@@ -13,6 +13,7 @@ import {
   isDirectory,
   listProjectFiles,
   Project,
+  RN_STORYBOOK_DIRECTORY,
   runsAbove,
   scriptConfigDirectory,
   TEST_FRAMEWORKS,
@@ -58,8 +59,12 @@ export function hasProject(directory: string, mainFlags: Flags) {
   if (TEST_FRAMEWORKS.some((framework) => findTestConfig(framework, directory))) return true;
   // A script's -c counts even as a file, so doctor reports it; .storybook only as a folder.
   const named = scriptConfigDirectory(directory);
-  return named ? existsSync(named) : isDirectory(path.join(directory, '.storybook'));
+  return named ? existsSync(named) : hasStorybookFolder(directory);
 }
+
+const hasStorybookFolder = (directory: string) =>
+  isDirectory(path.join(directory, '.storybook')) ||
+  isDirectory(path.join(directory, RN_STORYBOOK_DIRECTORY));
 
 /**
  * Stops doctor where there's nothing to check. When tests or a Storybook in a folder above cover
@@ -160,7 +165,7 @@ export async function chooseTargets(cwd: string, flags: Record<string, any>, mai
     !gitRoot ||
     hasPathFlags(mainFlags) ||
     hasConfigFile(cwd) ||
-    isDirectory(dotStorybook) ||
+    hasStorybookFolder(cwd) ||
     // A .storybook file the build script names is this project's, so doctor reports it here.
     (existsSync(dotStorybook) && scriptConfigDirectory(cwd) === dotStorybook)
   ) {
