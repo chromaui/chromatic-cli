@@ -1,3 +1,32 @@
+# v18.17.0 (Fri Dec 04 2026)
+
+### Release Notes
+
+#### Exit 201 on index HTTP errors and show the final exit code in the debug block ([#1785](https://github.com/chromaui/chromatic-cli/pull/1785))
+
+An HTTP error status from the Chromatic index (for example a 403 from a proxy, a 404, or a 5xx during an outage) now exits 201 (`FETCH_ERROR`) instead of 255 (`UNKNOWN_ERROR`). CI scripts that retry on 201 will now retry these failures too.
+
+---
+
+#### 🚀 Enhancement
+
+- Write the project ID in init and check or add it in doctor [#1794](https://github.com/chromaui/chromatic-cli/pull/1794) ([@codykaup](https://github.com/codykaup))
+
+#### 🐛 Bug Fix
+
+- Bump prettier from 3.8.3 to 3.10.1 [#1789](https://github.com/chromaui/chromatic-cli/pull/1789) ([@dependabot[bot]](https://github.com/dependabot[bot]) [@codykaup](https://github.com/codykaup))
+- Exit 201 on index HTTP errors and show the final exit code in the debug block [#1785](https://github.com/chromaui/chromatic-cli/pull/1785) ([@codykaup](https://github.com/codykaup))
+- Respect storybookLogFile from the config file when the flag isn't passed [#1792](https://github.com/chromaui/chromatic-cli/pull/1792) ([@codykaup](https://github.com/codykaup))
+- Redact token-shaped strings from Sentry events [#1784](https://github.com/chromaui/chromatic-cli/pull/1784) ([@codykaup](https://github.com/codykaup))
+- Warn about Vitest stories that index.json lists but the stats file lacks [#1782](https://github.com/chromaui/chromatic-cli/pull/1782) ([@codykaup](https://github.com/codykaup))
+
+#### Authors: 2
+
+- [@dependabot[bot]](https://github.com/dependabot[bot])
+- Cody Kaup ([@codykaup](https://github.com/codykaup))
+
+---
+
 # v18.16.0 (Thu Dec 03 2026)
 
 ### Release Notes
