@@ -78,6 +78,8 @@ function externalsFix(
   inGraph: Set<string>,
   gitRoot: string
 ): Fix | undefined {
+  // A build rejects externals without onlyChanged, so offer it once TurboSnap is on.
+  if (!input.options.onlyChanged) return undefined;
   const fixFor = (files: string[]) =>
     configFix(
       input,
@@ -209,6 +211,11 @@ export async function unseenFileChecks(
         "TurboSnap doesn't track them, so a change to one alone recaptures no stories. If Storybook reads them when it builds, such as Sass partials, files preview-head.html links, or files a plugin loads, list them in externals, from the repository root:",
         ...unseen.slice(0, FILES_SHOWN).map((file) => `- ${file}`),
         ...(more > 0 ? [`- and ${more} more`] : []),
+        ...(input.options.onlyChanged
+          ? []
+          : [
+              'externals works only with TurboSnap: set "onlyChanged": true, or pass --only-changed to doctor when only CI or a script passes it.',
+            ]),
       ].join('\n'),
       fix,
     },

@@ -282,6 +282,7 @@ describe('files TurboSnap cannot see', () => {
       options: {
         storybookBuildDir: 'storybook-static',
         storybookBaseDir: ui,
+        onlyChanged: true,
         externals: [`${ui}/src/legacy.css`],
         untraced: [`${ui}/src/generated.css`],
       },
@@ -386,5 +387,38 @@ describe('files TurboSnap cannot see', () => {
       title: '1 stylesheet, image or font outside the module graph and staticDirs',
     });
     expect(left.inPlace).toBeUndefined();
+  });
+
+  it('lists the files with no externals fix while TurboSnap is off, since a build rejects it', async () => {
+    root = mkdtempSync(path.join(tmpdir(), 'chromatic-unseen-'));
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    write('src/a.css', '');
+    const checkWith = (onlyChanged?: boolean | string) =>
+      unseenFileChecks(
+        {
+          ...inputFor(root ?? ''),
+          options: { onlyChanged },
+          configEditable: true,
+          configKeys: new Set<string>(),
+          flagKeys: new Set<string>(),
+        },
+        {
+          gitRoot: root ?? '',
+          projectRoot: root ?? '',
+          buildDirectory: path.join(root ?? '', 'out'),
+        },
+        []
+      );
+
+    const [on] = await checkWith(true);
+    expect(on.fix?.id).toBe('externals.addUnseen');
+    // A branch name turns TurboSnap on there, and a build accepts externals with it.
+    const [branch] = await checkWith('main');
+    expect(branch.fix?.id).toBe('externals.addUnseen');
+    const [unset] = await checkWith();
+    const [off] = await checkWith(false);
+    expect(off).toMatchObject({ status: 'info', title: on.title });
+    expect([unset.fix, off.fix]).toEqual([undefined, undefined]);
+    expect(off.detail).toContain('externals works only with TurboSnap: set "onlyChanged": true');
   });
 });
