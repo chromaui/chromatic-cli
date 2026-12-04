@@ -45,16 +45,27 @@ export async function reactNativeDetails(deps: StorybookInfoDeps) {
  * @returns The error, or undefined when it's valid.
  */
 async function reactNativeBuildError(deps: StorybookInfoDeps, buildDirectory: string) {
-  const has = (file: string) => existsSync(path.resolve(buildDirectory, file));
+  const browsers = appPlatforms(buildDirectory);
+  if (browsers.length === 0) return 'It has neither storybook.apk nor storybook.app.';
+  if (!existsSync(path.resolve(buildDirectory, 'manifest.json'))) return undefined;
+  return validationError(deps, { isReactNativeApp: true, sourceDir: buildDirectory, browsers });
+}
+
+/**
+ * The platforms a prebuilt folder holds a React Native app for.
+ *
+ * @param buildDirectory The prebuilt folder.
+ *
+ * @returns 'android' for storybook.apk and 'ios' for a storybook.app with files in it.
+ */
+export function appPlatforms(buildDirectory: string) {
   // The upload needs the files inside storybook.app, not just the folder.
   const app = path.resolve(buildDirectory, 'storybook.app');
   const hasApp = isDirectory(app) && readdirSync(app).length > 0;
-  const browsers = [has('storybook.apk') && 'android', hasApp && 'ios'].filter(
-    (platform) => typeof platform === 'string'
-  );
-  if (browsers.length === 0) return 'It has neither storybook.apk nor storybook.app.';
-  if (!has('manifest.json')) return undefined;
-  return validationError(deps, { isReactNativeApp: true, sourceDir: buildDirectory, browsers });
+  return [
+    existsSync(path.resolve(buildDirectory, 'storybook.apk')) && 'android',
+    hasApp && 'ios',
+  ].filter((platform) => typeof platform === 'string');
 }
 
 /**

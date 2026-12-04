@@ -21,7 +21,7 @@ import type { CliVersions } from './cliVersion';
 import { isReactNativeStorybook } from './detect';
 import { installableVersion } from './install';
 import type { TokenLookup } from './projectId';
-import { reactNativeDetails, validationError } from './reactNativeInput';
+import { appPlatforms, reactNativeDetails, validationError } from './reactNativeInput';
 import { forEachRepoFile, isEditableJson, readJson, relativeOrDot, rewriteJson } from './shared';
 
 // One logger for every check run: each createLogger adds a process listener, so `--fix`, which
@@ -324,22 +324,18 @@ function matchFolder(glob: string, file: string) {
   return undefined;
 }
 
-// E2E builds upload test archives, a build command builds a web Storybook, and a folder with
-// iframe.html is one, even in a package that also has React Native Storybook. So is a prebuilt
-// folder uploaded with TurboSnap, which a React Native build can't use, before it's built.
-const webBuildOptions = ({
-  buildCommand,
-  storybookBuildDir,
-  onlyChanged,
-  externals,
-  untraced,
-}: CheckedOptions) =>
-  !!buildCommand ||
-  (!!storybookBuildDir &&
-    (existsSync(path.resolve(storybookBuildDir, 'iframe.html')) ||
-      !!onlyChanged ||
-      !!externals?.length ||
-      !!untraced?.length));
+// A build command builds a web Storybook, and a prebuilt folder with iframe.html is one, even in a
+// package that also has React Native Storybook. So is a prebuilt folder uploaded with TurboSnap,
+// which a React Native build rejects, unless it already holds an app.
+const webBuildOptions = (cwd: string, options: CheckedOptions) => {
+  const { buildCommand, storybookBuildDir } = options;
+  if (buildCommand) return true;
+  if (!storybookBuildDir) return false;
+  const folder = path.resolve(cwd, storybookBuildDir);
+  if (existsSync(path.join(folder, 'iframe.html'))) return true;
+  // externals, untraced and traceChanged need onlyChanged.
+  return !!options.onlyChanged && appPlatforms(folder).length === 0;
+};
 
 /**
  * Resolves Storybook's paths with the build's own functions, from the process's directory as in a
@@ -381,7 +377,7 @@ async function resolveStorybook({
   );
   const reactNative =
     !isE2EBuild(options) &&
-    !webBuildOptions(options) &&
+    !webBuildOptions(cwd, options) &&
     isReactNativeStorybook(cwd, webConfigDirectory);
   if (reactNative) return { reactNative, ...(await reactNativeDetails(deps)) };
   const buildDirectory = options.storybookBuildDir;
