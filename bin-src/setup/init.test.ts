@@ -214,6 +214,52 @@ describe('init sets up', () => {
   );
 });
 
+describe('init finds a React Native Storybook', () => {
+  it.each([
+    ['in .rnstorybook', '.rnstorybook', {}],
+    // React Native Storybook before 9 used .storybook.
+    ['by its package in .storybook', '.storybook', { '@storybook/react-native': '^8.6.0' }],
+  ])('%s', async (_name, folder, devDependencies) => {
+    write(`packages/app/${folder}/main.ts`, 'export default {}\n');
+    write(
+      'packages/app/package.json',
+      JSON.stringify({ name: 'app', devDependencies: { storybook: '^9.1.0', ...devDependencies } })
+    );
+    // Another package's web Storybook, so init has to pick by --project.
+    write('packages/web/.storybook/main.ts', 'export default {}\n');
+    write('packages/web/package.json', JSON.stringify({ name: 'web' }));
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await expect(
+      main(['--yes', '--dry-run', '--project', 'packages/app'])
+    ).resolves.toBeUndefined();
+    expect(clack.log.info).toHaveBeenCalledWith(
+      expect.stringMatching(/^Found packages\/app .*React Native Storybook/)
+    );
+  });
+
+  it('with the version of @storybook/react-native, not storybook', async () => {
+    write('.rnstorybook/main.ts', 'export default {}\n');
+    write(
+      'package.json',
+      JSON.stringify({
+        name: 'app',
+        devDependencies: { storybook: '^10.0.0', '@storybook/react-native': '~9.1.2' },
+      })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await expect(main(['--yes', '--dry-run'])).resolves.toBeUndefined();
+    expect(clack.log.info).toHaveBeenCalledWith(
+      expect.stringMatching(/^Found the repository root .*React Native Storybook 9\.1/)
+    );
+  });
+});
+
 describe('init without a terminal', () => {
   it("applies doctor's fixes that ask nothing, as --yes does, so the setup runs", async () => {
     write('packages/app/.storybook/main.ts', 'export default {}\n');

@@ -222,6 +222,16 @@ describe('doctor where there is no project', () => {
     );
   });
 
+  it('checks a React Native Storybook in .rnstorybook', async () => {
+    mkdirSync(path.join(root, '.rnstorybook'));
+    writeFileSync(path.join(root, '.rnstorybook', 'main.ts'), 'export default {}\n');
+    commit();
+    process.chdir(root);
+
+    const error = await main(['--skip-update-check']).catch((err: Error) => err);
+    expect(error).not.toMatchObject({ exitCode: 2 });
+  });
+
   it('still checks a set-up folder without a Storybook', async () => {
     writeFileSync(path.join(root, 'chromatic.config.json'), '{}\n');
     commit();

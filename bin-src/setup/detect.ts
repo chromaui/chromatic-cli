@@ -27,11 +27,15 @@ export interface Project {
   storybookVersion?: string;
   /** Storybook framework package without the `@storybook/` prefix, such as react-vite. */
   storybookFramework?: string;
+  /** A React Native Storybook, which Chromatic builds as an app instead of a static Storybook. */
+  reactNative?: boolean;
   /** The file that gave the project away, such as packages/ui/.storybook/main.ts. */
   evidence: string;
 }
 
-const STORYBOOK_MAIN = /(^|\/)\.storybook\/main\.[cm]?[jt]sx?$/;
+// React Native Storybook 9 keeps its config in .rnstorybook.
+const STORYBOOK_MAIN = /(^|\/)\.(rn)?storybook\/main\.[cm]?[jt]sx?$/;
+export const RN_STORYBOOK_DIRECTORY = '.rnstorybook';
 export const E2E_CONFIG = /(^|\/)(playwright|cypress|vitest)\.config\.[cm]?[jt]s$/;
 
 export type TestFramework = Exclude<Framework, 'storybook'>;
@@ -167,6 +171,25 @@ function versionOf(directory: string, gitRoot: string, name: string) {
   return undefined;
 }
 
+/**
+ * Whether a package runs React Native Storybook: it depends on `@storybook/react-native`, or its
+ * Storybook config is in .rnstorybook.
+ *
+ * @param directory The package's folder.
+ * @param packageJson Its package.json, when the caller has read it already.
+ *
+ * @returns True for a React Native Storybook.
+ */
+function isReactNativeStorybook(
+  directory: string,
+  packageJson = readJson(path.join(directory, 'package.json'))
+) {
+  const deps = { ...packageJson?.dependencies, ...packageJson?.devDependencies };
+  if (deps['@storybook/react-native']) return true;
+  const folder = path.join(directory, RN_STORYBOOK_DIRECTORY);
+  return isDirectory(folder) && readdirSync(folder).some((f) => MAIN_CONFIG_PATTERN.test(f));
+}
+
 const CONFIG_FILES = ['chromatic.config.json', 'chromatic.config.jsonc', 'chromatic.config.json5'];
 
 /**
@@ -251,7 +274,10 @@ export function readConfig(directory: string): Record<string, any> {
 function storybookMains(gitRoot: string, present: Set<string>) {
   const mains = new Map<string, string>();
   for (const file of present) {
-    if (STORYBOOK_MAIN.test(file)) mains.set(path.dirname(path.dirname(file)), file);
+    const directory = path.dirname(path.dirname(file));
+    // With both, .storybook wins, as the build reads it when nothing names another folder.
+    const rn = path.basename(path.dirname(file)) === RN_STORYBOOK_DIRECTORY;
+    if (STORYBOOK_MAIN.test(file) && !(rn && mains.has(directory))) mains.set(directory, file);
   }
   // Read from disk, as the build and init's own check do, so the repository root (-c .) and a
   // folder outside the repository count too.
@@ -287,13 +313,21 @@ function storybookProject(gitRoot: string, relative: string, file: string): Proj
   const directory = path.join(gitRoot, relative);
   const main = readFileSync(path.join(gitRoot, file), 'utf8');
   const framework = main.match(/framework\s*:\s*(?:\{\s*name\s*:\s*)?['"]([^'"]+)['"]/)?.[1];
+  const packageJson = readJson(path.join(directory, 'package.json'));
+  const reactNative = isReactNativeStorybook(directory, packageJson);
   return {
     framework: 'storybook',
     directory,
     relative: relativeOrDot(gitRoot, directory),
-    packageName: readJson(path.join(directory, 'package.json'))?.name,
-    storybookVersion: versionOf(directory, gitRoot, 'storybook'),
+    packageName: packageJson?.name,
+    // React Native Storybook's version is its own package's, which the build checks.
+    storybookVersion: versionOf(
+      directory,
+      gitRoot,
+      reactNative ? '@storybook/react-native' : 'storybook'
+    ),
     storybookFramework: framework?.replace(/^@storybook\//, ''),
+    reactNative,
     evidence: file,
   };
 }
@@ -362,7 +396,7 @@ export function describeProject(project: Project) {
   if (project.framework !== 'storybook') return `${FRAMEWORK_NAMES[project.framework]} tests`;
   const version = project.storybookVersion?.match(/^\d+\.\d+/)?.[0];
   return [
-    `Storybook${version ? ` ${version}` : ''}`,
+    `${project.reactNative ? 'React Native ' : ''}Storybook${version ? ` ${version}` : ''}`,
     project.storybookFramework && `(${project.storybookFramework})`,
   ]
     .filter(Boolean)
