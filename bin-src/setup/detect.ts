@@ -169,7 +169,6 @@ function versionOf(directory: string, gitRoot: string, name: string) {
   return undefined;
 }
 
-// A web Storybook's main config names its framework; React Native Storybook's doesn't.
 const FRAMEWORK_FIELD = /['"]?framework['"]?\s*:\s*(?:\{\s*['"]?name['"]?\s*:\s*)?['"]([^'"]+)['"]/;
 
 function readMain(configDirectory: string) {
@@ -179,33 +178,27 @@ function readMain(configDirectory: string) {
   return name && readFileSync(path.join(configDirectory, name), 'utf8');
 }
 
+// What only a React Native Storybook's main config names: its own package, such as in its type
+// import, or an on-device addon. `@storybook/react-native-web-vite` is a web Storybook.
+const REACT_NATIVE_MAIN = /['"]@storybook\/(?:react-native|addon-ondevice-[\w-]+)['"]/;
+
 /**
- * Whether a package's Storybook is React Native Storybook. The config a build would read decides:
- * one in .rnstorybook is, and one that names a web framework isn't, even in a package that also
- * has the other. Without a config there, a .rnstorybook config or a `@storybook/react-native`
- * dependency says so; React Native Storybook before 9 kept its config in .storybook.
+ * Whether a package's Storybook is React Native Storybook, from the config a build would read: one
+ * in .rnstorybook is, and one elsewhere only when it names React Native Storybook itself. React
+ * Native Storybook before 9 kept its config in .storybook. A web config that doesn't name its
+ * framework as plain text, or a `@storybook/react-native` dependency alone, doesn't make a web
+ * Storybook React Native. Without a config there, a .rnstorybook config does.
  *
  * @param directory The package's folder.
- * @param packageJson Its package.json.
  * @param configDirectory The Storybook config folder a build would read.
  *
  * @returns True for a React Native Storybook.
  */
-function isReactNativeStorybook(
-  directory: string,
-  packageJson: Record<string, any> | undefined,
-  configDirectory: string
-) {
-  const deps = { ...packageJson?.dependencies, ...packageJson?.devDependencies };
-  const hasPackage = !!deps['@storybook/react-native'];
+function isReactNativeStorybook(directory: string, configDirectory: string) {
   const main = readMain(configDirectory);
-  if (main !== undefined) {
-    if (path.basename(configDirectory) === RN_STORYBOOK_DIRECTORY) return true;
-    // Such as react-native-web-vite, which is a web Storybook.
-    const framework = main.match(FRAMEWORK_FIELD)?.[1];
-    return hasPackage && (framework === undefined || framework === '@storybook/react-native');
-  }
-  return hasPackage || readMain(path.join(directory, RN_STORYBOOK_DIRECTORY)) !== undefined;
+  if (main === undefined)
+    return readMain(path.join(directory, RN_STORYBOOK_DIRECTORY)) !== undefined;
+  return path.basename(configDirectory) === RN_STORYBOOK_DIRECTORY || REACT_NATIVE_MAIN.test(main);
 }
 
 const CONFIG_FILES = ['chromatic.config.json', 'chromatic.config.jsonc', 'chromatic.config.json5'];
@@ -333,11 +326,7 @@ function storybookProject(gitRoot: string, relative: string, file: string): Proj
   const main = readFileSync(path.join(gitRoot, file), 'utf8');
   const framework = main.match(FRAMEWORK_FIELD)?.[1];
   const packageJson = readJson(path.join(directory, 'package.json'));
-  const reactNative = isReactNativeStorybook(
-    directory,
-    packageJson,
-    path.join(gitRoot, path.dirname(file))
-  );
+  const reactNative = isReactNativeStorybook(directory, path.join(gitRoot, path.dirname(file)));
   return {
     framework: 'storybook',
     directory,
