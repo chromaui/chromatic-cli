@@ -1,4 +1,4 @@
-import { AbsolutePath, Stats } from '../../../types';
+import { AbsolutePath, Module, Stats } from '../../../types';
 import { moduleFileNames } from '../statsPaths';
 import {
   collectTransitiveDependencies,
@@ -109,6 +109,7 @@ export async function readStatsGraph(
   // story file, so its stories keep a hash that moves with the tracked files they import.
   const { storyFiles, foundStoriesEntry } = detectStoryFiles({ ...roots, onDiskFiles }, stats);
 
+  const droppedFiles = findDroppedFiles(stats, roots);
   const files = new Map<FilePath, TurboSnapFile>();
   for (const module of stats.modules) {
     // A module may bundle several real files (webpack/rspack module concatenation), so resolve its
@@ -118,7 +119,7 @@ export async function readStatsGraph(
     const [sourceFilePath, ...concatenated] = fileNames;
 
     // Canonicalised so a dependency edge names the same key wherever the builder spells it.
-    const importers = canonicalImporters(module, roots);
+    const importers = liveImporters(module, sourceFilePath, droppedFiles, roots);
 
     linkConcatenatedFiles(files, sourceFilePath, concatenated, hashes);
 
@@ -141,6 +142,66 @@ export async function readStatsGraph(
     skippedFiles,
     untracedSubtrees,
   };
+}
+
+/**
+ * The files webpack dropped from the build: a module with no id that no concatenated module
+ * contains. With `sideEffects` declared, a barrel that only re-exports is one of them; webpack then
+ * links each story straight to the members it uses and marks the barrel's own imports inactive.
+ * Production builds also list each concatenated file on its own with no id, so those are left out.
+ * A builder that omits `id` instead of writing `null` (rspack) drops nothing here, so its barrels
+ * keep every edge, as before.
+ *
+ * @param stats The stats file.
+ * @param roots The roots to anchor against. See `StatsRoots`.
+ *
+ * @returns The canonical root paths of the dropped modules.
+ */
+function findDroppedFiles(stats: Stats, roots: StatsRoots): Set<FilePath> {
+  const concatenatedFiles = new Set(
+    stats.modules
+      .filter((module) => module.modules?.length)
+      .flatMap((module) => canonicalFileNames(module, roots).slice(1))
+  );
+  return new Set(
+    stats.modules
+      .filter((module) => module.id === null && !module.modules?.length)
+      .flatMap((module) => canonicalFileNames(module, roots).slice(0, 1))
+      .filter((file) => !concatenatedFiles.has(file))
+  );
+}
+
+/**
+ * The importers of a module that become dependency edges. An importer webpack dropped is not in the
+ * build, so its imports of a module still in the build reach no story through it; when every reason
+ * it gives is inactive, its edge is cut, and the stories reach the module through the direct edges webpack adds.
+ * An edge between two dropped modules stays: a file only a dropped barrel imports keeps rolling up
+ * into the stories that import the barrel, instead of falling to the globals hash.
+ *
+ * @param module The stats module.
+ * @param sourceFilePath The canonical path of the module's root file.
+ * @param droppedFiles The files of the modules webpack dropped; see `findDroppedFiles`.
+ * @param roots The roots to anchor against. See `StatsRoots`.
+ *
+ * @returns The canonical importer paths to link.
+ */
+function liveImporters(
+  module: Module,
+  sourceFilePath: FilePath,
+  droppedFiles: Set<FilePath>,
+  roots: StatsRoots
+): FilePath[] {
+  const importers = canonicalImporters(module, roots);
+  if (droppedFiles.has(sourceFilePath)) return importers;
+  const activeImporters = new Set(
+    canonicalImporters(
+      { reasons: module.reasons?.filter((reason) => reason.active !== false) },
+      roots
+    )
+  );
+  return importers.filter(
+    (importer) => !droppedFiles.has(importer) || activeImporters.has(importer)
+  );
 }
 
 /**
