@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import * as clack from '@clack/prompts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { findProjects } from './detect';
 import { main } from './init';
 
 vi.mock('@clack/prompts', async (importOriginal) => {
@@ -18,12 +19,18 @@ vi.mock('@clack/prompts', async (importOriginal) => {
 });
 
 let root: string;
+let written: string[];
 const previous = process.cwd();
 
 function write(file: string, content: string) {
   mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   writeFileSync(path.join(root, file), content);
+  written.push(file);
 }
+
+// What init finds in the package at relative, from the files written so far.
+const projectAt = (relative: string) =>
+  findProjects(root, written).find((project) => project.relative === relative);
 
 function commit() {
   execFileSync('git', ['init', '-q'], { cwd: root });
@@ -35,6 +42,7 @@ function commit() {
 
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'init-rn-test-'));
+  written = [];
   vi.stubEnv('CI', '1');
   vi.stubEnv('CHROMATIC_PROJECT_TOKEN', 'chpt_test');
 });
@@ -91,19 +99,11 @@ describe('init finds a React Native Storybook', () => {
         devDependencies: { storybook: '^9.1.0', '@storybook/react-native': '^9.1.0' },
       })
     );
-    // Another package's web Storybook, so init has to pick by --project.
     write('packages/web/.storybook/main.ts', 'export default {}\n');
     write('packages/web/package.json', JSON.stringify({ name: 'web' }));
-    commit();
-    process.chdir(root);
-    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
 
-    await expect(
-      main(['--yes', '--dry-run', '--project', 'packages/app'])
-    ).resolves.toBeUndefined();
-    expect(clack.log.info).toHaveBeenCalledWith(
-      expect.stringMatching(/^Found packages\/app .*React Native Storybook/)
-    );
+    expect(projectAt('packages/app')).toMatchObject({ reactNative: true });
+    expect(projectAt('packages/web')).toMatchObject({ reactNative: false });
   });
 
   it("even with a web build script whose -c folder isn't there", async () => {
@@ -120,6 +120,26 @@ describe('init finds a React Native Storybook', () => {
     expect(clack.log.info).toHaveBeenCalledWith(
       expect.stringMatching(/^Found the repository root .*React Native Storybook/)
     );
+  });
+
+  // A shared config that isn't installed yet: a build script's .storybook doesn't count without it.
+  it.each([
+    ['', /^Found the repository root .*React Native Storybook/],
+    ['without one', /^Set up Storybook first/],
+  ])('next to a dangling .storybook main config %s', async (rn, found) => {
+    if (rn === '') write('.rnstorybook/main.ts', 'export default {}\n');
+    write(
+      'package.json',
+      JSON.stringify({ name: 'app', scripts: { 'build-storybook': 'storybook build' } })
+    );
+    mkdirSync(path.join(root, '.storybook'));
+    symlinkSync(path.join(root, 'shared/main.js'), path.join(root, '.storybook/main.js'));
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await main(['--yes', '--dry-run']).catch(() => undefined);
+    expect(vi.mocked(clack.log.info).mock.calls.flat().join('\n')).toMatch(found);
   });
 
   it.each([
@@ -231,15 +251,8 @@ describe('init finds a React Native Storybook', () => {
           devDependencies: { storybook: '^9.1.0', '@storybook/react-native': '^9.1.0' },
         })
       );
-      commit();
-      process.chdir(root);
-      vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
 
-      await expect(main(['--yes', '--dry-run'])).resolves.toBeUndefined();
-      expect(clack.log.info).toHaveBeenCalledWith(
-        expect.stringMatching(/^Found the repository root .*· Storybook 9\.1/)
-      );
-      expect(clack.log.info).not.toHaveBeenCalledWith(expect.stringContaining('React Native'));
+      expect(projectAt('.')).toMatchObject({ reactNative: false, evidence: `${folder}/main.ts` });
     }
   );
 

@@ -203,22 +203,22 @@ function readMain(configDirectory: string) {
 const LOADS_REACT_NATIVE = /(?:\bfrom\s*|\brequire\s*\(\s*)['"]@storybook\/react-native['"]/;
 const ON_DEVICE_ADDON = /\baddons\s*:\s*\[[^\]]*['"]@storybook\/addon-ondevice-[\w-]+['"]/;
 
+// A script that builds Storybook with its CLI's `storybook build`, or the `build-storybook` binary
+// from before Storybook 7. Other ways to run it, such as `sb build` or `npx storybook@8 build`,
+// aren't recognized.
+const BUILDS_STORYBOOK = /\b(storybook build|build-storybook)\b/;
+
 /**
- * The config folders a package's scripts build a web Storybook from, such as `storybook build -c
- * web`, or .storybook without -c, where there's a main config.
+ * The config folder each package script that builds Storybook passes to -c.
  *
- * @param directory The package's folder.
- * @param packageJson The package's package.json.
+ * @param scripts The package.json's scripts.
  *
- * @returns The absolute folders.
+ * @returns Each script's folder as written, or undefined for a script that passes none.
  */
-function scriptConfigDirectories(directory: string, packageJson: Record<string, any>) {
-  const scripts: Record<string, string> = packageJson.scripts ?? {};
+function scriptConfigFlags(scripts: Record<string, string> = {}) {
   return Object.keys(scripts)
-    .filter((name) => /\b(storybook build|build-storybook)\b/.test(scripts[name]))
-    .map((name) => findConfigFlags({ buildScriptName: name, packageJson }).configDir)
-    .map((configDirectory) => path.resolve(directory, configDirectory ?? '.storybook'))
-    .filter((folder) => readMain(folder) !== undefined);
+    .filter((name) => BUILDS_STORYBOOK.test(scripts[name]))
+    .map((name) => findConfigFlags({ buildScriptName: name, packageJson: { scripts } }).configDir);
 }
 
 /**
@@ -227,9 +227,9 @@ function scriptConfigDirectories(directory: string, packageJson: Record<string, 
  * `@storybook/react-native`. Otherwise one in .rnstorybook is, and one elsewhere only when it loads
  * React Native Storybook itself; React Native Storybook before 9 kept its config in .storybook. A
  * web config that aliases `@storybook/react-native`, or a `@storybook/react-native` dependency
- * alone, doesn't make a web Storybook React Native, and neither does anything in a config a
- * package script builds with `storybook build`. Without a config there, a .rnstorybook config
- * does, unless a package script builds a web Storybook from another folder.
+ * alone, doesn't make a web Storybook React Native, and neither does anything but its framework
+ * in a config a package script builds with `storybook build`. Without a config there, a
+ * .rnstorybook config does, whatever its framework, unless a script builds a web Storybook.
  *
  * @param directory The package's folder.
  * @param configDirectory The Storybook config folder a build would read.
@@ -238,16 +238,19 @@ function scriptConfigDirectories(directory: string, packageJson: Record<string, 
  */
 function isReactNativeStorybook(directory: string, configDirectory: string): boolean {
   const main = readMain(configDirectory);
-  const packageJson = readJson(path.join(directory, 'package.json')) ?? {};
-  const webBuilt = scriptConfigDirectories(directory, packageJson);
+  // The folders package scripts build from, .storybook for one with no -c, where there's a config.
+  const webBuilt = () =>
+    scriptConfigFlags(readJson(path.join(directory, 'package.json'))?.scripts)
+      .map((folder) => path.resolve(directory, folder ?? '.storybook'))
+      .filter((folder) => readMain(folder) !== undefined);
   if (main === undefined) {
-    const webScript = webBuilt.some((folder) => !isReactNativeStorybook(directory, folder));
+    const webScript = webBuilt().some((folder) => !isReactNativeStorybook(directory, folder));
     return !webScript && readMain(path.join(directory, RN_STORYBOOK_DIRECTORY)) !== undefined;
   }
   const framework = FRAMEWORK_FIELD.exec(main)?.[1];
   if (framework) return framework === '@storybook/react-native';
   // A React Native build reads no build script, so one that builds this folder builds a web one.
-  if (webBuilt.includes(path.resolve(configDirectory))) return false;
+  if (webBuilt().includes(path.resolve(configDirectory))) return false;
   return (
     path.basename(configDirectory) === RN_STORYBOOK_DIRECTORY ||
     LOADS_REACT_NATIVE.test(main) ||
@@ -363,7 +366,7 @@ function storybookMains(gitRoot: string, present: Set<string>) {
     const scriptFolders =
       found && path.basename(path.dirname(found)) !== RN_STORYBOOK_DIRECTORY
         ? []
-        : scriptConfigDirectories(path.join(gitRoot, directory), packageJson);
+        : scriptConfigFlags(packageJson.scripts);
     const main = [storybookConfigDir, ...scriptFolders]
       .filter((configDirectory) => typeof configDirectory === 'string')
       // Relative to the package, or absolute.
