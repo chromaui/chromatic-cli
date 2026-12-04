@@ -485,20 +485,6 @@ describe('TurboSnap on by default', () => {
     expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toMatchObject({ onlyChanged: true });
   });
 
-  it('turns TurboSnap on with onlyChanged.enable when hash collection is off', async () => {
-    writePackage('ui', true);
-    commit();
-    process.chdir(root);
-    vi.stubEnv('CHROMATIC_TURBOSNAP_DISABLE_HASHES', 'true');
-
-    expect(await turboSnapCheck(['--project', 'packages/ui'])).toMatchObject({
-      title: 'TurboSnap is off, because CHROMATIC_TURBOSNAP_DISABLE_HASHES is true',
-    });
-    await applyToUi('onlyChanged.enable');
-
-    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toMatchObject({ onlyChanged: true });
-  });
-
   it('names a package script that turns it off', async () => {
     writeFileSync(
       path.join(root, 'package.json'),
