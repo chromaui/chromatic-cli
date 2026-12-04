@@ -244,6 +244,11 @@ describe('init finds a React Native Storybook', () => {
       '.storybook',
       "import type { StorybookConfig } from '@storybook/react-native';\nexport default {} satisfies StorybookConfig;\n",
     ],
+    [
+      'in .storybook, by an on-device addon',
+      '.storybook',
+      "module.exports = { addons: ['@storybook/addon-ondevice-controls'] };\n",
+    ],
   ])('%s', async (_name, folder, mainConfig) => {
     write(`packages/app/${folder}/main.ts`, mainConfig);
     write(
@@ -298,6 +303,25 @@ describe('init finds a React Native Storybook', () => {
     ],
     ['whose framework is a variable', '.storybook', {}, '{ framework }'],
     ['with no framework field', '.storybook', {}, "{ stories: ['../src/**/*.stories.tsx'] }"],
+    // Storybook 5 and 6 ran React Native stories on the web by aliasing the package.
+    [
+      'that aliases @storybook/react-native',
+      '.storybook',
+      {},
+      "{ webpackFinal: (c) => ({ ...c, resolve: { alias: { '@storybook/react-native': '@storybook/react' } } }) }",
+    ],
+    [
+      'that names a web framework and aliases @storybook/react-native',
+      '.storybook',
+      {},
+      "{ framework: { name: '@storybook/react-vite' }, viteFinal: (c) => ({ ...c, resolve: { alias: { '@storybook/react-native': '@storybook/react' } } }) }",
+    ],
+    [
+      'with a commented-out React Native import',
+      '.storybook',
+      {},
+      "{}\n// import type { StorybookConfig } from '@storybook/react-native';\n/* require('@storybook/react-native') */",
+    ],
   ])(
     'but not a web Storybook %s in a package that also has one',
     async (_name, folder, config, mainConfig) => {
