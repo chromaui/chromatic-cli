@@ -57,7 +57,7 @@ export const ARCHIVE_DIRECTORIES: Record<TestFramework, string> = {
  */
 export function foldersUp(directory: string, gitRoot?: string) {
   const folders = [directory];
-  for (let current = directory; gitRoot && current !== gitRoot; ) {
+  for (let current = directory; gitRoot && current !== gitRoot;) {
     const parent = path.dirname(current);
     if (parent === current || !directory.startsWith(`${gitRoot}${path.sep}`)) break;
     folders.push((current = parent));

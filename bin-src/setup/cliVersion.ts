@@ -41,11 +41,10 @@ function lookUpLatest() {
     log,
     pkg,
   })
-    .then(
-      ({ latest, published }): Releases =>
-        semver.valid(latest)
-          ? { latest, published }
-          : { noLatest: `The registry's latest tag for chromatic isn't a version: ${latest}` }
+    .then(({ latest, published }): Releases =>
+      semver.valid(latest)
+        ? { latest, published }
+        : { noLatest: `The registry's latest tag for chromatic isn't a version: ${latest}` }
     )
     .catch((err: unknown) => ({
       noLatest: `Tried to check the npm registry for the latest chromatic release and couldn't: ${err instanceof Error ? err.message : String(err)}`,

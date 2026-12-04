@@ -651,11 +651,7 @@ type TurboSnapChangedPackageFilesSubreason =
   | 'nodeModulesMissingInStats';
 
 type TurboSnapInvalidChangedFilesSubreason =
-  | 'ancestorMissing'
-  | 'baselineDirty'
-  | 'replacementFailed'
-  | 'networkError'
-  | 'gitCommandFailed';
+  'ancestorMissing' | 'baselineDirty' | 'replacementFailed' | 'networkError' | 'gitCommandFailed';
 
 type TurboSnapChangedStorybookFilesSubreason =
   // The allowlisted config file that changed.

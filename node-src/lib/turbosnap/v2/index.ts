@@ -47,8 +47,7 @@ interface TraceChangedFilesInput extends Omit<ManifestInput, 'gitRoot'> {
  * A fallback carries the Index's decision when it applies TurboSnap 2.0 to the build.
  */
 export type TraceChangedFilesV2Result =
-  | TraceChangedFilesResult
-  | { status: 'fallback'; hashBased?: HashBasedTurboSnap };
+  TraceChangedFilesResult | { status: 'fallback'; hashBased?: HashBasedTurboSnap };
 
 /**
  * Determines which story files are affected by the changed source file hashes, bailing out of
