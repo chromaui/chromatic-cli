@@ -237,14 +237,21 @@ describe('init sets up', () => {
 
 describe('init finds a React Native Storybook', () => {
   it.each([
-    ['in .rnstorybook', '.rnstorybook', {}],
+    ['in .rnstorybook', '.rnstorybook', 'export default {}\n'],
     // React Native Storybook before 9 used .storybook.
-    ['by its package in .storybook', '.storybook', { '@storybook/react-native': '^8.6.0' }],
-  ])('%s', async (_name, folder, devDependencies) => {
-    write(`packages/app/${folder}/main.ts`, 'export default {}\n');
+    [
+      'in .storybook, by its main config',
+      '.storybook',
+      "import type { StorybookConfig } from '@storybook/react-native';\nexport default {} satisfies StorybookConfig;\n",
+    ],
+  ])('%s', async (_name, folder, mainConfig) => {
+    write(`packages/app/${folder}/main.ts`, mainConfig);
     write(
       'packages/app/package.json',
-      JSON.stringify({ name: 'app', devDependencies: { storybook: '^9.1.0', ...devDependencies } })
+      JSON.stringify({
+        name: 'app',
+        devDependencies: { storybook: '^9.1.0', '@storybook/react-native': '^9.1.0' },
+      })
     );
     // Another package's web Storybook, so init has to pick by --project.
     write('packages/web/.storybook/main.ts', 'export default {}\n');
@@ -283,6 +290,14 @@ describe('init finds a React Native Storybook', () => {
       "{ framework: '@storybook/react-vite' }",
     ],
     ['with a quoted framework key', '.storybook', {}, "{ 'framework': '@storybook/react-vite' }"],
+    [
+      'whose framework goes through getAbsolutePath',
+      '.storybook',
+      {},
+      "{ framework: { name: getAbsolutePath('@storybook/react-native-web-vite'), options: {} } }",
+    ],
+    ['whose framework is a variable', '.storybook', {}, '{ framework }'],
+    ['with no framework field', '.storybook', {}, "{ stories: ['../src/**/*.stories.tsx'] }"],
   ])(
     'but not a web Storybook %s in a package that also has one',
     async (_name, folder, config, mainConfig) => {
@@ -302,7 +317,7 @@ describe('init finds a React Native Storybook', () => {
 
       await expect(main(['--yes', '--dry-run'])).resolves.toBeUndefined();
       expect(clack.log.info).toHaveBeenCalledWith(
-        expect.stringMatching(/^Found the repository root .*Storybook 9\.1 .*\(react-vite\)/)
+        expect.stringMatching(/^Found the repository root .*· Storybook 9\.1/)
       );
       expect(clack.log.info).not.toHaveBeenCalledWith(expect.stringContaining('React Native'));
     }
