@@ -503,12 +503,7 @@ export const extractGitInfoInput = (ctx: Context): GitInfoInput => ({
   isLocalBuild: ctx.options.isLocalBuild,
   skip: ctx.options.skip,
   ignoreLastBuildOnBranch: ctx.options.ignoreLastBuildOnBranch,
-  // With hash collection turned off, main adds no stats flag to the build, so TurboSnap stays off
-  // by default rather than add one.
-  onlyChanged:
-    ctx.options.onlyChanged === undefined && ctx.env.CHROMATIC_TURBOSNAP_DISABLE_HASHES
-      ? false
-      : resolveOnlyChanged(ctx.options),
+  onlyChanged: resolveOnlyChanged(ctx.options, ctx.env),
   turboSnapByDefault: ctx.options.onlyChanged === undefined,
   externals: ctx.options.externals,
   untraced: ctx.options.untraced,
