@@ -235,6 +235,7 @@ async function runTurboSnapV2(
       ctx.log.debug('Tracing changed files with TurboSnap 2.0');
 
       const e2ePackage = getE2EPackage(ctx.options);
+      const projectFiles = realProjectFiles({ log: ctx.log, options: ctx.options });
       const result = await traceChangedFilesV2({
         log: ctx.log,
         failureLogLevel,
@@ -248,10 +249,12 @@ async function runTurboSnapV2(
         untraced: ctx.options.untraced ?? [],
         configDir: ctx.storybook.configDir,
         e2ePackage,
-        indexedStoryFiles: e2ePackage ? await readIndexedStoryFiles(ctx.sourceDir) : undefined,
+        indexedStoryFiles: e2ePackage
+          ? readIndexedStoryFiles(ctx.sourceDir, projectFiles)
+          : undefined,
         staticDirs: ctx.storybook.staticDirs,
         externals: ctx.options.externals ?? [],
-        projectFiles: realProjectFiles({ log: ctx.log, options: ctx.options }),
+        projectFiles,
       });
       return result.status === 'fallback' ? result.hashBased : undefined;
     });

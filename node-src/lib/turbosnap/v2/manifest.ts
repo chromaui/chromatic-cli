@@ -1,9 +1,7 @@
-import { existsSync } from 'fs';
-import { readFile } from 'fs/promises';
 import path from 'path';
 import xxHashWasm from 'xxhash-wasm';
 
-import { Stats } from '../../../types';
+import { AbsolutePath, Stats } from '../../../types';
 import { FileHash, FilePath, hasContentHash, hashEntryIdentities, TurboSnapFile } from './graph';
 import { ManifestInput } from './manifestInput';
 import {
@@ -114,6 +112,15 @@ export class UninstrumentedStoriesError extends Error {
     this.name = 'UninstrumentedStoriesError';
   }
 }
+
+/**
+ * The part of `ManifestInput` the `index.json` comparison reads: the index's story files, and where
+ * the project and its `--untraced` globs are.
+ */
+type IndexedStoriesInput = Pick<
+  ManifestInput,
+  'indexedStoryFiles' | 'projectRoot' | 'gitRoot' | 'untraced' | 'projectFiles'
+>;
 
 /**
  * Rolls the graph a stats file describes up into a TurboSnap manifest: the per-story hashes, the
@@ -329,7 +336,7 @@ function assertEveryStoryReachesSources(
   hashes: Map<FilePath, FileHash>,
   skippedFiles: Map<FilePath, SkipReason>,
   storyFiles: Set<FilePath>,
-  input: Parameters<typeof findStoriesMissingFromStats>[0]
+  input: IndexedStoriesInput
 ) {
   const isUntraced = (filePath: FilePath) => skippedFiles.get(filePath) === 'untraced';
   const isSource = (filePath: FilePath) => hasContentHash(hashes, filePath) || isUntraced(filePath);
@@ -356,10 +363,7 @@ function assertEveryStoryReachesSources(
  * @returns The missing story files as canonical paths, each once, in index order.
  */
 function findStoriesMissingFromStats(
-  input: Pick<
-    ManifestInput,
-    'indexedStoryFiles' | 'projectRoot' | 'gitRoot' | 'untraced' | 'projectFiles'
-  >,
+  input: IndexedStoriesInput,
   storyFiles: Set<FilePath>
 ): FilePath[] {
   const isUntraced = gitRootGlobMatcher(input.gitRoot, input.untraced);
@@ -429,15 +433,17 @@ export function getManifestPath(sourceDirectory: string): string {
  * `ManifestInput.indexedStoryFiles`.
  *
  * @param sourceDirectory The Storybook build output directory.
+ * @param projectFiles How to read the disk.
  *
  * @returns The import paths, or undefined when the directory has no `index.json`.
  */
-export async function readIndexedStoryFiles(
-  sourceDirectory: string
-): Promise<string[] | undefined> {
+export function readIndexedStoryFiles(
+  sourceDirectory: AbsolutePath,
+  projectFiles: Pick<ProjectFiles, 'isFile' | 'readFile'>
+): string[] | undefined {
   const indexPath = path.join(sourceDirectory, 'index.json');
-  if (!existsSync(indexPath)) return undefined;
-  const index = JSON.parse(await readFile(indexPath, 'utf8')) as {
+  if (!projectFiles.isFile(indexPath)) return undefined;
+  const index = JSON.parse(projectFiles.readFile(indexPath)) as {
     entries?: Record<string, { importPath: string }>;
   };
   return Object.values(index.entries ?? {}).map((entry) => entry.importPath);

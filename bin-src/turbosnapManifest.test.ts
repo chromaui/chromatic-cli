@@ -24,7 +24,7 @@ vi.mock('fs', async (importOriginal) => ({
 
 vi.mock('@cli/turbosnap/v2/manifest', () => ({
   buildManifest: vi.fn(() => manifest),
-  readIndexedStoryFiles: vi.fn(async () => ['./a.stories.json']),
+  readIndexedStoryFiles: vi.fn(() => ['./a.stories.json']),
   serializeManifest: vi.fn(() => serialized),
 }));
 
@@ -145,7 +145,7 @@ describe('turbosnap-manifest', () => {
   it('builds a Vitest manifest from @chromatic-com/vitest with --vitest, reading the index.json next to the stats', async () => {
     await main(['--vitest', '-s', 'dist/stats.json']);
 
-    expect(readIndexedStoryFiles).toHaveBeenCalledWith('/repo/dist');
+    expect(readIndexedStoryFiles).toHaveBeenCalledWith('/repo/dist', projectFiles);
     expect(buildManifest).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({

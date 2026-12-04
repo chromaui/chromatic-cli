@@ -118,6 +118,7 @@ export async function main(argv: string[]) {
   }
 
   const e2ePackage = getE2EPackage({ vitest: cli.flags.vitest });
+  const projectFiles = realProjectFiles({ log, options: {} });
   const manifest = await buildManifest(await readStatsFile(statsPath), {
     log,
     projectRoot,
@@ -128,13 +129,13 @@ export async function main(argv: string[]) {
     // Read from beside the stats, so `build-archive-storybook` must write both to one directory, as
     // the help says; elsewhere, stories the stats leave out go unreported.
     indexedStoryFiles: e2ePackage
-      ? await readIndexedStoryFiles(path.dirname(statsPath))
+      ? readIndexedStoryFiles(path.dirname(statsPath), projectFiles)
       : undefined,
     staticDirs: (cli.flags.staticDir?.split(',') ?? []).map((directory) =>
       path.resolve(projectRoot, directory)
     ),
     externals: cli.flags.externals ?? [],
-    projectFiles: realProjectFiles({ log, options: {} }),
+    projectFiles,
   });
 
   process.stdout.write(JSON.stringify(serializeManifest(manifest), undefined, 2));

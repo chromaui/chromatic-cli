@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from 'fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'fs';
 import { Dirent, Stats } from 'fs';
 import path from 'path';
 
@@ -43,6 +43,8 @@ export interface ProjectFiles {
    * submodule roots, so a caller that hashes the result filters with `isFile`.
    */
   trackedFiles(gitRoot: AbsolutePath, globs?: string[]): AsyncIterable<AbsolutePath>;
+  /** The file's contents as UTF-8 text. Throws when it cannot be read. */
+  readFile(absolutePath: AbsolutePath): string;
   /** Writes the contents to the file, creating parent directories and overwriting it if present. */
   writeFile(absolutePath: AbsolutePath, contents: string): void;
   /**
@@ -86,6 +88,7 @@ export function realProjectFiles(deps: GitDeps): ProjectFiles {
     hashAll: hashFileContents,
     listTree: (absolutePath: AbsolutePath) => listTree(log, absolutePath),
     trackedFiles: (gitRoot, globs) => trackedFiles(deps, gitRoot, globs),
+    readFile: (absolutePath: AbsolutePath) => readFileSync(absolutePath, 'utf8'),
     writeFile: (absolutePath: AbsolutePath, contents: string) => {
       mkdirSync(path.dirname(absolutePath), { recursive: true });
       writeFileSync(absolutePath, contents);

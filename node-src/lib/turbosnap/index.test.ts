@@ -35,7 +35,7 @@ vi.mock('./v2', () => ({
   traceChangedFiles: vi.fn(),
 }));
 
-const projectFiles = { kind: 'real-project-files' };
+const projectFiles = { kind: 'real-project-files', isFile: () => false };
 
 vi.mock('./v2/projectFiles', () => ({
   realProjectFiles: vi.fn(),
