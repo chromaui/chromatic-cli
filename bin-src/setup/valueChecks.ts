@@ -417,7 +417,7 @@ function tokenInConfigChecks(input: DoctorInput): Check[] {
  *
  * @returns The fix with its question.
  */
-function withQuestion(fix: Fix | undefined, question: string): Fix | undefined {
+export function withQuestion(fix: Fix | undefined, question: string): Fix | undefined {
   return fix && { ...fix, question };
 }
 

@@ -26,7 +26,7 @@ interface AppLayout {
   configDirectory?: string;
   main?: string;
   declared?: string;
-  /** The version in node_modules, which the build checks; none when omitted. */
+  /** The version in node_modules, which the build checks; 9.1.2 when omitted. */
   installed?: string;
   config?: object;
   scripts?: Record<string, string>;
