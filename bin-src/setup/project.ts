@@ -16,6 +16,7 @@ import {
   isDirectory,
   Project,
   readConfig,
+  RN_STORYBOOK_DIRECTORY,
   runsAbove,
   TEST_FRAMEWORKS,
 } from './detect';
@@ -98,8 +99,9 @@ const SETUP_DOCS: Record<Exclude<Framework, 'storybook'>, string> = {
 
 /**
  * Whether a folder has a Storybook main config where its build will look, resolved as doctor
- * does: the config's storybookConfigDir, else the build script's -c folder or .storybook. Without
- * that build script, doctor offers to point buildScriptName at another, so any script's -c counts.
+ * does: the config's storybookConfigDir, else the build script's -c folder, .storybook or
+ * .rnstorybook. Without that build script, doctor offers to point buildScriptName at another, so
+ * any script's -c counts.
  *
  * @param directory The project's folder.
  *
@@ -114,10 +116,13 @@ function hasStorybook(directory: string) {
   const script = findBuildScriptName(scripts, config.buildScriptName);
   let folders: (string | undefined)[] = [
     '.storybook',
+    RN_STORYBOOK_DIRECTORY,
     ...Object.keys(scripts).map((name) => configDirectory(name)),
   ];
   if (typeof config.storybookConfigDir === 'string') folders = [config.storybookConfigDir];
-  else if (scripts[script]) folders = [configDirectory(script) ?? '.storybook'];
+  // A React Native build reads .rnstorybook and runs no build script.
+  else if (scripts[script])
+    folders = [configDirectory(script) ?? '.storybook', RN_STORYBOOK_DIRECTORY];
   return folders.some(
     (folder) => folder !== undefined && !!findMainFile(path.resolve(directory, folder))
   );
