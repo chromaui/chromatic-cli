@@ -43,35 +43,25 @@ async function query(index: Index, body: object, appToken?: string) {
   return response.json();
 }
 
-// The project's own ID, which the index lets a project token read since CAP-5987, then the ID
-// on its last build, which it always has, for a project with at least one build.
-const PROJECT_ID_QUERIES = [
-  { query: '{ app { id } }', id: (app: any) => app?.id },
-  { query: '{ app { lastBuild { app { id } } } }', id: (app: any) => app?.lastBuild?.app?.id },
-];
-
 /**
- * Asks the index for its project's ID, with the session token createAppToken returned.
+ * Asks the index for its project's ID, with the session token createAppToken returned. The index
+ * lets a project token read `app { id }` since CAP-5987.
  *
  * @param index The index, and the signal that ends the lookup.
  * @param appToken The session token.
  *
- * @returns The ID as Project:<id>, or undefined when the index refuses both queries, the project
- * has no builds yet, or the index can't be reached.
+ * @returns The ID as Project:<id>, or undefined when the index refuses the query or can't be
+ * reached.
  */
 async function readProjectId(index: Index, appToken: string) {
-  for (const { query: text, id } of PROJECT_ID_QUERIES) {
-    try {
-      const { data } = await query(index, { query: text }, appToken);
-      const found = id(data?.app);
-      const hex = typeof found === 'string' ? projectHex(found) : undefined;
-      if (hex) return `Project:${hex}`;
-    } catch {
-      // Unreachable or not JSON: the other query would fail the same way.
-      return undefined;
-    }
+  try {
+    const { data } = await query(index, { query: '{ app { id } }' }, appToken);
+    const found = data?.app?.id;
+    const hex = typeof found === 'string' ? projectHex(found) : undefined;
+    return hex && `Project:${hex}`;
+  } catch {
+    return undefined;
   }
-  return undefined;
 }
 
 /**
@@ -112,7 +102,7 @@ function couldNotLookUp(lookup: TokenLookup | undefined) {
   if (!lookup) return '';
   if (lookup.status === 'invalid') return "Chromatic doesn't know this project token. ";
   if (lookup.status === 'unknown') return "Doctor couldn't reach Chromatic to look it up. ";
-  return "Chromatic didn't say which project the token is for, as with a project that has no builds yet. ";
+  return "Chromatic didn't say which project the token is for. ";
 }
 
 /**

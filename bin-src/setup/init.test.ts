@@ -363,7 +363,7 @@ const config = () =>
 describe("init writes the project token's project ID", () => {
   const id = '6af754c5146235893e94bea3';
 
-  async function initApp(project: { readsId?: boolean; hasBuilds?: boolean } = {}) {
+  async function initApp(project: { readsId?: boolean } = {}, appId = id) {
     write('packages/app/.storybook/main.ts', 'export default {}\n');
     write(
       'packages/app/package.json',
@@ -371,7 +371,7 @@ describe("init writes the project token's project ID", () => {
     );
     commit();
     process.chdir(root);
-    const index = await startFakeIndex({ chpt_test: id }, project);
+    const index = await startFakeIndex({ chpt_test: appId }, project);
     vi.stubEnv('CHROMATIC_INDEX_URL', index.url);
     try {
       await main(['--yes', '--skip-install', '--project', 'packages/app']);
@@ -386,14 +386,14 @@ describe("init writes the project token's project ID", () => {
     expect(config().projectId).toBe(`Project:${id}`);
   });
 
-  it("from the last build when Chromatic won't tell a project token its project", async () => {
-    await initApp({ readsId: false, hasBuilds: true });
+  it("and skips it, without failing, when Chromatic won't tell a project token its project", async () => {
+    await initApp({ readsId: false });
 
-    expect(config().projectId).toBe(`Project:${id}`);
+    expect(config()).not.toHaveProperty('projectId');
   });
 
-  it("and skips it, without failing, for a project with no builds that Chromatic won't tell", async () => {
-    await initApp({ readsId: false, hasBuilds: false });
+  it("and skips an ID that isn't a project ID", async () => {
+    await initApp({}, 'chpt_not_an_id');
 
     expect(config()).not.toHaveProperty('projectId');
   });

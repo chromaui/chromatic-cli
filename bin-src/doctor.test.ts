@@ -779,7 +779,7 @@ describe('projectId', () => {
   async function projectIdCheck(
     config: object,
     token: string,
-    project: { readsId?: boolean; hasBuilds?: boolean } = {}
+    project: { readsId?: boolean } = {}
   ) {
     writeFileSync(path.join(root, 'chromatic.config.json'), JSON.stringify(config));
     commit();
@@ -882,7 +882,6 @@ describe('projectId', () => {
   it("doesn't judge a projectId it can't compare with the token's project", async () => {
     const check = await projectIdCheck({ projectId: `Project:${other}` }, 'chpt_refused', {
       readsId: false,
-      hasBuilds: false,
     });
 
     expect(check).toMatchObject({
@@ -908,10 +907,7 @@ describe('projectId', () => {
     );
     commit();
     vi.stubEnv('CHROMATIC_PROJECT_TOKEN', `chpt_add${flags.length}${flags[1].length}`);
-    const index = await startFakeIndex(
-      { [`chpt_add${flags.length}${flags[1].length}`]: id },
-      { readsId: false, hasBuilds: true }
-    );
+    const index = await startFakeIndex({ [`chpt_add${flags.length}${flags[1].length}`]: id });
     vi.stubEnv('CHROMATIC_INDEX_URL', index.url);
     process.chdir(root);
     const run = () => main(['--project', 'packages/ui', '--skip-update-check', ...flags]);
