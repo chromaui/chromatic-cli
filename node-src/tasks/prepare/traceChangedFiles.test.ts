@@ -167,6 +167,7 @@ describe('traceChangedFiles', () => {
     ['/static/preview-stats.json', '8.0.0', 'TurboSnap is off for this build'],
     [undefined, '8.0.0', 'your Storybook has no stats file'],
     [undefined, '6.1.0', undefined],
+    [undefined, undefined, 'your Storybook has no stats file'],
   ])(
     'turns TurboSnap off when it is on by default (stats file %s, Storybook %s)',
     async (statsPath, version, warning) => {
