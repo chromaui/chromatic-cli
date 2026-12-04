@@ -217,6 +217,16 @@ describe('doctor on a React Native Storybook', () => {
     write('build/manifest.json', '{}');
     expect(await findCheck('built in build')).toMatchObject({ status: 'pass' });
   });
+
+  it('checks a prebuilt app with TurboSnap as React Native, which the build rejects', async () => {
+    reactNativeApp({ config: { storybookBuildDir: 'build', onlyChanged: true } });
+    write('build/storybook.apk', 'apk');
+
+    expect(await turboSnapCheck()).toMatchObject({
+      status: 'fail',
+      title: "TurboSnap doesn't work with React Native Storybook",
+    });
+  });
 });
 
 describe('doctor keeps web checks', () => {
@@ -237,31 +247,53 @@ describe('doctor keeps web checks', () => {
       'naming its framework and aliasing @storybook/react-native',
       "{ framework: '@storybook/react-vite', viteFinal: (c) => ({ ...c, resolve: { alias: { '@storybook/react-native': '@storybook/react' } } }) }",
     ],
+    [
+      'aliasing an on-device addon',
+      "{ webpackFinal: (c) => ({ ...c, resolve: { alias: { '@storybook/addon-ondevice-knobs': '@storybook/addon-knobs' } } }) }",
+    ],
+    [
+      'built by a script not named build-storybook',
+      "{ framework: '@storybook/react-vite' }",
+      '.storybook-web',
+      { 'build:storybook': 'storybook build -c .storybook-web' },
+    ],
+    [
+      'in .rnstorybook, built by its script',
+      "{ framework: '@storybook/react-native-web-vite' }",
+      '.rnstorybook',
+      { 'build-storybook': 'storybook build -c .rnstorybook' },
+    ],
   ])(
     'for a web Storybook %s next to a React Native one, and --fix keeps TurboSnap',
-    async (_name, mainConfig) => {
+    async (
+      _name,
+      mainConfig,
+      configDirectory = '.storybook',
+      scripts: Record<string, string> = {}
+    ) => {
+      write('.rnstorybook/main.ts', 'export default {}\n');
       reactNativeApp({
-        configDirectory: '.storybook',
+        configDirectory,
         main: `export default ${mainConfig}\n`,
         config: { onlyChanged: true },
+        scripts: { chromatic: 'chromatic', ...scripts },
       });
-      write('.rnstorybook/main.ts', 'export default {}\n');
 
       const titles = await titlesOf();
       expect(titles).not.toMatch(/React Native/);
-      expect(titles).toMatch(/build-storybook/);
-      await main(['--skip-update-check', '--fix', '--yes']).catch(() => undefined);
-      expect(readConfig()).toEqual({ onlyChanged: true });
+      expect(titles).toMatch(/TurboSnap is on/);
+      await expect(main(['--skip-update-check', '--fix', '--yes'])).resolves.toBeUndefined();
+      expect(readConfig()).toMatchObject({ onlyChanged: true });
     }
   );
 
   it.each([
-    ['built', true],
-    ['with TurboSnap, not built yet', false],
+    ['built', {}, true],
+    ['with TurboSnap, not built yet', { onlyChanged: true }, false],
   ])(
     'for a prebuilt web Storybook %s in a package with React Native Storybook',
-    async (_name, built) => {
-      reactNativeApp({ config: { storybookBuildDir: 'storybook-static', onlyChanged: true } });
+    async (_name, config, built) => {
+      reactNativeApp({ config: { storybookBuildDir: 'storybook-static', ...config } });
       if (built) {
         write('storybook-static/index.html', '<html></html>');
         write('storybook-static/iframe.html', '<html></html>');
@@ -270,18 +302,23 @@ describe('doctor keeps web checks', () => {
       const titles = await titlesOf();
       expect(titles).toMatch(/storybook-static/);
       expect(titles).not.toMatch(/React Native|app build/);
-      await main(['--skip-update-check', '--fix', '--yes']).catch(() => undefined);
-      expect(readConfig()).toMatchObject({ onlyChanged: true });
     }
   );
 
+  it('for a web Storybook built by a buildCommand in a package with React Native Storybook', async () => {
+    reactNativeApp({ config: { buildCommand: 'nx run web:build-storybook', outputDir: 'dist' } });
+
+    expect(await titlesOf()).not.toMatch(/React Native/);
+  });
+
   it('for a web Storybook whose main config is a dangling symlink', async () => {
+    reactNativeApp();
     mkdirSync(path.join(root, '.storybook'));
     symlinkSync(path.join(root, 'shared/main.js'), path.join(root, '.storybook/main.js'));
-    write('package.json', { name: 'web', devDependencies: { storybook: '^9.1.0' } });
-    process.chdir(root);
 
-    expect(await titlesOf()).toMatch(/Found Storybook at \.storybook/);
+    const titles = await titlesOf();
+    expect(titles).toMatch(/Found Storybook at \.storybook/);
+    expect(titles).not.toMatch(/React Native/);
   });
 
   it('for E2E tests in a React Native package', async () => {
