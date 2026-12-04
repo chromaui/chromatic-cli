@@ -60,6 +60,12 @@ describe('init finds a React Native Storybook', () => {
       "module.exports = { addons: ['@storybook/addon-ondevice-controls'] };\n",
     ],
     ['in .storybook, by its framework', '.storybook', "{ framework: '@storybook/react-native' }"],
+    // A key that only ends in framework isn't the framework.
+    [
+      'in .storybook, by an on-device addon next to another framework-like key',
+      '.storybook',
+      "module.exports = { docsframework: '@storybook/react-vite', addons: ['@storybook/addon-ondevice-controls'] };\n",
+    ],
     [
       'in .storybook, by requiring it',
       '.storybook',
@@ -111,6 +117,9 @@ describe('init finds a React Native Storybook', () => {
     vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
 
     await expect(main(['--yes', '--dry-run'])).resolves.toBeUndefined();
+    expect(clack.log.info).toHaveBeenCalledWith(
+      expect.stringMatching(/^Found the repository root .*React Native Storybook/)
+    );
   });
 
   it.each([
@@ -163,6 +172,36 @@ describe('init finds a React Native Storybook', () => {
       { 'build:storybook': 'storybook build -c .storybook-web' },
     ],
     ['in .rnstorybook', '.rnstorybook', {}, "{ framework: '@storybook/react-native-web-vite' }"],
+    [
+      'that aliases an on-device addon by key',
+      '.storybook',
+      {},
+      "{ webpackFinal: (c) => { c.resolve.alias['@storybook/addon-ondevice-knobs'] = '@storybook/addon-knobs'; return c; } }",
+    ],
+    [
+      'that aliases an on-device addon with find and replacement',
+      '.storybook',
+      {},
+      "{ framework: getAbsolutePath('@storybook/react-vite'), viteFinal: (c) => ({ ...c, resolve: { alias: [{ find: '@storybook/addon-ondevice-actions', replacement: '@storybook/addon-actions' }] } }) }",
+    ],
+    [
+      'that transpiles an on-device addon, with no framework field',
+      '.storybook',
+      {},
+      String.raw`{ addons: ['@storybook/addon-essentials'], babel: (o) => ({ ...o, only: ['src', /@storybook\/addon-ondevice-controls/, '@storybook/addon-ondevice-controls'] }) }`,
+    ],
+    [
+      'that names a web framework and lists an on-device addon',
+      '.storybook',
+      {},
+      "{ framework: '@storybook/react-vite', addons: ['@storybook/addon-ondevice-controls'] }",
+    ],
+    [
+      'typed by @storybook/react-native-web-vite, with no framework field',
+      '.storybook',
+      {},
+      "{} satisfies StorybookConfig;\nimport type { StorybookConfig } from '@storybook/react-native-web-vite'",
+    ],
   ])(
     'but not a web Storybook %s in a package that also has one',
     async (_name, folder, config, mainConfig, scripts: Record<string, string> = {}) => {
