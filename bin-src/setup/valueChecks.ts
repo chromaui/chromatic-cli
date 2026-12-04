@@ -182,15 +182,23 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
       },
     ];
   }
-  // Tests named with onlyStoryFiles or onlyStoryNames leave TurboSnap off, as a build does.
+  // Named stories or a custom build command leave TurboSnap off, as a build does.
   if (resolveOnlyChanged(input.options) === false && onlyChanged === undefined) {
     return [
-      {
-        group: 'Values',
-        status: 'pass',
-        title: 'TurboSnap is off, because the build names its stories',
-        detail: 'onlyStoryFiles or onlyStoryNames picks the stories to test instead.',
-      },
+      input.options.onlyStoryFiles || input.options.onlyStoryNames
+        ? {
+            group: 'Values',
+            status: 'pass',
+            title: 'TurboSnap is off, because the build names its stories',
+            detail: 'onlyStoryFiles or onlyStoryNames picks the stories to test instead.',
+          }
+        : {
+            group: 'Values',
+            status: 'pass',
+            title: 'TurboSnap is off, because a custom build command builds the Storybook',
+            detail:
+              'Set "onlyChanged": true to turn it on; Chromatic then adds the stats flag to your build command.',
+          },
     ];
   }
   // The config file and flags don't say; a script may still turn it off.
