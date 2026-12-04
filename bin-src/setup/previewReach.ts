@@ -307,8 +307,11 @@ function statsFileFor(input: DoctorInput) {
  */
 export async function previewReachChecks(input: DoctorInput): Promise<Check[]> {
   const { gitRoot, options } = input;
-  // TurboSnap doesn't apply to Playwright or Cypress, and Vitest's Storybook ships in a package.
-  if (!gitRoot || options.playwright || options.cypress || options.vitest) return [];
+  // TurboSnap doesn't apply to Playwright, Cypress or React Native, and Vitest's Storybook ships
+  // in a package.
+  if (!gitRoot || options.playwright || options.cypress || options.vitest || input.reactNative) {
+    return [];
+  }
   const statsFile = statsFileFor(input);
   const relative = relativeOrDot(input.cwd, statsFile);
   const shown = relative.startsWith('..') ? statsFile : relative;

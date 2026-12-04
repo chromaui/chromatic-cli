@@ -62,14 +62,14 @@ export async function collectChecks(cwd: string, argv: string[] = [], withPrevie
       branch: gitRoot ? git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd) : undefined,
       argv,
       flags,
+      // Only doctor asks Chromatic, so init's closing check makes no network call.
+      lookUp: withPreviewReach ? lookUpOnce : undefined,
     });
     if (withPreviewReach) {
       // Like a build, read a Yarn Plug'n'Play project's packages through its runtime.
       allowPnpRuntime();
       // Only doctor looks up the latest release, so init's closing check makes no network call.
       doctorInput.cliVersions = await readCliVersions(doctorInput);
-      // A config or options error leaves no options, so no token to look up.
-      doctorInput.projectLookup = await lookUpOnce(doctorInput.options.projectToken);
     }
     const checks = runChecks(doctorInput, configError, optionsError);
     if (!withPreviewReach || configError || optionsError) return checks;
