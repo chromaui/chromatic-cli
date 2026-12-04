@@ -47,6 +47,37 @@ function redactTokens<T extends Omit<Sentry.ErrorEvent, 'sdkProcessingMetadata'>
 }
 
 /**
+ * Whether a child process looks stopped from outside the CLI, such as by a cancelled CI job, a job
+ * timeout, or Ctrl+C: it died of SIGTERM or SIGINT, or exited 143 or 130, as a shell reports those.
+ * When the CLI gets one of these signals and has no handler of its own for it, execa's exit
+ * cleanup passes SIGTERM on to every child it runs. The CLI usually dies of the signal before it
+ * can report anything, but as PID 1 in a container the kernel ignores the signal for it, so it
+ * keeps running and reports each child's failure. A command that exits 143 or 130 by choice
+ * matches too.
+ *
+ * @param error The captured exception, or an error in its `cause` chain, which for a failed
+ * command is execa's error.
+ *
+ * @returns true when the error matches the cancellation filter.
+ */
+function stoppedFromOutside(error: unknown): boolean {
+  if (error instanceof Error && !(error instanceof ExecaError)) {
+    return stoppedFromOutside(error.cause);
+  }
+  if (!(error instanceof ExecaError)) return false;
+  // execa sends SIGTERM itself on a `timeout`, a `cancelSignal`, or output that outgrew the
+  // buffer. Our own `.kill()` sends SIGKILL (see `runCommand`).
+  if (error.timedOut || error.isCanceled || error.isMaxBuffer) return false;
+  // A shell reports a child killed by signal N as exit code 128 + N.
+  return (
+    error.signal === 'SIGTERM' ||
+    error.signal === 'SIGINT' ||
+    error.exitCode === 143 ||
+    error.exitCode === 130
+  );
+}
+
+/**
  * Groups a failed git command by its subcommand and how it failed, rather than by its message.
  * The message holds the full command line and exit code or signal, so Sentry would otherwise open a
  * new issue for every branch name, path, flag, or signal.
@@ -65,10 +96,10 @@ function gitCommandFingerprint(error: unknown): string[] | undefined {
   const gitCommand = `git ${args.find((argument) => !argument.startsWith('-')) ?? args[0]}`;
 
   // execa kills git when its output outgrows the buffer. That repeats on every run, so keep it
-  // apart from the kills that come from outside, such as a cancelled CI job.
+  // apart from other kills, such as the operating system's when memory runs out.
   if (error.isMaxBuffer) return ['git-command-max-buffer', gitCommand];
   // A shell reports a child killed by signal N as exit code 128 + N. Git itself exits with 128
-  // (fatal) or 129 (usage), so only higher codes mean a signal, such as 143 for SIGTERM.
+  // (fatal) or 129 (usage), so only higher codes mean a signal, such as 137 for SIGKILL.
   if (error.signal || (error.exitCode !== undefined && error.exitCode > 129)) {
     return ['git-command-killed', gitCommand];
   }
@@ -77,8 +108,9 @@ function gitCommandFingerprint(error: unknown): string[] | undefined {
 }
 
 /**
- * Drop failures the user has to fix, remove ANSI escape codes from Sentry ErrorEvents, group failed
- * git commands by subcommand, and redact the logger's secrets.
+ * Drop failures the user has to fix and commands stopped from outside, such as by a cancelled CI
+ * job, remove ANSI escape codes from Sentry ErrorEvents, group failed git commands by subcommand,
+ * and redact the logger's secrets.
  *
  * @param event An event containing a captured exception.
  * @param hint The event hint, which holds the original exception.
@@ -87,8 +119,12 @@ function gitCommandFingerprint(error: unknown): string[] | undefined {
  */
 function filterErrorEvent(event: Sentry.ErrorEvent, hint: Sentry.EventHint) {
   // A user error, such as a failing Storybook build or a dirty workspace, is the user's to fix and
-  // already explained in the output, so reporting it only buries our own bugs.
-  if (hint.originalException instanceof TaskFailure && hint.originalException.userError) {
+  // already explained in the output, so reporting it only buries our own bugs. So does a command
+  // a cancelled CI job or Ctrl+C stopped.
+  if (
+    (hint.originalException instanceof TaskFailure && hint.originalException.userError) ||
+    stoppedFromOutside(hint.originalException)
+  ) {
     // eslint-disable-next-line unicorn/no-null
     return null;
   }
