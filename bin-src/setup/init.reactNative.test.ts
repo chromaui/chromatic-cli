@@ -14,7 +14,7 @@ vi.mock('@clack/prompts', async (importOriginal) => {
   return {
     ...original,
     confirm: vi.fn(),
-    log: { ...original.log, error: vi.fn(), info: vi.fn(), success: vi.fn() },
+    log: { ...original.log, error: vi.fn(), info: vi.fn(), success: vi.fn(), warn: vi.fn() },
   };
 });
 
@@ -291,6 +291,12 @@ describe('init finds a React Native Storybook', () => {
     const config = JSON.parse(readFileSync(path.join(root, 'chromatic.config.json'), 'utf8'));
     expect(config).toMatchObject({ onlyChanged: true });
     expect(config.storybookConfigDir).toBeUndefined();
+    for (const skipped of [
+      /^Skipped: Remove onlyChanged.*It asks: Does Chromatic build/s,
+      /^Skipped: Set storybookConfigDir.*It asks: Does Chromatic build/s,
+    ]) {
+      expect(clack.log.warn).toHaveBeenCalledWith(expect.stringMatching(skipped));
+    }
   });
 
   it('with the version of @storybook/react-native, not storybook', async () => {

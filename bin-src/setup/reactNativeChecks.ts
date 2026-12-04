@@ -7,7 +7,7 @@ import type { Check, Fix } from './checks';
 import { findMainFile, matchesBranch } from './checks';
 import { configFix, DoctorInput } from './doctorInput';
 import { relativeOrDot } from './shared';
-import { needsOnlyChanged, onlyChangedScript } from './valueChecks';
+import { needsOnlyChanged, onlyChangedScript, withQuestion } from './valueChecks';
 
 /**
  * The installed `@storybook/react-native` against the oldest version a build accepts, read the way
@@ -112,18 +112,13 @@ const offBranch = (branch?: string, branches?: string) =>
 // which can't tell which Chromatic project a package publishes to. Then a fix that only a React
 // Native build needs asks first, so --yes and init never rewrite a web Storybook's config on a
 // wrong guess.
-const askingReactNative = (
-  input: DoctorInput,
-  fix: Fix | undefined,
-  change: string
-): Fix | undefined =>
-  fix &&
-  (input.projectLookup?.isReactNativeApp
+const askingReactNative = (input: DoctorInput, fix: Fix | undefined, change: string) =>
+  input.projectLookup?.isReactNativeApp
     ? fix
-    : {
-        ...fix,
-        question: `Does Chromatic build this package as React Native Storybook? If so, ${change}. A web Storybook build doesn't need this.`,
-      });
+    : withQuestion(
+        fix,
+        `Does Chromatic build this package as React Native Storybook? If so, ${change}. A web Storybook build doesn't need this.`
+      );
 
 // Removing it would break externals, untraced and traceChanged, which need it.
 const removeFix = (input: DoctorInput) =>
