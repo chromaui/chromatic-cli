@@ -1,5 +1,14 @@
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -13,8 +22,8 @@ function git(...args: string[]) {
   return result.stdout;
 }
 
-function buildRef(ref = 'HEAD') {
-  return spawnSync('bash', [helper, 'build-ref', 'baseline', ref], {
+function helperRun(args: string[], env: Record<string, string | undefined> = {}) {
+  return spawnSync('bash', [helper, ...args], {
     cwd: root,
     encoding: 'utf8',
     env: {
@@ -22,9 +31,25 @@ function buildRef(ref = 'HEAD') {
       VERIFY_ROOT: join(root, 'runs'),
       RUN_ID: 'test',
       PATH: `${join(root, 'bin')}:${process.env.PATH}`,
+      ...env,
     },
   });
 }
+
+function buildRef(ref = 'HEAD') {
+  return helperRun(['build-ref', 'baseline', ref]);
+}
+
+// Stands in for a built CLI: posts one event to its DSN unless Sentry is turned off, as Sentry.init does.
+const sentryBundle = `
+const dsn = new URL('https://0123abcd@o1.ingest.us.sentry.io/42');
+if (process.env.DISABLE_ERROR_MONITORING === 'true') process.exit(7);
+// Never reach the real host, even when the helper regresses.
+if (dsn.hostname !== '127.0.0.1') process.exit(5);
+const envelope = ['{}', '{"type":"event"}', '{"exception":{"values":[{"type":"Error","value":"boom"}]}}'];
+fetch(\`\${dsn.protocol}//\${dsn.host}/api\${dsn.pathname}/envelope/\`, { method: 'POST', body: envelope.join('\\n') })
+  .then(() => process.exit(3));
+`;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'build-ref-'));
@@ -32,6 +57,8 @@ beforeEach(() => {
   mkdirSync(scripts, { recursive: true });
   helper = join(scripts, 'control-chromatic');
   copyFileSync(new URL('./control-chromatic', import.meta.url), helper);
+  copyFileSync(new URL('./sentry-sink.mjs', import.meta.url), join(scripts, 'sentry-sink.mjs'));
+  copyFileSync(new URL('./sentry.sh', import.meta.url), join(scripts, 'sentry.sh'));
   writeFileSync(join(root, 'package.json'), '{"private":true,"version":"1.0.0"}\n');
   writeFileSync(join(root, 'yarn.lock'), '# baseline\n');
   git('init', '-q');
@@ -52,9 +79,11 @@ beforeEach(() => {
   mkdirSync(join(root, 'node_modules'));
   mkdirSync(join(root, 'bin'));
   // The build boundary is a stub; git comparisons and worktrees are real.
-  writeFileSync(join(root, 'bin/yarn'), '#!/bin/sh\nmkdir -p dist\necho bundle > dist/bin.cjs\n', {
-    mode: 0o755,
-  });
+  writeFileSync(
+    join(root, 'bin/yarn'),
+    '#!/bin/sh\n[ -f no-dist ] && exit 0\nmkdir -p dist\nif [ -f bundle.cjs ]; then cp bundle.cjs dist/bin.cjs; else echo bundle > dist/bin.cjs; fi\n',
+    { mode: 0o755 }
+  );
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -112,4 +141,242 @@ it('prints only a usable bundle path when manifests match', () => {
   const bundle = join(root, 'runs/test/work/cli-baseline/dist/bin.cjs');
   expect(result.stdout).toBe(`${bundle}\n`);
   expect(existsSync(bundle)).toBe(true);
+});
+
+it('points a --sentry build of the working tree at the sink and records its events', () => {
+  writeFileSync(join(root, 'bundle.cjs'), sentryBundle);
+  const build = helperRun(['build-ref', 'sentry', 'WORKTREE', '--sentry']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  expect(readFileSync(bundle, 'utf8')).not.toContain('sentry.io');
+
+  // The shell may turn Sentry off; a Sentry build must still report to the sink.
+  const drive = helperRun(['run', 'sentry-drive', '--cli', bundle], {
+    DISABLE_ERROR_MONITORING: 'true',
+  });
+  expect(drive.status, drive.stderr).toBe(0);
+  expect(readFileSync(join(root, 'runs/test/evidence/sentry-drive/exit_code'), 'utf8')).toBe('3\n');
+  const items = readFileSync(join(root, 'runs/test/evidence/sentry-drive/sentry.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  expect(items).toEqual([
+    expect.objectContaining({
+      type: 'event',
+      payload: { exception: { values: [{ type: 'Error', value: 'boom' }] } },
+    }),
+  ]);
+  expect(drive.stdout).toContain('-- sentry: 1 events');
+});
+
+it('turns Sentry off for bundles that still have the real DSN', () => {
+  writeFileSync(join(root, 'bundle.cjs'), sentryBundle);
+  const build = helperRun(['build-ref', 'plain', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const drive = helperRun(['run', 'plain-drive', '--cli', build.stdout.trim()], {
+    DISABLE_ERROR_MONITORING: undefined,
+  });
+  expect(drive.status, drive.stderr).toBe(0);
+  expect(readFileSync(join(root, 'runs/test/evidence/plain-drive/exit_code'), 'utf8')).toBe('7\n');
+  expect(existsSync(join(root, 'runs/test/evidence/plain-drive/sentry.jsonl'))).toBe(false);
+});
+
+it('refuses a --sentry build that still names the ingest host after the rewrite', () => {
+  // The rewrite only matches a DSN with a key, so this ingest URL survives it.
+  writeFileSync(
+    join(root, 'bundle.cjs'),
+    `${sentryBundle}\nconst other = 'https://o1.ingest.us.sentry.io/42';\n`
+  );
+  const build = helperRun(['build-ref', 'leaky', 'WORKTREE', '--sentry']);
+  expect(build.status).toBe(2);
+  expect(build.stdout).toBe('');
+  expect(build.stderr).toContain('refusing to use this build');
+});
+
+it('passes --action inputs as INPUT_ variables and redacts the tokens in command.txt', () => {
+  const build = helperRun(['build-ref', 'action', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // Stands in for action/register.cjs beside the CLI bundle: records the inputs it was given.
+  mkdirSync(join(bundle, '../../action'));
+  writeFileSync(
+    join(bundle, '../../action/register.cjs'),
+    `require('fs').writeFileSync('inputs.json', JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k]) => k.includes('INPUT_') || ['GITHUB_ACTIONS', 'CI', 'CHROMATIC_SHA', 'CHROMATIC_PULL_REQUEST_SHA', 'CHROMATIC_SHA_OTHER', 'GITHUB_HEAD_REF', 'GITHUB_BASE_REF'].includes(k)))));`
+  );
+  const drive = helperRun(
+    [
+      'run',
+      'action-drive',
+      '--cli',
+      bundle,
+      '--action',
+      '--cwd',
+      root,
+      '--',
+      'projectToken=chpt_secret',
+      'TOKEN=ghp_secret',
+      'skip=true',
+    ],
+    // CI runners already set CI and GITHUB_ACTIONS, so the helper must be what sets them here.
+    {
+      INPUT_STALE: 'from-the-shell',
+      // Left over in the shell, these would replace HEAD or make the push a pull request.
+      CHROMATIC_SHA: 'stale',
+      CHROMATIC_PULL_REQUEST_SHA: 'stale',
+      GITHUB_HEAD_REF: 'stale',
+      GITHUB_BASE_REF: 'stale',
+      // Only those exact names are cleared.
+      CHROMATIC_SHA_OTHER: 'kept',
+      MY_INPUT_X: 'kept',
+      CI: undefined,
+      GITHUB_ACTIONS: undefined,
+    }
+  );
+  expect(drive.status, drive.stderr).toBe(0);
+  expect(JSON.parse(readFileSync(join(root, 'inputs.json'), 'utf8'))).toEqual({
+    INPUT_PROJECTTOKEN: 'chpt_secret',
+    INPUT_TOKEN: 'ghp_secret',
+    INPUT_SKIP: 'true',
+    GITHUB_ACTIONS: 'true',
+    CI: 'true',
+    CHROMATIC_SHA_OTHER: 'kept',
+    MY_INPUT_X: 'kept',
+  });
+  const command = readFileSync(join(root, 'runs/test/evidence/action-drive/command.txt'), 'utf8');
+  expect(command).toContain('projectToken=REDACTED TOKEN=REDACTED skip=true');
+  expect(command).not.toMatch(/chpt_secret|ghp_secret/);
+});
+
+it('refuses to rewrite DSNs when a --sentry build makes no dist/bin.cjs', () => {
+  writeFileSync(join(root, 'no-dist'), '');
+  // A file in the caller's directory that grep -r would find with no paths to search.
+  writeFileSync(join(root, 'caller.js'), sentryBundle);
+  const build = helperRun(['build-ref', 'empty', 'WORKTREE', '--sentry']);
+  expect(build.status).toBe(2);
+  expect(build.stdout).toBe('');
+  expect(readFileSync(join(root, 'caller.js'), 'utf8')).toBe(sentryBundle);
+});
+
+it('refuses to drive a --sentry bundle rebuilt with the real DSN', () => {
+  writeFileSync(join(root, 'bundle.cjs'), sentryBundle);
+  const build = helperRun(['build-ref', 'rebuilt', 'WORKTREE', '--sentry']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // A rebuild in place restores the real DSN, in a chunk as tsdown splits it, and leaves the sink marker behind.
+  writeFileSync(join(bundle, '../main-chunk.cjs'), sentryBundle);
+  writeFileSync(bundle, "require('./main-chunk.cjs');\n");
+  const drive = helperRun(['run', 'rebuilt-drive', '--cli', bundle]);
+  expect(drive.status).toBe(2);
+  expect(drive.stderr).toContain('run build-ref --sentry again');
+  expect(existsSync(join(root, 'runs/test/evidence/rebuilt-drive/exit_code'))).toBe(false);
+});
+
+it('records nothing from an envelope the sink rejects', async () => {
+  const out = join(root, 'sink.jsonl');
+  const ready = join(root, 'sink.ready');
+  const port = await new Promise<string>((resolve) => {
+    const server = createServer().listen(0, '127.0.0.1', () => {
+      resolve(String((server.address() as AddressInfo).port));
+      server.close();
+    });
+  });
+  const sink = spawn('node', [
+    join(root, '.agents/skills/verify-chromatic-cli/scripts/sentry-sink.mjs'),
+    port,
+    out,
+    ready,
+  ]);
+  try {
+    while (!existsSync(ready)) {
+      if (sink.exitCode !== null) throw new Error(`sink exited with ${sink.exitCode}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const post = (body: string) =>
+      fetch(`http://127.0.0.1:${port}/api/1/envelope/`, { method: 'POST', body });
+    // A good item, then a line that isn't JSON.
+    expect(
+      (await post('{}\n{"type":"event"}\n{"message":"rejected"}\n{"type":"event"}\nnot json'))
+        .status
+    ).toBe(400);
+    expect((await post('{}\n{"type":"event"}\n{"message":"kept"}')).status).toBe(200);
+  } finally {
+    sink.kill();
+  }
+  expect(readFileSync(out, 'utf8')).toBe('{"type":"event","payload":{"message":"kept"}}\n');
+});
+
+it('keeps every secret input, CLI token flag and proxy password out of what the helper writes', () => {
+  // The Action's secret inputs, read from action.yml so a new one is covered too.
+  const actionYml = readFileSync(new URL('../../../../action.yml', import.meta.url), 'utf8');
+  const secretInputs = [...actionYml.matchAll(/^  (\w+):/gm)]
+    .map(([, name]) => name)
+    .filter((name) => /token/i.test(name));
+  expect(secretInputs).toEqual(expect.arrayContaining(['projectToken', 'token']));
+  const fakes = secretInputs.map((name) => `fake-${name}-secret`);
+  // Node takes everything up to the last @ as the password, and perl must match it literally.
+  const proxyPassword = 'fake.proxy+pa$s@word';
+  const httpProxyPassword = 'fake-http-proxy-password';
+  writeFileSync(
+    join(root, 'bundle.cjs'),
+    'console.log(`Using proxy agent ${process.env.HTTPS_PROXY} ${process.env.http_proxy}`);'
+  );
+  const build = helperRun(['build-ref', 'secrets', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // Stands in for action/register.cjs, and like the CLI's debug log, prints the proxy URL.
+  mkdirSync(join(bundle, '../../action'));
+  writeFileSync(join(bundle, '../../action/register.cjs'), readFileSync(bundle));
+  const env = {
+    HTTPS_PROXY: `http://me@example.com:${proxyPassword}@127.0.0.1:8`,
+    http_proxy: `http://user:${httpProxyPassword}@127.0.0.1:9`,
+  };
+  const inputs = secretInputs.map((name, index) => `${name}=${fakes[index]}`);
+  const action = helperRun(
+    ['run', 'secrets-action', '--cli', bundle, '--action', '--cwd', root, '--', ...inputs],
+    env
+  );
+  expect(action.status, action.stderr).toBe(0);
+  const cli = helperRun(
+    [
+      'run',
+      'secrets-cli',
+      '--cli',
+      bundle,
+      '--',
+      '--projectToken=fake-cli-secret',
+      '--projectToken',
+      'fake-space-secret',
+      '-t',
+      'fake-t-secret',
+      '--storybook-url=http://me@example.com:p@fake-url-secret@127.0.0.1:6006/',
+    ],
+    env
+  );
+  expect(cli.status, cli.stderr).toBe(0);
+  // A debug log copied into the evidence after its drive.
+  writeFileSync(join(root, 'runs/test/evidence/secrets-cli/chromatic.log'), env.HTTPS_PROXY);
+  const cleanup = helperRun(['cleanup'], env);
+  expect(cleanup.status, cleanup.stderr).toBe(0);
+  const secrets = [
+    ...fakes,
+    proxyPassword,
+    httpProxyPassword,
+    'fake-cli-secret',
+    'fake-space-secret',
+    'fake-t-secret',
+    'fake-url-secret',
+  ];
+  // Nor did the helper print them.
+  for (const secret of secrets) expect(action.stdout + cli.stdout).not.toContain(secret);
+  // The drives did print the proxy URL, with its password replaced.
+  expect(
+    readFileSync(join(root, 'runs/test/evidence/secrets-action/stdout.txt'), 'utf8')
+  ).toContain('http://me@example.com:REDACTED@127.0.0.1:8 http://user:REDACTED@127.0.0.1:9');
+  const written = spawnSync(
+    'grep',
+    ['-rlF', ...secrets.flatMap((secret) => ['-e', secret]), 'runs'],
+    { cwd: root, encoding: 'utf8' }
+  );
+  expect(written.stdout).toBe('');
+  expect(written.status).toBe(1);
 });

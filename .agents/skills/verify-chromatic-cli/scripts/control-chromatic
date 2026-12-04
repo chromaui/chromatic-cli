@@ -34,6 +34,10 @@ export COREPACK_NPM_REGISTRY="${COREPACK_NPM_REGISTRY:-https://registry.npmjs.or
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 export STORYBOOK_DISABLE_TELEMETRY=1
 
+# Sentry builds, the sink around their drives, and the environment every drive and Action drive gets.
+# shellcheck source-path=SCRIPTDIR source=sentry.sh
+source "$SKILL_DIR/scripts/sentry.sh"
+
 cmd_env() {
   cat <<EOF
 export RUN_ID='$RUN_ID'
@@ -94,7 +98,7 @@ cmd_doctor() {
   if [[ -f "$CLI" ]]; then
     local want got
     want="$(node -p "require('$REPO/package.json').version")"
-    got="$(node "$CLI" --version 2>/dev/null || true)"
+    got="$(DISABLE_ERROR_MONITORING=true node "$CLI" --version 2>/dev/null || true)"
     if [[ "$got" == "$want" ]]; then ok "dist/bin.cjs --version = $got"; else bad "dist/bin.cjs --version = '$got', package.json = '$want'"; fi
     local newer
     newer="$(find "$REPO/bin-src" "$REPO/node-src" -type f -newer "$CLI" -not -name '*.test.ts' -not -name '*.stories.ts' 2>/dev/null | head -3)"
@@ -198,30 +202,43 @@ cmd_checkout() {
   echo "$CHECKOUT"
 }
 
-# build-ref <name> <git-ref>: build the CLI at another ref (usually the merge base with main) in a detached worktree at
-# $WORK/cli-<name>, sharing the repo's node_modules, so a change can be compared against it. Prints the
-# bundle path to pass as `run --cli`. Running a dist/ copied out of the repo fails with "Cannot find
-# module 'semver'", because the bundle resolves its externals from node_modules next to it.
+# build-ref <name> <git-ref|WORKTREE> [--sentry]: build the CLI at another ref (usually the merge base with main) in a
+# detached worktree at $WORK/cli-<name>, sharing the repo's node_modules, so a change can be compared against it.
+# WORKTREE copies this checkout's files instead, uncommitted changes included. Prints the bundle path to pass
+# as `run --cli`; the Action bundle is ../action/register.cjs from it. Running a dist/ copied out of the repo
+# fails with "Cannot find module 'semver'", because the bundle resolves its externals from node_modules next to it.
 # Sharing node_modules means <ref> is built and run against this checkout's dependencies, so when the
 # manifests differ, refuse the comparison before creating a worktree or printing a bundle path.
 cmd_build_ref() {
-  local name="${1:-}" ref="${2:-}"
-  [[ -n "$name" && -n "$ref" ]] || die "usage: build-ref <name> <git-ref>"
+  local name="${1:-}" ref="${2:-}" sentry="${3:-}"
+  [[ -n "$name" && -n "$ref" && ( -z "$sentry" || "$sentry" == --sentry ) ]] \
+    || die "usage: build-ref <name> <git-ref|WORKTREE> [--sentry]"
   require_safe_name name "$name"
   local dir="$WORK/cli-$name"
   [[ -e "$dir" ]] && die "$dir already exists; run cleanup first"
-  git -C "$REPO" rev-parse --verify --quiet "$ref^{commit}" > /dev/null || die "unknown git ref $ref"
-  local manifest
-  for manifest in package.json yarn.lock; do
-    git -C "$REPO" show "$ref:$manifest" | cmp -s - "$REPO/$manifest" \
-      || die "package.json or yarn.lock differ between $ref and this checkout. build-ref shares this checkout's node_modules and requires matching manifests. For a branch-only comparison, try the merge base with main (git merge-base HEAD origin/main). If those manifests also differ, compare against a published release or canary (install-published) instead."
-  done
   mkdir -p "$WORK"
-  git -C "$REPO" worktree add -q --detach "$dir" "$ref"
+  if [[ "$ref" == WORKTREE ]]; then
+    # Tracked and untracked files that git doesn't ignore, minus tracked files deleted from the checkout.
+    mkdir -p "$dir"
+    git -C "$REPO" ls-files -z -co --exclude-standard \
+      | while IFS= read -r -d '' f; do if [[ -e "$REPO/$f" ]]; then printf '%s\0' "$f"; fi; done \
+      | (cd "$REPO" && tar --null -cf - -T -) | tar -xf - -C "$dir"
+  else
+    git -C "$REPO" rev-parse --verify --quiet "$ref^{commit}" > /dev/null || die "unknown git ref $ref"
+    local manifest
+    for manifest in package.json yarn.lock; do
+      git -C "$REPO" show "$ref:$manifest" | cmp -s - "$REPO/$manifest" \
+        || die "package.json or yarn.lock differ between $ref and this checkout. build-ref shares this checkout's node_modules and requires matching manifests. For a branch-only comparison, try the merge base with main (git merge-base HEAD origin/main). If those manifests also differ, compare against a published release or canary (install-published) instead."
+    done
+    git -C "$REPO" worktree add -q --detach "$dir" "$ref"
+  fi
   ln -s "$REPO/node_modules" "$dir/node_modules"
-  echo "==> yarn build ($ref in $dir)" >&2
-  (cd "$dir" && yarn build > "$WORK/build-$name.log" 2>&1) \
+  echo "==> yarn build ($ref in $dir${sentry:+, Sentry on})" >&2
+  # tsdown.config.ts turns Sentry off unless CI is set at build time. The release names this run, so a
+  # stray event would be easy to find in Sentry.
+  (cd "$dir" && env ${sentry:+CI=1 "SENTRY_RELEASE=verify-$RUN_ID"} yarn build > "$WORK/build-$name.log" 2>&1) \
     || { tail -30 "$WORK/build-$name.log"; die "build of $ref failed (log: $WORK/build-$name.log)"; }
+  [[ -n "$sentry" ]] && point_dsn_at_sink "$dir"
   echo "$dir/dist/bin.cjs"
 }
 
@@ -257,12 +274,30 @@ redacted_args() {
   local redact_next=0 a
   for a in "$@"; do
     if (( redact_next )); then printf ' REDACTED'; redact_next=0; continue; fi
+    a="$(sed -E 's#(://[^:/]*):[^/]*@#\1:REDACTED@#g' <<< "$a")" # a password in a URL, such as a proxy's
+    # A run --action input holding a secret: projectToken, or token (the GitHub token). action_env uppercases
+    # input names, so match them in any case.
+    if [[ "$a" == *=* && "$(tr '[:lower:]' '[:upper:]' <<< "${a%%=*}")" =~ ^(PROJECT)?TOKEN$ ]]; then
+      printf ' %q' "${a%%=*}=REDACTED"; continue
+    fi
     case "$a" in
-      -t|--project-token) printf ' %q' "$a"; redact_next=1 ;;
-      -t=*|--project-token=*) printf ' %q' "${a%%=*}=REDACTED" ;;
+      -t|--project-token|--projectToken) printf ' %q' "$a"; redact_next=1 ;;
+      -t=*|--project-token=*|--projectToken=*) printf ' %q' "${a%%=*}=REDACTED" ;;
       -t?*) printf ' %q' "-tREDACTED" ;;
       *) printf ' %q' "$a" ;;
     esac
+  done
+}
+
+# redact_proxy_passwords <out dir>: the CLI reads HTTPS_PROXY and HTTP_PROXY (node-src/lib/getEnvironment.ts) and
+# its debug log prints the proxy URL, so replace their passwords in every file the drive left in <out dir>.
+redact_proxy_passwords() {
+  local var url
+  for var in HTTPS_PROXY HTTP_PROXY https_proxy http_proxy; do
+    url="${!var:-}"
+    # Up to the last @ before the host: Node takes http://user:p@ss@host as the password p@ss. The user may hold an @ too.
+    [[ "$url" =~ ^[^:/]+://[^:/]*:([^/]+)@ ]] || continue
+    find "$1" -type f -print0 | PW="${BASH_REMATCH[1]}" xargs -0r perl -pi -e 's/\Q$ENV{PW}\E/REDACTED/g'
   done
 }
 
@@ -276,6 +311,9 @@ cli_path() {
 record_command() {
   local out="$1" cwd="$2" mode="$3"; shift 3
   printf 'cwd: %s\ncommand%s: node %s%s\n' "$cwd" "$mode" "$CLI" "$(redacted_args "$@")" > "$out/command.txt"
+  local sentry="off (DISABLE_ERROR_MONITORING=true)"
+  [[ -n "$SINK_PORT" ]] && sentry="local sink on 127.0.0.1:$SINK_PORT, recorded in sentry.jsonl"
+  printf 'Sentry: %s\n' "$sentry" >> "$out/command.txt"
 }
 
 # is_e2e_drive <cli args...>: whether the drive builds an E2E project (--vitest, --playwright,
@@ -290,34 +328,46 @@ is_e2e_drive() {
   return 1
 }
 
-# run <label> [--cwd DIR] [--cli BUNDLE] -- <cli args...>
+# run <label> [--cwd DIR] [--cli BUNDLE] [--action] -- <cli args...>
+# --action drives the Action bundle built beside the CLI bundle (action/register.cjs next to dist/) for a push
+# of --cwd's HEAD; its args are inputs, such as skip=true or projectToken=chpt_0000000000000000.
 cmd_run() {
   local label="${1:-}"; shift || true
   [[ -n "$label" ]] || die "run needs a label"
   require_safe_name label "$label"
-  local cwd="$REPO" CLI="$CLI"   # local CLI: --cli swaps the bundle for this drive only
+  local cwd="$REPO" CLI="$CLI" action=0   # local CLI: --cli swaps the bundle for this drive only
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
       --cwd) cwd="$2"; shift 2 ;;
       --cli) CLI="$(cli_path "$2")"; shift 2 ;;
+      --action) action=1; shift ;;
       *) die "unknown run option $1" ;;
     esac
   done
   [[ "${1:-}" == "--" ]] && shift
+  if (( action )); then CLI="$(cli_path "$(dirname "$CLI")/../action/register.cjs")"; fi
   local out="$EVIDENCE/$label"; mkdir -p "$out"
-  record_command "$out" "$cwd" "" "$@"
+  rm -f "$out/sentry.jsonl" "$out/sentry-sink.log" # from an earlier drive with this label
+  drive_env "$CLI"
+  local mode=""; (( action )) && mode=" (action inputs)"
+  record_command "$out" "$cwd" "$mode" "$@"
+  if (( action )); then action_env "$out" "$cwd" "$@"; set --; fi
+  [[ -n "$SINK_PORT" ]] && start_sink "$out"
   set +e
   # stdin is an empty pipe (non-TTY, never /dev/null) so the CLI takes its non-interactive path.
   # An E2E drive gets NODE_PATH so the bundle can require the project's E2E package, as a
   # project-local `chromatic` install would; this checkout's own node_modules still resolve first.
   local e2e=""; is_e2e_drive "$@" && e2e=1
-  (cd "$cwd" && np="${e2e:+$PWD/node_modules}" && : | env ${np:+"NODE_PATH=$np"} node "$CLI" "$@" > "$out/stdout.txt" 2> "$out/stderr.txt")
+  (cd "$cwd" && np="${e2e:+$PWD/node_modules}" && : | env "${DRIVE_ENV[@]}" ${np:+"NODE_PATH=$np"} node "$CLI" "$@" > "$out/stdout.txt" 2> "$out/stderr.txt")
   local code=$?
   set -e
+  stop_sink
   echo "$code" > "$out/exit_code"
+  redact_proxy_passwords "$out"
   echo "== $label: exit $code  (evidence: $out)"
   echo "-- stdout ($(wc -l < "$out/stdout.txt") lines, first 40):"; head -40 "$out/stdout.txt"
   echo "-- stderr ($(wc -l < "$out/stderr.txt") lines, first 20):"; head -20 "$out/stderr.txt"
+  if [[ -n "$SINK_PORT" ]]; then report_sink "$out"; fi
 }
 
 # kill_tmux <session>: stop the drive's own tmux server and remove the socket it leaves behind.
@@ -344,8 +394,10 @@ cmd_tty() {
   done
   [[ "${1:-}" == "--" ]] && shift
   local out="$EVIDENCE/$label" session="${TMUX_PREFIX}${label}"; mkdir -p "$out"
+  rm -f "$out/sentry.jsonl" "$out/sentry-sink.log" # from an earlier drive with this label
   local argstr; argstr="$(printf ' %q' "$@")"
   local node_path=""; is_e2e_drive "$@" && node_path='NODE_PATH="$PWD/node_modules" '
+  drive_env "$CLI"
   record_command "$out" "$cwd" " (tty)" "$@"
   mkdir -p "$RUN_DIR"; echo "$session" >> "$SESSIONS_FILE"
   # Each drive gets its own tmux server (socket named after the session). A new session on
@@ -353,18 +405,23 @@ cmd_tty() {
   # could hand the CLI a stale CHROMATIC_PROJECT_TOKEN or CHROMATIC_INDEX_URL.
   local t=(tmux -L "$session")
   kill_tmux "$session"
-  "${t[@]}" new-session -d -s "$session" -x 120 -y 50 -c "$cwd" \
+  [[ -n "$SINK_PORT" ]] && start_sink "$out"
+  # The new server, and so the CLI, gets this drive's environment.
+  env "${DRIVE_ENV[@]}" "${t[@]}" new-session -d -s "$session" -x 120 -y 50 -c "$cwd" \
     "${node_path}node '$CLI'$argstr; echo __VERIFY_EXIT=\$?; sleep 3600"
   local waited=0
   until "${t[@]}" capture-pane -p -t "$session" -S - | grep -q '__VERIFY_EXIT='; do
     sleep 1; waited=$((waited + 1))
-    (( waited < timeout )) || { "${t[@]}" capture-pane -p -t "$session" -S - > "$out/pane.txt"; die "tty $label timed out after ${timeout}s (pane: $out/pane.txt; attach: tmux -L $session attach)"; }
+    (( waited < timeout )) || { "${t[@]}" capture-pane -p -t "$session" -S - > "$out/pane.txt"; redact_proxy_passwords "$out"; die "tty $label timed out after ${timeout}s (pane: $out/pane.txt; attach: tmux -L $session attach)"; }
   done
   "${t[@]}" capture-pane -p -t "$session" -S - > "$out/pane.txt"
+  redact_proxy_passwords "$out"
   grep -o '__VERIFY_EXIT=[0-9]*' "$out/pane.txt" | tail -1 | cut -d= -f2 > "$out/exit_code"
   kill_tmux "$session"
+  stop_sink
   echo "== $label (tty): exit $(cat "$out/exit_code")  (evidence: $out/pane.txt)"
   grep -v '^$' "$out/pane.txt" | head -40
+  if [[ -n "$SINK_PORT" ]]; then report_sink "$out"; fi
 }
 
 # CLIs before 18.13.1 (CAP-5317) put the raw project token and session JWT under .analytics
@@ -400,7 +457,7 @@ cmd_cleanup() {
   fi
   local wt
   for wt in "$WORK"/cli-*; do
-    [[ -d "$wt" ]] || continue
+    [[ -e "$wt/.git" ]] || continue # build-ref WORKTREE copies are plain directories
     rm -f "$wt/node_modules"
     git -C "$REPO" worktree remove --force "$wt" || true
   done
@@ -411,6 +468,9 @@ cmd_cleanup() {
     echo "deleted throwaway branch $CHECKOUT_BRANCH"
   fi
   scrub_evidence
+  # Files copied into the evidence after a drive, such as a --debug chromatic.log, missed its redaction. This only
+  # covers the proxy variables set in the shell that runs cleanup.
+  [[ -d "$EVIDENCE" ]] && redact_proxy_passwords "$EVIDENCE"
   echo "cleaned RUN_ID=$RUN_ID (removed $WORK; evidence kept)"
   if [[ -d "$EVIDENCE" ]]; then echo "evidence: $EVIDENCE"; ls "$EVIDENCE"; fi
 }
