@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -228,6 +228,15 @@ describe('doctor keeps web checks', () => {
     ],
     ['naming it in a variable', '{ framework }'],
     ['naming none', "{ stories: ['../src/**/*.stories.tsx'] }"],
+    // Storybook 5 and 6 ran React Native stories on the web by aliasing the package.
+    [
+      'aliasing @storybook/react-native',
+      "{ webpackFinal: (c) => ({ ...c, resolve: { alias: { '@storybook/react-native': '@storybook/react' } } }) }",
+    ],
+    [
+      'naming its framework and aliasing @storybook/react-native',
+      "{ framework: '@storybook/react-vite', viteFinal: (c) => ({ ...c, resolve: { alias: { '@storybook/react-native': '@storybook/react' } } }) }",
+    ],
   ])(
     'for a web Storybook %s next to a React Native one, and --fix keeps TurboSnap',
     async (_name, mainConfig) => {
@@ -246,16 +255,33 @@ describe('doctor keeps web checks', () => {
     }
   );
 
-  it('for a prebuilt web Storybook in a package with React Native Storybook', async () => {
-    reactNativeApp({ config: { storybookBuildDir: 'storybook-static', onlyChanged: true } });
-    write('storybook-static/index.html', '<html></html>');
-    write('storybook-static/iframe.html', '<html></html>');
+  it.each([
+    ['built', true],
+    ['with TurboSnap, not built yet', false],
+  ])(
+    'for a prebuilt web Storybook %s in a package with React Native Storybook',
+    async (_name, built) => {
+      reactNativeApp({ config: { storybookBuildDir: 'storybook-static', onlyChanged: true } });
+      if (built) {
+        write('storybook-static/index.html', '<html></html>');
+        write('storybook-static/iframe.html', '<html></html>');
+      }
 
-    const titles = await titlesOf();
-    expect(titles).toMatch(/Uploads the Storybook built in storybook-static/);
-    expect(titles).not.toMatch(/React Native|app build/);
-    await main(['--skip-update-check', '--fix', '--yes']).catch(() => undefined);
-    expect(readConfig()).toMatchObject({ onlyChanged: true });
+      const titles = await titlesOf();
+      expect(titles).toMatch(/storybook-static/);
+      expect(titles).not.toMatch(/React Native|app build/);
+      await main(['--skip-update-check', '--fix', '--yes']).catch(() => undefined);
+      expect(readConfig()).toMatchObject({ onlyChanged: true });
+    }
+  );
+
+  it('for a web Storybook whose main config is a dangling symlink', async () => {
+    mkdirSync(path.join(root, '.storybook'));
+    symlinkSync(path.join(root, 'shared/main.js'), path.join(root, '.storybook/main.js'));
+    write('package.json', { name: 'web', devDependencies: { storybook: '^9.1.0' } });
+    process.chdir(root);
+
+    expect(await titlesOf()).toMatch(/Found Storybook at \.storybook/);
   });
 
   it('for E2E tests in a React Native package', async () => {
