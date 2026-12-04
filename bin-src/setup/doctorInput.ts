@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 
 import JSON5 from 'json5';
 
@@ -13,15 +12,15 @@ import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectR
 import { createLogger } from '../../node-src/lib/log';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { matchesFile } from '../../node-src/lib/utilities';
-import { validateFiles, ValidateFilesInput } from '../../node-src/tasks/prepare/validateFiles';
 import type { StorybookInfoDeps } from '../../node-src/tasks/storybookInfo';
 import type { Flags, Options } from '../../node-src/types';
 import pkg from '../../package.json';
 import type { Fix } from './checks';
 import type { CliVersions } from './cliVersion';
-import { isReactNativeStorybook, RN_STORYBOOK_DIRECTORY } from './detect';
+import { isReactNativeStorybook } from './detect';
 import { installableVersion } from './install';
 import type { TokenLookup } from './projectId';
+import { reactNativeDetails, validationError } from './reactNativeInput';
 import { forEachRepoFile, isEditableJson, readJson, relativeOrDot, rewriteJson } from './shared';
 
 // One logger for every check run: each createLogger adds a process listener, so `--fix`, which
@@ -61,6 +60,8 @@ export interface DoctorInput {
   archiveLocation?: string;
   /** Whether this is a React Native Storybook, which Chromatic builds as an app. */
   reactNative: boolean;
+  /** The installed `@storybook/react-native`, as the build finds it. */
+  reactNativeVersion?: string;
   /** The Storybook config directory a build would read, resolved by the build's own code. */
   storybookConfigDirectory: string;
   /** Why storybookBuildDir isn't a usable Storybook build, from the build's own validation. */
@@ -178,7 +179,6 @@ export async function loadDoctorInput(input: {
   );
   const packageJsonPath = nearestPackageJson(cwd, input.gitRoot);
   const packageJson = packageJsonPath ? readJson(packageJsonPath) : undefined;
-  const reactNative = !isE2E(options) && isReactNativeStorybook(cwd, path.join(cwd, '.storybook'));
 
   return {
     configError,
@@ -199,8 +199,7 @@ export async function loadDoctorInput(input: {
       chromaticVersion: await chromaticVersion(packageJsonPath, packageJson),
       archiveLocation: projectEnvironment(cwd).CHROMATIC_ARCHIVE_LOCATION,
       prebuilt: !!options.storybookBuildDir || scriptUploadsPrebuilt(packageJson?.scripts),
-      reactNative,
-      ...(await resolveStorybook(input.gitRoot, options, packageJson, reactNative)),
+      ...(await resolveStorybook({ cwd, gitRoot: input.gitRoot, options, packageJson })),
     },
   };
 }
@@ -330,80 +329,55 @@ function matchFolder(glob: string, file: string) {
 
 /**
  * Resolves Storybook's paths with the build's own functions, from the process's directory as in a
- * build: the config directory as getStorybookMetadata finds it, and whether storybookBuildDir
- * passes the same validation as an upload.
+ * build: the config directory as getStorybookMetadata finds it, whether it's a React Native
+ * Storybook, and whether storybookBuildDir passes the same validation as an upload.
  *
- * @param gitRoot Repository root, if in a git repository.
- * @param options The options a build would see.
- * @param packageJson The project's package.json.
- * @param reactNative Whether it's a React Native Storybook.
+ * @param input What loadDoctorInput read so far.
+ * @param input.cwd Working directory Chromatic runs from.
+ * @param input.gitRoot Repository root, if in a git repository.
+ * @param input.options The options a build would see.
+ * @param input.packageJson The project's package.json.
  *
- * @returns The config directory, and the error a build would hit with storybookBuildDir.
+ * @returns The config directory, the React Native details, and the error a build would hit with
+ * storybookBuildDir.
  */
-async function resolveStorybook(
-  gitRoot: string | undefined,
-  options: CheckedOptions,
-  packageJson: Record<string, any> | undefined,
-  reactNative: boolean
-) {
+async function resolveStorybook({
+  cwd,
+  gitRoot,
+  options,
+  packageJson,
+}: {
+  cwd: string;
+  gitRoot?: string;
+  options: CheckedOptions;
+  packageJson?: Record<string, any>;
+}) {
   const log = silentLog();
   const deps = { log, options, packageJson: packageJson ?? {} } as unknown as StorybookInfoDeps;
-  if (reactNative) {
-    // As generate-manifest reads it: from where Chromatic runs, with no build script to name it.
-    const storybookConfigDirectory = path.resolve(
-      options.storybookConfigDir ?? RN_STORYBOOK_DIRECTORY
-    );
-    if (!options.storybookBuildDir) return { storybookConfigDirectory };
-    return {
-      storybookConfigDirectory,
-      buildDirectoryError: await buildDirectoryError(deps, {
-        isReactNativeApp: true,
-        sourceDir: options.storybookBuildDir,
-      }),
-    };
-  }
   // As getOptions does: the build script only counts when Chromatic builds Storybook itself.
   const buildScriptName =
     options.storybookBuildDir || options.buildCommand
       ? options.buildScriptName
       : findBuildScriptName(packageJson?.scripts, options.buildScriptName);
   const { configDir } = findConfigFlags({ buildScriptName, packageJson: packageJson ?? {} });
-  const storybookConfigDirectory = await findConfigDirectory(
+  const webConfigDirectory = await findConfigDirectory(
     deps,
     getStorybookProjectRoot({ storybookBaseDir: options.storybookBaseDir, gitRootPath: gitRoot }),
     configDir
   );
-  if (!options.storybookBuildDir) return { storybookConfigDirectory };
+  const reactNative = !isE2E(options) && isReactNativeStorybook(cwd, webConfigDirectory);
+  if (reactNative) return { reactNative, ...(await reactNativeDetails(deps)) };
+  const buildDirectory = options.storybookBuildDir;
   return {
-    storybookConfigDirectory,
-    buildDirectoryError: await buildDirectoryError(deps, {
-      isReactNativeApp: false,
-      sourceDir: options.storybookBuildDir,
+    reactNative,
+    storybookConfigDirectory: webConfigDirectory,
+    ...(buildDirectory && {
+      buildDirectoryError: await validationError(deps, {
+        isReactNativeApp: false,
+        sourceDir: buildDirectory,
+      }),
     }),
   };
-}
-
-/**
- * Why a prebuilt folder fails the upload's own validation.
- *
- * @param deps What validateFiles reads.
- * @param input What to validate. A React Native build needs the platforms the Chromatic project
- * builds, which doctor can't see, so it's checked for the ones the folder has, or else both.
- *
- * @returns The error, or undefined when it's valid.
- */
-async function buildDirectoryError(deps: StorybookInfoDeps, input: ValidateFilesInput) {
-  const has = (file: string) => existsSync(path.resolve(input.sourceDir, file));
-  const platforms = [has('storybook.apk') && 'android', has('storybook.app') && 'ios'].filter(
-    (platform) => typeof platform === 'string'
-  );
-  const browsers = platforms.length > 0 ? platforms : ['android', 'ios'];
-  try {
-    await validateFiles(deps, { ...input, ...(input.isReactNativeApp && { browsers }) });
-    return undefined;
-  } catch (err) {
-    return stripVTControlCharacters(errorMessage(err));
-  }
 }
 
 /**

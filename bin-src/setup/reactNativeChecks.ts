@@ -4,40 +4,110 @@ import semver from 'semver';
 
 import { MINIMUM_STORYBOOK_REACT_NATIVE_VERSION } from '../../node-src/lib/react-native/constants';
 import type { Check } from './checks';
-import { findMainFile } from './checks';
+import { findMainFile, matchesBranch } from './checks';
 import { configFix, DoctorInput } from './doctorInput';
 import { relativeOrDot } from './shared';
+import { needsOnlyChanged, onlyChangedScript } from './valueChecks';
 
 /**
- * The declared `@storybook/react-native` against the oldest version a build accepts.
+ * The installed `@storybook/react-native` against the oldest version a build accepts, read the way
+ * the build reads it. When nothing is installed here, the build will check what CI installs, so
+ * only a declared range that allows no supported version fails.
  *
+ * @param input What loadDoctorInput read.
  * @param deps The project's dependencies.
- * @param packageJson The package.json, as shown to the user.
  *
  * @returns The check.
  */
-export function reactNativeVersionCheck(deps: Record<string, string>, packageJson: string): Check {
+export function reactNativeVersionCheck(input: DoctorInput, deps: Record<string, string>): Check {
+  const minimum = MINIMUM_STORYBOOK_REACT_NATIVE_VERSION;
+  const installed = input.reactNativeVersion;
   const declared = deps['@storybook/react-native'];
-  if (!declared) {
-    return {
-      group: 'Loading',
-      status: 'warn',
-      title: 'React Native Storybook version not found',
-      detail: `"@storybook/react-native" is not a dependency in ${packageJson}.`,
-    };
+  const tooOld = (version: string): Check => ({
+    group: 'Loading',
+    status: 'fail',
+    title: `@storybook/react-native ${version} is older than ${minimum}`,
+    detail: `Chromatic builds React Native Storybook ${minimum} and later, and fails on older versions.`,
+  });
+  // As in the build, a version that isn't semver passes.
+  if (installed) {
+    return semver.valid(installed) && semver.lt(installed, minimum)
+      ? tooOld(installed)
+      : { group: 'Loading', status: 'pass', title: `React Native Storybook ${installed}` };
   }
-  // A range the build can't compare, such as a tag or workspace:*, passes as the build lets it.
-  const lowest = semver.validRange(declared) ? semver.minVersion(declared) : undefined;
-  if (lowest && semver.lt(lowest, MINIMUM_STORYBOOK_REACT_NATIVE_VERSION)) {
-    return {
-      group: 'Loading',
-      status: 'fail',
-      title: `@storybook/react-native ${declared} is older than ${MINIMUM_STORYBOOK_REACT_NATIVE_VERSION}`,
-      detail: `Chromatic builds React Native Storybook ${MINIMUM_STORYBOOK_REACT_NATIVE_VERSION} and later, and fails on older versions.`,
-    };
+  if (declared && semver.validRange(declared) && !semver.intersects(declared, `>=${minimum}`)) {
+    return tooOld(declared);
   }
-  return { group: 'Loading', status: 'pass', title: `React Native Storybook ${declared}` };
+  const packageJson = relativeOrDot(input.cwd, input.packageJsonPath ?? 'package.json');
+  return {
+    group: 'Loading',
+    status: 'info',
+    title: "@storybook/react-native isn't installed here",
+    detail: declared
+      ? `Run your install to get ${declared}. Chromatic checks the installed version.`
+      : `"@storybook/react-native" is not a dependency in ${packageJson}.`,
+  };
 }
+
+/**
+ * TurboSnap on a React Native Storybook, where a build with it fails before it starts. A package
+ * script's --only-changed wins over the config file, as a flag does in a build.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns One check: whether a build here turns it on.
+ */
+export function reactNativeOnlyChangedChecks(input: DoctorInput): Check[] {
+  const script = input.flagKeys.has('onlyChanged') ? undefined : onlyChangedScript(input);
+  const onlyChanged = script ? true : input.options.onlyChanged;
+  if (onlyChanged === undefined || onlyChanged === false) {
+    return [
+      {
+        group: 'Values',
+        status: 'pass',
+        title: 'TurboSnap is off, as React Native builds need',
+        inPlace: ['onlyChanged.remove'],
+      },
+    ];
+  }
+  // A branch name or glob only turns it on, and fails the build, on matching branches.
+  const branches = typeof onlyChanged === 'string' ? onlyChanged : undefined;
+  const where = branches ? ` on branches matching "${branches}"` : '';
+  return [
+    {
+      group: 'Values',
+      status: offBranch(input.branch, branches) ? 'warn' : 'fail',
+      ...(script
+        ? {
+            title: `The "${script}" script turns on TurboSnap`,
+            detail: `A React Native build fails with TurboSnap. Remove --only-changed from the "${script}" script.`,
+          }
+        : {
+            title: "TurboSnap doesn't work with React Native Storybook",
+            detail: `A React Native build fails with TurboSnap${where}. Remove onlyChanged.`,
+            fix: removeFix(input),
+          }),
+    },
+  ];
+}
+
+// Whether TurboSnap is only on for other branches than this one.
+const offBranch = (branch?: string, branches?: string) =>
+  !!branch && !!branches && !matchesBranch(branch, branches);
+
+// Removing it would break externals, untraced and traceChanged, which need it.
+const removeFix = (input: DoctorInput) =>
+  needsOnlyChanged(input)
+    ? undefined
+    : configFix(
+        input,
+        'onlyChanged',
+        'onlyChanged.remove',
+        'Remove onlyChanged from the config file',
+        (json) => {
+          delete json.onlyChanged;
+        }
+      );
 
 /**
  * A React Native Storybook with no main config where the build reads it. Without

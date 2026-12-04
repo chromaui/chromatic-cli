@@ -228,16 +228,13 @@ describe('doctor where there is no project', () => {
     commit();
     process.chdir(root);
 
-    await expect(main(['--skip-update-check'])).rejects.toMatchObject({
-      exitCode: 1,
-      message: 'Some checks failed',
-    });
+    await expect(main(['--skip-update-check'])).resolves.toBeUndefined();
     // Nor does a web build script whose -c folder is missing hide it.
     writeFileSync(
       path.join(root, 'package.json'),
       JSON.stringify({ scripts: { 'build-storybook': 'storybook build -c web' } })
     );
-    await expect(main(['--skip-update-check'])).rejects.toMatchObject({ exitCode: 1 });
+    await expect(main(['--skip-update-check'])).resolves.toBeUndefined();
     // From a folder inside it, doctor points up to it.
     mkdirSync(path.join(root, 'src'));
     await expect(main(['--project', 'src'])).rejects.toMatchObject({

@@ -202,33 +202,16 @@ function storybookChecks(input: DoctorInput, deps: Record<string, string>): Chec
   const at = (file: string) => relativeOrDot(cwd, file);
   if (options.playwright || options.cypress || options.vitest || !packageJson || !packageJsonPath)
     return checks;
-  // A prebuilt Storybook is uploaded as it is, so the build reads no Storybook source.
+  // A React Native build checks the installed version even when it uploads a prebuilt app.
+  if (input.reactNative) checks.push(reactNativeVersionCheck(input, deps));
+  // A prebuilt Storybook is uploaded as it is, so the build reads no Storybook source. A React
+  // Native one without manifest.json is the exception: the build generates it from the config.
   // No fix either way: CI may build the folder before it runs Chromatic.
-  if (options.storybookBuildDir) {
-    const folder = options.storybookBuildDir;
-    if (!input.buildDirectoryError) {
-      checks.push({
-        group: 'Loading',
-        status: 'pass',
-        title: `Uploads the Storybook built in ${folder}`,
-      });
-    } else if (existsSync(path.resolve(cwd, folder))) {
-      const isFolder = isDirectory(path.resolve(cwd, folder));
-      checks.push({
-        group: 'Loading',
-        status: 'fail',
-        title: `storybookBuildDir ${folder} isn't a ${isFolder ? 'Storybook build' : 'folder'}`,
-        detail: isFolder ? input.buildDirectoryError : "Point it at Storybook's build folder.",
-      });
-    } else {
-      checks.push({
-        group: 'Loading',
-        status: 'warn',
-        title: `storybookBuildDir ${folder} hasn't been built here`,
-        detail: 'Build Storybook into it before Chromatic runs, as CI must.',
-      });
-    }
-    return checks;
+  const prebuilt = options.storybookBuildDir;
+  if (prebuilt) {
+    checks.push(prebuiltCheck(input, prebuilt));
+    const manifest = path.resolve(cwd, prebuilt, 'manifest.json');
+    if (!input.reactNative || existsSync(manifest)) return checks;
   }
 
   const configDirectory = input.storybookConfigDirectory;
@@ -245,9 +228,7 @@ function storybookChecks(input: DoctorInput, deps: Record<string, string>): Chec
   // A storybookConfigDir that's missing or a file is reported once, with the other option values.
 
   // A React Native build runs the app's own build, not a Storybook build script.
-  if (input.reactNative) {
-    return main ? [...checks, reactNativeVersionCheck(deps, at(packageJsonPath))] : checks;
-  }
+  if (input.reactNative) return checks;
 
   const storybookVersion = deps.storybook;
   if (main) {
@@ -268,6 +249,33 @@ function storybookChecks(input: DoctorInput, deps: Record<string, string>): Chec
   }
 
   return checks;
+}
+
+function prebuiltCheck(input: DoctorInput, folder: string): Check {
+  const what = input.reactNative ? 'app' : 'Storybook';
+  const absolute = path.resolve(input.cwd, folder);
+  if (!input.buildDirectoryError) {
+    return { group: 'Loading', status: 'pass', title: `Uploads the ${what} built in ${folder}` };
+  }
+  if (existsSync(absolute)) {
+    const isFolder = isDirectory(absolute);
+    return {
+      group: 'Loading',
+      status: 'fail',
+      title: `storybookBuildDir ${folder} isn't ${isFolder ? `${input.reactNative ? 'an' : 'a'} ${what} build` : 'a folder'}`,
+      detail: isFolder
+        ? input.buildDirectoryError
+        : `Point it at ${input.reactNative ? 'the app' : 'Storybook'}'s build folder.`,
+    };
+  }
+  return {
+    group: 'Loading',
+    status: 'warn',
+    title: `storybookBuildDir ${folder} hasn't been built here`,
+    detail: input.reactNative
+      ? 'Build the app into it with chromatic react-native-build before Chromatic runs, as CI must.'
+      : 'Build Storybook into it before Chromatic runs, as CI must.',
+  };
 }
 
 /**

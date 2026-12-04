@@ -8,6 +8,7 @@ import { findMainFile, matchesBranch } from './checks';
 import { findTestConfig, isDirectory } from './detect';
 import { configFix, DoctorInput } from './doctorInput';
 import { globChecks } from './globChecks';
+import { reactNativeOnlyChangedChecks } from './reactNativeChecks';
 import { relativeOrDot, tokenEnvironmentEdits } from './shared';
 
 /**
@@ -17,7 +18,7 @@ import { relativeOrDot, tokenEnvironmentEdits } from './shared';
  *
  * @returns The script's name, or undefined.
  */
-function onlyChangedScript(input: DoctorInput) {
+export function onlyChangedScript(input: DoctorInput) {
   const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
   return Object.keys(scripts).find(
     (name) =>
@@ -137,52 +138,8 @@ function vitestPluginNote(input: DoctorInput) {
 // externals, untraced and traceChanged need onlyChanged, so a fix that turns it off would break
 // the options.
 // As getOptions does: an empty list counts as set.
-const needsOnlyChanged = ({ options }: DoctorInput) =>
+export const needsOnlyChanged = ({ options }: DoctorInput) =>
   !!(options.externals || options.untraced || options.traceChanged);
-
-/**
- * TurboSnap on a React Native Storybook, where a build with it fails before it starts.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns A failure when the config file, flags or a package script turn it on.
- */
-function reactNativeOnlyChangedChecks(input: DoctorInput): Check[] {
-  const { onlyChanged } = input.options;
-  const script = onlyChanged === undefined ? onlyChangedScript(input) : undefined;
-  if (!script && (onlyChanged === undefined || onlyChanged === false)) {
-    return [
-      {
-        group: 'Values',
-        status: 'pass',
-        title: 'TurboSnap is off, as React Native builds need',
-        inPlace: ['onlyChanged.remove'],
-      },
-    ];
-  }
-  return [
-    {
-      group: 'Values',
-      status: 'fail',
-      title: script
-        ? `The "${script}" script turns on TurboSnap`
-        : "TurboSnap doesn't work with React Native Storybook",
-      detail: `A React Native build with ${script ? '--only-changed' : 'onlyChanged'} fails. Remove it; every build captures every story.`,
-      fix:
-        script || needsOnlyChanged(input)
-          ? undefined
-          : configFix(
-              input,
-              'onlyChanged',
-              'onlyChanged.remove',
-              'Remove onlyChanged from the config file',
-              (json) => {
-                delete json.onlyChanged;
-              }
-            ),
-    },
-  ];
-}
 
 // eslint-disable-next-line complexity -- prototype; split into smaller steps if this ships
 function onlyChangedChecks(input: DoctorInput): Check[] {
