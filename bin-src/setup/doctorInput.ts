@@ -341,10 +341,21 @@ function matchFolder(glob: string, file: string) {
 }
 
 // E2E builds upload test archives, a build command builds a web Storybook, and a folder with
-// iframe.html is one, even in a package that also has React Native Storybook.
-const webBuildOptions = ({ buildCommand, storybookBuildDir }: CheckedOptions) =>
+// iframe.html is one, even in a package that also has React Native Storybook. So is a prebuilt
+// folder uploaded with TurboSnap, which a React Native build can't use, before it's built.
+const webBuildOptions = ({
+  buildCommand,
+  storybookBuildDir,
+  onlyChanged,
+  externals,
+  untraced,
+}: CheckedOptions) =>
   !!buildCommand ||
-  (!!storybookBuildDir && existsSync(path.resolve(storybookBuildDir, 'iframe.html')));
+  (!!storybookBuildDir &&
+    (existsSync(path.resolve(storybookBuildDir, 'iframe.html')) ||
+      !!onlyChanged ||
+      !!externals?.length ||
+      !!untraced?.length));
 
 /**
  * Resolves Storybook's paths with the build's own functions, from the process's directory as in a
