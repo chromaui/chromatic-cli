@@ -171,7 +171,8 @@ function versionOf(directory: string, gitRoot: string, name: string) {
 
 // The framework a main config names as plain text, such as `framework: '@storybook/react-vite'` or
 // `"framework": { "name": ... }`. A variable or getAbsolutePath(...) isn't matched.
-const FRAMEWORK_FIELD = /['"]?framework['"]?\s*:\s*(?:\{\s*['"]?name['"]?\s*:\s*)?['"]([^'"]+)['"]/;
+const FRAMEWORK_FIELD =
+  /['"]?\bframework\b['"]?\s*:\s*(?:\{\s*['"]?name['"]?\s*:\s*)?['"]([^'"]+)['"]/;
 
 // A comment starts at a line's start or after whitespace or punctuation such as `;`, so a glob such
 // as '../src/**/*.stories.js' or a URL such as 'https://…' stays.
@@ -196,11 +197,11 @@ function readMain(configDirectory: string) {
 }
 
 // What only a React Native Storybook's main config does: load its own package, such as in its type
-// import, or list an on-device addon. A web config may alias either to a web package, where the
-// on-device addon is an object key (followed by `:`), and `@storybook/react-native-web-vite` is a
-// web Storybook.
-const REACT_NATIVE_MAIN =
-  /(?:\bfrom\s*|\brequire\s*\(\s*)['"]@storybook\/react-native['"]|['"]@storybook\/addon-ondevice-[\w-]+['"](?!\s*:)/;
+// import, or list an on-device addon in `addons: [...]`. A web config may alias either to a web
+// package, or name an on-device addon in a list to transpile, and `@storybook/react-native-web-vite`
+// is a web Storybook.
+const LOADS_REACT_NATIVE = /(?:\bfrom\s*|\brequire\s*\(\s*)['"]@storybook\/react-native['"]/;
+const ON_DEVICE_ADDON = /\baddons\s*:\s*\[[^\]]*['"]@storybook\/addon-ondevice-[\w-]+['"]/;
 
 /**
  * The config folders a package's scripts build Storybook from, such as `storybook build -c web`,
@@ -246,7 +247,11 @@ function isReactNativeStorybook(directory: string, configDirectory: string): boo
   }
   const framework = FRAMEWORK_FIELD.exec(main)?.[1];
   if (framework) return framework === '@storybook/react-native';
-  return path.basename(configDirectory) === RN_STORYBOOK_DIRECTORY || REACT_NATIVE_MAIN.test(main);
+  return (
+    path.basename(configDirectory) === RN_STORYBOOK_DIRECTORY ||
+    LOADS_REACT_NATIVE.test(main) ||
+    ON_DEVICE_ADDON.test(main)
+  );
 }
 
 const CONFIG_FILES = ['chromatic.config.json', 'chromatic.config.jsonc', 'chromatic.config.json5'];
