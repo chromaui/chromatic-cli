@@ -82,6 +82,7 @@ async function readIsReactNativeApp(index: Index, appToken: string) {
       { query: '{ app { features { isReactNativeApp } } }' },
       appToken
     );
+    // As in the build, features without isReactNativeApp, or null, is a web project.
     return data?.app?.features ? data.app.features.isReactNativeApp === true : undefined;
   } catch {
     return undefined;
