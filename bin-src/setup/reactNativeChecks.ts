@@ -58,8 +58,7 @@ export function reactNativeVersionCheck(input: DoctorInput, deps: Record<string,
  * @returns One check: whether a build here turns it on.
  */
 export function reactNativeOnlyChangedChecks(input: DoctorInput): Check[] {
-  const script = input.flagKeys.has('onlyChanged') ? undefined : onlyChangedScript(input);
-  const onlyChanged = script ? true : input.options.onlyChanged;
+  const { script, onlyChanged } = turboSnapSetting(input);
   if (onlyChanged === undefined || onlyChanged === false) {
     return [
       {
@@ -80,7 +79,7 @@ export function reactNativeOnlyChangedChecks(input: DoctorInput): Check[] {
       ...(script
         ? {
             title: `The "${script}" script turns on TurboSnap`,
-            detail: `A React Native build fails with TurboSnap. Remove --only-changed from the "${script}" script.`,
+            detail: `A React Native build fails with TurboSnap${where}. Remove --only-changed from the "${script}" script.`,
           }
         : {
             title: "TurboSnap doesn't work with React Native Storybook",
@@ -90,6 +89,20 @@ export function reactNativeOnlyChangedChecks(input: DoctorInput): Check[] {
     },
   ];
 }
+
+// Whether a build here turns TurboSnap on, and from which package script if one does.
+const turboSnapSetting = (input: DoctorInput) => {
+  const script = input.flagKeys.has('onlyChanged') ? undefined : onlyChangedScript(input);
+  if (!script) return { script, onlyChanged: input.options.onlyChanged };
+  return { script, onlyChanged: scriptBranches(input.packageJson?.scripts[script]) ?? true };
+};
+
+// The branch name or glob a script passes to --only-changed, such as release/* in
+// `chromatic --only-changed=release/*`, or none when it turns TurboSnap on everywhere.
+const scriptBranches = (command = '') => {
+  const value = /--only-changed(?:=|\s+(?![-&|;]))(["']?)([^\s"']+)\1/.exec(command)?.[2];
+  return value === 'true' ? undefined : value;
+};
 
 // Whether TurboSnap is only on for other branches than this one.
 const offBranch = (branch?: string, branches?: string) =>
