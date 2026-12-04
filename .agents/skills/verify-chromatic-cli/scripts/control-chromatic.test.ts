@@ -40,10 +40,14 @@ function buildRef(ref = 'HEAD') {
   return helperRun(['build-ref', 'baseline', ref]);
 }
 
-// Stands in for a built CLI: posts one event to its DSN unless Sentry is turned off, as Sentry.init does.
+// Stands in for a built CLI run against a local index: posts one event to its DSN only when the run opts
+// in with DISABLE_ERROR_MONITORING=false, as Sentry.init does for runs that aren't a customer's. It
+// exits 7 when the variable is unset and 8 when it is `true`, so tests can tell the two apart.
 const sentryBundle = `
 const dsn = new URL('https://0123abcd@o1.ingest.us.sentry.io/42');
-if (process.env.DISABLE_ERROR_MONITORING === 'true') process.exit(7);
+const disable = process.env.DISABLE_ERROR_MONITORING;
+if (disable === undefined) process.exit(7);
+if (disable !== 'false') process.exit(disable === 'true' ? 8 : 9);
 // Never reach the real host, even when the helper regresses.
 if (dsn.hostname !== '127.0.0.1') process.exit(5);
 const envelope = ['{}', '{"type":"event"}', '{"exception":{"values":[{"type":"Error","value":"boom"}]}}'];
@@ -81,7 +85,7 @@ beforeEach(() => {
   // The build boundary is a stub; git comparisons and worktrees are real.
   writeFileSync(
     join(root, 'bin/yarn'),
-    '#!/bin/sh\n[ -f no-dist ] && exit 0\nmkdir -p dist\nif [ -f bundle.cjs ]; then cp bundle.cjs dist/bin.cjs; else echo bundle > dist/bin.cjs; fi\n',
+    "#!/bin/sh\nenv | grep -E '^(CI|SENTRY_RELEASE)=' | sort > build-env\n[ -f no-dist ] && exit 0\nmkdir -p dist\nif [ -f bundle.cjs ]; then cp bundle.cjs dist/bin.cjs; else echo bundle > dist/bin.cjs; fi\n",
     { mode: 0o755 }
   );
 });
@@ -147,6 +151,10 @@ it('points a --sentry build of the working tree at the sink and records its even
   writeFileSync(join(root, 'bundle.cjs'), sentryBundle);
   const build = helperRun(['build-ref', 'sentry', 'WORKTREE', '--sentry']);
   expect(build.status, build.stderr).toBe(0);
+  // Built like the release scripts: a release, named after this run.
+  expect(readFileSync(join(root, 'runs/test/work/cli-sentry/build-env'), 'utf8')).toBe(
+    'CI=1\nSENTRY_RELEASE=verify-test\n'
+  );
   const bundle = build.stdout.trim();
   expect(readFileSync(bundle, 'utf8')).not.toContain('sentry.io');
 
@@ -169,6 +177,24 @@ it('points a --sentry build of the working tree at the sink and records its even
   expect(drive.stdout).toContain('-- sentry: 1 events');
 });
 
+it("drives a --sentry-dev build with the bundle's own default when asked", () => {
+  writeFileSync(join(root, 'bundle.cjs'), sentryBundle);
+  const build = helperRun(['build-ref', 'dev', 'WORKTREE', '--sentry-dev'], {
+    SENTRY_RELEASE: '1.2.3',
+  });
+  expect(build.status, build.stderr).toBe(0);
+  // Built like this repo's CI: CI set and no release, even when the shell has one.
+  expect(readFileSync(join(root, 'runs/test/work/cli-dev/build-env'), 'utf8')).toBe('CI=1\n');
+
+  // The shell's safety setting must not decide the default: the bundle sees the variable unset.
+  const drive = helperRun(['run', 'dev-drive', '--sentry-default', '--cli', build.stdout.trim()], {
+    DISABLE_ERROR_MONITORING: 'true',
+  });
+  expect(drive.status, drive.stderr).toBe(0);
+  expect(readFileSync(join(root, 'runs/test/evidence/dev-drive/exit_code'), 'utf8')).toBe('7\n');
+  expect(drive.stdout).toContain('-- sentry: 0 events');
+});
+
 it('turns Sentry off for bundles that still have the real DSN', () => {
   writeFileSync(join(root, 'bundle.cjs'), sentryBundle);
   const build = helperRun(['build-ref', 'plain', 'WORKTREE']);
@@ -177,7 +203,7 @@ it('turns Sentry off for bundles that still have the real DSN', () => {
     DISABLE_ERROR_MONITORING: undefined,
   });
   expect(drive.status, drive.stderr).toBe(0);
-  expect(readFileSync(join(root, 'runs/test/evidence/plain-drive/exit_code'), 'utf8')).toBe('7\n');
+  expect(readFileSync(join(root, 'runs/test/evidence/plain-drive/exit_code'), 'utf8')).toBe('8\n');
   expect(existsSync(join(root, 'runs/test/evidence/plain-drive/sentry.jsonl'))).toBe(false);
 });
 

@@ -202,7 +202,7 @@ cmd_checkout() {
   echo "$CHECKOUT"
 }
 
-# build-ref <name> <git-ref|WORKTREE> [--sentry]: build the CLI at another ref (usually the merge base with main) in a
+# build-ref <name> <git-ref|WORKTREE> [--sentry|--sentry-dev]: build the CLI at another ref (usually the merge base with main) in a
 # detached worktree at $WORK/cli-<name>, sharing the repo's node_modules, so a change can be compared against it.
 # WORKTREE copies this checkout's files instead, uncommitted changes included. Prints the bundle path to pass
 # as `run --cli`; the Action bundle is ../action/register.cjs from it. Running a dist/ copied out of the repo
@@ -211,8 +211,8 @@ cmd_checkout() {
 # manifests differ, refuse the comparison before creating a worktree or printing a bundle path.
 cmd_build_ref() {
   local name="${1:-}" ref="${2:-}" sentry="${3:-}"
-  [[ -n "$name" && -n "$ref" && ( -z "$sentry" || "$sentry" == --sentry ) ]] \
-    || die "usage: build-ref <name> <git-ref|WORKTREE> [--sentry]"
+  [[ -n "$name" && -n "$ref" && ( -z "$sentry" || "$sentry" == --sentry || "$sentry" == --sentry-dev ) ]] \
+    || die "usage: build-ref <name> <git-ref|WORKTREE> [--sentry|--sentry-dev]"
   require_safe_name name "$name"
   local dir="$WORK/cli-$name"
   [[ -e "$dir" ]] && die "$dir already exists; run cleanup first"
@@ -234,9 +234,15 @@ cmd_build_ref() {
   fi
   ln -s "$REPO/node_modules" "$dir/node_modules"
   echo "==> yarn build ($ref in $dir${sentry:+, Sentry on})" >&2
-  # tsdown.config.ts turns Sentry off unless CI is set at build time. The release names this run, so a
-  # stray event would be easy to find in Sentry.
-  (cd "$dir" && env ${sentry:+CI=1 "SENTRY_RELEASE=verify-$RUN_ID"} yarn build > "$WORK/build-$name.log" 2>&1) \
+  # --sentry builds like the release scripts: SENTRY_RELEASE makes a release build, and the release names
+  # this run, so a stray event would be easy to find in Sentry. --sentry-dev builds like this repo's CI,
+  # with CI set and no release. Refs before CAP-5960 made every CI=1 build a release build.
+  local build_env=()
+  case "$sentry" in
+    --sentry) build_env=(CI=1 "SENTRY_RELEASE=verify-$RUN_ID") ;;
+    --sentry-dev) build_env=(-u SENTRY_RELEASE CI=1) ;;
+  esac
+  (cd "$dir" && env "${build_env[@]}" yarn build > "$WORK/build-$name.log" 2>&1) \
     || { tail -30 "$WORK/build-$name.log"; die "build of $ref failed (log: $WORK/build-$name.log)"; }
   [[ -n "$sentry" ]] && point_dsn_at_sink "$dir"
   echo "$dir/dist/bin.cjs"
@@ -312,7 +318,11 @@ record_command() {
   local out="$1" cwd="$2" mode="$3"; shift 3
   printf 'cwd: %s\ncommand%s: node %s%s\n' "$cwd" "$mode" "$CLI" "$(redacted_args "$@")" > "$out/command.txt"
   local sentry="off (DISABLE_ERROR_MONITORING=true)"
-  [[ -n "$SINK_PORT" ]] && sentry="local sink on 127.0.0.1:$SINK_PORT, recorded in sentry.jsonl"
+  if [[ -n "$SINK_PORT" ]]; then
+    local choice="opted in (DISABLE_ERROR_MONITORING=false)"
+    [[ -n "$SENTRY_DEFAULT" ]] && choice="the bundle's default (DISABLE_ERROR_MONITORING unset)"
+    sentry="local sink on 127.0.0.1:$SINK_PORT, recorded in sentry.jsonl, $choice"
+  fi
   printf 'Sentry: %s\n' "$sentry" >> "$out/command.txt"
 }
 
@@ -335,12 +345,13 @@ cmd_run() {
   local label="${1:-}"; shift || true
   [[ -n "$label" ]] || die "run needs a label"
   require_safe_name label "$label"
-  local cwd="$REPO" CLI="$CLI" action=0   # local CLI: --cli swaps the bundle for this drive only
+  local cwd="$REPO" CLI="$CLI" action=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
       --cwd) cwd="$2"; shift 2 ;;
       --cli) CLI="$(cli_path "$2")"; shift 2 ;;
       --action) action=1; shift ;;
+      --sentry-default) SENTRY_DEFAULT=1; shift ;;
       *) die "unknown run option $1" ;;
     esac
   done
@@ -383,12 +394,13 @@ cmd_tty() {
   local label="${1:-}"; shift || true
   [[ -n "$label" ]] || die "tty needs a label"
   require_safe_name label "$label"
-  local cwd="$REPO" timeout=120 CLI="$CLI"
+  local cwd="$REPO" timeout=120 CLI="$CLI" SENTRY_DEFAULT=""
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
       --cwd) cwd="$2"; shift 2 ;;
       --cli) CLI="$(cli_path "$2")"; shift 2 ;;
       --timeout) timeout="$2"; shift 2 ;;
+      --sentry-default) SENTRY_DEFAULT=1; shift ;;
       *) die "unknown tty option $1" ;;
     esac
   done

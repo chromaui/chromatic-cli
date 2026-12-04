@@ -62,6 +62,8 @@ _This should work in most cases. However, if you run into weird issues, try the 
 
 You can also combine this with the `CHROMATIC_INDEX_URL` environment variable to run the build against different versions of Chromatic.
 
+Builds without `SENTRY_RELEASE` (such as local and CI builds) and runs against an index other than production Chromatic don't report errors to Sentry by default. To check what one sends, run it with `DISABLE_ERROR_MONITORING=false`; its events are tagged with the `development` environment.
+
 Also note: Since your `chromatic` dependency is symlinked, you can build your local CLI and your project will automatically get the updated code.
 
 ## Test organization
@@ -93,3 +95,5 @@ A script is provided to manually publish the GitHub Action, though it's typicall
 ```sh
 yarn publish-action <canary|latest>
 ```
+
+It publishes the bundle already in `action/`, so build it first with `SENTRY_RELEASE=<version> yarn build`. Without `SENTRY_RELEASE`, the bundle is a development build and doesn't report errors to Sentry by default.
