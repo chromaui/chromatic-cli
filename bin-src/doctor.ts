@@ -61,15 +61,16 @@ export async function collectChecks(
       branch: gitRoot ? git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd) : undefined,
       argv,
       flags,
+      // A config or options error leaves no options, so loadDoctorInput looks nothing up. The
+      // override is only looked up: whether later builds have a token is still the options' call.
+      lookUp: (optionsToken) => {
+        const token = projectToken || optionsToken;
+        return token ? lookUpToken(token) : undefined;
+      },
     });
     // Like a build, read a Yarn Plug'n'Play project's packages through its runtime.
     allowPnpRuntime();
     doctorInput.cliVersions = await readCliVersions(doctorInput);
-    // A config or options error leaves no options, so no token to look up. The override is only
-    // looked up: whether later builds have a token is still the options' call.
-    const token =
-      (!configError && !optionsError && projectToken) || doctorInput.options.projectToken;
-    doctorInput.projectLookup = token ? await lookUpToken(token) : undefined;
     const checks = runChecks(doctorInput, configError, optionsError);
     if (configError || optionsError) return checks;
     return [...checks, ...(await previewReachChecks(doctorInput, builtStatsFile))];

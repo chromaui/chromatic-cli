@@ -2,10 +2,49 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
+import { isE2EBuild } from '../../node-src/lib/e2eUtils';
 import { getInstalledStorybookReactNativeVersion } from '../../node-src/lib/react-native/validateStorybookVersion';
 import { validateFiles, ValidateFilesInput } from '../../node-src/tasks/prepare/validateFiles';
 import type { StorybookInfoDeps } from '../../node-src/tasks/storybookInfo';
-import { isDirectory, RN_STORYBOOK_DIRECTORY } from './detect';
+import type { Options } from '../../node-src/types';
+import { isDirectory, isReactNativeStorybook, RN_STORYBOOK_DIRECTORY } from './detect';
+
+// A build command builds a web Storybook, and a prebuilt folder with iframe.html is one, even in a
+// package that also has React Native Storybook. So is a prebuilt folder uploaded with TurboSnap,
+// which a React Native build rejects, unless it already holds an app.
+const webBuildOptions = (cwd: string, options: Partial<Options>) => {
+  const { buildCommand, storybookBuildDir } = options;
+  if (buildCommand) return true;
+  if (!storybookBuildDir) return false;
+  const folder = path.resolve(cwd, storybookBuildDir);
+  if (existsSync(path.join(folder, 'iframe.html'))) return true;
+  // externals, untraced and traceChanged need onlyChanged.
+  return !!options.onlyChanged && appPlatforms(folder).length === 0;
+};
+
+/**
+ * Whether a build here is a React Native one. The build decides by the project's setting, so
+ * doctor does too when Chromatic told it, and otherwise guesses from the config a build reads.
+ *
+ * @param cwd Working directory Chromatic runs from.
+ * @param options The options a build would see.
+ * @param webConfigDirectory The config folder a web build reads.
+ * @param isReactNativeApp The project's setting, when Chromatic told it.
+ *
+ * @returns Whether it is, and whether the Storybook config alone says so.
+ */
+export function decideReactNative(
+  cwd: string,
+  options: Partial<Options>,
+  webConfigDirectory: string,
+  isReactNativeApp?: boolean
+) {
+  // E2E builds upload test archives, whatever the project.
+  if (isE2EBuild(options)) return { reactNative: false, reactNativeFiles: false };
+  const reactNativeFiles = isReactNativeStorybook(cwd, webConfigDirectory);
+  const guess = reactNativeFiles && !webBuildOptions(cwd, options);
+  return { reactNative: isReactNativeApp ?? guess, reactNativeFiles };
+}
 
 /**
  * A React Native Storybook's config directory, installed version and prebuilt folder, as the
@@ -58,7 +97,7 @@ async function reactNativeBuildError(deps: StorybookInfoDeps, buildDirectory: st
  *
  * @returns 'android' for storybook.apk and 'ios' for a storybook.app with files in it.
  */
-export function appPlatforms(buildDirectory: string) {
+function appPlatforms(buildDirectory: string) {
   // The upload needs the files inside storybook.app, not just the folder.
   const app = path.resolve(buildDirectory, 'storybook.app');
   const hasApp = isDirectory(app) && readdirSync(app).length > 0;

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { collectChecks, main } from '../doctor';
+import { startFakeIndex } from './chromaticIndex.fake';
 
 let root: string;
 const previous = process.cwd();
@@ -73,6 +74,8 @@ beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'doctor-rn-test-'));
   vi.stubEnv('CI', '1');
   vi.stubEnv('CHROMATIC_PROJECT_TOKEN', 'chpt_test');
+  // No Chromatic to ask, so doctor decides from the files, unless a test starts a fake index.
+  vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
 });
 
 afterEach(() => {
@@ -337,5 +340,72 @@ describe('doctor keeps web checks', () => {
 
     const titles = await titlesOf();
     expect(titles).not.toMatch(/React Native|\.rnstorybook/);
+  });
+});
+
+// Doctor looks each token up once per run, so each test names its own.
+async function withIndex(token: string, isReactNativeApp: boolean | undefined) {
+  vi.stubEnv('CHROMATIC_PROJECT_TOKEN', token);
+  const index = await startFakeIndex({ [token]: '6af754c5146235893e94bea3' }, { isReactNativeApp });
+  vi.stubEnv('CHROMATIC_INDEX_URL', index.url);
+  return index;
+}
+
+describe("doctor follows the project's own setting when the token tells it", () => {
+  it('checks a React Native project as React Native, and removes TurboSnap without asking', async () => {
+    // A prebuilt folder that isn't built yet, which the files alone would read as web.
+    reactNativeApp({ config: { storybookBuildDir: 'dist', onlyChanged: true } });
+    const index = await withIndex('chpt_rn_project', true);
+    try {
+      const check = await turboSnapCheck();
+      expect(check).toMatchObject({
+        status: 'fail',
+        title: "TurboSnap doesn't work with React Native Storybook",
+      });
+      expect(check?.fix?.question).toBeUndefined();
+      expect(await titlesOf()).not.toMatch(/Chromatic builds this project/);
+
+      await expect(main(['--skip-update-check', '--fix', '--yes'])).resolves.toBeUndefined();
+      expect(readConfig()).toEqual({
+        storybookBuildDir: 'dist',
+        projectId: 'Project:6af754c5146235893e94bea3',
+      });
+    } finally {
+      await index.close();
+    }
+  });
+
+  it('warns when a React Native project has a web Storybook config here', async () => {
+    reactNativeApp({
+      configDirectory: '.storybook',
+      main: "export default { framework: '@storybook/react-vite' }\n",
+    });
+    const index = await withIndex('chpt_rn_web_config', true);
+    try {
+      const checks = await checksFor();
+      expect(checks).toContainEqual(
+        expect.objectContaining({
+          status: 'warn',
+          title: 'Chromatic builds this project as a React Native app',
+        })
+      );
+      expect(checks.map((check) => check.title)).toContain('No Storybook found at .rnstorybook');
+    } finally {
+      await index.close();
+    }
+  });
+
+  it('checks a React Native app linked to a web project as web, and warns', async () => {
+    reactNativeApp({ config: { onlyChanged: true } });
+    const index = await withIndex('chpt_web_project', undefined);
+    try {
+      const checks = await checksFor();
+      const titles = checks.map((check) => check.title).join('\n');
+      expect(titles).toMatch(/Chromatic builds this project as a web Storybook/);
+      expect(titles).toMatch(/TurboSnap is on/);
+      expect(titles).not.toMatch(/React Native Storybook 9/);
+    } finally {
+      await index.close();
+    }
   });
 });
