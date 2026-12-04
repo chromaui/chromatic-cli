@@ -196,11 +196,11 @@ function readMain(configDirectory: string) {
 }
 
 // What only a React Native Storybook's main config does: load its own package, such as in its type
-// import, or list an on-device addon. A web config may alias either to a web package, where it's
-// an object key or value (next to a `:`), and `@storybook/react-native-web-vite` is a web
-// Storybook.
+// import, or list an on-device addon. A web config may alias either to a web package, where the
+// on-device addon is an object key (followed by `:`), and `@storybook/react-native-web-vite` is a
+// web Storybook.
 const REACT_NATIVE_MAIN =
-  /(?:\bfrom\s*|\brequire\s*\(\s*)['"]@storybook\/react-native['"]|(?<!:\s*)['"]@storybook\/addon-ondevice-[\w-]+['"](?!\s*:)/;
+  /(?:\bfrom\s*|\brequire\s*\(\s*)['"]@storybook\/react-native['"]|['"]@storybook\/addon-ondevice-[\w-]+['"](?!\s*:)/;
 
 /**
  * The config folders a package's scripts build Storybook from, such as `storybook build -c web`,

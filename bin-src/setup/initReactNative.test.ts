@@ -60,6 +60,22 @@ describe('init finds a React Native Storybook', () => {
       "module.exports = { addons: ['@storybook/addon-ondevice-controls'] };\n",
     ],
     ['in .storybook, by its framework', '.storybook', "{ framework: '@storybook/react-native' }"],
+    [
+      'in .storybook, by requiring it',
+      '.storybook',
+      "const { start } = require('@storybook/react-native');\nmodule.exports = {};\n",
+    ],
+    // What looks like a comment inside a string isn't one.
+    [
+      'in .storybook, by an on-device addon after a URL',
+      '.storybook',
+      "module.exports = { docs: 'https://storybook.js.org', addons: ['@storybook/addon-ondevice-controls'] };\n",
+    ],
+    [
+      'in .storybook, by an on-device addon between globs',
+      '.storybook',
+      "module.exports = { stories: ['../src/*.stories.js'], addons: ['@storybook/addon-ondevice-controls'], staticDirs: ['../public/*/'] };\n",
+    ],
   ])('%s', async (_name, folder, mainConfig) => {
     write(`packages/app/${folder}/main.ts`, mainConfig);
     write(
