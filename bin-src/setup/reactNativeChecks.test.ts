@@ -21,18 +21,31 @@ function write(file: string, content: string | object) {
 const readPackageJson = () => JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
 const readConfig = () => JSON.parse(readFileSync(path.join(root, 'chromatic.config.json'), 'utf8'));
 
+interface AppLayout {
+  configDirectory?: string;
+  main?: string;
+  declared?: string;
+  /** The version in node_modules, which the build checks; none when omitted. */
+  installed?: string;
+  config?: object;
+  scripts?: Record<string, string>;
+}
+
 // An Expo app with React Native Storybook set up the way its docs describe, and Chromatic set up.
 function reactNativeApp({
   configDirectory = '.rnstorybook',
-  version = '^9.1.0',
+  main: mainConfig = 'export default {}\n',
+  declared = '^9.1.0',
+  installed = '9.1.2',
   config = {},
-}: { configDirectory?: string; version?: string; config?: object } = {}) {
-  write(`${configDirectory}/main.ts`, 'export default {}\n');
+  scripts = { chromatic: 'chromatic' },
+}: AppLayout = {}) {
+  write(`${configDirectory}/main.ts`, mainConfig);
   write('package.json', {
     name: 'my-app',
-    scripts: { chromatic: 'chromatic' },
+    scripts,
     dependencies: { expo: '~54.0.0', 'react-native': '0.81.0' },
-    devDependencies: { '@storybook/react-native': version, storybook: '^9.1.0', chromatic: '^18' },
+    devDependencies: { '@storybook/react-native': declared, storybook: '^9.1.0', chromatic: '^18' },
   });
   write('chromatic.config.json', config);
   execFileSync('git', ['init', '-q'], { cwd: root });
@@ -40,11 +53,21 @@ function reactNativeApp({
   execFileSync('git', ['-c', 'user.email=a@b', '-c', 'user.name=x', 'commit', '-qm', 'init'], {
     cwd: root,
   });
+  write('node_modules/@storybook/react-native/package.json', { version: installed });
   process.chdir(root);
 }
 
 const checksFor = async (argv: string[] = []) =>
   collectChecks(root, ['--skip-update-check', ...argv], true);
+const findCheck = async (text: string, argv: string[] = []) => {
+  const checks = await checksFor(argv);
+  return checks.find((check) => check.title.includes(text));
+};
+const turboSnapCheck = (argv: string[] = []) => findCheck('TurboSnap', argv);
+const titlesOf = async () => {
+  const checks = await checksFor();
+  return checks.map((check) => check.title).join('\n');
+};
 
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'doctor-rn-test-'));
@@ -68,7 +91,7 @@ describe('doctor on a React Native Storybook', () => {
     expect(titles).toEqual(
       expect.arrayContaining([
         'Found Storybook at .rnstorybook/main.ts',
-        'React Native Storybook ^9.1.0',
+        'React Native Storybook 9.1.2',
         'TurboSnap is off, as React Native builds need',
       ])
     );
@@ -82,17 +105,15 @@ describe('doctor on a React Native Storybook', () => {
   it('fails TurboSnap, which a React Native build rejects, and removes it', async () => {
     reactNativeApp({ config: { onlyChanged: true } });
 
-    expect(await checksFor()).toContainEqual(
-      expect.objectContaining({
-        status: 'fail',
-        title: "TurboSnap doesn't work with React Native Storybook",
-        fix: expect.objectContaining({ id: 'onlyChanged.remove' }),
-      })
-    );
+    expect(await turboSnapCheck()).toMatchObject({
+      status: 'fail',
+      title: "TurboSnap doesn't work with React Native Storybook",
+      fix: expect.objectContaining({ id: 'onlyChanged.remove' }),
+    });
     // From a flag there's nothing in the config file to remove.
-    const fromFlag = await checksFor(['--only-changed']);
-    expect(fromFlag.find((c) => c.title.includes('TurboSnap'))).toMatchObject({ status: 'fail' });
-    expect(fromFlag.find((c) => c.title.includes('TurboSnap'))?.fix).toBeUndefined();
+    const fromFlag = await turboSnapCheck(['--only-changed']);
+    expect(fromFlag).toMatchObject({ status: 'fail' });
+    expect(fromFlag?.fix).toBeUndefined();
 
     await main(['--skip-update-check', '--apply', 'onlyChanged.remove']);
     expect(readConfig()).toEqual({});
@@ -102,11 +123,42 @@ describe('doctor on a React Native Storybook', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('fails a version the build rejects, and points a .storybook config at storybookConfigDir', async () => {
-    reactNativeApp({ configDirectory: '.storybook', version: '^8.6.0' });
+  it("fails a script's --only-changed over the config's false, with no config fix", async () => {
+    reactNativeApp({
+      config: { onlyChanged: false },
+      scripts: { chromatic: 'chromatic --only-changed' },
+    });
 
-    const checks = await checksFor();
-    expect(checks).toContainEqual(
+    const check = await turboSnapCheck();
+    expect(check).toMatchObject({
+      status: 'fail',
+      title: 'The "chromatic" script turns on TurboSnap',
+    });
+    expect(check?.fix).toBeUndefined();
+  });
+
+  it('only warns for a branch glob this branch is outside of', async () => {
+    reactNativeApp({ config: { onlyChanged: 'release/*' } });
+
+    expect(await turboSnapCheck()).toMatchObject({
+      status: 'warn',
+      detail: expect.stringContaining('on branches matching "release/*"'),
+    });
+  });
+
+  it.each([
+    ['installed below the minimum, whatever the range says', '^9.1.0', '8.6.4', 'fail'],
+    ['installed above it, with a range that allows older', '*', '9.1.2', 'pass'],
+  ])('checks the version %s', async (_name, declared, installed, status) => {
+    reactNativeApp({ declared, installed });
+
+    expect(await findCheck(installed)).toMatchObject({ status });
+  });
+
+  it('points a .storybook config at storybookConfigDir', async () => {
+    reactNativeApp({ configDirectory: '.storybook', declared: '^8.6.0', installed: '8.6.4' });
+
+    expect(await checksFor()).toContainEqual(
       expect.objectContaining({
         status: 'fail',
         title: 'No Storybook found at .rnstorybook',
@@ -114,31 +166,63 @@ describe('doctor on a React Native Storybook', () => {
       })
     );
 
-    await main(['--skip-update-check', '--apply', 'storybookConfigDir.set']).catch(() => {});
+    // The version still fails afterwards.
+    await expect(
+      main(['--skip-update-check', '--apply', 'storybookConfigDir.set'])
+    ).rejects.toMatchObject({ exitCode: 1, message: 'Some checks failed' });
     expect(readConfig()).toEqual({ storybookConfigDir: '.storybook' });
     expect(await checksFor()).toContainEqual(
       expect.objectContaining({
         status: 'fail',
-        title: '@storybook/react-native ^8.6.0 is older than 9.0.0',
+        title: '@storybook/react-native 8.6.4 is older than 9.0.0',
       })
     );
   });
 
-  it("checks a prebuilt folder for the app's files, not a web Storybook's", async () => {
+  it("checks a prebuilt folder for the app's files, as the build reads it", async () => {
     reactNativeApp({ config: { storybookBuildDir: 'build' } });
+
+    expect(await findCheck('storybookBuildDir build')).toMatchObject({
+      status: 'warn',
+      title: "storybookBuildDir build hasn't been built here",
+      detail: expect.stringContaining('react-native-build'),
+    });
+    mkdirSync(path.join(root, 'build'));
+    expect(await findCheck('storybookBuildDir build')).toMatchObject({
+      status: 'fail',
+      title: "storybookBuildDir build isn't an app build",
+    });
+    // Without manifest.json, the build generates it from the Storybook config.
     write('build/storybook.apk', 'apk');
-
-    expect(await checksFor()).toContainEqual(
-      expect.objectContaining({
-        status: 'fail',
-        title: "storybookBuildDir build isn't a Storybook build",
-        detail: expect.stringMatching(/manifest\.json/),
-      })
-    );
-
+    expect(await findCheck('built in build')).toMatchObject({
+      status: 'pass',
+      title: 'Uploads the app built in build',
+    });
     write('build/manifest.json', '{}');
-    expect(await checksFor()).toContainEqual(
-      expect.objectContaining({ status: 'pass', title: 'Uploads the Storybook built in build' })
-    );
+    expect(await findCheck('built in build')).toMatchObject({ status: 'pass' });
+  });
+});
+
+describe('doctor keeps web checks', () => {
+  it('for a web Storybook in a package with @storybook/react-native', async () => {
+    reactNativeApp({
+      configDirectory: '.storybook',
+      main: "export default { framework: '@storybook/react-native-web-vite' }\n",
+      config: { onlyChanged: true },
+    });
+    write('.rnstorybook/main.ts', 'export default {}\n');
+
+    const titles = await titlesOf();
+    expect(titles).not.toMatch(/React Native/);
+    expect(titles).toMatch(/build-storybook/);
+    await main(['--skip-update-check', '--fix', '--yes']).catch(() => undefined);
+    expect(readConfig()).toMatchObject({ onlyChanged: true });
+  });
+
+  it('for E2E tests in a React Native package', async () => {
+    reactNativeApp({ config: { playwright: true } });
+
+    const titles = await titlesOf();
+    expect(titles).not.toMatch(/React Native|\.rnstorybook/);
   });
 });
