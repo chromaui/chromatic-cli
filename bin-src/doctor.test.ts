@@ -228,8 +228,16 @@ describe('doctor where there is no project', () => {
     commit();
     process.chdir(root);
 
-    const error = await main(['--skip-update-check']).catch((err: Error) => err);
-    expect(error).not.toMatchObject({ exitCode: 2 });
+    await expect(main(['--skip-update-check'])).rejects.toMatchObject({
+      exitCode: 1,
+      message: 'Some checks failed',
+    });
+    // From a folder inside it, doctor points up to it.
+    mkdirSync(path.join(root, 'src'));
+    await expect(main(['--project', 'src'])).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining('Storybook builds from the repository root (.rnstorybook)'),
+    });
   });
 
   it('still checks a set-up folder without a Storybook', async () => {

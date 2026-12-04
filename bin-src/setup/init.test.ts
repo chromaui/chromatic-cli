@@ -240,6 +240,40 @@ describe('init finds a React Native Storybook', () => {
     );
   });
 
+  it("even with a web build script whose -c folder isn't there", async () => {
+    write('.rnstorybook/main.ts', 'export default {}\n');
+    write(
+      'package.json',
+      JSON.stringify({ name: 'app', scripts: { 'build-storybook': 'storybook build -c web' } })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await expect(main(['--yes', '--dry-run'])).resolves.toBeUndefined();
+  });
+
+  it('but not a web Storybook in a package that also has one', async () => {
+    write('.storybook/main.ts', "export default { framework: '@storybook/react-vite' }\n");
+    write('.rnstorybook/main.ts', 'export default {}\n');
+    write(
+      'package.json',
+      JSON.stringify({
+        name: 'app',
+        devDependencies: { storybook: '^9.1.0', '@storybook/react-native': '^9.1.0' },
+      })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await expect(main(['--yes', '--dry-run'])).resolves.toBeUndefined();
+    expect(clack.log.info).toHaveBeenCalledWith(
+      expect.stringMatching(/^Found the repository root .*Storybook 9\.1 .*\(react-vite\)/)
+    );
+    expect(clack.log.info).not.toHaveBeenCalledWith(expect.stringContaining('React Native'));
+  });
+
   it('with the version of @storybook/react-native, not storybook', async () => {
     write('.rnstorybook/main.ts', 'export default {}\n');
     write(

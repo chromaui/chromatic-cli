@@ -120,7 +120,7 @@ export function isDirectory(folder: string) {
 /**
  * The nearest folder above a project where its tests or Storybook run, such as a repo-root
  * Playwright config or .storybook that covers every package. With a test framework's flag, only
- * that framework counts; with Storybook, only a .storybook.
+ * that framework counts; with Storybook, only a .storybook or .rnstorybook.
  *
  * @param directory The folder doctor would check.
  * @param gitRoot The repository root.
@@ -141,17 +141,15 @@ export function runsAbove(directory: string, gitRoot: string | undefined, flagge
         file: path.basename(config),
       };
     }
-    const storybook = path.join(folder, '.storybook');
-    if (
-      (!flagged || flagged === 'storybook') &&
-      isDirectory(storybook) &&
-      readdirSync(storybook).some((f) => MAIN_CONFIG_PATTERN.test(f))
-    ) {
+    const storybook = ['.storybook', RN_STORYBOOK_DIRECTORY].find(
+      (name) => readMain(path.join(folder, name)) !== undefined
+    );
+    if ((!flagged || flagged === 'storybook') && storybook) {
       return {
         folder,
         framework: 'storybook' as const,
         what: 'Storybook builds',
-        file: '.storybook',
+        file: storybook,
       };
     }
   }
@@ -171,23 +169,43 @@ function versionOf(directory: string, gitRoot: string, name: string) {
   return undefined;
 }
 
+// A web Storybook's main config names its framework; React Native Storybook's doesn't.
+const FRAMEWORK_FIELD = /framework\s*:\s*(?:\{\s*name\s*:\s*)?['"]([^'"]+)['"]/;
+
+function readMain(configDirectory: string) {
+  const name = isDirectory(configDirectory)
+    ? readdirSync(configDirectory).find((f) => MAIN_CONFIG_PATTERN.test(f))
+    : undefined;
+  return name && readFileSync(path.join(configDirectory, name), 'utf8');
+}
+
 /**
- * Whether a package runs React Native Storybook: it depends on `@storybook/react-native`, or its
- * Storybook config is in .rnstorybook.
+ * Whether a package's Storybook is React Native Storybook. The config a build would read decides:
+ * one in .rnstorybook is, and one that names a web framework isn't, even in a package that also
+ * has the other. Without a config there, a .rnstorybook config or a `@storybook/react-native`
+ * dependency says so; React Native Storybook before 9 kept its config in .storybook.
  *
  * @param directory The package's folder.
- * @param packageJson Its package.json, when the caller has read it already.
+ * @param packageJson Its package.json.
+ * @param configDirectory The Storybook config folder a build would read.
  *
  * @returns True for a React Native Storybook.
  */
 function isReactNativeStorybook(
   directory: string,
-  packageJson = readJson(path.join(directory, 'package.json'))
+  packageJson: Record<string, any> | undefined,
+  configDirectory: string
 ) {
   const deps = { ...packageJson?.dependencies, ...packageJson?.devDependencies };
-  if (deps['@storybook/react-native']) return true;
-  const folder = path.join(directory, RN_STORYBOOK_DIRECTORY);
-  return isDirectory(folder) && readdirSync(folder).some((f) => MAIN_CONFIG_PATTERN.test(f));
+  const hasPackage = !!deps['@storybook/react-native'];
+  const main = readMain(configDirectory);
+  if (main !== undefined) {
+    if (path.basename(configDirectory) === RN_STORYBOOK_DIRECTORY) return true;
+    // Such as react-native-web-vite, which is a web Storybook.
+    const framework = main.match(FRAMEWORK_FIELD)?.[1];
+    return hasPackage && (framework === undefined || framework === '@storybook/react-native');
+  }
+  return hasPackage || readMain(path.join(directory, RN_STORYBOOK_DIRECTORY)) !== undefined;
 }
 
 const CONFIG_FILES = ['chromatic.config.json', 'chromatic.config.jsonc', 'chromatic.config.json5'];
@@ -312,9 +330,13 @@ function storybookMains(gitRoot: string, present: Set<string>) {
 function storybookProject(gitRoot: string, relative: string, file: string): Project {
   const directory = path.join(gitRoot, relative);
   const main = readFileSync(path.join(gitRoot, file), 'utf8');
-  const framework = main.match(/framework\s*:\s*(?:\{\s*name\s*:\s*)?['"]([^'"]+)['"]/)?.[1];
+  const framework = main.match(FRAMEWORK_FIELD)?.[1];
   const packageJson = readJson(path.join(directory, 'package.json'));
-  const reactNative = isReactNativeStorybook(directory, packageJson);
+  const reactNative = isReactNativeStorybook(
+    directory,
+    packageJson,
+    path.join(gitRoot, path.dirname(file))
+  );
   return {
     framework: 'storybook',
     directory,
