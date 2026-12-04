@@ -117,8 +117,8 @@ export const getSecrets = ({ env, flags, options }: Partial<Context>) =>
     .flat()
     .filter((secret): secret is string => !!secret);
 
-// Replace every occurrence of the given secrets in any string inside value.
-export const scrubSecrets = <T>(value: T, secrets: string[]): T => {
+// Replace every occurrence of the given secrets, or matches of global patterns, in any string inside value.
+export const scrubSecrets = <T>(value: T, secrets: (string | RegExp)[]): T => {
   if (typeof value === 'string') {
     let result: string = value;
     for (const secret of secrets) result = result.replaceAll(secret, '<redacted>');

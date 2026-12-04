@@ -148,6 +148,106 @@ describe('filterErrorEvent', () => {
     expect(actual.sdkProcessingMetadata?.scope).toBe(scope);
   });
 
+  it('redacts token-shaped strings the CLI was not given, and nothing else', () => {
+    // Built at runtime so secret scanners don't flag fake tokens in the source. Each prefix gets a
+    // 36-character body, as GitHub and npm tokens have; Chromatic project tokens have 15.
+    const body = 'a1B2'.repeat(9);
+    const prefixed = ['ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_', 'npm_', 'chp_'].map((p) => p + body);
+    const project = `chpt_${'0f'.repeat(7)}a`;
+    const fineGrained = `github_pat_11${body.slice(0, 20)}_${body}${body.slice(0, 23)}`;
+    const [github, app] = prefixed;
+    const untouched = [
+      'npm_config_registry=https://registry.npmjs.org/',
+      'GITHUB_TOKEN NPM_TOKEN ghp_short npm_abcdefghijk',
+      '/home/runner/work/my-app/node_modules/.cache',
+      'git rev-list 0123456789abcdef0123456789abcdef01234567',
+      'https://index.chromatic.com/graphql?appId=abc123',
+    ].join(' ');
+
+    const actual = filterErrorEvent({
+      type: undefined,
+      message: `${untouched} ${prefixed.join(' ')}`,
+      exception: {
+        values: [{ value: `Command failed: NPM_TOKEN=${prefixed[5]} yarn build ${github}` }],
+      },
+      // ANSI codes run straight into the token, so a word boundary before it would miss it.
+      breadcrumbs: [{ message: `\u001B[1m${app}\u001B[22m`, data: { arguments: [fineGrained] } }],
+      extra: { env: `CHROMATIC_PROJECT_TOKEN=${project}` },
+    });
+
+    expect(actual).toMatchObject({
+      message: `${untouched} ${prefixed.map(() => '<redacted>').join(' ')}`,
+      exception: {
+        values: [{ value: 'Command failed: NPM_TOKEN=<redacted> yarn build <redacted>' }],
+      },
+      breadcrumbs: [
+        { message: '\u001B[1m<redacted>\u001B[22m', data: { arguments: ['<redacted>'] } },
+      ],
+      extra: { env: 'CHROMATIC_PROJECT_TOKEN=<redacted>' },
+    });
+    expect(filterBreadcrumb({ category: 'console', message: `${untouched} ${app}` })).toEqual({
+      category: 'console',
+      message: `${untouched} <redacted>`,
+    });
+  });
+
+  it('leaves frame paths, the fingerprint, and the release to configured secrets only', () => {
+    // A name that only looks like a token, such as a package folder, must keep grouping and
+    // source maps working; a real token in a tag or message is still redacted.
+    const name = `npm_${'a1B2'.repeat(9)}`;
+    const path = `/work/node_modules/${name}/index.js`;
+    const otherPath = `/work/${name}/cli.js`;
+    const secret = 'notARealProjectToken';
+    const log = createLogger();
+    log.setSecrets([secret]);
+    onTestFinished(() => log.setSecrets([]));
+
+    const actual = filterErrorEvent({
+      type: undefined,
+      release: `${name}@${secret}`,
+      dist: name,
+      fingerprint: ['bail', name, secret],
+      tags: { index_url: `ftp://localhost/${name}` },
+      contexts: { env: { url: `ftp://localhost/${name}` } },
+      exception: {
+        values: [
+          { value: 'no stack' },
+          {
+            value: `failed in ${name}`,
+            stacktrace: {
+              frames: [
+                { filename: path, abs_path: `${path}?${secret}`, function: name, lineno: 1 },
+                { filename: otherPath, context_line: `const token = '${name}';` },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    expect(actual).toMatchObject({
+      release: `${name}@<redacted>`,
+      dist: name,
+      fingerprint: ['bail', name, '<redacted>'],
+      tags: { index_url: 'ftp://localhost/<redacted>' },
+      contexts: { env: { url: 'ftp://localhost/<redacted>' } },
+      exception: {
+        values: [
+          { value: 'no stack' },
+          {
+            value: 'failed in <redacted>',
+            stacktrace: {
+              frames: [
+                { filename: path, abs_path: `${path}?<redacted>`, function: '<redacted>' },
+                { filename: otherPath, context_line: "const token = '<redacted>';" },
+              ],
+            },
+          },
+        ],
+      },
+    });
+  });
+
   it('leaves other errors and fingerprints set at capture to the default grouping', () => {
     const gitError = execaError({ command: 'git ls-files', exitCode: 143 });
     expect(fingerprintOf(new Error('git ls-files failed'))).toBeUndefined();
