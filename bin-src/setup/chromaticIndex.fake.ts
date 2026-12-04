@@ -2,17 +2,21 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 /**
- * Starts a fake Chromatic index that answers createAppToken and `{ app { id } }` the way the real
+ * Starts a fake Chromatic index that answers createAppToken, `{ app { id } }` and the project's isReactNativeApp the way the real
  * one does. Point CHROMATIC_INDEX_URL at its URL.
  *
  * @param projects The project ID, as 24 hex characters, for each project token it knows.
  * @param project How every project looks to a project token.
  * @param project.readsId Whether a project token may read `app { id }`. An index from before
  * CAP-5987 refuses it, with the error below.
+ * @param project.isReactNativeApp Whether it builds every project as a React Native app.
  *
  * @returns Its URL, and close to stop it.
  */
-export async function startFakeIndex(projects: Record<string, string>, { readsId = true } = {}) {
+export async function startFakeIndex(
+  projects: Record<string, string>,
+  { readsId = true, isReactNativeApp }: { readsId?: boolean; isReactNativeApp?: boolean } = {}
+) {
   const server = createServer((request, response) => {
     let body = '';
     request.on('data', (chunk) => (body += chunk));
@@ -31,6 +35,10 @@ export async function startFakeIndex(projects: Record<string, string>, { readsId
                 errors: [{ message: `No app with code '${variables.projectToken}' found` }],
               }
         );
+      }
+      // A web project's isReactNativeApp is null, which, like undefined, isn't true.
+      if (query === '{ app { features { isReactNativeApp } } }') {
+        return send({ data: { app: { features: { isReactNativeApp } } } });
       }
       if (query !== '{ app { id } }') {
         return send({ errors: [{ message: `The fake index doesn't answer ${query}` }] });

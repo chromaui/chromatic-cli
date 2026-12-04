@@ -8,7 +8,11 @@ import { E2E_CONFIG, Framework, FRAMEWORK_NAMES, isDirectory } from './detect';
 import { configFix, DoctorInput } from './doctorInput';
 import { packageJsonEdit } from './fixes';
 import { projectIdCheck } from './projectId';
-import { reactNativeNoStorybookCheck, reactNativeVersionCheck } from './reactNativeChecks';
+import {
+  reactNativeNoStorybookCheck,
+  reactNativeProjectCheck,
+  reactNativeVersionCheck,
+} from './reactNativeChecks';
 import { relativeOrDot } from './shared';
 import { testConfigChecks } from './testConfigChecks';
 import { valueChecks } from './valueChecks';
@@ -198,6 +202,7 @@ function storybookChecks(input: DoctorInput, deps: Record<string, string>): Chec
   const at = (file: string) => relativeOrDot(cwd, file);
   if (options.playwright || options.cypress || options.vitest || !packageJson || !packageJsonPath)
     return checks;
+  checks.push(...reactNativeProjectCheck(input));
   // A React Native build checks the installed version even when it uploads a prebuilt app.
   if (input.reactNative) checks.push(reactNativeVersionCheck(input, deps));
   // A prebuilt Storybook is uploaded as it is, so the build reads no Storybook source. A React
