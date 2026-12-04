@@ -202,6 +202,21 @@ describe('init finds a React Native Storybook', () => {
       {},
       "{} satisfies StorybookConfig;\nimport type { StorybookConfig } from '@storybook/react-native-web-vite'",
     ],
+    // On-device addons in an addons list a script builds for the web.
+    [
+      'whose web addon transpiles an on-device addon',
+      '.storybook',
+      {},
+      "{ framework: getAbsolutePath('@storybook/react-vite'), addons: [{ name: '@storybook/addon-react-native-web', options: { modulesToTranspile: ['@storybook/addon-ondevice-actions'] } }] }",
+      { 'build-storybook': 'storybook build' },
+    ],
+    [
+      'that switches to on-device addons',
+      '.storybook',
+      {},
+      "{ addons: [...(process.env.DEVICE ? ['@storybook/addon-ondevice-actions'] : ['@storybook/addon-essentials'])] }",
+      { 'build-storybook': 'build-storybook -c .storybook' },
+    ],
   ])(
     'but not a web Storybook %s in a package that also has one',
     async (_name, folder, config, mainConfig, scripts: Record<string, string> = {}) => {

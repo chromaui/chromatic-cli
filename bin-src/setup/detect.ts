@@ -204,8 +204,8 @@ const LOADS_REACT_NATIVE = /(?:\bfrom\s*|\brequire\s*\(\s*)['"]@storybook\/react
 const ON_DEVICE_ADDON = /\baddons\s*:\s*\[[^\]]*['"]@storybook\/addon-ondevice-[\w-]+['"]/;
 
 /**
- * The config folders a package's scripts build Storybook from, such as `storybook build -c web`,
- * where there's a main config.
+ * The config folders a package's scripts build a web Storybook from, such as `storybook build -c
+ * web`, or .storybook without -c, where there's a main config.
  *
  * @param directory The package's folder.
  * @param packageJson The package's package.json.
@@ -216,9 +216,8 @@ function scriptConfigDirectories(directory: string, packageJson: Record<string, 
   const scripts: Record<string, string> = packageJson.scripts ?? {};
   return Object.keys(scripts)
     .filter((name) => /\b(storybook build|build-storybook)\b/.test(scripts[name]))
-    .map((buildScriptName) => findConfigFlags({ buildScriptName, packageJson }).configDir)
-    .filter((configDirectory) => typeof configDirectory === 'string')
-    .map((configDirectory) => path.resolve(directory, configDirectory))
+    .map((name) => findConfigFlags({ buildScriptName: name, packageJson }).configDir)
+    .map((configDirectory) => path.resolve(directory, configDirectory ?? '.storybook'))
     .filter((folder) => readMain(folder) !== undefined);
 }
 
@@ -228,7 +227,8 @@ function scriptConfigDirectories(directory: string, packageJson: Record<string, 
  * `@storybook/react-native`. Otherwise one in .rnstorybook is, and one elsewhere only when it loads
  * React Native Storybook itself; React Native Storybook before 9 kept its config in .storybook. A
  * web config that aliases `@storybook/react-native`, or a `@storybook/react-native` dependency
- * alone, doesn't make a web Storybook React Native. Without a config there, a .rnstorybook config
+ * alone, doesn't make a web Storybook React Native, and neither does anything in a config a
+ * package script builds with `storybook build`. Without a config there, a .rnstorybook config
  * does, unless a package script builds a web Storybook from another folder.
  *
  * @param directory The package's folder.
@@ -238,15 +238,16 @@ function scriptConfigDirectories(directory: string, packageJson: Record<string, 
  */
 function isReactNativeStorybook(directory: string, configDirectory: string): boolean {
   const main = readMain(configDirectory);
+  const packageJson = readJson(path.join(directory, 'package.json')) ?? {};
+  const webBuilt = scriptConfigDirectories(directory, packageJson);
   if (main === undefined) {
-    const packageJson = readJson(path.join(directory, 'package.json')) ?? {};
-    const webScript = scriptConfigDirectories(directory, packageJson).some(
-      (folder) => !isReactNativeStorybook(directory, folder)
-    );
+    const webScript = webBuilt.some((folder) => !isReactNativeStorybook(directory, folder));
     return !webScript && readMain(path.join(directory, RN_STORYBOOK_DIRECTORY)) !== undefined;
   }
   const framework = FRAMEWORK_FIELD.exec(main)?.[1];
   if (framework) return framework === '@storybook/react-native';
+  // A React Native build reads no build script, so one that builds this folder builds a web one.
+  if (webBuilt.includes(path.resolve(configDirectory))) return false;
   return (
     path.basename(configDirectory) === RN_STORYBOOK_DIRECTORY ||
     LOADS_REACT_NATIVE.test(main) ||
