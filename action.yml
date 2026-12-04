@@ -63,7 +63,7 @@ inputs:
     description: 'Custom prefix for log messages (default: current timestamp)'
     required: false
   onlyChanged:
-    description: 'TurboSnap, on by default: Only run stories potentially affected by files changed since the baseline build. Set to false to turn it off, or to a branch glob to run it only on matching branches'
+    description: 'TurboSnap, on by default: Only run stories potentially affected by files changed since the baseline build. Set to false to turn it off, or to a branch glob to run it only on matching branches. Off by default for Vitest, Playwright and Cypress, with onlyStoryFiles, onlyStoryNames or buildCommand, and when CHROMATIC_TURBOSNAP_DISABLE_HASHES is set'
     required: false
   onlyStoryNames:
     description: 'Only run a single story or a subset of stories by their name'
