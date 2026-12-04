@@ -55,15 +55,72 @@ describe('filterErrorEvent', () => {
     ).toBe(event);
   });
 
-  it('groups a git command killed by a signal with one whose shell exited 143', async () => {
-    // Waits on stdin until killed, like a long listing interrupted by a CI job being cancelled.
+  it('drops commands stopped by SIGTERM or SIGINT from outside, but not by execa itself', async () => {
+    const event = { exception: { values: [{ value: 'Command was killed' }] } } as Sentry.ErrorEvent;
+    const stop = async (signal: NodeJS.Signals) => {
+      // Waits on stdin until killed, like a long listing interrupted by a CI job being cancelled.
+      const subprocess = execa('git', ['hash-object', '--stdin']);
+      subprocess.kill(signal);
+      return subprocess.catch((error) => error);
+    };
+    const terminated = await stop('SIGTERM');
+    const interrupted = await stop('SIGINT');
+    expect([terminated.signal, interrupted.signal]).toEqual(['SIGTERM', 'SIGINT']);
+
+    for (const originalException of [
+      terminated,
+      interrupted,
+      execaError({ command: 'git ls-files', exitCode: 143 }),
+      execaError({ command: 'yarn build-storybook', exitCode: 130 }),
+      // Such as TurboSnap's GitCommandError around a failed `git diff`, wrapped once more.
+      new Error('TurboSnap failed', {
+        cause: new Error('Git command failed: git diff', { cause: terminated }),
+      }),
+    ]) {
+      expect(filterErrorEvent(event, { originalException })).toBeNull();
+    }
+
+    // execa sends SIGTERM for its own timeout and cancel signal too.
+    const timedOut = await execa('git', ['hash-object', '--stdin'], { timeout: 1 }).catch(
+      (error) => error
+    );
+    const controller = new AbortController();
+    const canceling = execa('git', ['hash-object', '--stdin'], {
+      cancelSignal: controller.signal,
+    });
+    controller.abort();
+    const canceled = await canceling.catch((error) => error);
+    // Keeps writing until execa kills it for outgrowing the buffer.
+    const overflowed = await execa(
+      process.execPath,
+      ['--eval', 'setInterval(() => process.stdout.write("output"), 1)'],
+      { maxBuffer: 5 }
+    ).catch((error) => error);
+    expect([timedOut.signal, canceled.signal, overflowed.signal]).toEqual([
+      'SIGTERM',
+      'SIGTERM',
+      'SIGTERM',
+    ]);
+
+    for (const originalException of [
+      timedOut,
+      canceled,
+      overflowed,
+      await stop('SIGKILL'),
+      execaError({ command: 'git ls-files', exitCode: 137 }),
+    ]) {
+      expect(filterErrorEvent(event, { originalException })).toBe(event);
+    }
+  });
+
+  it('groups a git command killed by a signal with one whose shell exited 137', async () => {
     const subprocess = execa('git', ['hash-object', '--stdin']);
-    subprocess.kill('SIGTERM');
+    subprocess.kill('SIGKILL');
     const killed = await subprocess.catch((error) => error);
 
-    expect(killed.signal).toBe('SIGTERM');
+    expect(killed.signal).toBe('SIGKILL');
     expect(fingerprintOf(killed)).toEqual(
-      fingerprintOf(execaError({ command: 'git hash-object -w --stdin', exitCode: 143 }))
+      fingerprintOf(execaError({ command: 'git hash-object -w --stdin', exitCode: 137 }))
     );
     expect(fingerprintOf(killed)).not.toEqual(
       fingerprintOf(execaError({ command: 'git hash-object --stdin', exitCode: 128 }))
@@ -71,8 +128,8 @@ describe('filterErrorEvent', () => {
   });
 
   it('counts only exit codes above 129 as a signal, since git exits 128 or 129 itself', () => {
-    const killed = fingerprintOf(execaError({ command: 'git log', signal: 'SIGTERM' }));
-    expect(fingerprintOf(execaError({ command: 'git log', exitCode: 130 }))).toEqual(killed);
+    const killed = fingerprintOf(execaError({ command: 'git log', signal: 'SIGKILL' }));
+    expect(fingerprintOf(execaError({ command: 'git log', exitCode: 131 }))).toEqual(killed);
     expect(fingerprintOf(execaError({ command: 'git log', exitCode: 129 }))).not.toEqual(killed);
   });
 
@@ -80,13 +137,15 @@ describe('filterErrorEvent', () => {
     const overflowed = await execa('git', ['--version'], { maxBuffer: 5 }).catch((error) => error);
 
     expect(overflowed.isMaxBuffer).toBe(true);
-    // Whether git had already exited when execa stopped reading it, only the overflow counts.
-    const { command, exitCode, signal } = overflowed;
+    // Whether git had already exited when execa stopped reading it, or execa's SIGTERM killed it,
+    // the overflow is still reported, and only the overflow counts.
+    const { command } = overflowed;
+    expect(fingerprintOf(overflowed)).toEqual(['git-command-max-buffer', 'git --version']);
     expect(fingerprintOf(overflowed)).not.toEqual(
-      fingerprintOf(execaError({ command, exitCode, signal }))
+      fingerprintOf(execaError({ command, exitCode: 0 }))
     );
     expect(fingerprintOf(overflowed)).not.toEqual(
-      fingerprintOf(execaError({ command, signal: 'SIGTERM' }))
+      fingerprintOf(execaError({ command, signal: 'SIGKILL' }))
     );
   });
 
@@ -249,9 +308,9 @@ describe('filterErrorEvent', () => {
   });
 
   it('leaves other errors and fingerprints set at capture to the default grouping', () => {
-    const gitError = execaError({ command: 'git ls-files', exitCode: 143 });
+    const gitError = execaError({ command: 'git ls-files', exitCode: 137 });
     expect(fingerprintOf(new Error('git ls-files failed'))).toBeUndefined();
-    expect(fingerprintOf({ command: 'git ls-files', exitCode: 143 })).toBeUndefined();
+    expect(fingerprintOf({ command: 'git ls-files', exitCode: 137 })).toBeUndefined();
     expect(fingerprintOf(execaError({ command: 'yarn install', exitCode: 1 }))).toBeUndefined();
     expect(fingerprintOf(gitError, { fingerprint: ['bail'] } as Sentry.ErrorEvent)).toEqual([
       'bail',
