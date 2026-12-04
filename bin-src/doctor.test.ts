@@ -232,6 +232,12 @@ describe('doctor where there is no project', () => {
       exitCode: 1,
       message: 'Some checks failed',
     });
+    // Nor does a web build script whose -c folder is missing hide it.
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ scripts: { 'build-storybook': 'storybook build -c web' } })
+    );
+    await expect(main(['--skip-update-check'])).rejects.toMatchObject({ exitCode: 1 });
     // From a folder inside it, doctor points up to it.
     mkdirSync(path.join(root, 'src'));
     await expect(main(['--project', 'src'])).rejects.toMatchObject({
