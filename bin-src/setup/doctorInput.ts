@@ -62,8 +62,8 @@ export interface DoctorInput {
    * setting when Chromatic told it, else a guess from the config a build reads.
    */
   reactNative: boolean;
-  /** Whether the config a build reads is React Native Storybook's, whatever Chromatic says. */
-  reactNativeFiles: boolean;
+  /** Whether the config a build reads and the build options say React Native, whatever Chromatic says. */
+  reactNativeGuess: boolean;
   /** The installed `@storybook/react-native`, as the build finds it. */
   reactNativeVersion?: string;
   /** The Storybook config directory a build would read, resolved by the build's own code. */
@@ -398,17 +398,17 @@ async function resolveStorybook({
     getStorybookProjectRoot({ storybookBaseDir: options.storybookBaseDir, gitRootPath: gitRoot }),
     configDir
   );
-  const { reactNative, reactNativeFiles } = decideReactNative(
+  const { reactNative, reactNativeGuess } = decideReactNative(
     cwd,
     options,
     webConfigDirectory,
     isReactNativeApp
   );
-  if (reactNative) return { reactNative, reactNativeFiles, ...(await reactNativeDetails(deps)) };
+  if (reactNative) return { reactNative, reactNativeGuess, ...(await reactNativeDetails(deps)) };
   const buildDirectory = options.storybookBuildDir;
   return {
     reactNative,
-    reactNativeFiles,
+    reactNativeGuess,
     storybookConfigDirectory: webConfigDirectory,
     ...(buildDirectory && {
       buildDirectoryError: await validationError(deps, {
