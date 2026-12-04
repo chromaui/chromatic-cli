@@ -1,11 +1,11 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { getInstalledStorybookReactNativeVersion } from '../../node-src/lib/react-native/validateStorybookVersion';
 import { validateFiles, ValidateFilesInput } from '../../node-src/tasks/prepare/validateFiles';
 import type { StorybookInfoDeps } from '../../node-src/tasks/storybookInfo';
-import { RN_STORYBOOK_DIRECTORY } from './detect';
+import { isDirectory, RN_STORYBOOK_DIRECTORY } from './detect';
 
 /**
  * A React Native Storybook's config directory, installed version and prebuilt folder, as the
@@ -19,8 +19,12 @@ export async function reactNativeDetails(deps: StorybookInfoDeps) {
   const { options } = deps;
   const buildDirectory = options.storybookBuildDir;
   return {
-    // As generate-manifest reads it: from where Chromatic runs, with no build script to name it.
-    storybookConfigDirectory: path.resolve(options.storybookConfigDir ?? RN_STORYBOOK_DIRECTORY),
+    // As generate-manifest reads it: joined onto where Chromatic runs, even when absolute, with no
+    // build script to name it.
+    storybookConfigDirectory: path.join(
+      process.cwd(),
+      options.storybookConfigDir ?? RN_STORYBOOK_DIRECTORY
+    ),
     // The build checks the installed version, as initialize does.
     reactNativeVersion: await getInstalledStorybookReactNativeVersion({ log: deps.log }),
     ...(buildDirectory && {
@@ -42,7 +46,10 @@ export async function reactNativeDetails(deps: StorybookInfoDeps) {
  */
 async function reactNativeBuildError(deps: StorybookInfoDeps, buildDirectory: string) {
   const has = (file: string) => existsSync(path.resolve(buildDirectory, file));
-  const browsers = [has('storybook.apk') && 'android', has('storybook.app') && 'ios'].filter(
+  // The upload needs the files inside storybook.app, not just the folder.
+  const app = path.resolve(buildDirectory, 'storybook.app');
+  const hasApp = isDirectory(app) && readdirSync(app).length > 0;
+  const browsers = [has('storybook.apk') && 'android', hasApp && 'ios'].filter(
     (platform) => typeof platform === 'string'
   );
   if (browsers.length === 0) return 'It has neither storybook.apk nor storybook.app.';

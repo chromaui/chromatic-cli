@@ -48,7 +48,7 @@ function reactNativeApp({
     devDependencies: { '@storybook/react-native': declared, storybook: '^9.1.0', chromatic: '^18' },
   });
   write('chromatic.config.json', config);
-  execFileSync('git', ['init', '-q'], { cwd: root });
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: root });
   execFileSync('git', ['add', '-A'], { cwd: root });
   execFileSync('git', ['-c', 'user.email=a@b', '-c', 'user.name=x', 'commit', '-qm', 'init'], {
     cwd: root,
@@ -166,7 +166,12 @@ describe('doctor on a React Native Storybook', () => {
   });
 
   it('points a .storybook config at storybookConfigDir', async () => {
-    reactNativeApp({ configDirectory: '.storybook', declared: '^8.6.0', installed: '8.6.4' });
+    reactNativeApp({
+      configDirectory: '.storybook',
+      main: "import type { StorybookConfig } from '@storybook/react-native';\nexport default {};\n",
+      declared: '^8.6.0',
+      installed: '8.6.4',
+    });
 
     expect(await checksFor()).toContainEqual(
       expect.objectContaining({
@@ -197,7 +202,8 @@ describe('doctor on a React Native Storybook', () => {
       title: "storybookBuildDir build hasn't been built here",
       detail: expect.stringContaining('react-native-build'),
     });
-    mkdirSync(path.join(root, 'build'));
+    // An empty storybook.app has nothing to upload.
+    mkdirSync(path.join(root, 'build', 'storybook.app'), { recursive: true });
     expect(await findCheck('storybookBuildDir build')).toMatchObject({
       status: 'fail',
       title: "storybookBuildDir build isn't an app build",
@@ -214,17 +220,40 @@ describe('doctor on a React Native Storybook', () => {
 });
 
 describe('doctor keeps web checks', () => {
-  it('for a web Storybook in a package with @storybook/react-native', async () => {
-    reactNativeApp({
-      configDirectory: '.storybook',
-      main: "export default { framework: '@storybook/react-native-web-vite' }\n",
-      config: { onlyChanged: true },
-    });
-    write('.rnstorybook/main.ts', 'export default {}\n');
+  it.each([
+    ['naming its framework', "{ framework: '@storybook/react-native-web-vite' }"],
+    [
+      'naming it through getAbsolutePath',
+      "{ framework: { name: getAbsolutePath('@storybook/react-native-web-vite'), options: {} } }",
+    ],
+    ['naming it in a variable', '{ framework }'],
+    ['naming none', "{ stories: ['../src/**/*.stories.tsx'] }"],
+  ])(
+    'for a web Storybook %s next to a React Native one, and --fix keeps TurboSnap',
+    async (_name, mainConfig) => {
+      reactNativeApp({
+        configDirectory: '.storybook',
+        main: `export default ${mainConfig}\n`,
+        config: { onlyChanged: true },
+      });
+      write('.rnstorybook/main.ts', 'export default {}\n');
+
+      const titles = await titlesOf();
+      expect(titles).not.toMatch(/React Native/);
+      expect(titles).toMatch(/build-storybook/);
+      await main(['--skip-update-check', '--fix', '--yes']).catch(() => undefined);
+      expect(readConfig()).toEqual({ onlyChanged: true });
+    }
+  );
+
+  it('for a prebuilt web Storybook in a package with React Native Storybook', async () => {
+    reactNativeApp({ config: { storybookBuildDir: 'storybook-static', onlyChanged: true } });
+    write('storybook-static/index.html', '<html></html>');
+    write('storybook-static/iframe.html', '<html></html>');
 
     const titles = await titlesOf();
-    expect(titles).not.toMatch(/React Native/);
-    expect(titles).toMatch(/build-storybook/);
+    expect(titles).toMatch(/Uploads the Storybook built in storybook-static/);
+    expect(titles).not.toMatch(/React Native|app build/);
     await main(['--skip-update-check', '--fix', '--yes']).catch(() => undefined);
     expect(readConfig()).toMatchObject({ onlyChanged: true });
   });
