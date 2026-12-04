@@ -14,8 +14,19 @@ vi.mock('@clack/prompts', async (importOriginal) => {
   return {
     ...original,
     confirm: vi.fn(),
+    note: vi.fn(),
     log: { ...original.log, error: vi.fn(), info: vi.fn(), success: vi.fn(), warn: vi.fn() },
   };
+});
+
+// The registry, as doctor's update check reads it: a release a year old, past any release-age gate.
+vi.mock('../../node-src/lib/checkForUpdates', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../node-src/lib/checkForUpdates')>();
+  const published = {
+    '18.10.0': '2025-01-01T00:00:00.000Z',
+    '18.12.0': '2025-01-01T00:00:00.000Z',
+  };
+  return { ...original, fetchReleases: async () => ({ latest: '18.12.0', published }) };
 });
 
 let root: string;
@@ -233,6 +244,37 @@ describe('init without a terminal', () => {
     expect(JSON.parse(config)).toMatchObject({ buildScriptName: 'build:storybook' });
     // TurboSnap's fix asks how CI uploads Storybook, so it waits for a terminal.
     expect(JSON.parse(config).onlyChanged).toBeUndefined();
+  });
+
+  it("runs doctor's update check, but with --skip-install doesn't update chromatic", async () => {
+    write('packages/app/.storybook/main.ts', 'export default {}\n');
+    write(
+      'packages/app/package.json',
+      JSON.stringify({
+        name: 'app',
+        scripts: { 'build-storybook': 'storybook build' },
+        devDependencies: { chromatic: '^18.10.0' },
+      })
+    );
+    write(
+      'packages/app/node_modules/chromatic/package.json',
+      JSON.stringify({ name: 'chromatic', version: '18.10.0' })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await main(['--project', 'packages/app', '--framework', 'storybook', '--skip-install']);
+
+    const shown = vi.mocked(clack.note).mock.calls.map(([text]) => String(text));
+    // From the registry's latest release, so only a run that looked it up says how far behind.
+    expect(shown).toContainEqual(
+      expect.stringContaining('chromatic 18.10.0 is installed, 2 minor versions behind')
+    );
+    const packageJson = JSON.parse(
+      readFileSync(path.join(root, 'packages/app/package.json'), 'utf8')
+    );
+    expect(packageJson.devDependencies.chromatic).toBe('^18.10.0');
   });
 });
 

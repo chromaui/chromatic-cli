@@ -21,33 +21,21 @@ import { describeProject } from './setup/detect';
 import { loadDoctorInput } from './setup/doctorInput';
 import { chooseTargets, hasProject, noProject, projectRequired } from './setup/doctorTargets';
 import { previewReachChecks } from './setup/previewReach';
-import { lookUpToken, TokenLookup } from './setup/projectId';
+import { lookUpToken } from './setup/projectId';
 import { applyFixes, printChecks, skillsHint, summarize } from './setup/report';
 import { doctorCommand } from './setup/rerunHint';
 import { answered, color, git, relativeOrDot } from './setup/shared';
 import { SubcommandFailure } from './subcommandFailure';
-
-// One lookup per token in a doctor run, however often --fix rechecks.
-const tokenLookups = new Map<string, Promise<TokenLookup>>();
-
-function lookUpOnce(token: string | undefined) {
-  if (!token) return undefined;
-  if (!tokenLookups.has(token)) tokenLookups.set(token, lookUpToken(token));
-  return tokenLookups.get(token);
-}
 
 /**
  * Loads the options the way a build does and runs every check, without starting a build.
  *
  * @param cwd Directory Chromatic runs from.
  * @param argv Arguments for the main command's parser; flags win over the config file.
- * @param withPreviewReach Whether to add the checks only doctor shows, not init's closing check:
- * what the Storybook preview reaches, the installed chromatic against the latest release, and the
- * project token's project against projectId.
  *
  * @returns The check results.
  */
-export async function collectChecks(cwd: string, argv: string[] = [], withPreviewReach = false) {
+export async function collectChecks(cwd: string, argv: string[] = []) {
   const flags = parseArguments(argv).flags;
   // --config-file names a file from where doctor runs, even when it checks another project.
   if (flags.configFile) flags.configFile = path.resolve(flags.configFile);
@@ -63,16 +51,14 @@ export async function collectChecks(cwd: string, argv: string[] = [], withPrevie
       argv,
       flags,
     });
-    if (withPreviewReach) {
-      // Like a build, read a Yarn Plug'n'Play project's packages through its runtime.
-      allowPnpRuntime();
-      // Only doctor looks up the latest release, so init's closing check makes no network call.
-      doctorInput.cliVersions = await readCliVersions(doctorInput);
-      // A config or options error leaves no options, so no token to look up.
-      doctorInput.projectLookup = await lookUpOnce(doctorInput.options.projectToken);
-    }
+    // Like a build, read a Yarn Plug'n'Play project's packages through its runtime.
+    allowPnpRuntime();
+    doctorInput.cliVersions = await readCliVersions(doctorInput);
+    // A config or options error leaves no options, so no token to look up.
+    const token = doctorInput.options.projectToken;
+    doctorInput.projectLookup = token ? await lookUpToken(token) : undefined;
     const checks = runChecks(doctorInput, configError, optionsError);
-    if (!withPreviewReach || configError || optionsError) return checks;
+    if (configError || optionsError) return checks;
     return [...checks, ...(await previewReachChecks(doctorInput))];
   } finally {
     process.chdir(previous);
@@ -202,7 +188,7 @@ export async function main(argv: string[]) {
   let skipped: string | undefined;
   for (const target of targets) {
     if (multi) clack.log.step(color.bold(color.cta(`Project ${target.label}`)));
-    const check = () => collectChecks(target.directory, argvFor(target), true);
+    const check = () => collectChecks(target.directory, argvFor(target));
     let checks = await check();
     printChecks(checks);
 
