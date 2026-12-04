@@ -1,0 +1,194 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import * as clack from '@clack/prompts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { main } from './init';
+
+vi.mock('@clack/prompts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@clack/prompts')>();
+  return {
+    ...original,
+    confirm: vi.fn(),
+    log: { ...original.log, error: vi.fn(), info: vi.fn(), success: vi.fn() },
+  };
+});
+
+let root: string;
+const previous = process.cwd();
+
+function write(file: string, content: string) {
+  mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  writeFileSync(path.join(root, file), content);
+}
+
+function commit() {
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  execFileSync('git', ['add', '-A'], { cwd: root });
+  execFileSync('git', ['-c', 'user.email=a@b', '-c', 'user.name=x', 'commit', '-qm', 'init'], {
+    cwd: root,
+  });
+}
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), 'init-rn-test-'));
+  vi.stubEnv('CI', '1');
+  vi.stubEnv('CHROMATIC_PROJECT_TOKEN', 'chpt_test');
+});
+
+afterEach(() => {
+  process.chdir(previous);
+  vi.unstubAllEnvs();
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('init finds a React Native Storybook', () => {
+  it.each([
+    ['in .rnstorybook', '.rnstorybook', 'export default {}\n'],
+    // React Native Storybook before 9 used .storybook.
+    [
+      'in .storybook, by its main config',
+      '.storybook',
+      "import type { StorybookConfig } from '@storybook/react-native';\nexport default {} satisfies StorybookConfig;\n",
+    ],
+    [
+      'in .storybook, by an on-device addon',
+      '.storybook',
+      "module.exports = { addons: ['@storybook/addon-ondevice-controls'] };\n",
+    ],
+    ['in .storybook, by its framework', '.storybook', "{ framework: '@storybook/react-native' }"],
+  ])('%s', async (_name, folder, mainConfig) => {
+    write(`packages/app/${folder}/main.ts`, mainConfig);
+    write(
+      'packages/app/package.json',
+      JSON.stringify({
+        name: 'app',
+        devDependencies: { storybook: '^9.1.0', '@storybook/react-native': '^9.1.0' },
+      })
+    );
+    // Another package's web Storybook, so init has to pick by --project.
+    write('packages/web/.storybook/main.ts', 'export default {}\n');
+    write('packages/web/package.json', JSON.stringify({ name: 'web' }));
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await expect(
+      main(['--yes', '--dry-run', '--project', 'packages/app'])
+    ).resolves.toBeUndefined();
+    expect(clack.log.info).toHaveBeenCalledWith(
+      expect.stringMatching(/^Found packages\/app .*React Native Storybook/)
+    );
+  });
+
+  it("even with a web build script whose -c folder isn't there", async () => {
+    write('.rnstorybook/main.ts', 'export default {}\n');
+    write(
+      'package.json',
+      JSON.stringify({ name: 'app', scripts: { 'build-storybook': 'storybook build -c web' } })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await expect(main(['--yes', '--dry-run'])).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['in .storybook', '.storybook', {}, "{ framework: '@storybook/react-vite' }"],
+    [
+      'named by storybookConfigDir',
+      'web',
+      { storybookConfigDir: 'web' },
+      "{ framework: '@storybook/react-vite' }",
+    ],
+    ['with a quoted framework key', '.storybook', {}, "{ 'framework': '@storybook/react-vite' }"],
+    [
+      'whose framework goes through getAbsolutePath',
+      '.storybook',
+      {},
+      "{ framework: { name: getAbsolutePath('@storybook/react-native-web-vite'), options: {} } }",
+    ],
+    ['whose framework is a variable', '.storybook', {}, '{ framework }'],
+    ['with no framework field', '.storybook', {}, "{ stories: ['../src/**/*.stories.tsx'] }"],
+    // Storybook 5 and 6 ran React Native stories on the web by aliasing the package.
+    [
+      'that aliases @storybook/react-native',
+      '.storybook',
+      {},
+      "{ webpackFinal: (c) => ({ ...c, resolve: { alias: { '@storybook/react-native': '@storybook/react' } } }) }",
+    ],
+    [
+      'that names a web framework and aliases @storybook/react-native',
+      '.storybook',
+      {},
+      "{ framework: { name: '@storybook/react-vite' }, viteFinal: (c) => ({ ...c, resolve: { alias: { '@storybook/react-native': '@storybook/react' } } }) }",
+    ],
+    [
+      'with a commented-out React Native import',
+      '.storybook',
+      {},
+      "{}\n// import type { StorybookConfig } from '@storybook/react-native';\n/* require('@storybook/react-native') */",
+    ],
+    [
+      'that aliases an on-device addon',
+      '.storybook',
+      {},
+      "{ webpackFinal: (c) => ({ ...c, resolve: { alias: { '@storybook/addon-ondevice-knobs': '@storybook/addon-knobs' } } }) }",
+    ],
+    [
+      'built by a script not named build-storybook',
+      '.storybook-web',
+      {},
+      "{ framework: '@storybook/react-vite' }",
+      { 'build:storybook': 'storybook build -c .storybook-web' },
+    ],
+    ['in .rnstorybook', '.rnstorybook', {}, "{ framework: '@storybook/react-native-web-vite' }"],
+  ])(
+    'but not a web Storybook %s in a package that also has one',
+    async (_name, folder, config, mainConfig, scripts: Record<string, string> = {}) => {
+      write('.rnstorybook/main.ts', 'export default {}\n');
+      write(`${folder}/main.ts`, `export default ${mainConfig}\n`);
+      write('chromatic.config.json', JSON.stringify(config));
+      write(
+        'package.json',
+        JSON.stringify({
+          name: 'app',
+          scripts,
+          devDependencies: { storybook: '^9.1.0', '@storybook/react-native': '^9.1.0' },
+        })
+      );
+      commit();
+      process.chdir(root);
+      vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+      await expect(main(['--yes', '--dry-run'])).resolves.toBeUndefined();
+      expect(clack.log.info).toHaveBeenCalledWith(
+        expect.stringMatching(/^Found the repository root .*· Storybook 9\.1/)
+      );
+      expect(clack.log.info).not.toHaveBeenCalledWith(expect.stringContaining('React Native'));
+    }
+  );
+
+  it('with the version of @storybook/react-native, not storybook', async () => {
+    write('.rnstorybook/main.ts', 'export default {}\n');
+    write(
+      'package.json',
+      JSON.stringify({
+        name: 'app',
+        devDependencies: { storybook: '^10.0.0', '@storybook/react-native': '~9.1.2' },
+      })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await expect(main(['--yes', '--dry-run'])).resolves.toBeUndefined();
+    expect(clack.log.info).toHaveBeenCalledWith(
+      expect.stringMatching(/^Found the repository root .*React Native Storybook 9\.1/)
+    );
+  });
+});

@@ -169,53 +169,84 @@ function versionOf(directory: string, gitRoot: string, name: string) {
   return undefined;
 }
 
+// The framework a main config names as plain text, such as `framework: '@storybook/react-vite'` or
+// `"framework": { "name": ... }`. A variable or getAbsolutePath(...) isn't matched.
 const FRAMEWORK_FIELD = /['"]?framework['"]?\s*:\s*(?:\{\s*['"]?name['"]?\s*:\s*)?['"]([^'"]+)['"]/;
 
-// The main config's text without comments, or '' when it can't be read, such as a dangling
-// symlink: the file is there, but says nothing.
+// A comment starts at a line's start or after whitespace or punctuation such as `;`, so a glob such
+// as '../src/**/*.stories.js' or a URL such as 'https://…' stays.
+const BLOCK_COMMENT = /(^|[\s;,(){}[\]])\/\*[\s\S]*?\*\//g;
+const LINE_COMMENT = /(^|[\s;,(){}[\]])\/\/.*$/gm;
+
+// The main config's text without comments. A dangling symlink, such as a shared config that isn't
+// installed yet, is there but says nothing, so it reads as ''. Other errors still stop doctor.
 function readMain(configDirectory: string) {
   const name = isDirectory(configDirectory)
     ? readdirSync(configDirectory).find((f) => MAIN_CONFIG_PATTERN.test(f))
     : undefined;
   if (!name) return undefined;
   try {
-    return (
-      readFileSync(path.join(configDirectory, name), 'utf8')
-        // Only after whitespace, so a glob such as '../src/**/*.stories.js' stays.
-        .replaceAll(/(^|\s)\/\*[\s\S]*?\*\//g, '$1')
-        .replaceAll(/(^|\s)\/\/.*$/gm, '$1')
-    );
-  } catch {
-    return '';
+    return readFileSync(path.join(configDirectory, name), 'utf8')
+      .replaceAll(BLOCK_COMMENT, '$1')
+      .replaceAll(LINE_COMMENT, '$1');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw err;
   }
 }
 
 // What only a React Native Storybook's main config does: load its own package, such as in its type
-// import, or name an on-device addon. A web config may quote `@storybook/react-native` to alias it
-// to a web package, and `@storybook/react-native-web-vite` is a web Storybook.
+// import, or list an on-device addon. A web config may alias either to a web package, where it's
+// an object key or value (next to a `:`), and `@storybook/react-native-web-vite` is a web
+// Storybook.
 const REACT_NATIVE_MAIN =
-  /(?:\bfrom\s*|\brequire\s*\(\s*)['"]@storybook\/react-native['"]|['"]@storybook\/addon-ondevice-[\w-]+['"]/;
+  /(?:\bfrom\s*|\brequire\s*\(\s*)['"]@storybook\/react-native['"]|(?<!:\s*)['"]@storybook\/addon-ondevice-[\w-]+['"](?!\s*:)/;
 
 /**
- * Whether a package's Storybook is React Native Storybook, from the config a build would read: one
- * in .rnstorybook is, and one elsewhere only when it loads React Native Storybook itself and names
- * no other framework. React Native Storybook before 9 kept its config in .storybook. A web config
- * that aliases `@storybook/react-native`, or a `@storybook/react-native` dependency alone, doesn't
- * make a web Storybook React Native. Without a config there, a .rnstorybook config does.
+ * The config folders a package's scripts build Storybook from, such as `storybook build -c web`,
+ * where there's a main config.
+ *
+ * @param directory The package's folder.
+ * @param packageJson The package's package.json.
+ *
+ * @returns The absolute folders.
+ */
+function scriptConfigDirectories(directory: string, packageJson: Record<string, any>) {
+  const scripts: Record<string, string> = packageJson.scripts ?? {};
+  return Object.keys(scripts)
+    .filter((name) => /\b(storybook build|build-storybook)\b/.test(scripts[name]))
+    .map((buildScriptName) => findConfigFlags({ buildScriptName, packageJson }).configDir)
+    .filter((configDirectory) => typeof configDirectory === 'string')
+    .map((configDirectory) => path.resolve(directory, configDirectory))
+    .filter((folder) => readMain(folder) !== undefined);
+}
+
+/**
+ * Whether a package's Storybook is React Native Storybook, from the config a build would read. A
+ * config that names a framework as plain text is React Native only when that's
+ * `@storybook/react-native`. Otherwise one in .rnstorybook is, and one elsewhere only when it loads
+ * React Native Storybook itself; React Native Storybook before 9 kept its config in .storybook. A
+ * web config that aliases `@storybook/react-native`, or a `@storybook/react-native` dependency
+ * alone, doesn't make a web Storybook React Native. Without a config there, a .rnstorybook config
+ * does, unless a package script builds a web Storybook from another folder.
  *
  * @param directory The package's folder.
  * @param configDirectory The Storybook config folder a build would read.
  *
  * @returns True for a React Native Storybook.
  */
-function isReactNativeStorybook(directory: string, configDirectory: string) {
+function isReactNativeStorybook(directory: string, configDirectory: string): boolean {
   const main = readMain(configDirectory);
-  if (main === undefined)
-    return readMain(path.join(directory, RN_STORYBOOK_DIRECTORY)) !== undefined;
-  if (path.basename(configDirectory) === RN_STORYBOOK_DIRECTORY) return true;
+  if (main === undefined) {
+    const packageJson = readJson(path.join(directory, 'package.json')) ?? {};
+    const webScript = scriptConfigDirectories(directory, packageJson).some(
+      (folder) => !isReactNativeStorybook(directory, folder)
+    );
+    return !webScript && readMain(path.join(directory, RN_STORYBOOK_DIRECTORY)) !== undefined;
+  }
   const framework = FRAMEWORK_FIELD.exec(main)?.[1];
-  if (framework && framework !== '@storybook/react-native') return false;
-  return REACT_NATIVE_MAIN.test(main);
+  if (framework) return framework === '@storybook/react-native';
+  return path.basename(configDirectory) === RN_STORYBOOK_DIRECTORY || REACT_NATIVE_MAIN.test(main);
 }
 
 const CONFIG_FILES = ['chromatic.config.json', 'chromatic.config.jsonc', 'chromatic.config.json5'];
@@ -319,15 +350,14 @@ function storybookMains(gitRoot: string, present: Set<string>) {
   for (const file of [...present].filter((f) => path.basename(f) === 'package.json')) {
     const directory = path.dirname(file);
     const packageJson = readJson(path.join(gitRoot, file)) ?? {};
-    const scripts: Record<string, string> = packageJson.scripts ?? {};
     const { storybookConfigDir } = readConfig(path.join(gitRoot, directory));
-    // The config's storybookConfigDir wins over .storybook and .rnstorybook, as in a build; a
-    // build script's -c only counts where neither is there.
-    const scriptFolders = mains.has(directory)
-      ? []
-      : Object.keys(scripts)
-          .filter((name) => /\b(storybook build|build-storybook)\b/.test(scripts[name]))
-          .map((buildScriptName) => findConfigFlags({ buildScriptName, packageJson }).configDir);
+    // The config's storybookConfigDir wins over .storybook and .rnstorybook, as in a build. A
+    // build script's -c wins over .rnstorybook, which only a React Native build reads.
+    const found = mains.get(directory);
+    const scriptFolders =
+      found && path.basename(path.dirname(found)) !== RN_STORYBOOK_DIRECTORY
+        ? []
+        : scriptConfigDirectories(path.join(gitRoot, directory), packageJson);
     const main = [storybookConfigDir, ...scriptFolders]
       .filter((configDirectory) => typeof configDirectory === 'string')
       // Relative to the package, or absolute.
