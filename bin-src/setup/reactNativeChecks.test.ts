@@ -137,13 +137,23 @@ describe('doctor on a React Native Storybook', () => {
     expect(check?.fix).toBeUndefined();
   });
 
-  it('only warns for a branch glob this branch is outside of', async () => {
-    reactNativeApp({ config: { onlyChanged: 'release/*' } });
+  it.each([
+    ['the config', { config: { onlyChanged: 'release/*' } }],
+    ['a script', { scripts: { chromatic: 'chromatic --only-changed=release/*' } }],
+    ['a script, after a space', { scripts: { chromatic: "chromatic --only-changed 'release/*'" } }],
+  ])('only warns for a branch glob in %s that this branch is outside of', async (_name, layout) => {
+    reactNativeApp(layout);
 
     expect(await turboSnapCheck()).toMatchObject({
       status: 'warn',
       detail: expect.stringContaining('on branches matching "release/*"'),
     });
+  });
+
+  it('fails a script glob that matches this branch', async () => {
+    reactNativeApp({ scripts: { chromatic: 'chromatic --only-changed=ma*' } });
+
+    expect(await turboSnapCheck()).toMatchObject({ status: 'fail' });
   });
 
   it.each([
