@@ -171,23 +171,37 @@ function versionOf(directory: string, gitRoot: string, name: string) {
 
 const FRAMEWORK_FIELD = /['"]?framework['"]?\s*:\s*(?:\{\s*['"]?name['"]?\s*:\s*)?['"]([^'"]+)['"]/;
 
+// The main config's text without comments, or '' when it can't be read, such as a dangling
+// symlink: the file is there, but says nothing.
 function readMain(configDirectory: string) {
   const name = isDirectory(configDirectory)
     ? readdirSync(configDirectory).find((f) => MAIN_CONFIG_PATTERN.test(f))
     : undefined;
-  return name && readFileSync(path.join(configDirectory, name), 'utf8');
+  if (!name) return undefined;
+  try {
+    return (
+      readFileSync(path.join(configDirectory, name), 'utf8')
+        // Only after whitespace, so a glob such as '../src/**/*.stories.js' stays.
+        .replaceAll(/(^|\s)\/\*[\s\S]*?\*\//g, '$1')
+        .replaceAll(/(^|\s)\/\/.*$/gm, '$1')
+    );
+  } catch {
+    return '';
+  }
 }
 
-// What only a React Native Storybook's main config names: its own package, such as in its type
-// import, or an on-device addon. `@storybook/react-native-web-vite` is a web Storybook.
-const REACT_NATIVE_MAIN = /['"]@storybook\/(?:react-native|addon-ondevice-[\w-]+)['"]/;
+// What only a React Native Storybook's main config does: load its own package, such as in its type
+// import, or name an on-device addon. A web config may quote `@storybook/react-native` to alias it
+// to a web package, and `@storybook/react-native-web-vite` is a web Storybook.
+const REACT_NATIVE_MAIN =
+  /(?:\bfrom\s*|\brequire\s*\(\s*)['"]@storybook\/react-native['"]|['"]@storybook\/addon-ondevice-[\w-]+['"]/;
 
 /**
  * Whether a package's Storybook is React Native Storybook, from the config a build would read: one
- * in .rnstorybook is, and one elsewhere only when it names React Native Storybook itself. React
- * Native Storybook before 9 kept its config in .storybook. A web config that doesn't name its
- * framework as plain text, or a `@storybook/react-native` dependency alone, doesn't make a web
- * Storybook React Native. Without a config there, a .rnstorybook config does.
+ * in .rnstorybook is, and one elsewhere only when it loads React Native Storybook itself and names
+ * no other framework. React Native Storybook before 9 kept its config in .storybook. A web config
+ * that aliases `@storybook/react-native`, or a `@storybook/react-native` dependency alone, doesn't
+ * make a web Storybook React Native. Without a config there, a .rnstorybook config does.
  *
  * @param directory The package's folder.
  * @param configDirectory The Storybook config folder a build would read.
@@ -198,7 +212,10 @@ function isReactNativeStorybook(directory: string, configDirectory: string) {
   const main = readMain(configDirectory);
   if (main === undefined)
     return readMain(path.join(directory, RN_STORYBOOK_DIRECTORY)) !== undefined;
-  return path.basename(configDirectory) === RN_STORYBOOK_DIRECTORY || REACT_NATIVE_MAIN.test(main);
+  if (path.basename(configDirectory) === RN_STORYBOOK_DIRECTORY) return true;
+  const framework = FRAMEWORK_FIELD.exec(main)?.[1];
+  if (framework && framework !== '@storybook/react-native') return false;
+  return REACT_NATIVE_MAIN.test(main);
 }
 
 const CONFIG_FILES = ['chromatic.config.json', 'chromatic.config.jsonc', 'chromatic.config.json5'];
