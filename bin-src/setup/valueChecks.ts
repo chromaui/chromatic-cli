@@ -198,6 +198,16 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
             title: 'TurboSnap is off, because a custom build command builds the Storybook',
             detail:
               'Set "onlyChanged": true to turn it on; Chromatic then adds the stats flag to your build command.',
+            fix: configFix(
+              input,
+              'onlyChanged',
+              'onlyChanged.enable',
+              'Turn on TurboSnap with "onlyChanged": true',
+              (json) => {
+                json.onlyChanged = true;
+              },
+              { adds: true }
+            ),
           },
     ];
   }

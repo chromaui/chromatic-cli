@@ -13,7 +13,7 @@ When stats are available and hash collection is enabled, the CLI attempts to bui
 | Roll-ups | `storybookHash`, `storybookConfigHashes`, `storyFiles` (sent as `storyFileHashes`) | Sent to the index | Yes, these are the hash inputs the index compares; build eligibility and baselines also matter |
 | Debug detail | `files`, `storybookConfigFiles`, `staticFiles`, `externals`, `attribution`, `skippedFiles` | Always written to `<storybook-build>/.chromatic/turbosnap-manifest.json`. Uploaded to S3 only when the build's metadata is uploaded: by default whenever TurboSnap is on, by default or with `--only-changed`, and never with `--no-upload-metadata` | No, they exist to explain a decision after the fact |
 
-The whole serialized manifest, including the roll-ups, is written to that file. Without `--only-changed`, the roll-ups still reach the index, but the manifest does not reach S3. The roll-ups use the per-file hashes recorded in the debug detail, along with path identities and the Storybook version. When a roll-up moves, compare those inputs across the two manifests. `chromatic turbosnap-manifest` prints the same serialized structure locally.
+The whole serialized manifest, including the roll-ups, is written to that file. With TurboSnap off, the roll-ups still reach the index, but the manifest does not reach S3. The roll-ups use the per-file hashes recorded in the debug detail, along with path identities and the Storybook version. When a roll-up moves, compare those inputs across the two manifests. `chromatic turbosnap-manifest` prints the same serialized structure locally.
 
 Adding or changing a debug-only field never changes what gets captured. Adding or changing anything that feeds a roll-up always might.
 

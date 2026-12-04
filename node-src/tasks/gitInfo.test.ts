@@ -590,9 +590,19 @@ describe('extractGitInfoInput', () => {
     [{ buildCommand: 'make build-storybook' }, false, true],
     [{ buildCommand: 'make build-storybook', onlyChanged: true }, true, false],
   ])('turns TurboSnap on by default for %o', (options, onlyChanged, turboSnapByDefault) => {
-    const input = extractGitInfoInput({ runtime: {}, options } as any);
+    const input = extractGitInfoInput({ runtime: {}, env: {}, options } as any);
 
     expect(input).toMatchObject({ onlyChanged, turboSnapByDefault });
+  });
+
+  it.each([
+    [{}, false],
+    [{ onlyChanged: true }, true],
+  ])('keeps TurboSnap off by default when hash collection is off (%o)', (options, onlyChanged) => {
+    const environment = { CHROMATIC_TURBOSNAP_DISABLE_HASHES: true };
+    const input = extractGitInfoInput({ runtime: {}, env: environment, options } as any);
+
+    expect(input.onlyChanged).toBe(onlyChanged);
   });
 });
 
