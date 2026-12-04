@@ -125,6 +125,41 @@ describe('getOptions', () => {
     });
   });
 
+  it.each([
+    [['--no-only-changed'], { onlyChanged: false, noOnlyChanged: undefined }],
+    [['--no-only-changed', '--debug'], { onlyChanged: false, noOnlyChanged: undefined }],
+    [['--no-only-changed='], { onlyChanged: false, noOnlyChanged: undefined }],
+    [['--only-changed=false'], { onlyChanged: false, noOnlyChanged: undefined }],
+    [['--no-only-changed=release/**'], { onlyChanged: undefined, noOnlyChanged: 'release/**' }],
+    [['--no-only-changed', 'release/**'], { onlyChanged: undefined, noOnlyChanged: 'release/**' }],
+    [
+      ['--only-changed', 'feature/**', '--no-only-changed', 'feature/legacy-*'],
+      { onlyChanged: 'feature/**', noOnlyChanged: 'feature/legacy-*' },
+    ],
+  ])('reads %o as onlyChanged and noOnlyChanged', (argv, expected) => {
+    const options = getOptions(getContext(argv));
+    expect({ onlyChanged: options.onlyChanged, noOnlyChanged: options.noOnlyChanged }).toEqual(
+      expected
+    );
+  });
+
+  it.each([
+    [['--no-only-changed', '--no-only-changed=main']],
+    [['--no-only-changed=main', '--no-only-changed']],
+    [['--no-only-changed', '--no-only-changed', 'main']],
+    [['--no-only-changed', '--no-only-changed']],
+  ])('rejects %o, which sets --no-only-changed twice', (argv) => {
+    expect(() => getOptions(getContext(argv))).toThrow(
+      'The flag --no-only-changed can only be set once.'
+    );
+  });
+
+  it('ignores --no-only-changed after --', () => {
+    expect(
+      getOptions(getContext(['--no-only-changed', '--', '--no-only-changed=main'])).onlyChanged
+    ).toBe(false);
+  });
+
   it('allows you to specify alternate build script', async () => {
     expect(getOptions(getContext(['--build-script-name', 'otherBuildStorybook']))).toMatchObject({
       buildScriptName: 'otherBuildStorybook',

@@ -3,7 +3,7 @@ import path from 'node:path';
 import * as clack from '@clack/prompts';
 
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
-import { parseCommand } from '../node-src/lib/parseCommand';
+import { parseMainCommand } from '../node-src/lib/parseArguments';
 import { Flags } from '../node-src/types';
 import pkg from '../package.json';
 import { createDoctorCommand } from './commands';
@@ -37,7 +37,7 @@ import { SubcommandFailure } from './subcommandFailure';
  * @returns doctor's own flags, and the main command's.
  */
 function parseDoctorArguments(argv: string[]) {
-  const { project, fix, yes, apply, buildStorybook, ...mainFlags } = parseCommand(
+  const { project, fix, yes, apply, buildStorybook, ...mainFlags } = parseMainCommand(
     createDoctorCommand(),
     argv
   ).flags;

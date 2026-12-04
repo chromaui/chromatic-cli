@@ -20,6 +20,7 @@ TurboSnap (`onlyChanged`, on by default for Storybook builds) lets a user run on
 - Run `npx chromatic` in CI after the project has at least one build on an ancestor commit. TurboSnap is on by default for Storybook builds. It stays off for Vitest, Playwright, Cypress and React Native builds, for builds that name their stories with `--only-story-files` or `--only-story-names`, and for builds with a custom `--build-command`. Vitest and a custom build command turn it on with `--only-changed` or `"onlyChanged": true`; the others can't use TurboSnap.
 - Run `npx chromatic --only-changed <branch-glob>` to enable it only on matching branches.
 - Turn it off with `--no-only-changed`, `--only-changed=false` or `"onlyChanged": false`.
+- Run `npx chromatic --no-only-changed <branch-glob>` (or `--no-only-changed=<branch-glob>`) to turn it off only on matching branches. With `--only-changed <glob>` as well, TurboSnap runs on branches that match the `--only-changed` glob and not the `--no-only-changed` glob.
 - Add `--trace-changed` (or `--trace-changed=expanded`) to see why stories were selected, and `--untraced`/`--externals` to tune it.
 
 ## Driving it with control-chromatic

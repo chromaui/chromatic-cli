@@ -34,6 +34,7 @@ export interface Flags {
   externals?: string[];
   ignoreLastBuildOnBranch?: string;
   onlyChanged?: string;
+  noOnlyChanged?: string;
   onlyStoryFiles?: string[];
   onlyStoryNames?: string[];
   patchBuild?: string;
@@ -85,6 +86,8 @@ export interface Options extends Omit<Configuration, 'gitTimeout'> {
   logPrefix?: Flags['logPrefix'];
   // Unset turns TurboSnap on by default; see resolveOnlyChanged.
   onlyChanged?: boolean | string;
+  // Branch glob where TurboSnap stays off even when onlyChanged turns it on.
+  noOnlyChanged?: string;
   onlyStoryFiles: Flags['onlyStoryFiles'];
   onlyStoryNames: Flags['onlyStoryNames'];
   untraced: Flags['untraced'];

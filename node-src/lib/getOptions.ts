@@ -129,7 +129,9 @@ export const getPartialOptions = (ctx: InitialContext): Partial<Options> => {
 
   // We need to strip out undefined because they otherwise they override anyway
   const optionsFromFlags = stripUndefined({
-    onlyChanged: booleanIfText(trueIfSet(flags.onlyChanged)),
+    // An empty `--no-only-changed=` turns TurboSnap off, like the bare flag.
+    onlyChanged: flags.noOnlyChanged === '' ? false : booleanIfText(trueIfSet(flags.onlyChanged)),
+    noOnlyChanged: flags.noOnlyChanged || undefined,
     onlyStoryFiles: undefinedIfEmpty(ensureArray(flags.onlyStoryFiles)),
     onlyStoryNames: undefinedIfEmpty(ensureArray(flags.onlyStoryNames)),
     untraced: undefinedIfEmpty(ensureArray(flags.untraced)),
