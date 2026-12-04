@@ -285,6 +285,26 @@ describe('init finds a React Native Storybook', () => {
     expect(config.onlyChanged).toBeUndefined();
   });
 
+  it('asks before removing TurboSnap or setting storybookConfigDir, so it changes neither', async () => {
+    write(
+      '.storybook/main.ts',
+      "import type { StorybookConfig } from '@storybook/react-native';\nexport default {};\n"
+    );
+    write('chromatic.config.json', JSON.stringify({ onlyChanged: true }));
+    write(
+      'package.json',
+      JSON.stringify({ name: 'app', devDependencies: { '@storybook/react-native': '^9.1.0' } })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await expect(main(['--skip-install', '--yes'])).rejects.toMatchObject({ exitCode: 1 });
+    const config = JSON.parse(readFileSync(path.join(root, 'chromatic.config.json'), 'utf8'));
+    expect(config).toMatchObject({ onlyChanged: true });
+    expect(config.storybookConfigDir).toBeUndefined();
+  });
+
   it('with the version of @storybook/react-native, not storybook', async () => {
     write('.rnstorybook/main.ts', 'export default {}\n');
     write(

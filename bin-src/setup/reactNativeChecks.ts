@@ -3,7 +3,7 @@ import path from 'node:path';
 import semver from 'semver';
 
 import { MINIMUM_STORYBOOK_REACT_NATIVE_VERSION } from '../../node-src/lib/react-native/constants';
-import type { Check } from './checks';
+import type { Check, Fix } from './checks';
 import { findMainFile, matchesBranch } from './checks';
 import { configFix, DoctorInput } from './doctorInput';
 import { relativeOrDot } from './shared';
@@ -108,18 +108,30 @@ const scriptBranches = (command = '') => {
 const offBranch = (branch?: string, branches?: string) =>
   !!branch && !!branches && !matchesBranch(branch, branches);
 
+// React Native is detected from local files, which can't tell which Chromatic project a package
+// publishes to. A fix that only a React Native build needs asks first, so --yes and init never
+// rewrite a web Storybook's config on a wrong guess.
+const askingReactNative = (fix: Fix | undefined, change: string): Fix | undefined =>
+  fix && {
+    ...fix,
+    question: `Does Chromatic build this package as React Native Storybook? If so, ${change}. A web Storybook build doesn't need this.`,
+  };
+
 // Removing it would break externals, untraced and traceChanged, which need it.
 const removeFix = (input: DoctorInput) =>
   needsOnlyChanged(input)
     ? undefined
-    : configFix(
-        input,
-        'onlyChanged',
-        'onlyChanged.remove',
-        'Remove onlyChanged from the config file',
-        (json) => {
-          delete json.onlyChanged;
-        }
+    : askingReactNative(
+        configFix(
+          input,
+          'onlyChanged',
+          'onlyChanged.remove',
+          'Remove onlyChanged from the config file',
+          (json) => {
+            delete json.onlyChanged;
+          }
+        ),
+        'its build fails with TurboSnap'
       );
 
 /**
@@ -145,15 +157,18 @@ export function reactNativeNoStorybookCheck(input: DoctorInput): Check {
   return {
     ...missing,
     detail: `${detail} This project's is in .storybook.`,
-    fix: configFix(
-      input,
-      'storybookConfigDir',
-      'storybookConfigDir.set',
-      'Set storybookConfigDir to .storybook',
-      (json) => {
-        json.storybookConfigDir = '.storybook';
-      },
-      { adds: true }
+    fix: askingReactNative(
+      configFix(
+        input,
+        'storybookConfigDir',
+        'storybookConfigDir.set',
+        'Set storybookConfigDir to .storybook',
+        (json) => {
+          json.storybookConfigDir = '.storybook';
+        },
+        { adds: true }
+      ),
+      'it reads .rnstorybook unless storybookConfigDir names another folder'
     ),
   };
 }

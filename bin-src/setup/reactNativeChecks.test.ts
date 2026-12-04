@@ -115,6 +115,12 @@ describe('doctor on a React Native Storybook', () => {
     expect(fromFlag).toMatchObject({ status: 'fail' });
     expect(fromFlag?.fix).toBeUndefined();
 
+    // Detection can't see the Chromatic project, so --yes leaves a web Storybook's TurboSnap alone.
+    await expect(main(['--skip-update-check', '--fix', '--yes'])).rejects.toMatchObject({
+      exitCode: 1,
+    });
+    expect(readConfig()).toEqual({ onlyChanged: true });
+
     await main(['--skip-update-check', '--apply', 'onlyChanged.remove']);
     expect(readConfig()).toEqual({});
     // Applying it again is a no-op, not an error.
@@ -180,6 +186,11 @@ describe('doctor on a React Native Storybook', () => {
         fix: expect.objectContaining({ id: 'storybookConfigDir.set' }),
       })
     );
+
+    await expect(main(['--skip-update-check', '--fix', '--yes'])).rejects.toMatchObject({
+      exitCode: 1,
+    });
+    expect(readConfig()).toEqual({});
 
     // The version still fails afterwards.
     await expect(
