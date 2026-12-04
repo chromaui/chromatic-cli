@@ -37,6 +37,12 @@ export interface ManifestInput {
    * `main.*` declares, when the project has one.
    */
   e2ePackage?: string;
+  /**
+   * The `importPath` of every entry in the built Storybook's `index.json`, as the index names them.
+   * Read only for E2E builds, whose stats may leave stories out; see `buildManifest`. Unset when
+   * there is no index to read.
+   */
+  indexedStoryFiles?: string[];
   /** The absolute configured static directories, or single static files. Empty when unset. */
   staticDirs: AbsolutePath[];
   /** The user's `--externals` globs, relative to `gitRoot`. Empty when unset. */

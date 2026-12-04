@@ -20,7 +20,7 @@ import {
 } from './types';
 import { traceChangedFiles as traceChangedFilesV1 } from './v1';
 import { traceChangedFiles as traceChangedFilesV2 } from './v2';
-import { getManifestPath } from './v2/manifest';
+import { getManifestPath, readIndexedStoryFiles } from './v2/manifest';
 import { realProjectFiles } from './v2/projectFiles';
 
 type TraceWithV2Result = TraceChangedFilesResult & { hashBased?: HashBasedTurboSnap };
@@ -234,6 +234,8 @@ async function runTurboSnapV2(
       });
       ctx.log.debug('Tracing changed files with TurboSnap 2.0');
 
+      const e2ePackage = getE2EPackage(ctx.options);
+      const projectFiles = realProjectFiles({ log: ctx.log, options: ctx.options });
       const result = await traceChangedFilesV2({
         log: ctx.log,
         failureLogLevel,
@@ -246,10 +248,13 @@ async function runTurboSnapV2(
         gitRoot: ctx.git.rootPath,
         untraced: ctx.options.untraced ?? [],
         configDir: ctx.storybook.configDir,
-        e2ePackage: getE2EPackage(ctx.options),
+        e2ePackage,
+        indexedStoryFiles: e2ePackage
+          ? readIndexedStoryFiles(ctx.sourceDir, projectFiles)
+          : undefined,
         staticDirs: ctx.storybook.staticDirs,
         externals: ctx.options.externals ?? [],
-        projectFiles: realProjectFiles({ log: ctx.log, options: ctx.options }),
+        projectFiles,
       });
       return result.status === 'fallback' ? result.hashBased : undefined;
     });

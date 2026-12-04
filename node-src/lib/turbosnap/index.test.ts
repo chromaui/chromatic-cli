@@ -35,7 +35,7 @@ vi.mock('./v2', () => ({
   traceChangedFiles: vi.fn(),
 }));
 
-const projectFiles = { kind: 'real-project-files' };
+const projectFiles = { kind: 'real-project-files', isFile: () => false };
 
 vi.mock('./v2/projectFiles', () => ({
   realProjectFiles: vi.fn(),
@@ -233,13 +233,23 @@ describe('traceChangedFiles', () => {
     expect(traceChangedFilesV1).toHaveBeenCalledWith(input, stats, input.statsPath);
   });
 
-  it('gives v2 the E2E package of a Vitest build, whose Storybook ships inside it', async () => {
+  it('gives v2 the E2E package and indexed stories of a Vitest build, whose Storybook ships inside it', async () => {
     const input = { ...makeInput(), options: { vitest: true } };
+    const indexPath = '/repo/packages/ui/storybook-static/index.json';
+    vi.mocked(realProjectFiles).mockReturnValue({
+      ...projectFiles,
+      isFile: (absolutePath: string) => absolutePath === indexPath,
+      readFile: () =>
+        JSON.stringify({ entries: { 'a--b': { importPath: './.vitest/a.stories.json' } } }),
+    } as any);
 
     await traceChangedFiles(input);
 
     expect(traceChangedFilesV2).toHaveBeenCalledWith(
-      expect.objectContaining({ e2ePackage: '@chromatic-com/vitest' })
+      expect.objectContaining({
+        e2ePackage: '@chromatic-com/vitest',
+        indexedStoryFiles: ['./.vitest/a.stories.json'],
+      })
     );
   });
 

@@ -5,6 +5,9 @@ import { VersionNotFoundError } from '../../installedPackages';
 import { createFixture, projectRoot, syntheticAbsent } from './__fixtures__/manifestFixtures';
 import { buildManifest, UninstrumentedStoriesError } from './manifest';
 
+const indexed = (...names: string[]) =>
+  names.map((name) => `./.vitest/chromatic/chromatic-archives/${name}.stories.json`);
+
 // A Vitest build, shaped like the stats `build-archive-storybook` writes: the stories entry imports
 // one generated `.stories.json` per test file, which imports that test, which imports the component.
 describe('buildManifest for an E2E build', () => {
@@ -142,6 +145,65 @@ describe('buildManifest for an E2E build', () => {
     await expect(buildManifest(partial, input)).rejects.toThrow(
       'Found no tracked files behind the E2E story file ./.vitest/chromatic/chromatic-archives/src-badge-2.stories.json,'
     );
+  });
+
+  // @chromatic-com/vitest 1.1.0 ships the reporter's stats as they are, and the reporter leaves out
+  // the Vitest projects without chromaticPlugin({ turboSnap: true }), so only index.json names
+  // their stories.
+  describe('with the stories index.json lists', () => {
+    it('refuses to build when the stats lack a story index.json lists, naming only that one', async () => {
+      const { input } = e2eFixture();
+      input.indexedStoryFiles = indexed('src-button-1', 'src-badge-0');
+
+      const error = await buildManifest(stats, input).catch((error_: unknown) => error_);
+
+      expect(error).toBeInstanceOf(UninstrumentedStoriesError);
+      expect((error as UninstrumentedStoriesError).storyFiles).toEqual(indexed('src-badge-0'));
+    });
+
+    // With no instrumented project, 1.1.0 writes stats with no modules at all.
+    it('names every indexed story, not a missing stories entry, when the stats are empty', async () => {
+      const { input } = e2eFixture();
+      input.indexedStoryFiles = indexed('src-button-0', 'src-badge-0');
+
+      const error = await buildManifest({ modules: [] }, input).catch((error_: unknown) => error_);
+
+      expect(error).toBeInstanceOf(UninstrumentedStoriesError);
+      expect((error as UninstrumentedStoriesError).storyFiles).toEqual(
+        indexed('src-button-0', 'src-badge-0')
+      );
+    });
+
+    // As with a wrong --storybook-base-dir: the story files exist, but not under this project root,
+    // which the checks for a stats file without stories report.
+    it('does not blame instrumentation when the indexed stories are not on disk', async () => {
+      const { disk, input } = e2eFixture();
+      disk.isAbsent = (candidate) => candidate.includes('.vitest') || syntheticAbsent(candidate);
+      input.indexedStoryFiles = indexed('src-button-0', 'src-badge-0');
+
+      await expect(buildManifest({ modules: [] }, input)).rejects.toThrow(
+        'Found no stories entry TurboSnap recognizes'
+      );
+    });
+
+    it('builds when every indexed story is in the stats', async () => {
+      const { input } = e2eFixture();
+      input.indexedStoryFiles = indexed('src-button-1', 'src-button-1');
+
+      const manifest = await buildManifest(stats, input);
+
+      expect([...manifest.storyFileHashes.keys()]).toEqual(indexed('src-button-1'));
+    });
+
+    it('builds when --untraced covers the story the stats lack', async () => {
+      const { input } = e2eFixture();
+      input.indexedStoryFiles = indexed('src-button-1', 'src-badge-0');
+      input.untraced = ['packages/ui/.vitest/**/*badge*'];
+
+      const manifest = await buildManifest(stats, input);
+
+      expect([...manifest.storyFileHashes.keys()]).toEqual(indexed('src-button-1'));
+    });
   });
 
   // The search stops at the first source, so it must still look past untracked files, and must

@@ -1,7 +1,7 @@
 import path from 'path';
 import xxHashWasm from 'xxhash-wasm';
 
-import { Stats } from '../../../types';
+import { AbsolutePath, Stats } from '../../../types';
 import { FileHash, FilePath, hasContentHash, hashEntryIdentities, TurboSnapFile } from './graph';
 import { ManifestInput } from './manifestInput';
 import {
@@ -10,7 +10,7 @@ import {
   OutOfGraphFiles,
   rollUpOutOfGraphFiles,
 } from './outOfGraphFiles';
-import { buildRollUpPath, normalizeStatsPath } from './paths';
+import { buildRollUpPath, gitRootGlobMatcher, normalizeStatsPath } from './paths';
 import { loadPnpRuntime } from './pnpRuntime';
 import { ProjectFiles } from './projectFiles';
 import { buildSkipRule, SkipReason } from './skippedFiles';
@@ -114,6 +114,15 @@ export class UninstrumentedStoriesError extends Error {
 }
 
 /**
+ * The part of `ManifestInput` the `index.json` comparison reads: the index's story files, and where
+ * the project and its `--untraced` globs are.
+ */
+type IndexedStoriesInput = Pick<
+  ManifestInput,
+  'indexedStoryFiles' | 'projectRoot' | 'gitRoot' | 'untraced' | 'projectFiles'
+>;
+
+/**
  * Rolls the graph a stats file describes up into a TurboSnap manifest: the per-story hashes, the
  * Storybook-wide hashes and the whole-Storybook gate. Reading the stats file is
  * `readStatsGraph`'s job; everything here works in canonical paths.
@@ -126,7 +135,8 @@ export class UninstrumentedStoriesError extends Error {
  *
  * @throws {StoryFilesNotFoundError} When the stats hold a stories entry we recognize, but no story
  * file on disk.
- * @throws {UninstrumentedStoriesError} For an E2E build, when a story file reaches no tracked file.
+ * @throws {UninstrumentedStoriesError} For an E2E build, when a story file reaches no tracked file,
+ * or `index.json` lists a story file the stats lack.
  * @throws {Error} When the stats hold no stories entry we recognize; see the checks below.
  */
 export async function buildManifest(
@@ -154,6 +164,14 @@ export async function buildManifest(
     untracedSubtrees,
   } = await readStatsGraph(stats, input, skipRule, graphFiles);
   input.log.debug(`Found ${storyFiles.size} story files from preview-stats.json`);
+  // An E2E build's story files are generated and usually gitignored, so a story's hash only moves through
+  // the tracked files its edges reach. A story with none, as from a Vitest project without
+  // chromaticPlugin({ turboSnap: true }), hashes the same on every build, so every story must have one.
+  // Checked before the stats are required to hold stories, so a build with no instrumented project,
+  // whose stats may hold none, is reported as uninstrumented rather than as missing its stories.
+  if (input.e2ePackage) {
+    assertEveryStoryReachesSources(files, hashes, skippedGraphFiles, storyFiles, input);
+  }
   // The Index compares each story by its key in both builds, so a manifest without story files would
   // look unchanged for every story and recapture nothing.
   if (storyFiles.size === 0) {
@@ -167,13 +185,6 @@ export async function buildManifest(
     }
     throw new StoryFilesNotFoundError(input.projectRoot);
   }
-  // An E2E build's story files are generated and usually gitignored, so a story's hash only moves through
-  // the tracked files its edges reach. A story with none, as from a Vitest project without
-  // chromaticPlugin({ turboSnap: true }), hashes the same on every build, so every story must have one.
-  if (input.e2ePackage) {
-    assertEveryStoryReachesSources(files, hashes, skippedGraphFiles, storyFiles);
-  }
-
   const hasher = await xxHashWasm();
   const { h64ToString } = hasher;
   // Counted over every on-disk file once, so each roll-up sees the same copies; see buildRollUpPath.
@@ -315,6 +326,8 @@ function serializeFiles(files: Map<FilePath, TurboSnapFile>): ManifestFile['file
  * @param hashes The hash of every on-disk file, keyed by canonical path.
  * @param skippedFiles The graph files v2 skipped, with their reasons.
  * @param storyFiles The story files to check.
+ * @param input The stories `index.json` lists, which reach nothing when the stats lack them; see
+ * `findStoriesMissingFromStats`.
  *
  * @throws {UninstrumentedStoriesError} Naming the story files that reach no tracked file.
  */
@@ -322,16 +335,48 @@ function assertEveryStoryReachesSources(
   files: Map<FilePath, TurboSnapFile>,
   hashes: Map<FilePath, FileHash>,
   skippedFiles: Map<FilePath, SkipReason>,
-  storyFiles: Set<FilePath>
+  storyFiles: Set<FilePath>,
+  input: IndexedStoriesInput
 ) {
   const isUntraced = (filePath: FilePath) => skippedFiles.get(filePath) === 'untraced';
   const isSource = (filePath: FilePath) => hasContentHash(hashes, filePath) || isUntraced(filePath);
   const withoutSources = [...storyFiles].filter(
     (storyFile) => !isUntraced(storyFile) && !reachesSource(files, storyFile, isSource)
   );
+  // `@chromatic-com/vitest` 1.1.0 ships its reporter's stats as they are, and the reporter records
+  // only the Vitest projects with chromaticPlugin({ turboSnap: true }), so another project's stories
+  // are in `index.json` but not in the stats.
+  withoutSources.push(...findStoriesMissingFromStats(input, storyFiles));
   if (withoutSources.length > 0) {
     throw new UninstrumentedStoriesError(withoutSources);
   }
+}
+
+/**
+ * Lists the story files `index.json` names that the stats have no story file for. A story file the
+ * user untraced is left out, as `assertEveryStoryReachesSources` leaves it out: its hash is constant
+ * by the user's choice.
+ *
+ * @param input The index's story files, and where the project and its `--untraced` globs are.
+ * @param storyFiles The story files found in the stats.
+ *
+ * @returns The missing story files as canonical paths, each once, in index order.
+ */
+function findStoriesMissingFromStats(
+  input: IndexedStoriesInput,
+  storyFiles: Set<FilePath>
+): FilePath[] {
+  const isUntraced = gitRootGlobMatcher(input.gitRoot, input.untraced);
+  const missing = new Set<FilePath>();
+  for (const importPath of input.indexedStoryFiles ?? []) {
+    const filePath = normalizeStatsPath(importPath, input.projectRoot);
+    const absolutePath = path.resolve(input.projectRoot, importPath);
+    // A story file not on disk under the project root is no sign of missing instrumentation, and
+    // most likely of a wrong project root, so it is left to the checks for stats without stories.
+    if (storyFiles.has(filePath) || !input.projectFiles.isFile(absolutePath)) continue;
+    if (!isUntraced(input.projectFiles.realPath(absolutePath))) missing.add(filePath);
+  }
+  return [...missing];
 }
 
 /**
@@ -381,6 +426,27 @@ function comparePaths(a: FilePath, b: FilePath): number {
  */
 export function getManifestPath(sourceDirectory: string): string {
   return path.join(sourceDirectory, '.chromatic', 'turbosnap-manifest.json');
+}
+
+/**
+ * Reads the `importPath` of every entry in a built Storybook's `index.json`, for
+ * `ManifestInput.indexedStoryFiles`.
+ *
+ * @param sourceDirectory The Storybook build output directory.
+ * @param projectFiles How to read the disk.
+ *
+ * @returns The import paths, or undefined when the directory has no `index.json`.
+ */
+export function readIndexedStoryFiles(
+  sourceDirectory: AbsolutePath,
+  projectFiles: Pick<ProjectFiles, 'isFile' | 'readFile'>
+): string[] | undefined {
+  const indexPath = path.join(sourceDirectory, 'index.json');
+  if (!projectFiles.isFile(indexPath)) return undefined;
+  const index = JSON.parse(projectFiles.readFile(indexPath)) as {
+    entries?: Record<string, { importPath: string }>;
+  };
+  return Object.values(index.entries ?? {}).map((entry) => entry.importPath);
 }
 
 /**
