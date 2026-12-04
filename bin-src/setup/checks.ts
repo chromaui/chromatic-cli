@@ -7,6 +7,7 @@ import { cliVersionChecks } from './cliVersion';
 import { E2E_CONFIG, Framework, FRAMEWORK_NAMES, isDirectory } from './detect';
 import { configFix, DoctorInput } from './doctorInput';
 import { packageJsonEdit } from './fixes';
+import { projectIdCheck } from './projectId';
 import { relativeOrDot } from './shared';
 import { testConfigChecks } from './testConfigChecks';
 import { valueChecks } from './valueChecks';
@@ -448,6 +449,8 @@ export function runChecks(
       : []),
     ...(configError || optionsError ? [] : valueChecks(input)),
     ...environmentChecks(input),
+    // Without the config, or with options that don't load, there's no projectId to check.
+    ...(configError || optionsError ? [] : [projectIdCheck(input)]),
   ];
   // A fix would rewrite a config file that failed to load and lose what's in it.
   return configError ? checks.map(({ fix: _fix, ...check }) => check) : checks;

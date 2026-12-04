@@ -21,10 +21,20 @@ import { describeProject } from './setup/detect';
 import { loadDoctorInput } from './setup/doctorInput';
 import { chooseTargets, hasProject, noProject, projectRequired } from './setup/doctorTargets';
 import { previewReachChecks } from './setup/previewReach';
+import { lookUpToken, TokenLookup } from './setup/projectId';
 import { applyFixes, printChecks, skillsHint, summarize } from './setup/report';
 import { doctorCommand } from './setup/rerunHint';
 import { answered, color, git, relativeOrDot } from './setup/shared';
 import { SubcommandFailure } from './subcommandFailure';
+
+// One lookup per token in a doctor run, however often --fix rechecks.
+const tokenLookups = new Map<string, Promise<TokenLookup>>();
+
+function lookUpOnce(token: string | undefined) {
+  if (!token) return undefined;
+  if (!tokenLookups.has(token)) tokenLookups.set(token, lookUpToken(token));
+  return tokenLookups.get(token);
+}
 
 /**
  * Loads the options the way a build does and runs every check, without starting a build.
@@ -32,7 +42,8 @@ import { SubcommandFailure } from './subcommandFailure';
  * @param cwd Directory Chromatic runs from.
  * @param argv Arguments for the main command's parser; flags win over the config file.
  * @param withPreviewReach Whether to add the checks only doctor shows, not init's closing check:
- * what the Storybook preview reaches, and the installed chromatic against the latest release.
+ * what the Storybook preview reaches, the installed chromatic against the latest release, and the
+ * project token's project against projectId.
  *
  * @returns The check results.
  */
@@ -57,6 +68,8 @@ export async function collectChecks(cwd: string, argv: string[] = [], withPrevie
       allowPnpRuntime();
       // Only doctor looks up the latest release, so init's closing check makes no network call.
       doctorInput.cliVersions = await readCliVersions(doctorInput);
+      // A config or options error leaves no options, so no token to look up.
+      doctorInput.projectLookup = await lookUpOnce(doctorInput.options.projectToken);
     }
     const checks = runChecks(doctorInput, configError, optionsError);
     if (!withPreviewReach || configError || optionsError) return checks;
@@ -99,6 +112,8 @@ export async function main(argv: string[]) {
 
     Doctor also asks your npm registry for the latest chromatic release, to show how far behind
     the installed one is; --skip-update-check skips that.
+    With a project token, it also asks Chromatic which project the token is for, to check
+    projectId in the config file, or to add it when it's missing.
 
     Every option chromatic takes, such as --config-file, --only-changed or --build-command, is
     read the same way as in a build, and flags win over the config file.
