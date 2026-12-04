@@ -9,6 +9,7 @@ import { E2E_CONFIG, Framework, FRAMEWORK_NAMES, isDirectory } from './detect';
 import { configFix, DoctorInput } from './doctorInput';
 import { packageJsonEdit } from './fixes';
 import { projectIdCheck } from './projectId';
+import { reactNativeNoStorybookCheck, reactNativeVersionCheck } from './reactNativeChecks';
 import { relativeOrDot } from './shared';
 import type { StorybookBuildTarget } from './storybookBuild';
 import { testConfigChecks } from './testConfigChecks';
@@ -239,9 +240,14 @@ function storybookChecks(input: DoctorInput, deps: Record<string, string>): Chec
       title: `Found Storybook at ${at(path.join(configDirectory, main))}`,
     });
   } else if (options.storybookConfigDir === undefined || isDirectory(configDirectory)) {
-    checks.push(noStorybookCheck(input));
+    checks.push(input.reactNative ? reactNativeNoStorybookCheck(input) : noStorybookCheck(input));
   }
   // A storybookConfigDir that's missing or a file is reported once, with the other option values.
+
+  // A React Native build runs the app's own build, not a Storybook build script.
+  if (input.reactNative) {
+    return main ? [...checks, reactNativeVersionCheck(deps, at(packageJsonPath))] : checks;
+  }
 
   const storybookVersion = deps.storybook;
   if (main) {

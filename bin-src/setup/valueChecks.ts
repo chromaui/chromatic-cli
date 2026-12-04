@@ -140,9 +140,54 @@ function vitestPluginNote(input: DoctorInput) {
 const needsOnlyChanged = ({ options }: DoctorInput) =>
   !!(options.externals || options.untraced || options.traceChanged);
 
+/**
+ * TurboSnap on a React Native Storybook, where a build with it fails before it starts.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns A failure when the config file, flags or a package script turn it on.
+ */
+function reactNativeOnlyChangedChecks(input: DoctorInput): Check[] {
+  const { onlyChanged } = input.options;
+  const script = onlyChanged === undefined ? onlyChangedScript(input) : undefined;
+  if (!script && (onlyChanged === undefined || onlyChanged === false)) {
+    return [
+      {
+        group: 'Values',
+        status: 'pass',
+        title: 'TurboSnap is off, as React Native builds need',
+        inPlace: ['onlyChanged.remove'],
+      },
+    ];
+  }
+  return [
+    {
+      group: 'Values',
+      status: 'fail',
+      title: script
+        ? `The "${script}" script turns on TurboSnap`
+        : "TurboSnap doesn't work with React Native Storybook",
+      detail: `A React Native build with ${script ? '--only-changed' : 'onlyChanged'} fails. Remove it; every build captures every story.`,
+      fix:
+        script || needsOnlyChanged(input)
+          ? undefined
+          : configFix(
+              input,
+              'onlyChanged',
+              'onlyChanged.remove',
+              'Remove onlyChanged from the config file',
+              (json) => {
+                delete json.onlyChanged;
+              }
+            ),
+    },
+  ];
+}
+
 // eslint-disable-next-line complexity -- prototype; split into smaller steps if this ships
 function onlyChangedChecks(input: DoctorInput): Check[] {
   const { onlyChanged, playwright, cypress } = input.options;
+  if (input.reactNative) return reactNativeOnlyChangedChecks(input);
   if (playwright || cypress) {
     // TurboSnap can't trace a built app's E2E tests, so it doesn't apply to them.
     if (onlyChanged === undefined || onlyChanged === false) return [];
@@ -262,7 +307,7 @@ function configDirectoryChecks(input: DoctorInput): Check[] {
         group: 'Values',
         status: 'pass',
         title: `storybookConfigDir ${value} exists`,
-        inPlace: ['storybookConfigDir.rebase'],
+        inPlace: ['storybookConfigDir.rebase', 'storybookConfigDir.set'],
       },
     ];
   }
