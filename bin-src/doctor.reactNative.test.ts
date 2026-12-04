@@ -5,8 +5,8 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { collectChecks, main } from '../doctor';
-import { startFakeIndex } from './chromaticIndex.fake';
+import { collectChecks, main } from './doctor';
+import { startFakeIndex } from './setup/chromaticIndex.fake';
 
 let root: string;
 const previous = process.cwd();
@@ -375,10 +375,11 @@ describe("doctor follows the project's own setting when the token tells it", () 
     }
   });
 
-  it('warns when a React Native project has a web Storybook config here', async () => {
+  it("warns when a React Native project has a web Storybook config here, and --yes doesn't rewrite it", async () => {
     reactNativeApp({
       configDirectory: '.storybook',
       main: "export default { framework: '@storybook/react-vite' }\n",
+      config: { onlyChanged: true },
     });
     const index = await withIndex('chpt_rn_web_config', true);
     try {
@@ -390,6 +391,13 @@ describe("doctor follows the project's own setting when the token tells it", () 
         })
       );
       expect(checks.map((check) => check.title)).toContain('No Storybook found at .rnstorybook');
+
+      // The token may be another project's, so both React Native fixes still ask first.
+      await expect(main(['--skip-update-check', '--fix', '--yes'])).rejects.toMatchObject({
+        exitCode: 1,
+      });
+      expect(readConfig()).toMatchObject({ onlyChanged: true });
+      expect(readConfig().storybookConfigDir).toBeUndefined();
     } finally {
       await index.close();
     }

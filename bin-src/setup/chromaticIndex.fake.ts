@@ -36,9 +36,11 @@ export async function startFakeIndex(
               }
         );
       }
-      // A web project's isReactNativeApp is null, which, like undefined, isn't true.
       if (query === '{ app { features { isReactNativeApp } } }') {
-        return send({ data: { app: { features: { isReactNativeApp } } } });
+        return send({
+          // eslint-disable-next-line unicorn/no-null -- the real index answers null for a web project
+          data: { app: { features: { isReactNativeApp: isReactNativeApp ?? null } } },
+        });
       }
       if (query !== '{ app { id } }') {
         return send({ errors: [{ message: `The fake index doesn't answer ${query}` }] });

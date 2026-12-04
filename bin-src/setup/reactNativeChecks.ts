@@ -113,7 +113,9 @@ const offBranch = (branch?: string, branches?: string) =>
 // Native build needs asks first, so --yes and init never rewrite a web Storybook's config on a
 // wrong guess.
 const askingReactNative = (input: DoctorInput, fix: Fix | undefined, change: string) =>
-  input.projectLookup?.isReactNativeApp
+  // Only when Chromatic and the config here agree. A web config with another project's token
+  // isn't rewritten unasked.
+  input.projectLookup?.isReactNativeApp && input.reactNativeFiles
     ? fix
     : withQuestion(
         fix,
