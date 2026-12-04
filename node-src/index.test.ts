@@ -549,6 +549,90 @@ it('reports each distinct GraphQL error when the index returns several', async (
   expect(message).toContain('GRAPHQL_VALIDATION_FAILED: Other problem');
 });
 
+const forbidden = { ok: false, status: 403, statusText: 'Forbidden', text: async () => '' };
+
+/**
+ * Fail one index request, then run the CLI to completion past the HTTP client's retry backoff.
+ *
+ * @param query The GraphQL operation to fail.
+ * @param response The response to return for it, or undefined to throw an unclassified error.
+ * @param abortController A controller passed as the abort signal, aborted when the request fails.
+ *
+ * @returns The context after the run.
+ */
+async function runWithFailingRequest(
+  query: string,
+  response?: typeof forbidden,
+  abortController?: AbortController
+) {
+  const defaultFetch = fetch.getMockImplementation();
+  if (!defaultFetch) throw new Error('node-fetch is not mocked');
+  fetch.mockImplementation(async (url, init) => {
+    if (!String(init?.body).includes(query)) return defaultFetch(url, init);
+    abortController?.abort();
+    if (!response) throw new Error('Something unexpected');
+    return response as any;
+  });
+  onTestFinished(() => {
+    fetch.mockImplementation(defaultFetch);
+  });
+
+  const ctx = getContext(['--project-token=asdf1234', '--junit-report']);
+  ctx.extraOptions = { experimental_abortSignal: abortController?.signal };
+  const run = { settled: false };
+  const running = runAll(ctx).finally(() => (run.settled = true));
+  while (!run.settled) await vi.advanceTimersByTimeAsync(1000);
+  await running;
+  return ctx;
+}
+
+it.each([
+  {
+    failure: 'an HTTP error status',
+    response: forbidden,
+    exitCode: 201,
+    exitCodeKey: 'FETCH_ERROR',
+  },
+  {
+    failure: 'an unclassified error',
+    response: undefined,
+    exitCode: 255,
+    exitCodeKey: 'UNKNOWN_ERROR',
+  },
+])(
+  'exits $exitCode and prints it in the debug block when the index fails with $failure',
+  async ({ response, exitCode, exitCodeKey }) => {
+    const ctx = await runWithFailingRequest('AnnounceBuildMutation', response);
+
+    expect(ctx.exitCode).toBe(exitCode);
+    const debugBlock = ctx.testLogger.errors.find((message) => message.includes('"exitCode"'));
+    expect(debugBlock).toContain(`"exitCode": ${exitCode}`);
+    expect(debugBlock).toContain(`"exitCodeKey": "${exitCodeKey}"`);
+  }
+);
+
+it('shows the HTTP status when the index fails with one', async () => {
+  const ctx = await runWithFailingRequest('AnnounceBuildMutation', forbidden);
+
+  expect(ctx.testLogger.errors[0]).toContain('Status: 403 Forbidden');
+});
+
+it('keeps the build result when a later index request fails with an HTTP error status', async () => {
+  const ctx = await runWithFailingRequest('ReportQuery', forbidden);
+
+  expect(ctx.exitCode).toBe(1); // BUILD_HAS_CHANGES
+});
+
+it('reports a canceled build when an index request fails with an HTTP error status', async () => {
+  const ctx = await runWithFailingRequest(
+    'AnnounceBuildMutation',
+    forbidden,
+    new AbortController()
+  );
+
+  expect(ctx.exitCode).toBe(6); // BUILD_WAS_CANCELED
+});
+
 describe('with patch builds', () => {
   it('checks out the merge base before gathering git info', async () => {
     const callOrder: string[] = [];

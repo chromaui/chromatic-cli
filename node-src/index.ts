@@ -17,6 +17,7 @@ import {
   getUncommittedHash,
   getUserEmail,
 } from './git/git';
+import { HTTPClientError } from './io/httpClient';
 import checkForUpdates from './lib/checkForUpdates';
 import checkNodeVersion from './lib/checkNodeVersion';
 import checkPackageJson from './lib/checkPackageJson';
@@ -340,7 +341,19 @@ async function runBuild(ctx: Context) {
       ctx.log.debug('Tasks completed');
     } catch (err) {
       Sentry.captureException(err);
-      if (err.code === 'ECONNREFUSED' || err.name === 'StatusCodeError') {
+      // For HTTP status errors, keep a nonzero exit code a step already set and let the abort handler run
+      if (
+        err instanceof HTTPClientError &&
+        !ctx.exitCode &&
+        !ctx.options.experimental_abortSignal?.aborted
+      ) {
+        setExitCode(ctx, exitCodes.FETCH_ERROR);
+        throw rewriteErrorMessage(
+          err,
+          fetchError(ctx, { response: err.response, statusCode: err.response.status })
+        );
+      }
+      if (err.code === 'ECONNREFUSED') {
         setExitCode(ctx, exitCodes.FETCH_ERROR);
         throw rewriteErrorMessage(err, fetchError(ctx, err));
       }
@@ -394,6 +407,10 @@ async function runBuild(ctx: Context) {
       }
     }
   } catch (error) {
+    // Set the fallback before formatting, so the debug block shows the code the process exits with
+    if (!ctx.exitCode) {
+      setExitCode(ctx, exitCodes.UNKNOWN_ERROR);
+    }
     const formattedError = fatalError(ctx, error);
 
     ctx.options.experimental_onTaskError?.(ctx, {
@@ -404,10 +421,6 @@ async function runBuild(ctx: Context) {
     if (!ctx.userError) {
       ctx.log.info('');
       ctx.log.error(formattedError);
-    }
-
-    if (!ctx.exitCode) {
-      setExitCode(ctx, exitCodes.UNKNOWN_ERROR);
     }
   }
 }
