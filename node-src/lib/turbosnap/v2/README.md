@@ -126,12 +126,14 @@ What moves and what it costs:
 
 | Change | Moves | Effect on the first build after upgrading |
 |---|---|---|
-| The shared content-hash or roll-up format | All entries using that format | Full recapture if a config entry moves, otherwise the affected stories |
-| How file paths are named in a roll-up | Any roll-up containing an affected path | Full recapture if any config entry moves, otherwise the affected stories. For `storyFiles` keys, see [the contract above](#story-file-keys-are-a-cross-repo-contract) |
-| Which files land in a `storybookConfigHashes` entry | That entry, for projects with affected inputs | Full recapture |
-| Which files land in a story subtree, or what the skip rule skips | Affected story and/or config entries; a file can move between them | Full recapture if a config entry moves, otherwise the affected stories |
-| Adding, removing, or renaming a `storybookConfigHashes` key | The config map | Full recapture |
+| The shared content-hash or roll-up format | All entries using that format | TurboSnap 1.0 decides the build if a config entry moves, otherwise the affected stories recapture |
+| How file paths are named in a roll-up | Any roll-up containing an affected path | TurboSnap 1.0 decides the build if any config entry moves, otherwise the affected stories recapture. For `storyFiles` keys, see [the contract above](#story-file-keys-are-a-cross-repo-contract) |
+| Which files land in a `storybookConfigHashes` entry | That entry, for projects with affected inputs | TurboSnap 1.0 decides the build |
+| Which files land in a story subtree, or what the skip rule skips | Affected story and/or config entries; a file can move between them | TurboSnap 1.0 decides the build if a config entry moves, otherwise the affected stories recapture |
+| Adding, removing, or renaming a `storybookConfigHashes` key | The config map | TurboSnap 1.0 decides the build |
 | How the debug detail is written to `turbosnap-manifest.json` (format, ordering, which entries it lists) | Nothing | None |
+
+When a config entry moves, no ancestor's configuration matches, so the index bails with `NO_ANCESTOR_CONFIGURATION_MATCH` and TurboSnap 1.0 decides the build. 1.0 skips a build with nothing to test, so the bail repeats until a build captures something.
 
 When making one of these changes:
 

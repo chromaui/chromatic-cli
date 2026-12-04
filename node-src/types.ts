@@ -605,6 +605,8 @@ export type TaskReporter = (update: TaskUpdate) => void;
 export interface Reason {
   // An entry module's reason carries a null moduleName, so treat it as optional.
   moduleName: string | null;
+  // webpack: false when an optimization, such as one `sideEffects` allows, removed this dependency.
+  active?: boolean;
 }
 
 export interface Module {

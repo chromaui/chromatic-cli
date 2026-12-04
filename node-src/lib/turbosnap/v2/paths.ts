@@ -46,7 +46,7 @@ export function canonicalFileNames(module: Module, roots: StatsRoots): FilePath[
  *
  * @returns The canonical importer paths.
  */
-export function canonicalImporters(module: Module, roots: StatsRoots): FilePath[] {
+export function canonicalImporters(module: Pick<Module, 'reasons'>, roots: StatsRoots): FilePath[] {
   return (module.reasons ?? [])
     .map((reason) => reason.moduleName)
     .filter((name): name is FilePath => typeof name === 'string')
