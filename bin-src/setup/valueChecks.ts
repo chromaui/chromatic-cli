@@ -337,8 +337,9 @@ function baseDirectoryChecks(input: DoctorInput): Check[] {
 
 function buildDirectoryChecks(input: DoctorInput): Check[] {
   const { options, packageJson } = input;
-  // An invalid folder is reported with the other Storybook checks.
-  if (!options.storybookBuildDir || input.buildDirectoryError) return [];
+  // An invalid folder is reported with the other Storybook checks, and a React Native build never
+  // runs a Storybook build script.
+  if (!options.storybookBuildDir || input.buildDirectoryError || input.reactNative) return [];
   const scriptName = findBuildScriptName(packageJson?.scripts, options.buildScriptName);
   const canBuild = !!packageJson?.scripts?.[scriptName];
   if (!options.onlyChanged || !canBuild) return [];

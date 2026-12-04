@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import JSON5 from 'json5';
 
 import type { InitialContext } from '../../node-src';
+import { isE2EBuild } from '../../node-src/lib/e2eUtils';
 import { getConfiguration } from '../../node-src/lib/getConfiguration';
 import getEnvironment from '../../node-src/lib/getEnvironment';
 import { findBuildScriptName, getPartialOptions } from '../../node-src/lib/getOptions';
@@ -220,10 +221,6 @@ export async function loadDoctorInput(input: {
   };
 }
 
-// E2E builds upload test archives, even from a React Native package.
-const isE2E = (options: CheckedOptions) =>
-  !!(options.playwright || options.cypress || options.vitest);
-
 /**
  * The chromatic version to add when it isn't a dependency: this CLI's own, unless the package
  * manager's minimum release age refuses it.
@@ -343,6 +340,12 @@ function matchFolder(glob: string, file: string) {
   return undefined;
 }
 
+// E2E builds upload test archives, a build command builds a web Storybook, and a folder with
+// iframe.html is one, even in a package that also has React Native Storybook.
+const webBuildOptions = ({ buildCommand, storybookBuildDir }: CheckedOptions) =>
+  !!buildCommand ||
+  (!!storybookBuildDir && existsSync(path.resolve(storybookBuildDir, 'iframe.html')));
+
 /**
  * Resolves Storybook's paths with the build's own functions, from the process's directory as in a
  * build: the config directory as getStorybookMetadata finds it, whether it's a React Native
@@ -381,7 +384,10 @@ async function resolveStorybook({
     getStorybookProjectRoot({ storybookBaseDir: options.storybookBaseDir, gitRootPath: gitRoot }),
     configDir
   );
-  const reactNative = !isE2E(options) && isReactNativeStorybook(cwd, webConfigDirectory);
+  const reactNative =
+    !isE2EBuild(options) &&
+    !webBuildOptions(options) &&
+    isReactNativeStorybook(cwd, webConfigDirectory);
   if (reactNative) return { reactNative, ...(await reactNativeDetails(deps)) };
   const buildDirectory = options.storybookBuildDir;
   return {

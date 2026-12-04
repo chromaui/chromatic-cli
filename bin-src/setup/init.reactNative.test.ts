@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -255,6 +255,23 @@ describe('init finds a React Native Storybook', () => {
       expect(projectAt('.')).toMatchObject({ reactNative: false, evidence: `${folder}/main.ts` });
     }
   );
+
+  it("applies only the fixes a React Native build needs, after it's written the setup", async () => {
+    write('.rnstorybook/main.ts', 'export default {}\n');
+    write(
+      'package.json',
+      JSON.stringify({ name: 'app', devDependencies: { '@storybook/react-native': '^9.1.0' } })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await expect(main(['--skip-install'])).resolves.toBeUndefined();
+    const packageJson = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+    expect(packageJson.scripts).toEqual({ chromatic: 'chromatic' });
+    const config = JSON.parse(readFileSync(path.join(root, 'chromatic.config.json'), 'utf8'));
+    expect(config.onlyChanged).toBeUndefined();
+  });
 
   it('with the version of @storybook/react-native, not storybook', async () => {
     write('.rnstorybook/main.ts', 'export default {}\n');
