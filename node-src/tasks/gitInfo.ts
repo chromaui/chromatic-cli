@@ -59,6 +59,7 @@ export interface GitInfoInput {
   skip: boolean | string;
   ignoreLastBuildOnBranch?: string;
   onlyChanged: boolean | string;
+  noOnlyChanged?: string;
   // Whether onlyChanged is on only because the user left it unset.
   turboSnapByDefault: boolean;
   externals?: string[];
@@ -155,6 +156,7 @@ export async function gatherGitInfo(
     skip,
     ignoreLastBuildOnBranch,
     onlyChanged,
+    noOnlyChanged,
     turboSnapByDefault,
     externals,
     untraced,
@@ -320,9 +322,11 @@ export async function gatherGitInfo(
     }
   }
 
-  const turboSnap: TurboSnap | undefined = git.matchesBranch(onlyChanged)
-    ? { ...(turboSnapByDefault && { byDefault: true }) }
-    : undefined;
+  // Match noOnlyChanged and invert the result; negating the glob text misreads some globs.
+  const turboSnap: TurboSnap | undefined =
+    git.matchesBranch(onlyChanged) && !(noOnlyChanged && git.matchesBranch(noOnlyChanged))
+      ? { ...(turboSnapByDefault && { byDefault: true }) }
+      : undefined;
   let build: BaselineBuild | undefined;
 
   // Retrieve a list of changed file paths since the actual baseline commit(s), which will be used
@@ -482,6 +486,7 @@ export const extractGitInfoInput = (ctx: Context): GitInfoInput => ({
     ctx.options.onlyChanged === undefined && ctx.env.CHROMATIC_TURBOSNAP_DISABLE_HASHES
       ? false
       : resolveOnlyChanged(ctx.options),
+  noOnlyChanged: ctx.options.noOnlyChanged,
   turboSnapByDefault: ctx.options.onlyChanged === undefined,
   externals: ctx.options.externals,
   untraced: ctx.options.untraced,

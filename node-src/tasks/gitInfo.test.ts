@@ -7,7 +7,10 @@ import { getChangedFilesWithReplacement as getChangedFilesWithReplacementUnmocke
 import * as getCommitInfo from '../git/getCommitAndBranch';
 import { getParentCommits as getParentCommitsUnmocked } from '../git/getParentCommits';
 import * as git from '../git/git';
+import getEnvironment from '../lib/getEnvironment';
 import { getHasRouter as getHasRouterUnmocked } from '../lib/getHasRouter';
+import getOptions from '../lib/getOptions';
+import parseArguments from '../lib/parseArguments';
 import TestLogger from '../lib/testLogger';
 import {
   AncestorMissingError,
@@ -180,6 +183,59 @@ describe('gatherGitInfo', () => {
     expectKind(explicit, 'continue');
     expect(byDefault.output.turboSnap).toMatchObject({ byDefault: true });
     expect(explicit.output.turboSnap?.byDefault).toBeUndefined();
+  });
+
+  it.each([
+    ['{release/**,hotfix/*}', 'release/1.2/rc', false],
+    ['{release/**,hotfix/*}', 'hotfix/a', false],
+    ['{release/**,hotfix/*}', 'main', true],
+    ['@(main|develop)', 'develop', false],
+    ['@(main|develop)', 'feature/main', true],
+    ['+(a|b)', 'aab', false],
+    ['+(a|b)', 'c', true],
+    ['!main', 'main', true],
+    ['!main', 'feature/a', false],
+    ['!(main|develop)', 'main', true],
+    ['!(main|develop)', 'feature/a', false],
+    ['release-[0-9]*', 'release-1', false],
+    ['release-[0-9]*', 'release-x', true],
+    ['**/wip', 'wip', false],
+    ['**/wip', 'a/wip/b', true],
+    ['release/**', 'release', false],
+    ['release/**', 'main', true],
+    ['{release/{1,2}.*,hotfix/@(a|b)}', 'release/1.0', false],
+    ['{release/{1,2}.*,hotfix/@(a|b)}', 'release/3.0', true],
+    ['{release/{1,2}.*,hotfix/@(a|b)}', 'hotfix/b', false],
+  ])(
+    'with noOnlyChanged %s on branch %s, turns TurboSnap on: %s, the opposite of onlyChanged',
+    async (glob, branch, on) => {
+      getCommitAndBranch.mockResolvedValue({ ...commitInfo, branch });
+
+      const off = await gatherGitInfo(
+        buildDeps(),
+        buildInput({ onlyChanged: true, noOnlyChanged: glob })
+      );
+      const only = await gatherGitInfo(buildDeps(), buildInput({ onlyChanged: glob }));
+
+      expectKind(off, 'continue');
+      expectKind(only, 'continue');
+      expect(!!off.output.turboSnap).toBe(on);
+      expect(!!only.output.turboSnap).toBe(!on);
+    }
+  );
+
+  it.each([
+    ['feature/a', true],
+    ['feature/legacy-x', false],
+    ['main', false],
+  ])('combines onlyChanged and noOnlyChanged globs on %s', async (branch, on) => {
+    getCommitAndBranch.mockResolvedValue({ ...commitInfo, branch });
+    const result = await gatherGitInfo(
+      buildDeps(),
+      buildInput({ onlyChanged: 'feature/**', noOnlyChanged: 'feature/legacy-*' })
+    );
+    expectKind(result, 'continue');
+    expect(!!result.output.turboSnap).toBe(on);
   });
 
   it('sets changedFiles on a branch name containing a slash', async () => {
@@ -593,6 +649,18 @@ describe('extractGitInfoInput', () => {
     const input = extractGitInfoInput({ runtime: {}, env: {}, options } as any);
 
     expect(input).toMatchObject({ onlyChanged, turboSnapByDefault });
+  });
+
+  it('passes the branch glob from --no-only-changed', () => {
+    const options = getOptions({
+      env: getEnvironment(),
+      log: new TestLogger(),
+      packageJson: { scripts: { 'build-storybook': 'build-storybook' } },
+      ...parseArguments(['--project-token', 'token', '--no-only-changed', 'release/**']),
+    } as any);
+    const input = extractGitInfoInput({ runtime: {}, env: {}, options } as any);
+
+    expect(input).toMatchObject({ onlyChanged: true, noOnlyChanged: 'release/**' });
   });
 
   it.each([
