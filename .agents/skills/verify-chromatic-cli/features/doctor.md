@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `doc-help` prints doctor's own help for `-h` or `--help` anywhere in the arguments, not the package description.
+- `doc-help` prints doctor's own help for `-h` or `--help` anywhere before `--`, not the package description.
 - `doc-no-project` stops in a folder with no Storybook, no Vitest, Playwright or Cypress config and no Chromatic setup, points to `init`, writes nothing, and exits `2`.
 - `doc-config-file` fails a check, rather than stopping with `ENOTDIR`, when the build script's `-c` names a file, relative or absolute.
 - `doc-config-dir-file` fails `storybookConfigDir` once, with the option values, when it names a file.
@@ -85,7 +85,7 @@ Preconditions:
 - `doc-release-age` needs the npm registry, and its pnpm variant needs `pnpm` on `PATH`. Preparing the `doc-preview*` fixture needs the registry too.
 - The `doc-ver-*`, `doc-apply-major*`, `doc-apply-patch*`, `doc-apply-update*`, `doc-apply-conflict*` and `doc-apply-alias-minor` journeys need the npm registry and their own copy, `G=$($S e2e-fixture react-vite ver | tail -1)`, an npm project with TurboSnap off. Set `L=$(npm view chromatic version)`, the latest release.
 - The `doc-unseen*` and `doc-apply-unseen` journeys need a monorepo Storybook that builds. Prepare one with `M=$($S e2e-fixture monorepo-npm unseen | tail -1)`, which needs the npm registry.
-- The `doc-pid-*` journeys marked live (`doc-pid-add`, `doc-pid-apply*`, `doc-pid-yes`, `doc-pid-match` and `doc-pid-other*`) need the index and a real token. Every other journey runs offline. Where package.json lists `chromatic`, the Project section adds a line about the installed version. It's an info line, not counted, when chromatic isn't installed, the lookup fails or is skipped, or it's minor or patch versions behind; it counts as passed at the latest release, and as a warning a major version behind.
+- The `doc-pid-*` journeys marked live (`doc-pid-add`, `doc-pid-apply*`, `doc-pid-yes`, `doc-pid-match` and `doc-pid-other*`) need the index and a real token. No other journey needs the index; the registry needs are listed above. Where package.json lists `chromatic`, the Project section adds a line about the installed version. It's an info line, not counted, when chromatic isn't installed, the lookup fails or is skipped, or it's minor or patch versions behind; it counts as passed at the latest release, and as a warning a major version behind.
 - Each journey that commits does so in `$FIXTURE` or in a new git repository under `$WORK`, never in the checkout.
 
 - **Help.** Run `$S fixture`, then `$S run doc-help --cwd "$FIXTURE" -- doctor --help`. Exit code `0`. The first line is `Check your Chromatic setup without starting a Chromatic build`, followed by `$ chromatic doctor [--fix] [--apply <id>] [options]` and the `--project`, `--fix`, `--yes` and `--apply` options. `--apply` ends `With --apply but not --yes, doctor applies no other fixes.` `doctor --fix -h` (label `doc-help-h`) prints the same help, exits `0`, and changes nothing: `-h` or `--help` anywhere before `--` means help.
