@@ -13,7 +13,7 @@ yarn fixture monorepo-yarn [destination]  # copy, git init, install
 
 `yarn fixture` copies the fixture out of this repository, commits it to a fresh git repository and installs it with the fixture's package manager and committed lockfile. The destination defaults to a new temporary directory.
 
-The Yarn fixtures install through Corepack, which Node 22 and 24 bundle. On Node 25 and later, install it first with `npm install -g corepack`. The pnpm fixture runs pnpm through `npx`, so it needs nothing extra.
+The Yarn fixtures install through Corepack, which Node 22 and 24 bundle. On Node 25 and later, install it first with `npm install -g corepack`. The pnpm and Bun fixtures run the version their `packageManager` pins through `npx`, so they need nothing extra.
 
 Each fixture needs its own git history. If you ran the CLI inside this repository, TurboSnap would diff the CLI's own commits.
 
@@ -53,6 +53,7 @@ Every fixture except `react-vitest` is a React and TypeScript Storybook. Its `pa
 | `monorepo-yarn`         | Yarn 4 workspaces (`node-modules` linker) | Vite      | `packages/ui` |
 | `monorepo-yarn-pnp`     | Yarn 4 workspaces (Plug'n'Play)           | Vite      | `packages/ui` |
 | `monorepo-pnpm`         | pnpm 12 workspace                         | Vite      | `packages/ui` |
+| `monorepo-bun`          | Bun 1.4 workspaces (`bun.lock`)           | Vite      | `packages/ui` |
 | `react-vitest`          | npm                                       | Vitest browser mode | `@chromatic-com/vitest` (none in the project) |
 
 Every monorepo has the same three packages:
@@ -62,6 +63,8 @@ Every monorepo has the same three packages:
 | `@myorg/ui`      | The Storybook. `Button` imports `capitalize` from `@myorg/shared`. |
 | `@myorg/shared`  | One exported function, no dependencies.                            |
 | `@myorg/backend` | One file, no dependencies. Nothing imports it.                     |
+
+`monorepo-bun` isn't in the `e2e-fixtures` matrix yet, so the merge queue doesn't run it; run `e2e/checkPackedCli.sh monorepo-bun` yourself (see [In CI](#in-ci)). Its `bun.lock` is Bun's text lockfile, which TurboSnap 1.0 can't read yet (CAP-5027).
 
 npm and Yarn 1 have no `workspace:` protocol, so their `ui` depends on `@myorg/shared` by version (`0.0.1`).
 
