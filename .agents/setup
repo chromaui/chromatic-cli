@@ -26,6 +26,12 @@ echo '==> Enabling the pinned package manager'
 time timeout 30s corepack enable
 time timeout 120s corepack install
 
+# The Bun fixture's packageManager pins Bun, so a CLI drive that runs `bun` itself, such as an
+# install doctor starts, gets the version the fixture's lockfile was written with.
+bun_version="$(jq -r '.packageManager | ltrimstr("bun@")' e2e/fixtures/monorepo-bun/package.json)"
+echo "==> Installing Bun $bun_version"
+time timeout 120s "$mise_bin" install --yes "bun@$bun_version"
+
 # Amp reloads PATH after setup. Expose mise's selected tools on that standard
 # PATH so they also work without shell activation or a repository working directory.
 wrapper="$(mktemp)"
@@ -35,6 +41,9 @@ for binary in node npm npx corepack yarn yarnpkg; do
   printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$("$mise_bin" which "$binary")" > "$wrapper"
   install -m 0755 "$wrapper" "/usr/local/bin/$binary"
 done
+# Bun isn't in .tool-versions, so name its version; this replaces any Bun the base image ships.
+printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$("$mise_bin" where "bun@$bun_version")/bin/bun" > "$wrapper"
+install -m 0755 "$wrapper" /usr/local/bin/bun
 rm -f -- "$wrapper"
 trap - EXIT
 
@@ -44,3 +53,4 @@ time CI=1 timeout 600s yarn install --immutable
 echo '==> Installed toolchain'
 node --version
 yarn --version
+bun --version

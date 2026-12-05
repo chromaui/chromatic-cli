@@ -52,6 +52,11 @@ case "$fixture" in
     install=("${pnpm[@]}" --filter @myorg/ui add --save-dev "$tgz")
     cli=("${pnpm[@]}" exec chromatic)
     ;;
+  monorepo-bun)
+    bun=(npx --yes "bun@$(jq -r '.packageManager | ltrimstr("bun@")' "$project/package.json")")
+    install=("${bun[@]}" add --dev --cwd packages/ui "$tgz")
+    cli=("${bun[@]}" run chromatic)
+    ;;
   monorepo-yarn | monorepo-yarn-pnp)
     install=(corepack yarn workspace @myorg/ui add --dev "chromatic@file:$tgz")
     cli=(corepack yarn chromatic)

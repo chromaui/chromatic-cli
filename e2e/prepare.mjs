@@ -92,6 +92,9 @@ function installCommand(packageManager) {
     case 'pnpm':
       // Corepack can't launch pnpm 12, which ships as a native binary.
       return ['npx', '--yes', `pnpm@${version}`, 'install', '--frozen-lockfile'];
+    case 'bun':
+      // The `bun` npm package brings the pinned binary, so no Bun needs to be installed first.
+      return ['npx', '--yes', `bun@${version}`, 'install', '--frozen-lockfile'];
     default:
       return ['npm', 'ci'];
   }
