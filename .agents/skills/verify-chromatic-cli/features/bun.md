@@ -4,7 +4,7 @@ Bun is best-effort in the CLI: users run it in Bun workspaces with a text `bun.l
 
 ## Sub-features
 
-- `bun-packed` runs `e2e/checkPackedCli.sh monorepo-bun`, the same checks the merge queue runs on the other fixtures: an invalid token, a first build, TurboSnap 2.0 and 1.0 builds, `trace` and `turbosnap-manifest`.
+- `bun-packed` runs `e2e/checkPackedCli.sh monorepo-bun`, the same checks the merge queue runs on every fixture: an invalid token, a first build, TurboSnap 2.0 and 1.0 builds, `trace` and `turbosnap-manifest`.
 - `bun-ts-package-change` builds with TurboSnap 1.0 after a workspace that the Storybook doesn't load adds a dependency. Today it bails with `changedPackageFiles` (CAP-5027); `monorepo-yarn` with the same change traces it and captures nothing.
 - `bun-doctor-update` applies `chromatic.update` with `doctor --apply` in a single-package Bun project. Today it installs with npm and leaves `bun.lock` behind `package.json` (CAP-5972).
 - `bun-doctor-update-mono` applies the same fix in the monorepo's `packages/ui`. Today npm fails on `workspace:*` and `bun.lock` is stale too (CAP-5972).
@@ -49,4 +49,3 @@ Journeys (`C=()` when you aren't comparing):
 - A build in `packages/ui` builds the Storybook with `npm run build-storybook` (see `Running build command` in `--log-file`), not `bun run`. That works because npm reads the same scripts, so it doesn't change these journeys.
 - Doctor doesn't know Bun: with no `package-lock.json`, `yarn.lock` or pnpm file, it treats the project as npm. Every journey that applies a fix which installs leaves a `package-lock.json`; restore with `git -C "$F" clean -fdq && git -C "$F" checkout .` and reinstall with `"${B[@]}" install --frozen-lockfile`.
 - `e2e-fixture monorepo-bun` installs with `--frozen-lockfile`. To change the fixture's dependencies, prepare a copy first, change its `package.json` there, install with `"${B[@]}" install`, and copy `package.json` and `bun.lock` back, as `e2e/README.md` says for every fixture.
-- `monorepo-bun` isn't in the `e2e-fixtures` CI matrix, so nothing in CI runs `bun-packed`. Run it yourself for any change to how the CLI installs, builds or reads lockfiles.

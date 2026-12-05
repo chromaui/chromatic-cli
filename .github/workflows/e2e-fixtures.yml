@@ -44,6 +44,7 @@ jobs:
           - react-vitest
           - monorepo-npm
           - monorepo-pnpm
+          - monorepo-bun
           - monorepo-yarn
           - monorepo-yarn-pnp
           - monorepo-yarn-classic
