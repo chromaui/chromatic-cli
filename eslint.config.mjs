@@ -313,6 +313,31 @@ export default [
       ],
     },
   },
+  // TurboSnap 2.0 reads and writes project files through ProjectFiles, so tests can use the fake
+  // and the rules about what the project means live in one place.
+  {
+    files: ['node-src/lib/turbosnap/v2/**/*.ts'],
+    ignores: [
+      'node-src/lib/turbosnap/v2/projectFiles.ts',
+      'node-src/lib/turbosnap/v2/**/*.test.ts',
+      'node-src/lib/turbosnap/v2/__fixtures__/**',
+    ],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: ['fs', 'node:fs', 'fs/promises', 'node:fs/promises', 'fs-extra', 'jsonfile'].map(
+            (name) => ({
+              name,
+              allowTypeImports: true,
+              message:
+                'Read and write files through the ProjectFiles passed in (node-src/lib/turbosnap/v2/projectFiles.ts). Add a method there if it lacks one, and to projectFiles.fake.ts for tests.',
+            })
+          ),
+        },
+      ],
+    },
+  },
   // exceptions for test files and support
   {
     files: ['**/*.test.*'],
