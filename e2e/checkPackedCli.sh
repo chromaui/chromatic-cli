@@ -53,7 +53,7 @@ case "$fixture" in
     cli=("${pnpm[@]}" exec chromatic)
     ;;
   monorepo-bun)
-    bun=(npx --yes "bun@$(jq -r '.packageManager | ltrimstr("bun@")' "$project/package.json")")
+    bun=(npx --yes "bun@$(jq -r '.packageManager | ltrimstr("bun@") | split("+")[0]' "$project/package.json")")
     install=("${bun[@]}" add --dev --cwd packages/ui "$tgz")
     cli=("${bun[@]}" run chromatic)
     ;;
