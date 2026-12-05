@@ -63,7 +63,7 @@ inputs:
     description: 'Custom prefix for log messages (default: current timestamp)'
     required: false
   onlyChanged:
-    description: 'Enables TurboSnap: Only run stories potentially affected by files changed since the baseline build'
+    description: 'TurboSnap, on by default: Only run stories potentially affected by files changed since the baseline build. Set to false to turn it off, or to a branch glob to run it only on matching branches. Off by default for Vitest, Playwright and Cypress, with onlyStoryFiles, onlyStoryNames or buildCommand, and when CHROMATIC_TURBOSNAP_DISABLE_HASHES is true'
     required: false
   onlyStoryNames:
     description: 'Only run a single story or a subset of stories by their name'
@@ -114,7 +114,7 @@ inputs:
     description: 'Disregard these files and their dependencies when tracing dependent stories for TurboSnap'
     required: false
   uploadMetadata:
-    description: 'Upload Chromatic metadata files as part of the published Storybook. Defaults to enabled when TurboSnap is requested.'
+    description: 'Upload Chromatic metadata files as part of the published Storybook. Defaults to enabled when TurboSnap is on.'
     required: false
   vitest:
     description: 'Run build against `@chromatic-com/vitest` test archives'

@@ -12,6 +12,29 @@ import { meowImportMeta } from './meowImportMeta';
  * @returns An object containing the parsed arguments.
  */
 export default function parseArguments(argv: string[]) {
+  // Read `--no-only-changed <branch>` like `--no-only-changed=<branch>`; meow would otherwise turn
+  // TurboSnap off everywhere and drop the branch.
+  const args: string[] = [];
+  for (const argument of argv) {
+    const previous = args.at(-1);
+    if (previous === '--no-only-changed' && !argument.startsWith('-')) {
+      args[args.length - 1] = `${previous}=${argument}`;
+    } else {
+      args.push(argument);
+    }
+  }
+  // meow keeps the bare flag and the branch form apart, so a mix of the two would pass unnoticed.
+  // Arguments after `--` are positional, not flags.
+  const end = args.includes('--') ? args.indexOf('--') : args.length;
+  const offFlags = args
+    .slice(0, end)
+    .filter(
+      (argument) => argument === '--no-only-changed' || argument.startsWith('--no-only-changed=')
+    );
+  if (offFlags.length > 1) {
+    throw new Error('The flag --no-only-changed can only be set once.');
+  }
+
   const { input, flags, help } = meow(
     `
     Chromatic CLI
@@ -36,17 +59,17 @@ export default function parseArguments(argv: string[]) {
       --config-file, -c <path>                  Path to a configuration file containing the options listed in JSON format. Uses "chromatic.config.json" by default.
       --exit-once-uploaded [branch]             Exit with 0 once the built version has been published to Chromatic. Only for [branch], if specified. Globs are supported via picomatch.
       --exit-zero-on-changes [branch]           If all tests render successfully but visual changes are found, exit with code 0 rather than the usual exit code 1. Only for [branch], if specified. Globs are supported via picomatch.
-      --externals <filepath>                    Disable TurboSnap when any of these files have changed since the baseline build. Globs are supported via picomatch. This flag can be specified multiple times. Requires --only-changed.
+      --externals <filepath>                    Disable TurboSnap when any of these files have changed since the baseline build. Globs are supported via picomatch. This flag can be specified multiple times. Not with --no-only-changed unless it names a branch.
       --ignore-last-build-on-branch <branch>    Do not use the last build on this branch as a baseline if it is no longer in history (i.e. branch was rebased). Globs are supported via picomatch.
-      --only-changed [branch]                   Enables TurboSnap: Only run stories potentially affected by files changed since the baseline build. Only for [branch], if specified. Globs are supported via picomatch. For all other snapshots, TurboSnap will copy the baselines from the previous commit.
+      --only-changed [branch]                   TurboSnap, on by default: Only run stories potentially affected by files changed since the baseline build. Only for [branch], if specified. Globs are supported via picomatch. For all other snapshots, TurboSnap will copy the baselines from the previous commit. Turn it off with --no-only-changed, or only for [branch] with --no-only-changed <branch>. Off by default with --vitest, --playwright, --cypress, --only-story-files, --only-story-names or --build-command, and when CHROMATIC_TURBOSNAP_DISABLE_HASHES is true.
       --only-story-files <filepath>             Only run a single story or a subset of stories by their filename(s). Specify the full path to the story file relative to the root of your Storybook project. Globs are supported via picomatch. This flag can be specified multiple times.
       --only-story-names <storypath>            Only run a single story or a subset of stories. Story paths typically look like "Path/To/Story". Globs are supported via picomatch. This flag can be specified multiple times.
       --patch-build <headbranch...basebranch>   Create a patch build to fix a missing PR comparison.
       --repository-slug <slug>                  Override the repository slug. Only meant to be used for unsupported CI integrations and fixing cross-fork PR comparisons. Format: <ownerName>/<repoName>.
       --skip [branch]                           Skip Chromatic tests, but mark the commit as passing. Avoids blocking PRs due to required merge checks. Only for [branch], if specified. Globs are supported via picomatch.
-      --storybook-base-dir <dirname>            Relative path from repository root to Storybook project root. Use with --only-changed and --storybook-build-dir when running Chromatic from a different directory than your Storybook.
-      --storybook-config-dir <dirname>          Relative path from where you run Chromatic to your Storybook config directory ('.storybook'). Use with --only-changed and --storybook-build-dir when using a custom --config-dir (-c) flag for Storybook. [.storybook]
-      --untraced <filepath>                     Disregard these files and their dependencies when tracing dependent stories for TurboSnap. Globs are supported via picomatch. This flag can be specified multiple times. Requires --only-changed.
+      --storybook-base-dir <dirname>            Relative path from repository root to Storybook project root. Use with --storybook-build-dir when running Chromatic from a different directory than your Storybook.
+      --storybook-config-dir <dirname>          Relative path from where you run Chromatic to your Storybook config directory ('.storybook'). Use with --storybook-build-dir when using a custom --config-dir (-c) flag for Storybook. [.storybook]
+      --untraced <filepath>                     Disregard these files and their dependencies when tracing dependent stories for TurboSnap. Globs are supported via picomatch. This flag can be specified multiple times. Not with --no-only-changed unless it names a branch.
       --zip                                     Publish your Storybook to Chromatic as a single zip file instead of individual content files.
       --skip-update-check                       Skip checking for available Chromatic package update.
 
@@ -63,7 +86,7 @@ export default function parseArguments(argv: string[]) {
       --no-file-hashing                Disable file hashing. This will cause all files to be uploaded on every build.
       --no-interactive                 Don't ask interactive questions about your setup and don't overwrite output. Always true in non-TTY environments.
       --storybook-log-file [filepath]  Write Storybook build output to a file. Disable via --no-storybook-log-file. [storybook-build.log]
-      --trace-changed [mode]           Print dependency trace for changed files to potentially affected story files. Set to "expanded" to list individual modules. Requires --only-changed.
+      --trace-changed [mode]           Print dependency trace for changed files to potentially affected story files. Set to "expanded" to list individual modules. Not with --no-only-changed unless it names a branch.
       --upload-metadata                Upload Chromatic metadata files as part of the published Storybook. Includes diagnostics and log files, among others. This option enables --diagnostics-file, --log-file and --storybook-log-file, unless explicitly disabled via the 'no-' prefix. Defaults to enabled when running with TurboSnap.
 
     Deprecated options
@@ -71,7 +94,7 @@ export default function parseArguments(argv: string[]) {
     `,
     {
       importMeta: meowImportMeta,
-      argv,
+      argv: args,
       booleanDefault: undefined,
       description: false,
 
@@ -100,6 +123,7 @@ export default function parseArguments(argv: string[]) {
         externals: { type: 'string', isMultiple: true },
         ignoreLastBuildOnBranch: { type: 'string' },
         onlyChanged: { type: 'string' },
+        noOnlyChanged: { type: 'string' },
         onlyStoryFiles: { type: 'string', isMultiple: true },
         onlyStoryNames: { type: 'string', isMultiple: true },
         patchBuild: { type: 'string' },
