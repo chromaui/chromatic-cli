@@ -405,7 +405,7 @@ const config = () =>
 describe("init writes the project token's project ID", () => {
   const id = '6af754c5146235893e94bea3';
 
-  async function initApp(project: { readsId?: boolean } = {}, appId = id) {
+  async function initApp(project: { readsId?: boolean } = {}, appId = id, argv: string[] = []) {
     write('packages/app/.storybook/main.ts', 'export default {}\n');
     write(
       'packages/app/package.json',
@@ -413,10 +413,11 @@ describe("init writes the project token's project ID", () => {
     );
     commit();
     process.chdir(root);
-    const index = await startFakeIndex({ chpt_test: appId }, project);
+    const other = '0123456789abcdef01234567';
+    const index = await startFakeIndex({ chpt_test: appId, chpt_other: other }, project);
     vi.stubEnv('CHROMATIC_INDEX_URL', index.url);
     try {
-      await main(['--yes', '--skip-install', '--project', 'packages/app']);
+      await main(['--yes', '--skip-install', '--project', 'packages/app', ...argv]);
     } finally {
       await index.close();
     }
@@ -426,6 +427,15 @@ describe("init writes the project token's project ID", () => {
     await initApp();
 
     expect(config().projectId).toBe(`Project:${id}`);
+  });
+
+  it('and checks it against the token init used, not another one in the environment', async () => {
+    vi.stubEnv('CHROMATIC_PROJECT_TOKEN', 'chpt_other');
+    await initApp({}, id, ['--project-token', 'chpt_test']);
+
+    expect(config().projectId).toBe(`Project:${id}`);
+    const shown = vi.mocked(clack.note).mock.calls.map(([text]) => String(text));
+    expect(shown.join('\n')).not.toContain("another project's");
   });
 
   it("and skips it, without failing, when Chromatic won't tell a project token its project", async () => {
