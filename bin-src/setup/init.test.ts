@@ -438,6 +438,15 @@ describe("init writes the project token's project ID", () => {
     expect(shown.join('\n')).not.toContain("another project's");
   });
 
+  it('but still warns when the token it used is set only for this run', async () => {
+    vi.stubEnv('CHROMATIC_PROJECT_TOKEN', undefined);
+    await initApp({}, id, ['--project-token', 'chpt_test']);
+
+    expect(config().projectId).toBe(`Project:${id}`);
+    const shown = vi.mocked(clack.note).mock.calls.map(([text]) => String(text));
+    expect(shown.join('\n')).toContain('No project token in this environment');
+  });
+
   it('and still offers to move a token in the config file to .env', async () => {
     write('packages/app/chromatic.config.json', '{ "projectToken": "chpt_test" }\n');
 

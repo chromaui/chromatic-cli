@@ -32,9 +32,10 @@ import { SubcommandFailure } from './subcommandFailure';
  *
  * @param cwd Directory Chromatic runs from.
  * @param argv Arguments for the main command's parser; flags win over the config file.
- * @param projectToken The token to check with, in place of the one the options name, such as the
- * one init used. Not a flag, so config fixes that a flag would block, such as moving a token out of
- * the config file, are still offered.
+ * @param projectToken The token whose project to check projectId against, in place of the one the
+ * options name, such as the one init used. Not a flag, so config fixes that a flag would block, such
+ * as moving a token out of the config file, are still offered, and not an option, so a token set only
+ * for this run still shows as missing for later builds.
  *
  * @returns The check results.
  */
@@ -57,10 +58,10 @@ export async function collectChecks(cwd: string, argv: string[] = [], projectTok
     // Like a build, read a Yarn Plug'n'Play project's packages through its runtime.
     allowPnpRuntime();
     doctorInput.cliVersions = await readCliVersions(doctorInput);
-    // A config or options error leaves no options, so no token to look up.
-    if (projectToken && !configError && !optionsError)
-      doctorInput.options.projectToken = projectToken;
-    const token = doctorInput.options.projectToken;
+    // A config or options error leaves no options, so no token to look up. The override is only
+    // looked up: whether later builds have a token is still the options' call.
+    const token =
+      (!configError && !optionsError && projectToken) || doctorInput.options.projectToken;
     doctorInput.projectLookup = token ? await lookUpToken(token) : undefined;
     const checks = runChecks(doctorInput, configError, optionsError);
     if (configError || optionsError) return checks;
