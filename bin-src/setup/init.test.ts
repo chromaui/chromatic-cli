@@ -438,6 +438,15 @@ describe("init writes the project token's project ID", () => {
     expect(shown.join('\n')).not.toContain("another project's");
   });
 
+  it('and still offers to move a token in the config file to .env', async () => {
+    write('packages/app/chromatic.config.json', '{ "projectToken": "chpt_test" }\n');
+
+    await initApp();
+
+    const warned = vi.mocked(clack.log.warn).mock.calls.map(([text]) => String(text));
+    expect(warned).toContainEqual(expect.stringContaining('--apply projectToken.moveToEnv'));
+  });
+
   it("and skips it, without failing, when Chromatic won't tell a project token its project", async () => {
     await initApp({ readsId: false });
 
