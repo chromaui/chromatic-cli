@@ -14,8 +14,19 @@ vi.mock('@clack/prompts', async (importOriginal) => {
   return {
     ...original,
     confirm: vi.fn(),
+    note: vi.fn(),
     log: { ...original.log, error: vi.fn(), info: vi.fn(), success: vi.fn(), warn: vi.fn() },
   };
+});
+
+// The registry, as doctor's update check reads it: a release a year old, past any release-age gate.
+vi.mock('../../node-src/lib/checkForUpdates', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../node-src/lib/checkForUpdates')>();
+  const published = {
+    '18.10.0': '2025-01-01T00:00:00.000Z',
+    '18.12.0': '2025-01-01T00:00:00.000Z',
+  };
+  return { ...original, fetchReleases: async () => ({ latest: '18.12.0', published }) };
 });
 
 let root: string;
@@ -234,6 +245,37 @@ describe('init without a terminal', () => {
     // TurboSnap's fix asks how CI uploads Storybook, so it waits for a terminal.
     expect(JSON.parse(config).onlyChanged).toBeUndefined();
   });
+
+  it("runs doctor's update check, but with --skip-install doesn't update chromatic", async () => {
+    write('packages/app/.storybook/main.ts', 'export default {}\n');
+    write(
+      'packages/app/package.json',
+      JSON.stringify({
+        name: 'app',
+        scripts: { 'build-storybook': 'storybook build' },
+        devDependencies: { chromatic: '^18.10.0' },
+      })
+    );
+    write(
+      'packages/app/node_modules/chromatic/package.json',
+      JSON.stringify({ name: 'chromatic', version: '18.10.0' })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await main(['--project', 'packages/app', '--framework', 'storybook', '--skip-install']);
+
+    const shown = vi.mocked(clack.note).mock.calls.map(([text]) => String(text));
+    // From the registry's latest release, so only a run that looked it up says how far behind.
+    expect(shown).toContainEqual(
+      expect.stringContaining('chromatic 18.10.0 is installed, 2 minor versions behind')
+    );
+    const packageJson = JSON.parse(
+      readFileSync(path.join(root, 'packages/app/package.json'), 'utf8')
+    );
+    expect(packageJson.devDependencies.chromatic).toBe('^18.10.0');
+  });
 });
 
 describe('init in a terminal', () => {
@@ -363,7 +405,7 @@ const config = () =>
 describe("init writes the project token's project ID", () => {
   const id = '6af754c5146235893e94bea3';
 
-  async function initApp(project: { readsId?: boolean } = {}, appId = id) {
+  async function initApp(project: { readsId?: boolean } = {}, appId = id, argv: string[] = []) {
     write('packages/app/.storybook/main.ts', 'export default {}\n');
     write(
       'packages/app/package.json',
@@ -371,10 +413,11 @@ describe("init writes the project token's project ID", () => {
     );
     commit();
     process.chdir(root);
-    const index = await startFakeIndex({ chpt_test: appId }, project);
+    const other = '0123456789abcdef01234567';
+    const index = await startFakeIndex({ chpt_test: appId, chpt_other: other }, project);
     vi.stubEnv('CHROMATIC_INDEX_URL', index.url);
     try {
-      await main(['--yes', '--skip-install', '--project', 'packages/app']);
+      await main(['--yes', '--skip-install', '--project', 'packages/app', ...argv]);
     } finally {
       await index.close();
     }
@@ -384,6 +427,33 @@ describe("init writes the project token's project ID", () => {
     await initApp();
 
     expect(config().projectId).toBe(`Project:${id}`);
+  });
+
+  it('and checks it against the token init used, not another one in the environment', async () => {
+    vi.stubEnv('CHROMATIC_PROJECT_TOKEN', 'chpt_other');
+    await initApp({}, id, ['--project-token', 'chpt_test']);
+
+    expect(config().projectId).toBe(`Project:${id}`);
+    const shown = vi.mocked(clack.note).mock.calls.map(([text]) => String(text));
+    expect(shown.join('\n')).not.toContain("another project's");
+  });
+
+  it('but still warns when the token it used is set only for this run', async () => {
+    vi.stubEnv('CHROMATIC_PROJECT_TOKEN', undefined);
+    await initApp({}, id, ['--project-token', 'chpt_test']);
+
+    expect(config().projectId).toBe(`Project:${id}`);
+    const shown = vi.mocked(clack.note).mock.calls.map(([text]) => String(text));
+    expect(shown.join('\n')).toContain('No project token in this environment');
+  });
+
+  it('and still offers to move a token in the config file to .env', async () => {
+    write('packages/app/chromatic.config.json', '{ "projectToken": "chpt_test" }\n');
+
+    await initApp();
+
+    const warned = vi.mocked(clack.log.warn).mock.calls.map(([text]) => String(text));
+    expect(warned).toContainEqual(expect.stringContaining('--apply projectToken.moveToEnv'));
   });
 
   it("and skips it, without failing, when Chromatic won't tell a project token its project", async () => {
