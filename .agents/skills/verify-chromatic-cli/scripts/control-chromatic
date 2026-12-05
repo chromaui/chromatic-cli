@@ -137,7 +137,8 @@ cmd_fixture() {
 EOF
   git -C "$FIXTURE" init -q
   git -C "$FIXTURE" -c user.email=verify@example.invalid -c user.name=verify add -A
-  git -C "$FIXTURE" -c user.email=verify@example.invalid -c user.name=verify commit -q -m "fixture"
+  git -C "$FIXTURE" -c user.email=verify@example.invalid -c user.name=verify -c commit.gpgsign=false \
+    -c core.hooksPath=/dev/null commit -q -m "fixture"
   echo "$FIXTURE"
 }
 
