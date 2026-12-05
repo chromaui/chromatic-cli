@@ -32,10 +32,13 @@ import { SubcommandFailure } from './subcommandFailure';
  *
  * @param cwd Directory Chromatic runs from.
  * @param argv Arguments for the main command's parser; flags win over the config file.
+ * @param projectToken The token to check with, in place of the one the options name, such as the
+ * one init used. Not a flag, so config fixes that a flag would block, such as moving a token out of
+ * the config file, are still offered.
  *
  * @returns The check results.
  */
-export async function collectChecks(cwd: string, argv: string[] = []) {
+export async function collectChecks(cwd: string, argv: string[] = [], projectToken?: string) {
   const flags = parseArguments(argv).flags;
   // --config-file names a file from where doctor runs, even when it checks another project.
   if (flags.configFile) flags.configFile = path.resolve(flags.configFile);
@@ -55,6 +58,8 @@ export async function collectChecks(cwd: string, argv: string[] = []) {
     allowPnpRuntime();
     doctorInput.cliVersions = await readCliVersions(doctorInput);
     // A config or options error leaves no options, so no token to look up.
+    if (projectToken && !configError && !optionsError)
+      doctorInput.options.projectToken = projectToken;
     const token = doctorInput.options.projectToken;
     doctorInput.projectLookup = token ? await lookUpToken(token) : undefined;
     const checks = runChecks(doctorInput, configError, optionsError);

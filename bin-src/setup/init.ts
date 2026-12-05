@@ -432,9 +432,8 @@ export async function main(argv: string[]) {
       (!!flags.skipInstall && !!fix.install);
     // Doctor's full run, with the stats file and the npm registry and Chromatic lookups, on the
     // token init used, which may not be the one in CHROMATIC_PROJECT_TOKEN.
-    const tokenArgv = session.token ? ['--project-token', session.token] : [];
     const recheck = async () => {
-      const results = await collectChecks(project.directory, tokenArgv);
+      const results = await collectChecks(project.directory, [], session.token);
       return results.map((check): Check => {
         const { fix, ...rest } = check;
         return fix && unwanted(fix) ? rest : check;
