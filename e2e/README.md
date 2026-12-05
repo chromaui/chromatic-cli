@@ -86,7 +86,7 @@ CHROMATIC_PROJECT_TOKEN=<token> e2e/checkPackedCli.sh react-vite chromatic.tgz
 ## Changing a fixture
 
 - Keep fixtures minimal. Add something only when every scenario needs it.
-- `checkPackedCli.sh` expects a `Button` and a `Badge` story, and a change to `src/Button.tsx` (or `packages/shared` in a monorepo) to reach only `Button`. A new fixture needs a row in the matrix in `.github/workflows/e2e-fixtures.yml` and an install command in `checkPackedCli.sh`, which refuses fixtures it has none for.
+- `checkPackedCli.sh` expects a `Button` and a `Badge` story, and a change to `src/Button.tsx` (or `packages/shared` in a monorepo) to reach only `Button`. A new fixture needs a row in the matrix in `.github/workflows/e2e-fixtures.yml` (`monorepo-bun` doesn't have one yet) and an install command in `checkPackedCli.sh`, which refuses fixtures it has none for.
 - Pin exact versions and commit the lockfile. That keeps installs reproducible and gives dependency-change scenarios a real lockfile diff. Dependabot's version updates skip `e2e/fixtures/`, but its security updates can still bump a single package there, such as `storybook`, without the packages that must match it.
 - To update a lockfile, prepare the fixture, change it and install in the copy, then copy the lockfile back. Installing in place is not recommended: Yarn would pick up this repository's `.yarnrc.yml`.
 - Use neutral names (`@myorg/*`, `Button`) and never commit project tokens. This repository is public.
