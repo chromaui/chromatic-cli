@@ -11,6 +11,7 @@ import type { Check } from './checks';
 import { isDirectory } from './detect';
 import type { DoctorInput } from './doctorInput';
 import { forEachGitRecord, git, relativeOrDot } from './shared';
+import { storybookBuildTarget } from './storybookBuild';
 import { unseenFileChecks } from './unseenFiles';
 
 const HISTORY_DAYS = 90;
@@ -301,18 +302,27 @@ function statsFileFor(input: DoctorInput) {
  * see, which --fix can add to externals; see `unseenFileChecks`.
  *
  * @param input What loadDoctorInput read.
+ * @param builtStatsFile The stats file doctor built in a temporary folder, read in place of the
+ * project's own.
  *
  * @returns One check per preview file and the unseen-file check when there are such files, or one
- * check that says how to make a stats file.
+ * check that says how to make a stats file, and how doctor can build it when it can.
  */
-export async function previewReachChecks(input: DoctorInput): Promise<Check[]> {
+export async function previewReachChecks(
+  input: DoctorInput,
+  builtStatsFile?: string
+): Promise<Check[]> {
   const { gitRoot, options } = input;
   // TurboSnap doesn't apply to Playwright or Cypress, and Vitest's Storybook ships in a package.
   if (!gitRoot || options.playwright || options.cypress || options.vitest) return [];
-  const statsFile = statsFileFor(input);
+  const statsFile = builtStatsFile ?? statsFileFor(input);
   const relative = relativeOrDot(input.cwd, statsFile);
   const shown = relative.startsWith('..') ? statsFile : relative;
-  if (!existsSync(statsFile)) return [missingStatsCheck(statsFile, shown)];
+  if (!existsSync(statsFile)) {
+    return [
+      { ...missingStatsCheck(statsFile, shown), storybookBuild: storybookBuildTarget(input) },
+    ];
+  }
 
   const projectRoot = getStorybookProjectRoot({
     storybookBaseDir: options.storybookBaseDir,
