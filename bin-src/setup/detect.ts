@@ -236,7 +236,7 @@ function scriptConfigFlags(scripts: Record<string, string> = {}) {
  *
  * @returns True for a React Native Storybook.
  */
-function isReactNativeStorybook(directory: string, configDirectory: string): boolean {
+export function isReactNativeStorybook(directory: string, configDirectory: string): boolean {
   const main = readMain(configDirectory);
   // The folders package scripts build from, .storybook for one with no -c, where there's a config.
   const webBuilt = () =>

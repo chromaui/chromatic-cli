@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -14,7 +14,7 @@ vi.mock('@clack/prompts', async (importOriginal) => {
   return {
     ...original,
     confirm: vi.fn(),
-    log: { ...original.log, error: vi.fn(), info: vi.fn(), success: vi.fn() },
+    log: { ...original.log, error: vi.fn(), info: vi.fn(), success: vi.fn(), warn: vi.fn() },
   };
 });
 
@@ -255,6 +255,49 @@ describe('init finds a React Native Storybook', () => {
       expect(projectAt('.')).toMatchObject({ reactNative: false, evidence: `${folder}/main.ts` });
     }
   );
+
+  it("applies only the fixes a React Native build needs, after it's written the setup", async () => {
+    write('.rnstorybook/main.ts', 'export default {}\n');
+    write(
+      'package.json',
+      JSON.stringify({ name: 'app', devDependencies: { '@storybook/react-native': '^9.1.0' } })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await expect(main(['--skip-install'])).resolves.toBeUndefined();
+    const packageJson = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+    expect(packageJson.scripts).toEqual({ chromatic: 'chromatic' });
+    const config = JSON.parse(readFileSync(path.join(root, 'chromatic.config.json'), 'utf8'));
+    expect(config.onlyChanged).toBeUndefined();
+  });
+
+  it('asks before removing TurboSnap or setting storybookConfigDir, so it changes neither', async () => {
+    write(
+      '.storybook/main.ts',
+      "import type { StorybookConfig } from '@storybook/react-native';\nexport default {};\n"
+    );
+    write('chromatic.config.json', JSON.stringify({ onlyChanged: true }));
+    write(
+      'package.json',
+      JSON.stringify({ name: 'app', devDependencies: { '@storybook/react-native': '^9.1.0' } })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await expect(main(['--skip-install', '--yes'])).rejects.toMatchObject({ exitCode: 1 });
+    const config = JSON.parse(readFileSync(path.join(root, 'chromatic.config.json'), 'utf8'));
+    expect(config).toMatchObject({ onlyChanged: true });
+    expect(config.storybookConfigDir).toBeUndefined();
+    for (const skipped of [
+      /^Skipped: Remove onlyChanged.*It asks: Does Chromatic build/s,
+      /^Skipped: Set storybookConfigDir.*It asks: Does Chromatic build/s,
+    ]) {
+      expect(clack.log.warn).toHaveBeenCalledWith(expect.stringMatching(skipped));
+    }
+  });
 
   it('with the version of @storybook/react-native, not storybook', async () => {
     write('.rnstorybook/main.ts', 'export default {}\n');

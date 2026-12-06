@@ -7,6 +7,7 @@ import { findMainFile, matchesBranch } from './checks';
 import { findTestConfig, isDirectory } from './detect';
 import { configFix, DoctorInput } from './doctorInput';
 import { globChecks } from './globChecks';
+import { reactNativeOnlyChangedChecks } from './reactNativeChecks';
 import { relativeOrDot, tokenEnvironmentEdits } from './shared';
 
 /**
@@ -16,7 +17,7 @@ import { relativeOrDot, tokenEnvironmentEdits } from './shared';
  *
  * @returns The script's name, or undefined.
  */
-function onlyChangedScript(input: DoctorInput) {
+export function onlyChangedScript(input: DoctorInput) {
   const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
   return Object.keys(scripts).find(
     (name) =>
@@ -136,12 +137,13 @@ function vitestPluginNote(input: DoctorInput) {
 // externals, untraced and traceChanged need onlyChanged, so a fix that turns it off would break
 // the options.
 // As getOptions does: an empty list counts as set.
-const needsOnlyChanged = ({ options }: DoctorInput) =>
+export const needsOnlyChanged = ({ options }: DoctorInput) =>
   !!(options.externals || options.untraced || options.traceChanged);
 
 // eslint-disable-next-line complexity -- prototype; split into smaller steps if this ships
 function onlyChangedChecks(input: DoctorInput): Check[] {
   const { onlyChanged, playwright, cypress } = input.options;
+  if (input.reactNative) return reactNativeOnlyChangedChecks(input);
   if (playwright || cypress) {
     // TurboSnap can't trace a built app's E2E tests, so it doesn't apply to them.
     if (onlyChanged === undefined || onlyChanged === false) return [];
@@ -261,7 +263,7 @@ function configDirectoryChecks(input: DoctorInput): Check[] {
         group: 'Values',
         status: 'pass',
         title: `storybookConfigDir ${value} exists`,
-        inPlace: ['storybookConfigDir.rebase'],
+        inPlace: ['storybookConfigDir.rebase', 'storybookConfigDir.set'],
       },
     ];
   }
@@ -335,8 +337,9 @@ function baseDirectoryChecks(input: DoctorInput): Check[] {
 
 function buildDirectoryChecks(input: DoctorInput): Check[] {
   const { options, packageJson } = input;
-  // An invalid folder is reported with the other Storybook checks.
-  if (!options.storybookBuildDir || input.buildDirectoryError) return [];
+  // An invalid folder is reported with the other Storybook checks, and a React Native build never
+  // runs a Storybook build script.
+  if (!options.storybookBuildDir || input.buildDirectoryError || input.reactNative) return [];
   const scriptName = findBuildScriptName(packageJson?.scripts, options.buildScriptName);
   const canBuild = !!packageJson?.scripts?.[scriptName];
   if (!options.onlyChanged || !canBuild) return [];
@@ -413,7 +416,7 @@ function tokenInConfigChecks(input: DoctorInput): Check[] {
  *
  * @returns The fix with its question.
  */
-function withQuestion(fix: Fix | undefined, question: string): Fix | undefined {
+export function withQuestion(fix: Fix | undefined, question: string): Fix | undefined {
   return fix && { ...fix, question };
 }
 

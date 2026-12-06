@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 
 import dotenv from 'dotenv';
 import JSON5 from 'json5';
@@ -13,7 +12,6 @@ import { findConfigDirectory, findConfigFlags } from '../../node-src/lib/getStor
 import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
 import { createLogger } from '../../node-src/lib/log';
 import { matchesFile } from '../../node-src/lib/utilities';
-import { validateFiles } from '../../node-src/tasks/prepare/validateFiles';
 import type { StorybookInfoDeps } from '../../node-src/tasks/storybookInfo';
 import type { Flags, Options } from '../../node-src/types';
 import pkg from '../../package.json';
@@ -21,6 +19,7 @@ import type { Fix } from './checks';
 import type { CliVersions } from './cliVersion';
 import { installableVersion } from './install';
 import type { TokenLookup } from './projectId';
+import { decideReactNative, reactNativeDetails, validationError } from './reactNativeInput';
 import { forEachRepoFile, isEditableJson, readJson, relativeOrDot, rewriteJson } from './shared';
 
 // One logger for every check run: each createLogger adds a process listener, so `--fix`, which
@@ -58,6 +57,15 @@ export interface DoctorInput {
   chromaticVersion: string;
   /** CHROMATIC_ARCHIVE_LOCATION as a build from cwd sees it, from the environment or its .env. */
   archiveLocation?: string;
+  /**
+   * Whether this is a React Native Storybook, which Chromatic builds as an app: the project's own
+   * setting when Chromatic told it, else a guess from the config a build reads.
+   */
+  reactNative: boolean;
+  /** Whether the config a build reads and the build options say React Native, whatever Chromatic says. */
+  reactNativeGuess: boolean;
+  /** The installed `@storybook/react-native`, as the build finds it. */
+  reactNativeVersion?: string;
   /** The Storybook config directory a build would read, resolved by the build's own code. */
   storybookConfigDirectory: string;
   /** Why storybookBuildDir isn't a usable Storybook build, from the build's own validation. */
@@ -152,6 +160,7 @@ function buildEnvironment(cwd: string) {
  * @param input.branch Current branch.
  * @param input.argv The arguments doctor got, which the main command's parser reads.
  * @param input.flags The main command's flags parsed from argv.
+ * @param input.lookUp Asks Chromatic about the project token, which init's closing check doesn't.
  *
  * @returns The input for runChecks, plus an error if the config file or the options are broken.
  */
@@ -161,6 +170,7 @@ export async function loadDoctorInput(input: {
   branch?: string;
   argv: string[];
   flags: Flags;
+  lookUp?: (token?: string) => Promise<TokenLookup> | undefined;
 }): Promise<{ doctorInput: DoctorInput; configError?: string; optionsError?: string }> {
   const { cwd, flags, argv } = input;
   const config = await readConfigFile(cwd, flags);
@@ -190,6 +200,8 @@ export async function loadDoctorInput(input: {
   );
   const packageJsonPath = nearestPackageJson(cwd, input.gitRoot);
   const packageJson = packageJsonPath ? readJson(packageJsonPath) : undefined;
+  // A config or options error leaves no options, so no token to look up.
+  const projectLookup = await input.lookUp?.(options.projectToken);
 
   return {
     configError,
@@ -211,7 +223,14 @@ export async function loadDoctorInput(input: {
       archiveLocation:
         process.env.CHROMATIC_ARCHIVE_LOCATION ?? dotEnvironment(cwd).CHROMATIC_ARCHIVE_LOCATION,
       prebuilt: !!options.storybookBuildDir || scriptUploadsPrebuilt(packageJson?.scripts),
-      ...(await resolveStorybook(input.gitRoot, options, packageJson)),
+      projectLookup,
+      ...(await resolveStorybook({
+        cwd,
+        gitRoot: input.gitRoot,
+        options,
+        packageJson,
+        isReactNativeApp: projectLookup?.isReactNativeApp,
+      })),
     },
   };
 }
@@ -337,43 +356,64 @@ function matchFolder(glob: string, file: string) {
 
 /**
  * Resolves Storybook's paths with the build's own functions, from the process's directory as in a
- * build: the config directory as getStorybookMetadata finds it, and whether storybookBuildDir
- * passes the same validation as an upload.
+ * build: the config directory as getStorybookMetadata finds it, whether it's a React Native
+ * Storybook, and whether storybookBuildDir passes the same validation as an upload.
  *
- * @param gitRoot Repository root, if in a git repository.
- * @param options The options a build would see.
- * @param packageJson The project's package.json.
+ * @param input What loadDoctorInput read so far.
+ * @param input.cwd Working directory Chromatic runs from.
+ * @param input.gitRoot Repository root, if in a git repository.
+ * @param input.options The options a build would see.
+ * @param input.packageJson The project's package.json.
+ * @param input.isReactNativeApp Whether Chromatic builds the project as React Native, when it said.
  *
- * @returns The config directory, and the error a build would hit with storybookBuildDir.
+ * @returns The config directory, the React Native details, and the error a build would hit with
+ * storybookBuildDir.
  */
-async function resolveStorybook(
-  gitRoot: string | undefined,
-  options: CheckedOptions,
-  packageJson: Record<string, any> | undefined
-) {
+async function resolveStorybook({
+  cwd,
+  gitRoot,
+  options,
+  packageJson,
+  isReactNativeApp,
+}: {
+  cwd: string;
+  gitRoot?: string;
+  options: CheckedOptions;
+  packageJson?: Record<string, any>;
+  isReactNativeApp?: boolean;
+}) {
   const log = silentLog();
+  const deps = { log, options, packageJson: packageJson ?? {} } as unknown as StorybookInfoDeps;
   // As getOptions does: the build script only counts when Chromatic builds Storybook itself.
   const buildScriptName =
     options.storybookBuildDir || options.buildCommand
       ? options.buildScriptName
       : findBuildScriptName(packageJson?.scripts, options.buildScriptName);
   const { configDir } = findConfigFlags({ buildScriptName, packageJson: packageJson ?? {} });
-  const deps = { log, options, packageJson: packageJson ?? {} } as unknown as StorybookInfoDeps;
-  const storybookConfigDirectory = await findConfigDirectory(
+  const webConfigDirectory = await findConfigDirectory(
     deps,
     getStorybookProjectRoot({ storybookBaseDir: options.storybookBaseDir, gitRootPath: gitRoot }),
     configDir
   );
-  if (!options.storybookBuildDir) return { storybookConfigDirectory };
-  try {
-    await validateFiles(deps, { isReactNativeApp: false, sourceDir: options.storybookBuildDir });
-    return { storybookConfigDirectory };
-  } catch (err) {
-    return {
-      storybookConfigDirectory,
-      buildDirectoryError: stripVTControlCharacters(errorMessage(err)),
-    };
-  }
+  const { reactNative, reactNativeGuess } = decideReactNative(
+    cwd,
+    options,
+    webConfigDirectory,
+    isReactNativeApp
+  );
+  if (reactNative) return { reactNative, reactNativeGuess, ...(await reactNativeDetails(deps)) };
+  const buildDirectory = options.storybookBuildDir;
+  return {
+    reactNative,
+    reactNativeGuess,
+    storybookConfigDirectory: webConfigDirectory,
+    ...(buildDirectory && {
+      buildDirectoryError: await validationError(deps, {
+        isReactNativeApp: false,
+        sourceDir: buildDirectory,
+      }),
+    }),
+  };
 }
 
 /**
