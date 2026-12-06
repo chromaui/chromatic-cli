@@ -217,16 +217,19 @@ async function runBuild(
  * folder and exits 130.
  *
  * @param target What storybookBuildTarget found.
+ * @param controller Stops the build when aborted, as Ctrl-C does.
  *
  * @returns The stats file, or the error and the log file.
  */
-async function buildStorybookStats(target: StorybookBuildTarget): Promise<StorybookBuild> {
+async function buildStorybookStats(
+  target: StorybookBuildTarget,
+  controller: AbortController
+): Promise<StorybookBuild> {
   const started = Date.now();
   const folder = mkdtempSync(path.join(tmpdir(), 'chromatic-doctor-'));
   const statsFile = path.join(folder, 'preview-stats.json');
   // Beside the folder, since Storybook empties its output folder first.
   const logFile = `${folder}.log`;
-  const controller = new AbortController();
   let seconds = '';
   const interrupt = () => controller.abort();
   // `on`, not `once`: execa's signal-exit kills this process when it's the only listener left.
@@ -276,19 +279,39 @@ function failedCheck(build: Extract<StorybookBuild, { error: string }>): Check {
 }
 
 /**
- * Builds Storybook with a line before and after. No spinner: Clack's holds the terminal in raw
- * mode and exits 0 on Ctrl-C, where a plain line lets Ctrl-C stop the build and exit 130.
+ * Builds Storybook with a spinner in a terminal, and a line before and after without one, where a
+ * spinner prints a line per frame. Clack's spinner puts the terminal in raw mode, so Ctrl-C comes
+ * in as a key, and Clack exits 0 on it. A listener ahead of Clack's stops the build, which cancels
+ * the spinner and with it Clack's listener, so doctor removes the folder and exits 130.
  *
  * @param target What storybookBuildTarget found.
  *
  * @returns The build's result.
  */
 async function buildWithProgress(target: StorybookBuildTarget) {
-  clack.log.step('Building Storybook into a temporary folder to show what preview imports…');
-  const result = await buildStorybookStats(target);
-  clack.log.step(
-    `${'statsFile' in result ? 'Built' : "Couldn't build"} Storybook in ${result.seconds}s`
+  const message = 'Building Storybook into a temporary folder to show what preview imports';
+  const controller = new AbortController();
+  // The spinner cancels itself when the build stops, whether by key or by signal.
+  const spinner = process.stdout.isTTY
+    ? clack.spinner({ signal: controller.signal, cancelMessage: 'Stopping the Storybook build' })
+    : undefined;
+  // Clack exits 0 on Ctrl-C and on a lone Escape; arrow keys start with Escape but are longer.
+  const ctrlC = (data: Buffer | string) => {
+    const key = String(data);
+    if (key.includes('\u0003') || key === '\u001B') controller.abort();
+  };
+  if (spinner) {
+    spinner.start(message);
+    if (process.stdin.isTTY) process.stdin.prependListener('data', ctrlC);
+  } else {
+    clack.log.step(`${message}…`);
+  }
+  const result = await buildStorybookStats(target, controller).finally(() =>
+    process.stdin.off('data', ctrlC)
   );
+  const done = `${'statsFile' in result ? 'Built' : "Couldn't build"} Storybook in ${result.seconds}s`;
+  if (spinner) spinner.stop(done);
+  else clack.log.step(done);
   return result;
 }
 
