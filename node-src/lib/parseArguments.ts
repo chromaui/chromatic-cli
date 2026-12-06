@@ -70,7 +70,7 @@ const MAIN_OPTIONS: [heading: string, options: OptionSpec[]][] = [
     [
       [
         '--only-changed [branch]',
-        'TurboSnap, on by default: Only run stories potentially affected by files changed since the baseline build. Only for [branch], if specified. Globs are supported via picomatch. For all other snapshots, TurboSnap will copy the baselines from the previous commit. Turn it off with --no-only-changed, or only for [branch] with --no-only-changed <branch>. Off by default with --vitest, --playwright, --cypress, --only-story-files, --only-story-names or --build-command, and when CHROMATIC_TURBOSNAP_DISABLE_HASHES is true.',
+        'TurboSnap, on by default: Only run stories potentially affected by files changed since the baseline build. Only for [branch], if specified. Globs are supported via picomatch. For all other snapshots, TurboSnap will copy the baselines from the previous commit. Turn it off with --no-only-changed, or only for [branch] with --no-only-changed <branch>. Off by default with --vitest, --playwright, --cypress, --only-story-files or --only-story-names, and when CHROMATIC_TURBOSNAP_DISABLE_HASHES is true.',
       ],
       [
         '--externals <filepath>',

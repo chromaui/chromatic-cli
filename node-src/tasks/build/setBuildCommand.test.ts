@@ -146,6 +146,20 @@ describe('setBuildCommand', () => {
     expect(result).toEqual('nx run my-app:build-storybook --webpack-stats-json=./source-dir/');
   });
 
+  it('emits the stats file for --build-command when TurboSnap is on by default', async () => {
+    const result = await setBuildCommand(
+      { ...baseDeps, options: { buildCommand: 'make build-storybook' } },
+      {
+        ...baseInput,
+        sourceDir: './source-dir/',
+        storybook: { version: '8.5.0' },
+        turboSnap: { byDefault: true },
+      }
+    );
+
+    expect(result).toEqual('make build-storybook --stats-json=./source-dir/');
+  });
+
   it('warns if --only-changes is not supported', async () => {
     const log = new TestLogger();
     await setBuildCommand(

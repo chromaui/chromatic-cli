@@ -41,9 +41,9 @@ export const getStatsFlag = (storybook?: { version?: string }) => {
 
 /**
  * Decide whether the build command gets the stats flag. Each condition after the TurboSnap check
- * blocks the always-on path only: a user who asked for TurboSnap keeps the flag in every case,
- * because without the stats file `turbosnap/index.ts` throws `missingStatsFile`. TurboSnap that is
- * on by default gets it too, except on a custom build command.
+ * blocks the always-on path only: TurboSnap, asked for or on by default, keeps the flag in every
+ * case, including a custom build command, because without the stats file `turbosnap/index.ts`
+ * throws `missingStatsFile`.
  *
  * @param deps Narrow set of dependencies used to inspect options and environment.
  * @param input The build input carrying the Storybook version and TurboSnap settings.
@@ -60,16 +60,6 @@ function shouldAddStatsFlag(
     return false;
   }
 
-  if (isTurboSnapRequested(input)) {
-    return true;
-  }
-
-  // On by default, TurboSnap leaves a command the user wrote alone; without the stats file it turns
-  // off for the build instead of failing it.
-  if (buildCommand) {
-    return false;
-  }
-
   if (isTurboSnapV1Enabled(input)) {
     return true;
   }
@@ -78,7 +68,15 @@ function shouldAddStatsFlag(
     return false;
   }
 
-  return !isE2EBuild(deps.options);
+  if (isE2EBuild(deps.options)) {
+    return false;
+  }
+
+  if (buildCommand) {
+    return false;
+  }
+
+  return true;
 }
 
 // TurboSnap the user asked for, as opposed to TurboSnap that is on by default.

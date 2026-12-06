@@ -715,8 +715,7 @@ describe('extractGitInfoInput', () => {
     [{ cypress: true }, false, true],
     [{ vitest: true }, false, true],
     [{ vitest: true, onlyChanged: true }, true, false],
-    [{ buildCommand: 'make build-storybook' }, false, true],
-    [{ buildCommand: 'make build-storybook', onlyChanged: true }, true, false],
+    [{ buildCommand: 'make build-storybook' }, true, true],
   ])('turns TurboSnap on by default for %o', (options, onlyChanged, turboSnapByDefault) => {
     const input = extractGitInfoInput({ runtime: {}, env: {}, options } as any);
 

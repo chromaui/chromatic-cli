@@ -453,38 +453,6 @@ describe('TurboSnap on by default', () => {
     });
   });
 
-  it('is off when a custom build command builds the Storybook', async () => {
-    writeFileSync(
-      path.join(root, 'chromatic.config.json'),
-      '{ "buildCommand": "make build-storybook", "outputDir": "storybook-static" }\n'
-    );
-    commit();
-
-    expect(await turboSnapCheck()).toMatchObject({
-      title: 'TurboSnap is off, because a custom build command builds the Storybook',
-    });
-  });
-
-  it('turns TurboSnap on for a custom build command with onlyChanged.enable', async () => {
-    writePackage('ui', true);
-    commit();
-    process.chdir(root);
-
-    await main([
-      '--project',
-      'packages/ui',
-      '--build-command',
-      'make build-storybook',
-      '--output-dir',
-      'storybook-static',
-      '--apply',
-      'onlyChanged.enable',
-      '--skip-update-check',
-    ]);
-
-    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toMatchObject({ onlyChanged: true });
-  });
-
   it('names a package script that turns it off', async () => {
     writeFileSync(
       path.join(root, 'package.json'),
