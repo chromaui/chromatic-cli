@@ -50,11 +50,11 @@ describe('findConfigFlags', () => {
     ['storybook build -c', { configDir: '' }],
     ['storybook build --config-dir', { configDir: '' }],
     ['storybook build -s', {}],
-    // A script that repeats a flag can't be parsed.
-    ['storybook build -c .sb -c .other', {}],
-    ['storybook build -c .sb --configDir .other', {}],
-    ['storybook build -s a -s b', {}],
-    ['storybook build -s a --staticDir b', {}],
+    // A repeated flag takes its last value, in any spelling.
+    ['storybook build -c .sb -c .other', { configDir: '.other' }],
+    ['storybook build -c .sb --configDir .other', { configDir: '.other' }],
+    ['storybook build -s a -s b', { staticDir: ['b'] }],
+    ['storybook build -s a --staticDir b', { staticDir: ['b'] }],
   ])('reads %s', (script, expected) => {
     const packageJson = { scripts: { 'build-storybook': script } };
     expect(findConfigFlags({ buildScriptName: 'build-storybook', packageJson })).toEqual(expected);

@@ -56,20 +56,16 @@ export function findConfigFlags({
   const { values } = parseArgs({
     args,
     options: {
-      'config-dir': { type: 'string', short: 'c', multiple: true },
-      'static-dir': { type: 'string', short: 's', multiple: true },
+      'config-dir': { type: 'string', short: 'c' },
+      'static-dir': { type: 'string', short: 's' },
     },
     strict: false,
     allowPositionals: true,
   });
-  const configDirectories = values['config-dir'] ?? [];
-  const staticDirectories = values['static-dir'] ?? [];
-  // A script that repeats either flag, in any spelling, names neither.
-  if (configDirectories.length > 1 || staticDirectories.length > 1) return {};
-
-  // A flag with no value parses as `true`, which reads as an empty value.
-  const [configDirectory, staticDirectory] = [configDirectories, staticDirectories].map((flag) =>
-    flag.map((value) => (typeof value === 'string' ? value : '')).at(0)
+  // A repeated flag takes its last value, as Storybook reads it. A flag with no value parses as
+  // `true`, which reads as an empty value.
+  const [configDirectory, staticDirectory] = [values['config-dir'], values['static-dir']].map(
+    (value) => (typeof value === 'boolean' ? '' : value)
   );
   return {
     configDir: configDirectory,
