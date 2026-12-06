@@ -81,7 +81,7 @@ function nearestPackageJson(cwd: string, stopAt?: string) {
   }
 }
 
-// Flags meow fills in with a default, which aren't the user's choice.
+// Flags the parser fills in with a default, which aren't the user's choice.
 const FLAG_DEFAULTS = new Set(['fileHashing', 'interactive']);
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));

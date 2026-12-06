@@ -14,9 +14,15 @@ const initMain = vi.hoisted(() => vi.fn());
 vi.mock('./setup/init', () => ({ main: initMain }));
 
 const originalArgv = process.argv;
+const stdoutErrorListeners = process.stdout.listeners('error');
 
 afterEach(() => {
   process.argv = originalArgv;
+  for (const listener of process.stdout.listeners('error')) {
+    if (!stdoutErrorListeners.includes(listener)) {
+      process.stdout.off('error', listener as (err: Error) => void);
+    }
+  }
   process.exitCode = undefined;
   vi.restoreAllMocks();
   vi.resetModules();
@@ -58,13 +64,108 @@ describe('register', () => {
   });
 
   it.each([
-    [['--only-changed', '-h'], ['--help'], mainMain],
-    [['--help', '--dry-run'], ['--help'], mainMain],
-    [['main', '-h'], ['--help'], mainMain],
-    [['trace', '--mode', 'compact', '--help'], ['--help'], traceMain],
-    [['trace', '-h'], ['--help'], traceMain],
+    [['--only-changed', '-h'], 'Usage: chromatic [command] [options]'],
+    [['--help', '--dry-run'], 'Usage: chromatic [command] [options]'],
+    [['help'], 'Usage: chromatic [command] [options]'],
+    [['doctor', '-yh'], 'Usage: chromatic doctor'],
+    [['help', 'trace'], 'Usage: chromatic trace [options] [changed-files...]'],
+    [['trace', '--mode', 'compact', '--help'], 'Usage: chromatic trace [options]'],
+    [['trace', '-h'], 'Usage: chromatic trace [options]'],
+    [['doctor', '--project', 'a', '--project', 'b', '-yh'], 'Usage: chromatic doctor'],
+    [['--skip', '--skip', '--help'], 'Usage: chromatic [command] [options]'],
+    [['help', '--help'], 'Usage: chromatic [command] [options]'],
+    [['help', 'foo'], 'Usage: chromatic [command] [options]'],
+    [['doctor', '--project', '-yh'], 'Usage: chromatic doctor'],
+    [['trim-stats-file', '--help'], 'Usage: chromatic trim-stats-file [options] [stats-file]'],
+  ])('shows help for %j without running a command', async (args, usage) => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    process.argv = ['node', 'chromatic', ...args];
+    await import('./register');
+    await vi.waitFor(() => expect(write).toHaveBeenCalled());
+    expect(write.mock.calls.flat().join('')).toContain(usage);
+    expect(mainMain).not.toHaveBeenCalled();
+    expect(traceMain).not.toHaveBeenCalled();
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  // Help shows defaults from the environment, so it reads .env first, as the command does.
+  it('shows defaults from .env in help', async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'register-test-'));
+    writeFileSync(path.join(directory, '.env'), 'WEBPACK_STATS_FILE=custom-stats.json\n');
+    vi.stubEnv('WEBPACK_STATS_FILE', undefined);
+    vi.spyOn(process, 'cwd').mockReturnValue(directory);
+    // Node caches dotenv/config after the first test imports it, so load it again here.
+    vi.doMock('dotenv/config', async () => {
+      const { default: dotenv } = await import('dotenv');
+      dotenv.config({ quiet: true });
+      return {};
+    });
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    process.argv = ['node', 'chromatic', 'trace', '--help'];
+    try {
+      await import('./register');
+      await vi.waitFor(() => expect(write).toHaveBeenCalled());
+      expect(write.mock.calls.flat().join('')).toContain('custom-stats.json');
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([['trace'], ['turbosnap-manifest'], ['generate-manifest'], ['react-native-build']])(
+    'shows each default once in %s help',
+    async (name) => {
+      const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      process.argv = ['node', 'chromatic', name, '--help'];
+      await import('./register');
+      await vi.waitFor(() => expect(write).toHaveBeenCalled());
+      expect(write.mock.calls.flat().join('')).not.toMatch(/\(default:[^)]*\)\s*\(default:/);
+    }
+  );
+
+  it('lists the commands before the options in the main help', async () => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    process.argv = ['node', 'chromatic', '--help'];
+    await import('./register');
+    await vi.waitFor(() => expect(write).toHaveBeenCalled());
+    const help = write.mock.calls.flat().join('');
+    expect(help.indexOf('Commands:')).toBeLessThan(help.indexOf('Options:'));
+    expect(help).toContain('--only-changed [branch]');
+    expect(help).not.toContain('--no-only-changed');
+  });
+
+  it.each([[['--help']], [['trace', '--version']]])(
+    'ignores a closed pipe after %j, as in `chromatic --help | head`',
+    async (args) => {
+      const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      process.argv = ['node', 'chromatic', ...args];
+      await import('./register');
+      await vi.waitFor(() => expect(write).toHaveBeenCalled());
+      const closed = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+      expect(() => process.stdout.emit('error', closed)).not.toThrow();
+      const other = Object.assign(new Error('write EIO'), { code: 'EIO' });
+      expect(() => process.stdout.emit('error', other)).toThrow('write EIO');
+      expect(warn).not.toHaveBeenCalled();
+      expect(traceMain).not.toHaveBeenCalled();
+      expect(process.exitCode).toBeUndefined();
+    }
+  );
+
+  it('leaves a closed pipe during a build as it was', async () => {
+    mainMain.mockResolvedValue(undefined);
+    process.argv = ['node', 'chromatic', '--dry-run'];
+    await import('./register');
+    await vi.waitFor(() => expect(mainMain).toHaveBeenCalled());
+    const closed = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+    expect(() => process.stdout.emit('error', closed)).toThrow('write EPIPE');
+  });
+
+  it.each([
     [['--dry-run', '--', '-h'], ['--dry-run', '--', '-h'], mainMain],
-  ])('turns %j into %j for the command', async (args, expected, command) => {
+    [['main', '--dry-run'], ['main', '--dry-run'], mainMain],
+    [['trace', 'src/a.ts', '--mode', 'compact'], ['src/a.ts', '--mode', 'compact'], traceMain],
+  ])('runs the command for %j with %j', async (args, expected, command) => {
     command.mockResolvedValue(undefined);
     process.argv = ['node', 'chromatic', ...args];
     await import('./register');

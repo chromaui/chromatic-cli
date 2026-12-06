@@ -1,12 +1,12 @@
-import meow from 'meow';
 import path from 'path';
 
 import { getConfiguration } from '../node-src/lib/getConfiguration';
 import { createLogger } from '../node-src/lib/log';
-import { meowImportMeta } from '../node-src/lib/meowImportMeta';
+import { parseCommand } from '../node-src/lib/parseCommand';
 import { generateManifest } from '../node-src/lib/react-native/generateManifest';
 import { validateStorybookReactNativeVersion } from '../node-src/lib/react-native/validateStorybookVersion';
 import { Context } from '../node-src/types';
+import { createGenerateManifestCommand } from './commands';
 
 /**
  * Utility to generate a manifest.json file for React Native Storybook projects.
@@ -28,36 +28,7 @@ import { Context } from '../node-src/types';
  * @param argv A list of arguments passed.
  */
 export async function main(argv: string[]) {
-  const { flags } = meow(
-    `
-    Usage
-      $ chromatic generate-manifest -o <output-dir> [-c <config-dir>]
-
-    Options
-      --output-dir, -o <dirname>            Directory where manifest.json will be written (required)
-      --storybook-config-dir, -c <dirname>  Directory where to load Storybook configurations from (default: '.rnstorybook')
-
-    Examples
-      $ chromatic generate-manifest -o ./storybook-static
-      $ chromatic generate-manifest -o ./.storybook-static -c ./custom-config
-    `,
-    {
-      importMeta: meowImportMeta,
-      argv,
-      description: 'Generate manifest.json for React Native Storybook',
-      flags: {
-        outputDir: {
-          type: 'string',
-          shortFlag: 'o',
-        },
-        storybookConfigDir: {
-          type: 'string',
-          shortFlag: 'c',
-          default: '.rnstorybook',
-        },
-      },
-    }
-  );
+  const { flags } = parseCommand(createGenerateManifestCommand(), argv);
 
   const log = createLogger({}, { logPrefix: '', logLevel: 'debug' });
 

@@ -86,16 +86,6 @@ describe('Trim Stats File', () => {
     expect(existsSync('./no-extension/preview-stats.trimmed.json')).toBe(true);
   });
 
-  it('prints usage and exits 0 for --help, without trimming the default file', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    vi.spyOn(process, 'exit').mockImplementation((code) => {
-      throw new Error(`exit ${code}`);
-    });
-    await expect(main(['--help'])).rejects.toThrow('exit 0');
-    expect(log.mock.calls.flat().join('\n')).toContain('chromatic trim-stats-file [<stats file>]');
-    expect(existsSync('./storybook-static/preview-stats.trimmed.json')).toBe(false);
-  });
-
   it('fails when the input cannot be read', async () => {
     await expect(main(['./nope.json'])).rejects.toThrow('ENOENT');
   });
@@ -111,11 +101,13 @@ describe('Trim Stats File', () => {
   );
 
   it('rejects unknown flags instead of treating the next argument as their value', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.spyOn(process, 'exit').mockImplementation((code) => {
-      throw new Error(`exit ${code}`);
+    await expect(main(['--verbose', './stats.json/preview-stats.json'])).rejects.toMatchObject({
+      exitCode: 2,
     });
-    await expect(main(['--verbose', './stats.json/preview-stats.json'])).rejects.toThrow('exit 2');
+    await expect(main(['--projet-token=chpt_secret'])).rejects.toMatchObject({
+      exitCode: 2,
+      message: 'Unknown flag --projet-token',
+    });
     expect(existsSync('./storybook-static/preview-stats.trimmed.json')).toBe(false);
   });
 });

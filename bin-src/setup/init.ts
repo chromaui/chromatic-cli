@@ -3,10 +3,10 @@ import path from 'node:path';
 
 import * as clack from '@clack/prompts';
 import { execa } from 'execa';
-import meow from 'meow';
 
-import { meowImportMeta } from '../../node-src/lib/meowImportMeta';
+import { parseCommand } from '../../node-src/lib/parseCommand';
 import pkg from '../../package.json';
+import { createInitCommand } from '../commands';
 import { collectChecks } from '../doctor';
 import { SubcommandFailure } from '../subcommandFailure';
 import { printFixCommands } from './apply';
@@ -41,26 +41,6 @@ import {
 } from './shared';
 import { withStorybookBuild } from './storybookBuild';
 import { projectIdValue, Session, tokenStep } from './token';
-
-const HELP = `
-    Usage
-      $ chromatic init [options]
-
-    Sets up Chromatic in this repository: finds your Storybook or E2E tests, checks your project
-    token, writes chromatic.config.json, adds the chromatic package and script, and checks the
-    result with chromatic doctor. It doesn't set up CI; it links to the steps for yours.
-    In a terminal it offers doctor's fixes; in CI or with --yes, it lists their commands.
-
-    Options
-      --project <dir>                  Package to set up, when the repository has several.
-      --framework, -f <name>           storybook, playwright, cypress or vitest, when detection is wrong.
-      --project-token, -t <token>      Use this token instead of asking. Or set projectToken in the
-                                       config file, or CHROMATIC_PROJECT_TOKEN.
-      --skip-install                   Edit package.json but don't run the install.
-      --dry-run                        Show what would change without writing anything.
-      --yes, -y                        Accept every default and change without asking. Doctor's fixes
-                                       are only reported.
-`;
 
 const GITIGNORE_ENTRIES = [
   'build-storybook.log',
@@ -336,23 +316,7 @@ async function installStep(session: Session, project: Project, packageManager: P
  */
 // eslint-disable-next-line complexity, max-statements -- prototype; split into smaller steps if this ships
 export async function main(argv: string[]) {
-  const { flags } = meow(HELP, {
-    importMeta: meowImportMeta,
-    argv,
-    description: 'Set up Chromatic in your project, step by step',
-    flags: {
-      project: { type: 'string' },
-      framework: {
-        type: 'string',
-        shortFlag: 'f',
-        choices: ['storybook', 'playwright', 'cypress', 'vitest'],
-      },
-      projectToken: { type: 'string', shortFlag: 't' },
-      skipInstall: { type: 'boolean' },
-      dryRun: { type: 'boolean' },
-      yes: { type: 'boolean', shortFlag: 'y' },
-    },
-  });
+  const { flags } = parseCommand(createInitCommand(), argv);
   const startDirectory = process.cwd();
   const interactive =
     !flags.yes && !!process.stdin.isTTY && !!process.stdout.isTTY && !process.env.CI;

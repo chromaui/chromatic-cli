@@ -1,8 +1,9 @@
 import { outputFile } from 'fs-extra';
-import meow from 'meow';
 
-import { meowImportMeta } from '../node-src/lib/meowImportMeta';
+import { parseCommand } from '../node-src/lib/parseCommand';
 import { readStatsFile } from '../node-src/tasks/readStatsFile';
+import { createTrimStatsFileCommand } from './commands';
+import { SubcommandFailure } from './subcommandFailure';
 
 const dedupe = <T>(array: T[]) => [...new Set(array)];
 const isUserCode = ({ name, moduleName = name }: { name?: string; moduleName?: string | null }) =>
@@ -60,24 +61,11 @@ export async function trimStatsFile(statsFile: string) {
  * @param argv A list of arguments passed.
  */
 export async function main(argv: string[]) {
-  const { input } = meow(
-    `
-    Usage
-      $ chromatic trim-stats-file [<stats file>]
-
-    Options
-      <stats file>  Path to preview-stats.json. (default: './storybook-static/preview-stats.json')
-
-    Writes <stats file> with a .trimmed.json extension next to the input.
-    `,
-    {
-      importMeta: meowImportMeta,
-      argv,
-      allowUnknownFlags: false,
-      description: 'Trim a stats file down to user code, for debugging TurboSnap',
-      flags: { help: { type: 'boolean' } },
-    }
-  );
+  const { input, unknown } = parseCommand(createTrimStatsFileCommand(), argv);
+  // Unlike the other commands, it has always refused an unknown flag.
+  if (unknown.length > 0) {
+    throw new SubcommandFailure(`Unknown flag ${unknown[0]}`, { exitCode: 2 });
+  }
 
   await trimStatsFile(input[0] ?? './storybook-static/preview-stats.json');
 }
