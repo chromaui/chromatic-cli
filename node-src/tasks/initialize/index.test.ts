@@ -69,7 +69,7 @@ describe('initialize', () => {
     const result = await initialize(deps, input);
     expect(result).toEqual({
       kind: 'continue',
-      output: { environment, runtimeMetadata, announcedBuild },
+      output: { runtimeMetadata, announcedBuild },
     });
   });
 
@@ -155,7 +155,6 @@ describe('applyInitializeOutput', () => {
     app: { id: 'announced-build-app-id', turboSnapAvailability: 'AVAILABLE', isOnboarding: false },
   };
   const output = {
-    environment: { foo: 'bar' },
     runtimeMetadata: {
       nodePlatform: 'darwin',
       nodeVersion: '16.13.0',
@@ -169,7 +168,6 @@ describe('applyInitializeOutput', () => {
 
     await applyInitializeOutput(ctx, output);
 
-    expect(ctx.environment).toBe(output.environment); // environment is deprecated and will be removed in a major
     expect(ctx.runtimeMetadata).toBe(output.runtimeMetadata);
     expect(ctx.announcedBuild).toBe(output.announcedBuild);
   });
