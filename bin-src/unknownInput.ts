@@ -40,6 +40,41 @@ export const suggestCommand = (word: string, commands: string[]) =>
   suggest(word, [...commands, 'help']);
 
 /**
+ * Whether two words differ by at most one edit: a letter added, dropped, changed, or two adjacent
+ * letters swapped.
+ *
+ * @param a One word.
+ * @param b The other.
+ *
+ * @returns Whether they're one edit apart.
+ */
+function withinOneEdit(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let index = 0;
+  while (index < a.length && a[index] === b[index]) index++;
+  const same = (fromA: number, fromB: number) => a.slice(fromA) === b.slice(fromB);
+  return (
+    same(index + 1, index + 1) ||
+    same(index + 1, index) ||
+    same(index, index + 1) ||
+    (a[index] === b[index + 1] && a[index + 1] === b[index] && same(index + 2, index + 2))
+  );
+}
+
+/**
+ * Whether a first word is close enough to a command to stop instead of building: at least three
+ * letters and one edit away, such as `trce` or `int`. Looser matches, such as `docs` or `in`,
+ * could be stray words a script passes, so they only warn.
+ *
+ * @param word The first argument.
+ * @param suggestion The command commander suggests for it.
+ *
+ * @returns Whether to stop.
+ */
+export const isMistypedCommand = (word: string, suggestion: string) =>
+  word.length >= 3 && withinOneEdit(word, suggestion);
+
+/**
  * What to say when the first argument is a mistyped command: the build doesn't run.
  *
  * @param word The first argument.
@@ -53,11 +88,15 @@ export const mistypedCommandMessage = (word: string, suggestion: string) =>
 /**
  * What to say when the first argument is a word that isn't a command: the build runs as before.
  *
+ * @param word The first argument.
+ * @param suggestion The command commander suggests for it, if any.
+ *
  * @returns The warning.
  */
-export const unknownWordWarning = () =>
-  // The word isn't named, since a script can pass a project token as its first argument.
-  `⚠ The first argument isn't a chromatic command, so it's ignored and the build runs.\n  This ${NEXT_MAJOR} Run chromatic help to list the commands.`;
+export const unknownWordWarning = (word: string, suggestion?: string) =>
+  // A word is named only when it's close to a command, since a script can pass a project token,
+  // old-style ones too, as its first argument.
+  `⚠ ${suggestion ? `"${word}"` : 'The first argument'} isn't a chromatic command, so it's ignored and the build runs.${suggestion ? ` Did you mean chromatic ${suggestion}?` : ''}\n  This ${NEXT_MAJOR} Run chromatic help to list the commands.`;
 
 /**
  * The warning for the flags a command doesn't know, with a suggestion for each when there is one.
@@ -74,9 +113,7 @@ export function unknownFlagsWarning(command: Command, argv: string[], usage: str
   // The command fails on a flag set twice, so nothing runs to ignore the unknown ones.
   if (repeated || unknown.length + notBoolean.length === 0) return undefined;
   const candidates = [...declaredFlags(command), '--help'];
-  const lines = unknown.map((argument) => {
-    // Only the flag: its value, inline or attached as in -Tchpt_…, can be a secret.
-    const flag = argument.startsWith('--') ? argument.split('=')[0] : argument.slice(0, 2);
+  const lines = unknown.map((flag) => {
     const suggestion = flag.startsWith('--') ? suggest(flag, candidates) : undefined;
     return `⚠ Unknown flag ${flag} is ignored.${suggestion ? ` Did you mean ${suggestion}?` : ''}`;
   });

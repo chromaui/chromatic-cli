@@ -254,6 +254,8 @@ describe('register', () => {
 
   it.each([
     [['doctr'], 'Did you mean chromatic doctor?'],
+    [['int'], 'Did you mean chromatic init?'],
+    [['inti'], 'Did you mean chromatic init?'],
     [['trce', '--only-changed'], 'Did you mean chromatic trace?'],
   ])('stops with 254 before running anything for the mistyped command %j', async (args, hint) => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -267,6 +269,9 @@ describe('register', () => {
 
   it.each([
     [['foo', '--dry-run'], mainMain, ['foo', '--dry-run'], "The first argument isn't a chromatic"],
+    [['docs'], mainMain, ['docs'], 'build runs. Did you mean chromatic doctor?'],
+    [['true'], mainMain, ['true'], '"true" isn\'t a chromatic command'],
+    [['in'], mainMain, ['in'], '"in" isn\'t a chromatic command'],
     [
       ['--onlychanged', '--dry-run'],
       mainMain,

@@ -8,6 +8,7 @@ import { SubcommandFailure } from './subcommandFailure';
 import {
   extraWords,
   extraWordsWarning,
+  isMistypedCommand,
   mistypedCommandMessage,
   suggestCommand,
   unknownFlagsWarning,
@@ -109,7 +110,7 @@ function programArguments() {
 
 /**
  * Checks the main command's first argument when it isn't a flag. A mistyped command stops before
- * anything runs; any other word is ignored, with a warning.
+ * anything runs; any other word is ignored, with a warning that names a looser match, if any.
  *
  * @returns Whether to run the command.
  */
@@ -121,12 +122,12 @@ function checkFirstWord() {
     return true;
   }
   const suggestion = suggestCommand(first, Object.keys(SUBCOMMANDS));
-  if (suggestion) {
+  if (suggestion && isMistypedCommand(first, suggestion)) {
     console.error(mistypedCommandMessage(first, suggestion));
     process.exitCode = 254;
     return false;
   }
-  console.warn(unknownWordWarning());
+  console.warn(unknownWordWarning(first, suggestion));
   return true;
 }
 
