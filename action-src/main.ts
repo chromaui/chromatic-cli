@@ -158,7 +158,6 @@ async function run() {
     const onlyStoryNames = getMultilineInput('onlyStoryNames');
     const outputDirectory = getInput('outputDir');
     const playwright = getInput('playwright');
-    const preserveMissing = getInput('preserveMissing');
     const projectToken = getInput('projectToken');
     const repositorySlug = getInput('repositorySlug');
     const shaInput = getInput('chromaticSha');
@@ -225,7 +224,6 @@ async function run() {
         onlyStoryNames: maybe(onlyStoryNames),
         outputDir: maybe(outputDirectory),
         playwright: maybe(playwright),
-        preserveMissing: maybe(preserveMissing),
         projectToken: maybe(projectToken),
         repositorySlug: maybe(repositorySlug),
         skip: maybe(skip),

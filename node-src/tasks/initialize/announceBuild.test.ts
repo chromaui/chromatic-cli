@@ -76,7 +76,6 @@ describe('announceBuild', () => {
           fromCI: input.git.fromCI,
           isLocalBuild: undefined,
           needsBaselines: false,
-          preserveMissingSpecs: undefined,
           packageVersion: deps.pkg.version,
           rebuildForBuildId: undefined,
           storybookAddons: input.storybook.addons,

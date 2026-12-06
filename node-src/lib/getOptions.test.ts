@@ -57,7 +57,6 @@ describe('getOptions', () => {
       zip: undefined,
 
       ignoreLastBuildOnBranch: undefined,
-      preserveMissingSpecs: undefined,
 
       buildScriptName: 'build-storybook',
       outputDir: undefined,

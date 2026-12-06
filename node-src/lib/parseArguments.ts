@@ -214,15 +214,6 @@ const MAIN_OPTIONS: [heading: string, options: OptionSpec[]][] = [
       ],
     ],
   ],
-  [
-    'Deprecated:',
-    [
-      [
-        '--preserve-missing',
-        'Treat missing stories as unchanged rather than deleted when comparing to the baseline.',
-      ],
-    ],
-  ],
 ];
 
 /**
