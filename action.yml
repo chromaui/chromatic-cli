@@ -77,9 +77,6 @@ inputs:
   playwright:
     description: 'Run build against `@chromatic-com/playwright` test archives'
     required: false
-  preserveMissing:
-    description: 'Deprecated, use onlyChanged, onlyStoryNames or onlyStoryFiles instead'
-    required: false
   projectToken:
     description: 'Your chromatic project token (best provided via env.CHROMATIC_PROJECT_TOKEN)'
     required: false

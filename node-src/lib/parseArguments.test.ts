@@ -166,10 +166,7 @@ describe('parseArguments', () => {
     [['--externals=a', '--externals='], { externals: ['a'] }],
     [['--untraced=', '--no-untraced'], { untraced: ['', false] }],
     [['--playwright', '--cypress', '--vitest'], { playwright: true, cypress: true, vitest: true }],
-    [
-      ['--skip-update-check', '--preserve-missing'],
-      { skipUpdateCheck: true, preserveMissing: true },
-    ],
+    [['--skip-update-check'], { skipUpdateCheck: true }],
 
     // Nothing after -- is a flag.
     [['--', '--zip'], {}],
