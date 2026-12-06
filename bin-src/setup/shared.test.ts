@@ -2,7 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
+import { stripVTControlCharacters } from 'node:util';
 
+import * as clack from '@clack/prompts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { isEditableJson, rewriteJson, tokenEnvironmentEdits } from './shared';
@@ -202,5 +205,45 @@ describe('rewriteJson', () => {
 
   it("won't edit JSON5 syntax it can't keep", () => {
     expect(isEditableJson(`{ storybookConfigDir: 'x' }`)).toBe(false);
+  });
+});
+
+// Renders a real Clack prompt in a fake terminal, then submits it, and returns what it showed.
+async function shown(prompt: (io: { input: any; output: PassThrough }) => Promise<unknown>) {
+  const input = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => input });
+  const output = Object.assign(new PassThrough(), { columns: 80, rows: 24 });
+  let text = '';
+  output.on('data', (chunk) => (text += chunk));
+  const answer = prompt({ input, output });
+  input.write('\r');
+  await answer;
+  return stripVTControlCharacters(text);
+}
+
+// Each distinct hint line a prompt showed, whole, so extra or wrapped hints fail too.
+const hintLines = (text: string) => [
+  ...new Set(
+    text
+      .split('\n')
+      .filter((line) => line.includes('to navigate'))
+      .map((line) => line.replace(/^│\s+/, '').trimEnd())
+  ),
+];
+
+describe('prompt hint lines', () => {
+  const options = [{ value: 'a' }, { value: 'b' }];
+
+  it('lists a, i and j/k in a multiselect', async () => {
+    const text = await shown((io) =>
+      clack.multiselect({ ...io, message: 'm', options, required: false })
+    );
+    expect(hintLines(text)).toEqual([
+      '↑/↓ j/k to navigate • Space: select • a: all • i: invert • Enter: confirm',
+    ]);
+  });
+
+  it('lists j/k in a select', async () => {
+    const text = await shown((io) => clack.select({ ...io, message: 's', options }));
+    expect(hintLines(text)).toEqual(['↑/↓ j/k to navigate • Enter: confirm']);
   });
 });

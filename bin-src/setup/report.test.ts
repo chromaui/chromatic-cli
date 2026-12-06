@@ -402,7 +402,10 @@ describe('applyFixes with files to pick', () => {
         return false;
       });
     await applyFixes(recheck, { cwd: directory, yes: false, terminal: true, applyCommand });
-    expect(clack.confirm).toHaveBeenLastCalledWith({ message: 'Add 3 files?' });
+    expect(clack.confirm).toHaveBeenLastCalledWith({
+      message: 'Add 3 files?',
+      initialValue: false,
+    });
     expect(existsSync(file)).toBe(false);
   });
 

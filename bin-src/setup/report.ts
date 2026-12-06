@@ -192,7 +192,8 @@ async function chooseFix(
 
 /**
  * Asks once more, after the diff, before writing picked files, because a picker's select-all is
- * one key away. A picked choice is the answer already.
+ * one key away. It starts on No, so pressing Enter through every question writes nothing. A
+ * picked choice is the answer already.
  *
  * @param fix The fix offered.
  * @param chosen The fix for what was picked.
@@ -201,7 +202,8 @@ async function chooseFix(
  */
 async function confirmPicked(fix: Fix, chosen: Fix) {
   if (!fix.pick) return chosen;
-  return answered(await clack.confirm({ message: `${chosen.summary}?` })) ? chosen : undefined;
+  const ok = answered(await clack.confirm({ message: `${chosen.summary}?`, initialValue: false }));
+  return ok ? chosen : undefined;
 }
 
 // The warning of the choice a fix applies, such as a major update's release notes, on its own lines.
