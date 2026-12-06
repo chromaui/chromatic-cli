@@ -9,19 +9,22 @@ const RUNS_CLI =
   /^(?:\w+=\S*\s+)*(?:(?:dotenv|cross-env|env-cmd)(?:\s+(?:--|\w+=\S*|--?[^\s-]\S*(?:\s+(?!-|chromatic\b)[^\s=]+)?))*\s+)?(?:(?:npx|pnpm(?:\s+(?:dlx|exec))?|yarn(?:\s+(?:dlx|exec))?|npm\s+exec)\s+(?:-\S+\s+)*)?(?:\.\/)?(?:node_modules\/\.bin\/)?chromatic(?:@\S*)?(?=\s|$)(.*)$/;
 
 /**
- * Whether a script runs a Chromatic build: one of its commands runs the CLI, and not one of its
- * utility subcommands.
+ * The arguments a script passes to a Chromatic build: those of its first command that runs the
+ * CLI, and not one of its utility subcommands.
  *
  * @param script The script's command.
  *
- * @returns Whether it builds.
+ * @returns The arguments as written, or undefined when the script runs no build.
  */
-function runsBuild(script = '') {
-  return script.split(/&&|\|\||[;|]/).some((command) => {
+export function chromaticArguments(script = '') {
+  for (const command of script.split(/&&|\|\||[;|]/)) {
     const match = RUNS_CLI.exec(command.trim());
-    return match !== null && !SUBCOMMANDS.test(match[1].trim());
-  });
+    if (match !== null && !SUBCOMMANDS.test(match[1].trim())) return match[1].trim();
+  }
+  return undefined;
 }
+
+const runsBuild = (script?: string) => chromaticArguments(script) !== undefined;
 
 /**
  * The script that runs a Chromatic build, whatever it's called, such as "chromatic" or
