@@ -71,6 +71,8 @@ jobs:
           LOG_LEVEL: debug
           DEBUG: chromatic-cli
           CHROMATIC_PROJECT_TOKEN: ${{ secrets.SMOKE_TESTS_CHROMATIC_PROJECT_TOKEN }}
+          # action-next is built as a release, so it reports to Sentry like one. This is our own test run.
+          DISABLE_ERROR_MONITORING: true
       # Move node_modules back so the setup action's cache step doesn't save a cache without it.
       # It saves whatever paths still exist, which would leave only .yarn/install-state.gz.
       - name: Restore workspace node_modules
