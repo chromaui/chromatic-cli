@@ -4,6 +4,7 @@ import path from 'node:path';
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
+import { buildCommandChecks } from './buildCommandCheck';
 import type { Check, Fix } from './checks';
 import { matchesBranch } from './checks';
 import { isDirectory } from './detect';
@@ -132,7 +133,9 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
         status: 'warn',
         title: script ? `The "${script}" script turns TurboSnap off` : 'TurboSnap is off',
         // Leave an explicit false alone; that's a choice, not a gap.
-        ...(onlyChanged === false && { inPlace: ['onlyChanged.setBoolean'] }),
+        ...(onlyChanged === false && {
+          inPlace: ['onlyChanged.setBoolean', 'onlyChanged.disable'],
+        }),
         detail: `${script ? 'It passes --no-only-changed' : '"onlyChanged" is false'}, so every build captures every ${input.options.vitest ? 'test' : 'story'}.`,
       },
     ];
@@ -400,6 +403,7 @@ export function withQuestion(fix: Fix | undefined, question: string): Fix | unde
 export function valueChecks(input: DoctorInput): Check[] {
   return [
     ...onlyChangedChecks(input),
+    ...buildCommandChecks(input),
     ...configDirectoryChecks(input),
     ...baseDirectoryChecks(input),
     ...buildDirectoryChecks(input),

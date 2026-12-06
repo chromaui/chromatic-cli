@@ -1,0 +1,371 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { collectChecks, main } from '../doctor';
+
+let root: string;
+const previous = process.cwd();
+
+function project(config: Record<string, unknown>, scripts: Record<string, string> = {}) {
+  mkdirSync(path.join(root, '.storybook'));
+  writeFileSync(path.join(root, '.storybook', 'main.ts'), 'export default {}\n');
+  writeFileSync(
+    path.join(root, 'package.json'),
+    JSON.stringify({ name: 'ui', devDependencies: { chromatic: '^18.0.0' }, scripts })
+  );
+  writeFileSync(path.join(root, 'chromatic.config.json'), JSON.stringify(config, undefined, 2));
+  execFileSync('git', ['init', '-q'], { cwd: root });
+}
+
+// The finding about the build command, if any; a command that takes the argument passes.
+async function buildCommandCheck(argv: string[] = []) {
+  const checks = await collectChecks(root, argv);
+  return checks.find((check) => check.title.includes('build command') && check.status !== 'pass');
+}
+
+function write(config: Record<string, unknown>, scripts: Record<string, string>) {
+  writeFileSync(path.join(root, 'chromatic.config.json'), JSON.stringify(config));
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'ui', scripts }));
+}
+
+async function titles() {
+  const checks = await collectChecks(root);
+  return checks.map((check) => check.title);
+}
+
+function commit() {
+  execFileSync('git', ['add', '-A'], { cwd: root });
+  execFileSync('git', ['-c', 'user.email=a@b', '-c', 'user.name=x', 'commit', '-qm', 'init'], {
+    cwd: root,
+  });
+}
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), 'build-command-'));
+  vi.stubEnv('CI', '1');
+  vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+});
+
+afterEach(() => {
+  process.chdir(previous);
+  vi.unstubAllEnvs();
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('build command check', () => {
+  it.each([
+    'npx storybook build -o out',
+    'storybook build',
+    'build-storybook -o out',
+    'npm run build-storybook -- -o out',
+    'npm run build-storybook --',
+    'npm -w packages/ui run build-storybook --',
+    'npx nx run @myorg/ui:build-storybook',
+    'yarn build-storybook',
+    'pnpm --filter ui build-storybook',
+    'npx turbo run sb --filter=@myorg/ui --force --',
+    'npm run build-storybook --stats-json=out',
+    'pnpm --filter ui exec turbo run sb --',
+  ])('says nothing for %s', async (buildCommand) => {
+    project({ buildCommand, outputDir: 'out' });
+    expect(await buildCommandCheck()).toBeUndefined();
+  });
+
+  it('passes a command that takes the argument, but not one that already passes its own', async () => {
+    project({ buildCommand: 'npm run build-storybook --', outputDir: 'out' });
+    expect(await titles()).toContain('The build command takes --stats-json');
+    writeFileSync(
+      path.join(root, 'chromatic.config.json'),
+      JSON.stringify({ buildCommand: 'npm run build-storybook --stats-json=out', outputDir: 'out' })
+    );
+    const after = await titles();
+    expect(after.filter((title) => title.includes('build command'))).toEqual([]);
+  });
+
+  // TurboSnap that's on by default warns without a stats file; turbo fails on the argument itself.
+  it.each([
+    ['npm run build-storybook', 'warn', 'every build captures every story'],
+    ['npm run-script build-storybook -w ui', 'warn', 'every build captures every story'],
+    ['npx turbo run sb --filter=@myorg/ui', 'fail', 'turbo rejects'],
+    ['yarn turbo run sb', 'fail', 'turbo rejects'],
+    ['yarn run turbo run sb', 'fail', 'turbo rejects'],
+    ['pnpm --filter ui exec turbo run sb', 'fail', 'turbo rejects'],
+  ])('flags %s, with both fixes', async (buildCommand, status, reason) => {
+    project({ buildCommand, outputDir: 'out' });
+    const check = await buildCommandCheck();
+    expect(check).toMatchObject({
+      status,
+      title: "The build command doesn't take --stats-json",
+      fix: { id: 'buildCommand.addSeparator' },
+    });
+    expect(check?.detail).toContain('Chromatic adds --stats-json=<output dir> to the end');
+    expect(check?.detail).toContain(reason);
+    expect(check?.fix?.choices?.map((choice) => choice.fix.id)).toEqual([
+      'buildCommand.addSeparator',
+      'onlyChanged.disable',
+    ]);
+  });
+
+  it('fails npm run without -- when the user turned TurboSnap on', async () => {
+    project({ buildCommand: 'npm run build-storybook', outputDir: 'out', onlyChanged: true });
+    const check = await buildCommandCheck();
+    expect(check?.status).toBe('fail');
+    expect(check?.detail).toContain('Storybook writes no stats file and the build fails.');
+  });
+
+  it.each([
+    'node strict.js',
+    'make storybook',
+    'npm run a && npm run b',
+    'npm start',
+    'pnpm --filter ui exec node strict.js',
+    // turbo may be an option's value here, or a program; doctor can't tell which.
+    'pnpm --filter ui turbo run sb',
+    'pnpm --filter turbo build-storybook',
+    'node build.js turbo target',
+  ])("can't tell for %s, and offers only onlyChanged", async (buildCommand) => {
+    project({ buildCommand, outputDir: 'out' });
+    expect(await buildCommandCheck()).toMatchObject({
+      status: 'warn',
+      title: 'The build command may not take --stats-json',
+      fix: { id: 'onlyChanged.disable', question: expect.any(String) },
+    });
+  });
+
+  it('skips when TurboSnap is off: onlyChanged false, a script that turns it off, or Vitest', async () => {
+    project({ buildCommand: 'npm run build-storybook', outputDir: 'out', onlyChanged: false });
+    expect(await buildCommandCheck()).toBeUndefined();
+    const config = { buildCommand: 'npm run build-storybook', outputDir: 'out' };
+    writeFileSync(path.join(root, 'chromatic.config.json'), JSON.stringify(config));
+    expect(await buildCommandCheck(['--no-only-changed'])).toBeUndefined();
+    expect(await buildCommandCheck(['--vitest'])).toBeUndefined();
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ name: 'ui', scripts: { chromatic: 'chromatic --no-only-changed' } })
+    );
+    expect(await buildCommandCheck()).toBeUndefined();
+  });
+
+  it('skips a prebuilt Storybook, which runs no build command', async () => {
+    project({ buildCommand: 'npm run build-storybook', outputDir: 'out' });
+    expect(await buildCommandCheck(['--storybook-build-dir', 'out'])).toBeUndefined();
+  });
+
+  it('skips a branch TurboSnap is off on, and checks the branch the build names', async () => {
+    project({ buildCommand: 'npx turbo run sb', outputDir: 'out', onlyChanged: 'release/*' });
+    commit();
+    expect(await buildCommandCheck()).toBeUndefined();
+    expect(await buildCommandCheck(['--branch-name', 'release/1'])).toMatchObject({
+      status: 'fail',
+    });
+    expect(await buildCommandCheck(['--only-changed', '*'])).toMatchObject({ status: 'fail' });
+    expect(await buildCommandCheck(['--only-changed', '--no-only-changed', '*'])).toBeUndefined();
+  });
+
+  it('reads the chromatic script as a build does: its flags over the config, other scripts ignored', async () => {
+    const turbo = { buildCommand: 'npx turbo run sb', outputDir: 'out' };
+    project({});
+    commit();
+    write(
+      { ...turbo, onlyChanged: true },
+      {
+        chromatic: 'chromatic',
+        'chromatic:full': 'chromatic --no-only-changed',
+      }
+    );
+    expect(await buildCommandCheck()).toMatchObject({ status: 'fail' });
+
+    write({ ...turbo, onlyChanged: false }, { chromatic: 'chromatic --only-changed' });
+    expect(await buildCommandCheck()).toMatchObject({ status: 'fail' });
+
+    write(turbo, { chromatic: 'chromatic --no-only-changed=*' });
+    expect(await buildCommandCheck()).toBeUndefined();
+    // Flags doctor got describe the build instead, such as the one CI runs.
+    expect(await buildCommandCheck(['--only-changed'])).toMatchObject({ status: 'fail' });
+
+    write(
+      { ...turbo, buildCommand: 'storybook build', onlyChanged: true },
+      {
+        chromatic: 'chromatic --build-command "npx turbo run sb" -o out',
+      }
+    );
+    expect(await buildCommandCheck()).toMatchObject({
+      status: 'fail',
+      detail: expect.stringContaining('Command: npx turbo run sb'),
+    });
+
+    write(
+      { buildScriptName: 'build-storybook' },
+      {
+        chromatic: 'chromatic --build-command "storybook build" -o out',
+      }
+    );
+    const checks = await collectChecks(root);
+    expect(checks.find((check) => check.title.includes('"chromatic" script'))).toMatchObject({
+      status: 'fail',
+      title: 'The "chromatic" script\'s options don\'t work with the config file',
+      detail: expect.stringContaining('--build-script-name'),
+    });
+  });
+
+  it('offers no onlyChanged fix when the script passes externals', async () => {
+    project(
+      { buildCommand: 'npm run build-storybook', outputDir: 'out' },
+      { chromatic: 'chromatic --externals "src/**"' }
+    );
+    const check = await buildCommandCheck();
+    expect(check?.fix?.id).toBe('buildCommand.addSeparator');
+    expect(check?.fix?.choices).toBeUndefined();
+  });
+
+  it.each([['--untraced', 'src/**'], ['--trace-changed'], ['--externals', 'src/**']])(
+    'offers no onlyChanged fix when doctor gets %s, whatever the script passes',
+    async (...flag) => {
+      project(
+        { buildCommand: 'npm run build-storybook', outputDir: 'out' },
+        { chromatic: 'chromatic --exit-zero-on-changes' }
+      );
+      const check = await buildCommandCheck(flag);
+      expect(check?.fix?.id).toBe('buildCommand.addSeparator');
+      expect(check?.fix?.choices).toBeUndefined();
+    }
+  );
+
+  it('skips a prebuilt Storybook doctor gets with -d, whatever the script passes', async () => {
+    project(
+      { buildCommand: 'npm run build-storybook', outputDir: 'out' },
+      { chromatic: 'chromatic --exit-zero-on-changes' }
+    );
+    expect(await buildCommandCheck(['-d', 'storybook-static'])).toBeUndefined();
+  });
+
+  it('ignores a prebuilt upload in another script', async () => {
+    project({}, { chromatic: 'chromatic', 'chromatic:prebuilt': 'chromatic -d storybook-static' });
+    const argv = ['--build-command', 'npx turbo run sb', '-o', 'out'];
+    expect(await buildCommandCheck(argv)).toMatchObject({ status: 'fail' });
+  });
+
+  it.each([
+    ['chromatic --config-file alternate.json', 'Run doctor with --config-file alternate.json'],
+    ['chromatic --build-command "storybook build && node post.js" -o out', 'it quotes &&'],
+    ["chromatic --build-command 'storybook build; node post.js' -o out", 'it quotes &&'],
+  ])("says it can't check the build %s runs", async (script, reason) => {
+    project({ buildCommand: 'storybook build', outputDir: 'out' }, { chromatic: script });
+    const checks = await collectChecks(root);
+    expect(checks.find((check) => check.title.startsWith("Doctor can't check"))).toMatchObject({
+      status: 'warn',
+      title: 'Doctor can\'t check the build command in the "chromatic" script',
+      detail: expect.stringContaining(reason),
+    });
+    expect(checks.map((check) => check.title)).not.toContain(
+      'The build command takes --stats-json'
+    );
+  });
+
+  it('reads a quote inside the other kind as text', async () => {
+    project({ onlyChanged: true }, { chromatic: 'chromatic --build-command "echo it\'s" -o out' });
+    expect(await buildCommandCheck()).toMatchObject({
+      title: 'The build command may not take --stats-json',
+      detail: expect.stringContaining("Command: echo it's"),
+    });
+  });
+
+  it('checks the build a script with --config-file runs when doctor reads that file', async () => {
+    project(
+      { buildCommand: 'storybook build', outputDir: 'out' },
+      { chromatic: 'chromatic --config-file alternate.json' }
+    );
+    const alternate = { buildCommand: 'npx turbo run sb', outputDir: 'out' };
+    writeFileSync(path.join(root, 'alternate.json'), JSON.stringify(alternate));
+    process.chdir(root);
+    expect(await buildCommandCheck(['--config-file', 'alternate.json'])).toMatchObject({
+      status: 'fail',
+      detail: expect.stringContaining('Command: npx turbo run sb'),
+    });
+  });
+
+  it.each(['npx turbo run sb', 'npm run build-storybook'])(
+    "keeps the script's --build-command %s when doctor gets --only-changed",
+    async (command) => {
+      project({}, { chromatic: `chromatic --build-command "${command}" -o out` });
+      expect(await buildCommandCheck(['--only-changed'])).toMatchObject({
+        status: 'fail',
+        detail: expect.stringContaining(`Command: ${command}`),
+      });
+    }
+  );
+
+  it('leaves the config alone when the command comes from the script', async () => {
+    project(
+      { buildCommand: 'storybook build', outputDir: 'out' },
+      { chromatic: 'chromatic --build-command "npm run build-storybook" -o out' }
+    );
+    const check = await buildCommandCheck();
+    expect(check?.detail).toContain(
+      'Add -- to the end of --build-command in the "chromatic" script'
+    );
+    expect(check?.fix?.id).toBe('onlyChanged.disable');
+  });
+
+  it("can't tell a script command with escaped quotes, which it may misread", async () => {
+    project(
+      { onlyChanged: true },
+      { chromatic: String.raw`chromatic --build-command "npm run sb --label=\\"demo\\" --" -o out` }
+    );
+    expect(await buildCommandCheck()).toMatchObject({
+      status: 'warn',
+      title: 'The build command may not take --stats-json',
+    });
+  });
+
+  it('offers no onlyChanged fix when externals, untraced or traceChanged need TurboSnap', async () => {
+    project({ buildCommand: 'npm run build-storybook', outputDir: 'out', externals: ['src/**'] });
+    const check = await buildCommandCheck();
+    expect(check?.fix?.id).toBe('buildCommand.addSeparator');
+    expect(check?.fix?.choices).toBeUndefined();
+    expect(check?.detail).not.toContain('onlyChanged');
+  });
+
+  it('reads --build-command from the chromatic script, and gives advice without a rewrite', async () => {
+    project(
+      {},
+      { chromatic: 'chromatic --build-command "npx turbo run sb" -o out --only-changed' }
+    );
+    const check = await buildCommandCheck();
+    expect(check).toMatchObject({
+      status: 'fail',
+      title: "The build command doesn't take --stats-json",
+      fix: undefined,
+    });
+    expect(check?.detail).toContain(
+      'Add -- to the end of --build-command in the "chromatic" script'
+    );
+    expect(check?.detail).toContain('replace --only-changed in the script with --no-only-changed');
+  });
+
+  it('applies the trailing -- and the onlyChanged fix through --apply', async () => {
+    project({ buildCommand: 'npm run build-storybook', outputDir: 'out' });
+    process.chdir(root);
+    const config = () => JSON.parse(readFileSync(path.join(root, 'chromatic.config.json'), 'utf8'));
+
+    // A rerun, as a script retries, finds each fix in place and changes nothing.
+    await main(['--skip-update-check', '--apply', 'buildCommand.addSeparator']);
+    expect(config().buildCommand).toBe('npm run build-storybook --');
+    expect(await buildCommandCheck()).toBeUndefined();
+    await main(['--skip-update-check', '--apply', 'buildCommand.addSeparator']);
+    expect(config().buildCommand).toBe('npm run build-storybook --');
+
+    writeFileSync(
+      path.join(root, 'chromatic.config.json'),
+      JSON.stringify({ buildCommand: 'node strict.js', outputDir: 'out' })
+    );
+    await main(['--skip-update-check', '--apply', 'onlyChanged.disable']);
+    expect(config()).toMatchObject({ buildCommand: 'node strict.js', onlyChanged: false });
+    await main(['--skip-update-check', '--apply', 'onlyChanged.disable']);
+    expect(config()).toMatchObject({ buildCommand: 'node strict.js', onlyChanged: false });
+  });
+});
