@@ -339,7 +339,7 @@ export default function getOptions(
   ctx: InitialContext,
   partialOptions = getPartialOptions(ctx)
 ): Options {
-  const { log, packageJson, packagePath } = ctx;
+  const { packageJson, packagePath } = ctx;
   const { storybookBuildDir } = partialOptions;
   let { buildScriptName } = partialOptions;
 
@@ -364,8 +364,7 @@ export default function getOptions(
   }
 
   if (typeof packageJson !== 'object' || typeof packageJson.scripts !== 'object') {
-    log.error(invalidPackageJson(packagePath));
-    process.exit(252);
+    throw new TypeError(invalidPackageJson(packagePath));
   }
 
   buildScriptName = findBuildScriptName(packageJson.scripts, buildScriptName);

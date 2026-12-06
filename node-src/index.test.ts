@@ -20,6 +20,7 @@ import { patchModulePath } from './lib/testUtilities';
 import { uploadFiles } from './lib/uploadFiles';
 import { writeChromaticDiagnostics } from './lib/writeChromaticDiagnostics';
 import { Context } from './types';
+import invalidPackageJson from './ui/messages/errors/invalidPackageJson';
 
 let announcedBuild;
 let publishedBuild;
@@ -451,6 +452,19 @@ it('fails on missing project token', async () => {
   await runAll(ctx);
   expect(ctx.exitCode).toBe(254);
   expect(ctx.testLogger.errors[0]).toMatch(/Missing project token/);
+});
+
+it('fails with INVALID_OPTIONS when package.json has no scripts and Storybook must be built', async () => {
+  const ctx = getContext(['--project-token', 'asdf1234']);
+  ctx.packageJson = { name: 'my-app' };
+  ctx.packagePath = '/path/to/package.json';
+  // Node API callers such as the Visual Tests addon run in their own process, so the CLI must not exit it.
+  const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+  onTestFinished(() => exit.mockRestore());
+  await runAll(ctx);
+  expect(exit).not.toHaveBeenCalled();
+  expect(ctx.exitCode).toBe(254);
+  expect(ctx.testLogger.errors[0]).toContain(invalidPackageJson('/path/to/package.json'));
 });
 
 it('returns 0 with a warning when skip is enabled and project token is missing', async () => {
