@@ -9,9 +9,9 @@
     "react-dom": "19.2.8"
   },
   "devDependencies": {
-    "@storybook/addon-webpack5-compiler-swc": "4.0.3",
-    "@storybook/react-webpack5": "10.6.9",
-    "storybook": "10.6.9",
+    "@storybook/addon-webpack5-compiler-swc": "4.0.7",
+    "@storybook/react-webpack5": "11.0.0",
+    "storybook": "11.0.0",
     "typescript": "5.9.3"
   }
 }
