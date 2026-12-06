@@ -345,6 +345,47 @@ describe('resolveConfigFileName', () => {
     await expect(getConfiguration('test.file')).rejects.toThrow(/random/);
   });
 
+  it('suggests the nearest known key for each unknown key that has one', async () => {
+    mockedReadFile.mockReturnValue(JSON.stringify({ onlyChange: true, untracedFiles: ['a'] }));
+    const result = getConfiguration('test.file');
+
+    await expect(result).rejects.toThrow(
+      "Unrecognized key(s) in object: 'onlyChange', 'untracedFiles'"
+    );
+    await expect(result).rejects.toThrow('- onlyChange: Did you mean onlyChanged?');
+    // untraced is 5 deletions away
+    await expect(result).rejects.not.toThrow('untracedFiles:');
+  });
+
+  // Expected values follow commander's suggestSimilar: the closest keys at most 3 edits away
+  // (adjacent transpositions count as one), with (length - distance) / length above 0.4.
+  it.each([
+    // 3 insertions: the distance limit is inclusive
+    ['onlyChan', 'Did you mean onlyChanged?'],
+    // one transposition; as 2 substitutions its similarity would be 1/3
+    ['zpi', 'Did you mean zip?'],
+    // 1 insertion to skip and 1 substitution to zip
+    ['sip', 'Did you mean one of skip, zip?'],
+  ])('suggests %s → %s', async (key, suggestion) => {
+    mockedReadFile.mockReturnValue(JSON.stringify({ [key]: true }));
+
+    await expect(getConfiguration('test.file')).rejects.toThrow(`- ${key}: ${suggestion}`);
+  });
+
+  it.each([
+    // 2 substitutions from zip, but similarity 1/3
+    'qiz',
+    // 3 edits from zip, similarity exactly 0.4: the similarity limit is exclusive
+    'zixxx',
+    // 4 insertions from storybookBaseDir
+    'storybookDir',
+  ])('suggests nothing for %s', async (key) => {
+    mockedReadFile.mockReturnValue(JSON.stringify({ [key]: true }));
+
+    await expect(getConfiguration('test.file')).rejects.toThrow(/Unrecognized key/);
+    await expect(getConfiguration('test.file')).rejects.not.toThrow(/Did you mean/);
+  });
+
   it('errors if config file is unparseable', async () => {
     {
       mockedReadFile.mockReturnValue('invalid json');
