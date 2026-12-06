@@ -89,13 +89,19 @@ export const setBuildCommand = async (
 ): Promise<string | undefined> => {
   const buildCommand = input.flags?.buildCommand || deps.options.buildCommand;
   const buildCommandOptions: string[] = [];
+  // `runCommand` splits the command string at every space not escaped with a backslash, so escape
+  // the ones in a temp or user-provided directory to keep the path one argument. A trailing Windows
+  // backslash would escape the space before the next flag, so it becomes a forward slash.
+  const sourceDirectory = (
+    process.platform === 'win32' ? input.sourceDir.replace(/\\$/, '/') : input.sourceDir
+  ).replaceAll(' ', String.raw`\ `);
 
   if (!buildCommand) {
-    buildCommandOptions.push(`--output-dir=${input.sourceDir}`);
+    buildCommandOptions.push(`--output-dir=${sourceDirectory}`);
   }
 
   if (shouldAddStatsFlag(deps, input, buildCommand)) {
-    buildCommandOptions.push(`${getStatsFlag(input.storybook)}=${input.sourceDir}`);
+    buildCommandOptions.push(`${getStatsFlag(input.storybook)}=${sourceDirectory}`);
   } else if (isTurboSnapV1Enabled(input)) {
     deps.log.warn('Storybook version 6.2.0 or later is required to use the --only-changed flag');
   }
