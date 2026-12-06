@@ -163,6 +163,36 @@ describe('traceChangedFiles', () => {
     expect(d.report).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['/static/preview-stats.json', '8.0.0', 'TurboSnap is off for this build'],
+    [undefined, '8.0.0', 'your Storybook has no stats file'],
+    [undefined, '6.1.0', undefined],
+    [undefined, undefined, 'your Storybook has no stats file'],
+  ])(
+    'turns TurboSnap off when it is on by default (stats file %s, Storybook %s)',
+    async (statsPath, version, warning) => {
+      const d = deps();
+      traceChangedFilesTurbosnap.mockRejectedValue(new Error('TurboSnap could not trace'));
+
+      const result = await traceChangedFiles(d, {
+        ...input(),
+        statsPath,
+        storybook: { version } as any,
+        turboSnap: { byDefault: true },
+      });
+
+      expect(result).toStrictEqual({
+        turboSnapOutcome: { mechanism: 'none' },
+        turnedOffTurboSnap: true,
+      });
+      if (warning) {
+        expect(d.log.warn).toHaveBeenCalledWith(expect.stringContaining(warning));
+      } else {
+        expect(d.log.warn).not.toHaveBeenCalled();
+      }
+    }
+  );
+
   it('wraps the missing stats file error in Vitest run', async () => {
     const missingStatsError = new Error('stats file not found');
     traceChangedFilesTurbosnap.mockRejectedValue(missingStatsError);

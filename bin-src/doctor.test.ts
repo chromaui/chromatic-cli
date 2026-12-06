@@ -314,7 +314,7 @@ describe('tests that run from a folder above the project', () => {
 });
 
 describe('TurboSnap for Vitest', () => {
-  it('turns TurboSnap on only when chromaticPlugin writes what it reads', async () => {
+  it('leaves TurboSnap off until onlyChanged is set, and fails it when chromaticPlugin writes nothing', async () => {
     const config = (plugin: string) =>
       writeFileSync(
         path.join(root, 'vitest.config.ts'),
@@ -324,19 +324,27 @@ describe('TurboSnap for Vitest', () => {
     config('chromaticPlugin({ turboSnap: true })');
     commit();
 
-    const readable = await turboSnapCheck();
-    expect(readable?.fix?.summary).toContain('onlyChanged');
-    expect(readable?.fix?.question).toBeUndefined();
+    expect(await turboSnapCheck()).toMatchObject({
+      status: 'warn',
+      title: 'TurboSnap is off for Vitest until you turn it on',
+      fix: { id: 'onlyChanged.enable' },
+    });
+    expect(await turboSnapCheck(['--only-changed'])).toMatchObject({
+      status: 'pass',
+      title: 'TurboSnap is on',
+    });
 
     config('chromaticPlugin()');
-    const missing = await turboSnapCheck();
-    expect(missing?.fix).toBeUndefined();
+    expect(await turboSnapCheck()).not.toHaveProperty('fix.id');
+    expect(await turboSnapCheck()).toMatchObject({
+      detail: expect.stringContaining('Add turboSnap: true to it.'),
+    });
     const on = await turboSnapCheck(['--only-changed']);
     expect(on?.status).toBe('fail');
-
-    config('chromaticPlugin(options)');
-    const unreadable = await turboSnapCheck();
-    expect(unreadable?.fix?.question).toContain('turboSnap: true');
+    expect(on?.detail).toContain('a build with onlyChanged fails');
+    expect(await turboSnapCheck(['--no-only-changed'])).toMatchObject({
+      title: 'TurboSnap is off',
+    });
   });
 
   it.each([
@@ -346,33 +354,137 @@ describe('TurboSnap for Vitest', () => {
     '{ ...options }',
     '{ turboSnap: true, ...options }',
     '{\n    // turboSnap: true\n  }',
-  ])(
-    "asks when chromaticPlugin(%s) leaves turboSnap to CI, and doesn't fail TurboSnap",
-    async (options) => {
-      writeFileSync(
-        path.join(root, 'vitest.config.ts'),
-        `export default { plugins: [chromaticPlugin(${options})] };\n`
-      );
-      writeFileSync(path.join(root, 'chromatic.config.json'), '{ "vitest": true }\n');
-      commit();
-
-      const off = await turboSnapCheck();
-      expect(off?.fix?.question).toContain('turboSnap: true');
-      const on = await turboSnapCheck(['--only-changed']);
-      expect(on?.status).toBe('pass');
-    }
-  );
-});
-
-describe('TurboSnap without a project', () => {
-  it("isn't offered where doctor found no Storybook or Vitest config", async () => {
+  ])("doesn't fail TurboSnap when chromaticPlugin(%s) leaves turboSnap to CI", async (options) => {
+    writeFileSync(
+      path.join(root, 'vitest.config.ts'),
+      `export default { plugins: [chromaticPlugin(${options})] };\n`
+    );
+    writeFileSync(path.join(root, 'chromatic.config.json'), '{ "vitest": true }\n');
     commit();
 
-    for (const argv of [[], ['--vitest']]) {
-      const check = await turboSnapCheck(argv);
-      expect(check?.title).toBe("TurboSnap isn't on here");
-      expect(check?.fix).toBeUndefined();
-    }
+    expect(await turboSnapCheck(['--only-changed'])).toMatchObject({ status: 'pass' });
+  });
+});
+
+describe('TurboSnap on by default', () => {
+  it('warns when a prebuilt Storybook may have no stats file', async () => {
+    const scripts = (build: string) =>
+      writeFileSync(
+        path.join(root, 'package.json'),
+        JSON.stringify({ name: 'root', scripts: { 'build-storybook': build } })
+      );
+    writeFileSync(
+      path.join(root, 'chromatic.config.json'),
+      '{ "storybookBuildDir": "storybook-static" }\n'
+    );
+    scripts('storybook build');
+    commit();
+
+    const check = await turboSnapCheck();
+    expect(check?.status).toBe('warn');
+    expect(check?.detail).toContain('Build it with --stats-json');
+
+    scripts('storybook build --stats-json');
+    expect(await turboSnapCheck()).toMatchObject({ title: 'TurboSnap is on by default' });
+    // Turned on on purpose, a missing stats file fails the build, as it did before.
+    scripts('storybook build');
+    expect(await turboSnapCheck(['--only-changed'])).toMatchObject({ title: 'TurboSnap is on' });
+  });
+
+  it('keeps onlyChanged.enable working as a no-op', async () => {
+    writePackage('ui', true);
+    commit();
+    process.chdir(root);
+    const info = vi.spyOn(clack.log, 'info');
+
+    await main([
+      '--project',
+      'packages/ui',
+      '--apply',
+      'onlyChanged.enable',
+      '--skip-update-check',
+    ]);
+
+    expect(readFileSync(uiConfig(), 'utf8')).toBe('{}\n');
+    expect(info.mock.calls.map(([message]) => String(message))).toContainEqual(
+      "Already in place, so there's nothing to apply: onlyChanged.enable"
+    );
+  });
+
+  it('is off when the build names its stories', async () => {
+    writeFileSync(
+      path.join(root, 'chromatic.config.json'),
+      '{ "onlyStoryNames": ["Example/Button"] }\n'
+    );
+    commit();
+
+    expect(await turboSnapCheck()).toMatchObject({
+      title: 'TurboSnap is off, because the build names its stories',
+    });
+  });
+
+  it('is off when a custom build command builds the Storybook', async () => {
+    writeFileSync(
+      path.join(root, 'chromatic.config.json'),
+      '{ "buildCommand": "make build-storybook", "outputDir": "storybook-static" }\n'
+    );
+    commit();
+
+    expect(await turboSnapCheck()).toMatchObject({
+      title: 'TurboSnap is off, because a custom build command builds the Storybook',
+    });
+  });
+
+  it('turns TurboSnap on for a custom build command with onlyChanged.enable', async () => {
+    writePackage('ui', true);
+    commit();
+    process.chdir(root);
+
+    await main([
+      '--project',
+      'packages/ui',
+      '--build-command',
+      'make build-storybook',
+      '--output-dir',
+      'storybook-static',
+      '--apply',
+      'onlyChanged.enable',
+      '--skip-update-check',
+    ]);
+
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toMatchObject({ onlyChanged: true });
+  });
+
+  it('names a package script that turns it off', async () => {
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ name: 'root', scripts: { chromatic: 'chromatic --no-only-changed' } })
+    );
+    commit();
+
+    const check = await turboSnapCheck();
+    expect(check).toMatchObject({
+      status: 'warn',
+      title: 'The "chromatic" script turns TurboSnap off',
+    });
+    expect(check?.fix).toBeUndefined();
+
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        name: 'root',
+        scripts: { chromatic: 'chromatic --no-only-changed release/** --debug' },
+      })
+    );
+    commit();
+    const perBranch = await turboSnapCheck();
+    expect(perBranch?.title).not.toBe('The "chromatic" script turns TurboSnap off');
+    expect(await turboSnapCheck(['--no-only-changed=*'])).toMatchObject({
+      status: 'warn',
+      title: 'TurboSnap is off on this branch',
+    });
+    const otherBranch = await turboSnapCheck(['--no-only-changed=release/**']);
+    expect(otherBranch?.title).not.toBe('TurboSnap is off on this branch');
   });
 });
 
@@ -545,33 +657,29 @@ describe('fixes already in place', () => {
 describe('doctor --apply', () => {
   it('applies a fix that asks a question, without a terminal', async () => {
     writePackage('ui', true);
+    writeFileSync(uiConfig(), '{ "storybookConfigDir": "packages/ui/.storybook" }\n');
     commit();
     process.chdir(root);
 
-    await main([
-      '--project',
-      'packages/ui',
-      '--apply',
-      'onlyChanged.enable',
-      '--skip-update-check',
-    ]);
+    const again = ['--project', 'packages/ui', '--apply', 'storybookConfigDir.rebase'];
+    await main([...again, '--skip-update-check']);
 
-    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toMatchObject({ onlyChanged: true });
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toEqual({
+      storybookConfigDir: '.storybook',
+    });
     // Only the named fix: chromatic.addDependency is offered too, but needs --yes.
     expect(readFileSync(path.join(root, 'packages', 'ui', 'package.json'), 'utf8')).not.toContain(
       'devDependencies'
     );
 
-    // Naming it again, once TurboSnap is on, applies nothing and doesn't fail.
+    // Naming it again, once it's in place, applies nothing and doesn't fail.
     const info = vi.spyOn(clack.log, 'info');
     const step = vi.spyOn(clack.log, 'step').mockClear();
     const config = readFileSync(uiConfig(), 'utf8');
-    await expect(
-      main(['--project', 'packages/ui', '--apply', 'onlyChanged.enable', '--skip-update-check'])
-    ).resolves.toBeUndefined();
+    await expect(main([...again, '--skip-update-check'])).resolves.toBeUndefined();
     expect(readFileSync(uiConfig(), 'utf8')).toBe(config);
     expect(info.mock.calls.map(([message]) => String(message))).toContainEqual(
-      "Already in place, so there's nothing to apply: onlyChanged.enable"
+      "Already in place, so there's nothing to apply: storybookConfigDir.rebase"
     );
     // With nothing left to apply, there's no Fixes section.
     expect(step.mock.calls.map(([message]) => String(message)).join('\n')).not.toContain('Fixes');
@@ -579,37 +687,31 @@ describe('doctor --apply', () => {
 
   it('names the fixes the applied ones made available, with their commands', async () => {
     writePackage('ui', true);
+    const uiPackage = path.join(root, 'packages', 'ui', 'package.json');
+    writeFileSync(uiPackage, JSON.stringify({ name: 'ui' }));
     writeFileSync(uiConfig(), '{ "storybookConfigDir": "packages/ui/.storybook" }\n');
     commit();
     process.chdir(root);
     const info = vi.spyOn(clack.log, 'info');
+    const again = ['--project', 'packages/ui', '--skip-update-check'];
 
-    await main([
-      '--project',
-      'packages/ui',
-      '--apply',
-      'storybookConfigDir.rebase',
-      '--skip-update-check',
-    ]);
-
-    // TurboSnap is offered only once doctor finds the Storybook, so this run can't apply it.
-    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toEqual({
-      storybookConfigDir: '.storybook',
+    // The build script is offered only once doctor finds the Storybook, so this run can't add it.
+    await expect(main([...again, '--apply', 'storybookConfigDir.rebase'])).rejects.toMatchObject({
+      message: 'Some checks failed',
     });
+    expect(readFileSync(uiPackage, 'utf8')).not.toContain('build-storybook');
     const printed = info.mock.calls.map(([message]) => stripVTControlCharacters(String(message)));
     expect(printed).toContainEqual(
       expect.stringContaining(
-        'npx chromatic doctor --skip-update-check --project packages/ui --apply onlyChanged.enable'
+        'npx chromatic doctor --skip-update-check --project packages/ui --apply buildScript.add'
       )
     );
     expect(printed.join('\n')).not.toContain('--apply chromatic.addDependency');
 
     // The printed command still names the rebase, now in place, with the fix it made available.
-    const again = ['--project', 'packages/ui', '--skip-update-check'];
-    await main([...again, '--apply', 'storybookConfigDir.rebase', '--apply', 'onlyChanged.enable']);
-    expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toEqual({
-      storybookConfigDir: '.storybook',
-      onlyChanged: true,
+    await main([...again, '--apply', 'storybookConfigDir.rebase', '--apply', 'buildScript.add']);
+    expect(JSON.parse(readFileSync(uiPackage, 'utf8')).scripts).toEqual({
+      'build-storybook': 'storybook build',
     });
     // A fix in place doesn't hide an ID the project doesn't know.
     await expect(
@@ -687,26 +789,32 @@ describe('doctor --apply', () => {
 
   it("exits 2 and applies nothing when a named fix isn't offered", async () => {
     writePackage('ui', true);
+    writeFileSync(
+      path.join(root, 'packages', 'ui', 'package.json'),
+      JSON.stringify({ name: 'ui' })
+    );
+    writeFileSync(uiConfig(), '{ "storybookConfigDir": "packages/ui/.storybook" }\n');
     commit();
     process.chdir(root);
+    const config = readFileSync(uiConfig(), 'utf8');
 
     await expect(
       main([
         '--project',
         'packages/ui',
         '--apply',
-        'onlyChanged.enable',
-        '--apply',
         'storybookConfigDir.rebase',
+        '--apply',
+        'buildScript.add',
         '--skip-update-check',
       ])
     ).rejects.toMatchObject({
       exitCode: 2,
       message: expect.stringContaining(
-        "doesn't offer storybookConfigDir.rebase yet. It offers chromatic.addDependency, onlyChanged.enable. Some fixes appear only after another is applied. Apply onlyChanged.enable first with npx chromatic doctor --skip-update-check --project packages/ui --apply onlyChanged.enable, then run doctor again"
+        "doesn't offer buildScript.add yet. It offers chromatic.addDependency, storybookConfigDir.rebase. Some fixes appear only after another is applied. Apply storybookConfigDir.rebase first with npx chromatic doctor --skip-update-check --project packages/ui --apply storybookConfigDir.rebase, then run doctor again"
       ),
     });
-    expect(readFileSync(uiConfig(), 'utf8')).toBe('{}\n');
+    expect(readFileSync(uiConfig(), 'utf8')).toBe(config);
   });
 
   it('exits 2 and applies nothing when it names two choices of one fix', async () => {
@@ -726,16 +834,8 @@ describe('doctor --apply', () => {
     commit();
     process.chdir(root);
 
-    // onlyChanged.enable is offered too, and isn't applied either.
     await expect(
-      main([
-        '--apply',
-        'chromatic.update:minor',
-        '--apply',
-        'chromatic.update:major',
-        '--apply',
-        'onlyChanged.enable',
-      ])
+      main(['--apply', 'chromatic.update:minor', '--apply', 'chromatic.update:major'])
     ).rejects.toMatchObject({
       exitCode: 2,
       message:
@@ -756,7 +856,7 @@ describe('doctor --apply', () => {
       ['--apply', ''],
       ['--apply', ' '],
       ['--no-apply'],
-      ['--apply', 'onlyChanged.enable', '--apply'],
+      ['--apply', 'chromatic.addDependency', '--apply'],
     ]) {
       await expect(main(['--project', 'packages/ui', ...apply])).rejects.toMatchObject({
         exitCode: 2,
