@@ -9,7 +9,7 @@ import { meowImportMeta } from '../../node-src/lib/meowImportMeta';
 import pkg from '../../package.json';
 import { collectChecks } from '../doctor';
 import { SubcommandFailure } from '../subcommandFailure';
-import type { Check } from './checks';
+import type { Check, Fix } from './checks';
 import { chromaticScript } from './chromaticScript';
 import {
   existingConfig,
@@ -414,7 +414,7 @@ export async function main(argv: string[]) {
       `${session.writer.say('Added', 'add')} ${ignored} to ${session.writer.display(gitignore.file)}`
     );
   }
-  // 7. Check the result, as storybook add runs doctor
+  // 7. Run doctor on the result, as storybook add does
   const runFrom = relativeOrDot(startDirectory, project.directory);
   let failed = false;
   if (flags.dryRun) {
@@ -424,14 +424,19 @@ export async function main(argv: string[]) {
   } else {
     process.chdir(project.directory);
     const problemsIn = (checks: Check[]) => checks.filter((c) => c.status !== 'pass');
-    // After a no to installing chromatic, don't offer to change package.json again.
+    // After a no to installing chromatic, don't offer to change package.json again; with
+    // --skip-install, don't offer a fix that installs, such as updating chromatic.
     const packageJson = path.join(project.directory, 'package.json');
+    const unwanted = (fix: Fix) =>
+      (!installAccepted && fix.edits.some((edit) => edit.file === packageJson)) ||
+      (!!flags.skipInstall && !!fix.install);
+    // Doctor's full run, with the stats file and the npm registry and Chromatic lookups, on the
+    // token init used, which may not be the one in CHROMATIC_PROJECT_TOKEN.
     const recheck = async () => {
-      const results = await collectChecks(project.directory);
-      if (installAccepted) return results;
+      const results = await collectChecks(project.directory, [], session.token);
       return results.map((check): Check => {
         const { fix, ...rest } = check;
-        return fix?.edits.some((edit) => edit.file === packageJson) ? rest : check;
+        return fix && unwanted(fix) ? rest : check;
       });
     };
     let checks = await recheck();

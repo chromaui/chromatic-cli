@@ -787,7 +787,7 @@ describe('projectId', () => {
     const index = await startFakeIndex({ [token]: id }, project);
     vi.stubEnv('CHROMATIC_INDEX_URL', index.url);
     try {
-      const checks = await collectChecks(root, ['--skip-update-check'], true);
+      const checks = await collectChecks(root, ['--skip-update-check']);
       return checks.find((check) => check.title.includes('projectId'));
     } finally {
       await index.close();

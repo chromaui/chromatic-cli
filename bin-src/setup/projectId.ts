@@ -64,20 +64,31 @@ async function readProjectId(index: Index, appToken: string) {
   }
 }
 
+// One lookup per token and index in a run: init's token step, then doctor's checks and rechecks.
+const lookups = new Map<string, Promise<TokenLookup>>();
+
 /**
  * Checks a project token with Chromatic and asks which project it's for. When the index doesn't let
- * a project token read its project's ID, the token is still checked.
+ * a project token read its project's ID, the token is still checked. A run asks once per token.
  *
  * @param token The project token.
  *
  * @returns Whether Chromatic knows the token, and its project when Chromatic tells.
  */
-export async function lookUpToken(token: string): Promise<TokenLookup> {
-  const index = {
-    url: process.env.CHROMATIC_INDEX_URL || 'https://index.chromatic.com',
-    // Never hold a CI job on a slow network: give up on the whole lookup and continue unchecked.
-    signal: AbortSignal.timeout(10_000),
-  };
+export function lookUpToken(token: string) {
+  const url = process.env.CHROMATIC_INDEX_URL || 'https://index.chromatic.com';
+  const key = `${url} ${token}`;
+  let lookup = lookups.get(key);
+  if (!lookup) {
+    lookup = askIndex(url, token);
+    lookups.set(key, lookup);
+  }
+  return lookup;
+}
+
+async function askIndex(url: string, token: string): Promise<TokenLookup> {
+  // Never hold a CI job on a slow network: give up on the whole lookup and continue unchecked.
+  const index = { url, signal: AbortSignal.timeout(10_000) };
   try {
     const { data, errors } = await query(index, {
       query:
@@ -185,7 +196,7 @@ function comparedCheck(input: DoctorInput, projectId: string): Check {
   const lookup = input.projectLookup;
   // A projectId is there, so there's nothing to add.
   const inPlace = ['projectId.add'];
-  // No token to compare with, or init's closing check, which doesn't ask Chromatic.
+  // No token to compare with.
   if (!lookup) return { group, status: 'pass', title: `projectId is ${projectId}`, inPlace };
   const found = lookup.projectId;
   if (!found) {
