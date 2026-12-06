@@ -40,6 +40,22 @@ function reach(graph: Graph, roots: Iterable<string>) {
   return seen;
 }
 
+/**
+ * A path to paste into a shell. Doctor's own build sits in the temporary folder, whose path may
+ * have a space or other characters a shell reads. Single quotes keep every character in sh. On
+ * Windows, double quotes keep spaces in cmd and PowerShell, and a Windows path has no `"`.
+ *
+ * @param file The path.
+ *
+ * @returns The path, quoted when it needs quotes.
+ */
+function shellQuote(file: string) {
+  const windows = process.platform === 'win32';
+  // A backslash separates folders on Windows, but sh reads it as an escape.
+  if ((windows ? /^[\w./\\:-]+$/ : /^[\w./:-]+$/).test(file)) return file;
+  return windows ? `"${file}"` : `'${file.replaceAll("'", String.raw`'\''`)}'`;
+}
+
 const plural = (n: number, word: string) =>
   `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
 
@@ -214,8 +230,7 @@ async function previewCheck(
       }
       return `- ${display(dependency)}: ${brief(through)} (only through it: ${only.project.length} and ${only.packages})${barrel}`;
     }),
-    // Doctor's own build sits in the temporary folder, whose path may have a space or a quote in it.
-    `To see how preview reaches one file, run chromatic trace -s ${/[^\w./\\:-]/.test(shownStats) ? `"${shownStats}"` : shownStats} <file>.`,
+    `To see how preview reaches one file, run chromatic trace -s ${shellQuote(shownStats)} <file>.`,
   ];
   // A warning only when the files behind preview changed recently, info when git can't tell, and
   // never a failure.
