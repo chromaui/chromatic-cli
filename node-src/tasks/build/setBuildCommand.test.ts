@@ -1,4 +1,5 @@
 import { getCliCommand as getCliCommandDefault } from '@antfu/ni';
+import { parseCommandString } from 'execa';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import TestLogger from '../../lib/testLogger';
@@ -198,6 +199,45 @@ describe('setBuildCommand', () => {
       'node path/to/@chromatic-com/vitest/bin/build-archive-storybook --output-dir=./source-dir/ --webpack-stats-json=./source-dir/'
     );
   });
+
+  it.each([
+    ['linux', '/tmp/my  dir/', '/tmp/my  dir/'],
+    [
+      'win32',
+      String.raw`C:\Users\Jane Doe\Temp\my  dir`,
+      String.raw`C:\Users\Jane Doe\Temp\my  dir`,
+    ],
+    ['win32', 'C:\\Users\\Jane Doe\\Temp\\my  dir\\', String.raw`C:\Users\Jane Doe\Temp\my  dir/`],
+  ])(
+    'keeps a %s source directory with spaces as one argument when the command is run (%s)',
+    async (platform, sourceDirectory, expectedDirectory) => {
+      const revertPatch = patchModulePath(
+        '@chromatic-com/vitest/bin/build-archive-storybook',
+        'path/to/@chromatic-com/vitest/bin/build-archive-storybook'
+      );
+      onTestFinished(revertPatch);
+      const originalPlatform = process.platform;
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+      onTestFinished(() => {
+        Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+      });
+
+      const result = await setBuildCommand(
+        {
+          ...baseDeps,
+          options: { vitest: true, buildScriptName: 'build:storybook', inAction: false },
+        },
+        { ...baseInput, sourceDir: sourceDirectory, turboSnap: {} }
+      );
+
+      expect(parseCommandString(result as string)).toEqual([
+        'node',
+        'path/to/@chromatic-com/vitest/bin/build-archive-storybook',
+        `--output-dir=${expectedDirectory}`,
+        `--webpack-stats-json=${expectedDirectory}`,
+      ]);
+    }
+  );
 
   it('does not emit the stats file when the off switch is set and TurboSnap was not requested', async () => {
     getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
