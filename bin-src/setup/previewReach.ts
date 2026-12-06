@@ -214,7 +214,8 @@ async function previewCheck(
       }
       return `- ${display(dependency)}: ${brief(through)} (only through it: ${only.project.length} and ${only.packages})${barrel}`;
     }),
-    `To see how preview reaches one file, run chromatic trace -s ${shownStats} <file>.`,
+    // Doctor's own build sits in the temporary folder, whose path may have a space or a quote in it.
+    `To see how preview reaches one file, run chromatic trace -s ${/[^\w./\\:-]/.test(shownStats) ? `"${shownStats}"` : shownStats} <file>.`,
   ];
   // A warning only when the files behind preview changed recently, info when git can't tell, and
   // never a failure.

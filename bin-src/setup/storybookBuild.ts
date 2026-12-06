@@ -306,9 +306,14 @@ async function buildWithProgress(target: StorybookBuildTarget) {
   } else {
     clack.log.step(`${message}…`);
   }
-  const result = await buildStorybookStats(target, controller).finally(() =>
-    process.stdin.off('data', ctrlC)
-  );
+  const result = await buildStorybookStats(target, controller)
+    .catch((error: unknown) => {
+      // Ctrl-C has cancelled the spinner already. Anything else, such as an unwritable temporary
+      // folder, must stop it too, or its timer keeps doctor from exiting.
+      spinner?.error("Couldn't build Storybook");
+      throw error;
+    })
+    .finally(() => process.stdin.off('data', ctrlC));
   const done = `${'statsFile' in result ? 'Built' : "Couldn't build"} Storybook in ${result.seconds}s`;
   if (spinner) spinner.stop(done);
   else clack.log.step(done);

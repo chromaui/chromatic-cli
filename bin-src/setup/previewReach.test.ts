@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -116,6 +116,17 @@ Imports`
     });
     expect(untraced.title).toBe('.storybook/preview.ts reaches 6 project files and 1 package file');
     expect(untraced.detail).toContain('1 commit in the last 90 days');
+
+    // Doctor's own build sits in the temporary folder, which may have a space in its path.
+    const built = mkdtempSync(path.join(tmpdir(), 'chromatic doctor '));
+    try {
+      const statsFile = path.join(built, 'preview-stats.json');
+      copyFileSync(path.join(root ?? '', 'storybook-static', 'preview-stats.json'), statsFile);
+      const [fromBuild] = await previewReachChecks(inputFor(root ?? ''), statsFile);
+      expect(fromBuild.detail).toContain(`run chromatic trace -s "${statsFile}" <file>.`);
+    } finally {
+      rmSync(built, { recursive: true, force: true });
+    }
   });
 
   it("counts a file preview imports directly as no other import's alone", async () => {
