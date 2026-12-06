@@ -58,6 +58,16 @@ function readLikeMeow(command: Command) {
 }
 
 /**
+ * The long flags declared on a command, which suggestions for an unknown flag come from.
+ *
+ * @param command The command.
+ *
+ * @returns The flags, such as `--only-changed`.
+ */
+export const declaredFlags = (command: Command) =>
+  command.options.filter((o) => o.long && !added.has(o)).map((o) => o.long as string);
+
+/**
  * The option a flag names on the command, if any. Long flags match their kebab-case or camelCase
  * spelling, such as --projectToken for --project-token. A flag that takes one value, or one in
  * `anySpelling`, also matches regardless of case or of underscores, such as --build_script_name or
@@ -125,13 +135,15 @@ function findOption(command: Command, flag: string) {
  *   help still wins over it.
  * - An unknown flag is taken out, with the word after it, if any, and reported by name only: its
  *   value, inline or attached, can be a secret.
+ * - A boolean flag with a value other than true or false, as in --dry-run=yes, reads as false, as
+ *   meow read it, and is reported in `notBoolean`.
  * - The help flag is taken out, and reported in `help`.
  *
  * @param command The command whose options are declared.
  * @param argv The arguments.
  *
- * @returns The arguments for commander, the unknown flags' names, whether help was asked for,
- * and the error for a flag set more than once.
+ * @returns The arguments for commander, the unknown flags' names, the boolean flags given another
+ * value, whether help was asked for, and the error for a flag set more than once.
  */
 // eslint-disable-next-line complexity, max-statements -- one pass over the arguments, case by case
 export function adaptArgv(command: Command, argv: string[]) {
@@ -140,6 +152,7 @@ export function adaptArgv(command: Command, argv: string[]) {
   const rest = argv.slice(0, end);
   const args: string[] = [];
   const unknown: string[] = [];
+  const notBoolean: string[] = [];
   let help = false;
   const positive = (option: Option) =>
     option.negate ? command.options.find((o) => o.long === `--${option.long?.slice(5)}`) : option;
@@ -273,7 +286,7 @@ export function adaptArgv(command: Command, argv: string[]) {
       else {
         // meow read any other value, as in --dry-run=yes, as false.
         args.push(`--no-${option.long?.slice(2)}`);
-        unknown.push(flag);
+        notBoolean.push(option.long ?? flag);
       }
       continue;
     }
@@ -312,6 +325,7 @@ export function adaptArgv(command: Command, argv: string[]) {
   return {
     args: [...args.filter((_, at) => !dropped.has(at)), ...argv.slice(end)],
     unknown,
+    notBoolean,
     help,
     repeated,
   };
@@ -324,10 +338,11 @@ export function adaptArgv(command: Command, argv: string[]) {
  * @param command The command whose options are declared.
  * @param argv The arguments.
  *
- * @returns The flags by camelCase name, the words, and the unknown flags as given.
+ * @returns The flags by camelCase name, the words, and the flags it ignored: unknown ones, and
+ * boolean ones given a value other than true or false.
  */
 export function parseCommand(command: Command, argv: string[]) {
-  const { args, unknown, repeated } = adaptArgv(command, argv);
+  const { args, unknown, notBoolean, repeated } = adaptArgv(command, argv);
   if (repeated) throw new Error(repeated);
   try {
     command
@@ -347,5 +362,5 @@ export function parseCommand(command: Command, argv: string[]) {
       flags[option.attributeName()] = values.map((value) => (value === NEGATED ? false : value));
     }
   }
-  return { flags, input: command.args, unknown };
+  return { flags, input: command.args, unknown: [...unknown, ...notBoolean] };
 }

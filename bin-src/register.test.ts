@@ -12,6 +12,8 @@ const doctorMain = vi.hoisted(() => vi.fn());
 vi.mock('./doctor', () => ({ main: doctorMain }));
 const initMain = vi.hoisted(() => vi.fn());
 vi.mock('./setup/init', () => ({ main: initMain }));
+const turbosnapManifestMain = vi.hoisted(() => vi.fn());
+vi.mock('./turbosnapManifest', () => ({ main: turbosnapManifestMain }));
 
 const originalArgv = process.argv;
 const stdoutErrorListeners = process.stdout.listeners('error');
@@ -77,6 +79,12 @@ describe('register', () => {
     [['help', 'foo'], 'Usage: chromatic [command] [options]'],
     [['doctor', '--project', '-yh'], 'Usage: chromatic doctor'],
     [['trim-stats-file', '--help'], 'Usage: chromatic trim-stats-file [options] [stats-file]'],
+    // A command that takes no words reads `help` as asking for its help.
+    [['doctor', 'help'], 'Usage: chromatic doctor'],
+    [['init', 'help'], 'Usage: chromatic init'],
+    [['init', '--dry-run', 'help'], 'Usage: chromatic init'],
+    [['init', '--version', 'help'], 'Usage: chromatic init'],
+    [['turbosnap-manifest', 'help'], 'Usage: chromatic turbosnap-manifest'],
   ])('shows help for %j without running a command', async (args, usage) => {
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     process.argv = ['node', 'chromatic', ...args];
@@ -85,6 +93,9 @@ describe('register', () => {
     expect(write.mock.calls.flat().join('')).toContain(usage);
     expect(mainMain).not.toHaveBeenCalled();
     expect(traceMain).not.toHaveBeenCalled();
+    expect(doctorMain).not.toHaveBeenCalled();
+    expect(initMain).not.toHaveBeenCalled();
+    expect(turbosnapManifestMain).not.toHaveBeenCalled();
     expect(process.exitCode).toBeUndefined();
   });
 
@@ -239,5 +250,98 @@ describe('register', () => {
       vi.unstubAllEnvs();
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+  it.each([
+    [['doctr'], 'Did you mean chromatic doctor?'],
+    [['trce', '--only-changed'], 'Did you mean chromatic trace?'],
+  ])('stops with 254 before running anything for the mistyped command %j', async (args, hint) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    process.argv = ['node', 'chromatic', ...args];
+    await import('./register');
+    await vi.waitFor(() => expect(process.exitCode).toBe(254));
+    expect(error.mock.calls.flat().join('\n')).toContain(hint);
+    expect(mainMain).not.toHaveBeenCalled();
+    expect(traceMain).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [['foo', '--dry-run'], mainMain, ['foo', '--dry-run'], "The first argument isn't a chromatic"],
+    [
+      ['--onlychanged', '--dry-run'],
+      mainMain,
+      ['--onlychanged', '--dry-run'],
+      'Unknown flag --onlychanged is ignored. Did you mean --only-changed?',
+    ],
+    [
+      ['-T=chpt_secret', '--dry-run'],
+      mainMain,
+      ['-T=chpt_secret', '--dry-run'],
+      'Unknown flag -T is',
+    ],
+    [['-Tabc'], mainMain, ['-Tabc'], 'Unknown flag -T is ignored.\n  Unknown'],
+    [['chpt_secret', '--dry-run'], mainMain, ['chpt_secret', '--dry-run'], 'The first argument'],
+    // An old-style project token has no prefix to recognize it by.
+    [['a1b2c3chpt_secret', '--dry-run'], mainMain, ['a1b2c3chpt_secret', '--dry-run'], 'The first'],
+    [
+      ['--dry-run=yes'],
+      mainMain,
+      ['--dry-run=yes'],
+      '⚠ --dry-run takes only true or false, so its value is read as false.\n  Other values',
+    ],
+    [
+      ['--projet-token=chpt_secret'],
+      mainMain,
+      ['--projet-token=chpt_secret'],
+      'Unknown flag --projet-token is ignored. Did you mean --project-token?',
+    ],
+    [
+      ['trace', '--bogus', 'src/a.ts'],
+      traceMain,
+      ['--bogus', 'src/a.ts'],
+      'Run chromatic trace --help to see every option.',
+    ],
+    [
+      ['doctor', 'foo'],
+      doctorMain,
+      ['foo'],
+      '⚠ chromatic doctor takes no arguments, so the extra argument is ignored.',
+    ],
+    [
+      ['init', 'chpt_secret', 'x', '--dry-run'],
+      initMain,
+      ['chpt_secret', 'x', '--dry-run'],
+      'chromatic init takes no arguments, so 2 extra arguments are ignored.',
+    ],
+  ])('warns about %j, then runs the command as before', async (args, command, expected, text) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    command.mockResolvedValue(undefined);
+    process.argv = ['node', 'chromatic', ...args];
+    await import('./register');
+    await vi.waitFor(() => expect(command).toHaveBeenCalledWith(expected));
+    const warning = warn.mock.calls.flat().join('\n');
+    expect(warning).toContain(text);
+    expect(warning).not.toContain('chpt_secret');
+  });
+
+  it.each([
+    [['--only-changed', 'main', '--dry-run']],
+    [['main', '--dry-run']],
+    [['--dry-run', '--', '--bogus', 'foo']],
+    [['--projectToken', 'x', '--build_script_name', 'y']],
+    [['', '--dry-run']],
+    [['doctor', '--project', 'help']],
+    [['doctor', '', '--fix']],
+    [['doctor', '--', 'help']],
+    // trace takes file names, and `help` can be one.
+    [['trace', 'help']],
+  ])('runs %j without a warning', async (args) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const command = { doctor: doctorMain, trace: traceMain }[args[0]] ?? mainMain;
+    command.mockResolvedValue(undefined);
+    process.argv = ['node', 'chromatic', ...args];
+    await import('./register');
+    await vi.waitFor(() => expect(command).toHaveBeenCalled());
+    expect(warn).not.toHaveBeenCalled();
   });
 });

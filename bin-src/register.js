@@ -5,6 +5,14 @@ import { CommanderError } from 'commander';
 import { adaptArgv } from '../node-src/lib/parseCommand';
 import { createProgram, SUBCOMMANDS } from './commands';
 import { SubcommandFailure } from './subcommandFailure';
+import {
+  extraWords,
+  extraWordsWarning,
+  mistypedCommandMessage,
+  suggestCommand,
+  unknownFlagsWarning,
+  unknownWordWarning,
+} from './unknownInput';
 
 // Each command's module loads only when it runs.
 const modules = {
@@ -46,13 +54,26 @@ let command;
 let runsCommand;
 
 /**
- * Whether `-h` or `--help` comes before `--`, alone or in a group such as `-yh`. Help wins over a
- * flag set twice; without help, the command reports that with its own exit code.
+ * Whether the command is a subcommand that takes no words, such as doctor or init.
+ *
+ * @returns Whether it takes none.
+ */
+function takesNoWords() {
+  return name !== 'main' && command.registeredArguments.length === 0;
+}
+
+/**
+ * Whether `-h` or `--help` comes before `--`, alone or in a group such as `-yh`, or, for a command
+ * that takes no words, `help`, as in `chromatic init help`. Help wins over a flag set twice;
+ * without help, the command reports that with its own exit code.
  *
  * @returns Whether to show the command's help.
  */
 function asksForHelp() {
-  return adaptArgv(command, commandArguments).help;
+  return (
+    adaptArgv(command, commandArguments).help ||
+    (takesNoWords() && extraWords(command, commandArguments).includes('help'))
+  );
 }
 
 /**
@@ -87,6 +108,51 @@ function programArguments() {
 }
 
 /**
+ * Checks the main command's first argument when it isn't a flag. A mistyped command stops before
+ * anything runs; any other word is ignored, with a warning.
+ *
+ * @returns Whether to run the command.
+ */
+function checkFirstWord() {
+  const [first] = args;
+  // `chromatic main` has always run the main command.
+  // An empty word is what `chromatic "$EXTRA_ARGS"` passes when the variable is empty.
+  if (name !== 'main' || !first || first.startsWith('-') || first === 'main') {
+    return true;
+  }
+  const suggestion = suggestCommand(first, Object.keys(SUBCOMMANDS));
+  if (suggestion) {
+    console.error(mistypedCommandMessage(first, suggestion));
+    process.exitCode = 254;
+    return false;
+  }
+  console.warn(unknownWordWarning());
+  return true;
+}
+
+/**
+ * Warns about input the command ignores, unless it shows help or the version instead.
+ *
+ * @returns Whether to run the command.
+ */
+function checkInput() {
+  if (!runsCommand) return true;
+  if (!checkFirstWord()) return false;
+  // trim-stats-file has always failed on an unknown flag, and says so itself.
+  if (name === 'trim-stats-file') return true;
+  const usage = name === 'main' ? 'chromatic' : `chromatic ${name}`;
+  const warning = unknownFlagsWarning(command, commandArguments, usage);
+  if (warning) console.warn(warning);
+  // As for unknown flags, nothing runs to ignore the words when a flag is set twice.
+  const words =
+    takesNoWords() && !adaptArgv(command, commandArguments).repeated
+      ? extraWords(command, commandArguments).length
+      : 0;
+  if (words > 0) console.warn(extraWordsWarning(words, usage));
+  return true;
+}
+
+/**
  * Loads the environment, then runs the command, or shows its help or the version. The commands are
  * built after .env loads, since help shows defaults from it, such as WEBPACK_STATS_FILE.
  *
@@ -109,6 +175,7 @@ async function run() {
       if (err.code !== 'EPIPE') throw err;
     });
   }
+  if (!checkInput()) return;
   await program.parseAsync(forCommander, { from: 'user' });
 }
 
