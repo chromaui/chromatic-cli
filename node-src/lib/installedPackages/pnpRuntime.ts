@@ -65,7 +65,14 @@ export function ensurePnpRuntime(fromDirectory: string, log: Logger): PnpRuntime
   return { status: 'loaded' };
 }
 
-function findPnpFile(directory: string): string | undefined {
+/**
+ * Finds the Yarn Plug'n'Play runtime file a project uses.
+ *
+ * @param directory The absolute directory to look upward from.
+ *
+ * @returns The path of the nearest `.pnp.cjs`, or undefined when there's none.
+ */
+export function findPnpFile(directory: string): string | undefined {
   for (let current = directory; ; current = path.dirname(current)) {
     const pnpFile = path.join(current, '.pnp.cjs');
     if (existsSync(pnpFile)) return pnpFile;
