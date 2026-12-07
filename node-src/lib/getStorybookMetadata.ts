@@ -1,6 +1,7 @@
+import { parseArgs } from 'node:util';
+
 import { readdir } from 'fs/promises';
 import { pathExists } from 'fs-extra';
-import meow from 'meow';
 import path from 'path';
 import semver from 'semver';
 import { printConfig, readConfig } from 'storybook/internal/csf-tools';
@@ -16,7 +17,6 @@ import {
   readInstalledVersion,
   VersionNotFoundError,
 } from './installedPackages';
-import { meowImportMeta } from './meowImportMeta';
 import { viewLayers } from './viewLayers';
 
 /**
@@ -41,23 +41,35 @@ export function findConfigFlags({
   const { scripts = {} } = packageJson;
   if (!buildScriptName || !scripts[buildScriptName]) return {};
 
-  let flags: { configDir?: string; staticDir?: string };
-  try {
-    ({ flags } = meow({
-      importMeta: meowImportMeta,
-      argv: parseArgsStringToArgv(scripts[buildScriptName]),
-      flags: {
-        configDir: { type: 'string', shortFlag: 'c' },
-        staticDir: { type: 'string', shortFlag: 's' },
-      },
-    }));
-  } catch {
-    return {};
-  }
-
+  // The script may run a wrapper rather than Storybook, so spellings such as `--configDir` and
+  // `--CONFIG_DIR` count too, as they did with meow.
+  const spellings: Record<string, string> = {
+    configdir: '--config-dir',
+    staticdir: '--static-dir',
+  };
+  const args = parseArgsStringToArgv(scripts[buildScriptName]).map((argument) =>
+    argument.replace(
+      /^--([^=]+)/,
+      (flag, name: string) => spellings[name.replaceAll(/[-_]/g, '').toLowerCase()] ?? flag
+    )
+  );
+  const { values } = parseArgs({
+    args,
+    options: {
+      'config-dir': { type: 'string', short: 'c' },
+      'static-dir': { type: 'string', short: 's' },
+    },
+    strict: false,
+    allowPositionals: true,
+  });
+  // A repeated flag takes its last value, as Storybook reads it. A flag with no value parses as
+  // `true`, which reads as an empty value.
+  const [configDirectory, staticDirectory] = [values['config-dir'], values['static-dir']].map(
+    (value) => (typeof value === 'boolean' ? '' : value)
+  );
   return {
-    configDir: flags.configDir,
-    staticDir: flags.staticDir ? flags.staticDir.split(',') : undefined,
+    configDir: configDirectory,
+    staticDir: staticDirectory ? staticDirectory.split(',') : undefined,
   };
 }
 

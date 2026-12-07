@@ -2,7 +2,11 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 
-import { findStaticDirectories, getStorybookMetadata } from './getStorybookMetadata';
+import {
+  findConfigFlags,
+  findStaticDirectories,
+  getStorybookMetadata,
+} from './getStorybookMetadata';
 
 type MainConfigReader = NonNullable<Parameters<typeof findStaticDirectories>[0]['mainConfig']>;
 
@@ -23,6 +27,43 @@ function findProjectStaticDirectories(
     projectRoot: '/project',
   });
 }
+
+describe('findConfigFlags', () => {
+  it.each([
+    ['storybook build -c .sb', { configDir: '.sb' }],
+    ['storybook build --config-dir=.sb', { configDir: '.sb' }],
+    ['storybook build --config-dir .sb', { configDir: '.sb' }],
+    ['storybook build -s a,b', { staticDir: ['a', 'b'] }],
+    ['storybook build --static-dir a', { staticDir: ['a'] }],
+    ['storybook build --static-dir=a,b', { staticDir: ['a', 'b'] }],
+    [
+      'build-storybook -c .sb -s public -o out --quiet',
+      { configDir: '.sb', staticDir: ['public'] },
+    ],
+    ['storybook build -c "my dir"', { configDir: 'my dir' }],
+    ['node build.js --configDir .sb --static_dir a', { configDir: '.sb', staticDir: ['a'] }],
+    ['node build.js --config_dir .sb --staticDir a,b', { configDir: '.sb', staticDir: ['a', 'b'] }],
+    ['node build.js --CONFIG-DIR=.sb --static--dir=a', { configDir: '.sb', staticDir: ['a'] }],
+    ['storybook build -- -c .sb', {}],
+    ['storybook build', {}],
+    // A flag with no value reads as an empty value.
+    ['storybook build -c', { configDir: '' }],
+    ['storybook build --config-dir', { configDir: '' }],
+    ['storybook build -s', {}],
+    // A repeated flag takes its last value, in any spelling.
+    ['storybook build -c .sb -c .other', { configDir: '.other' }],
+    ['storybook build -c .sb --configDir .other', { configDir: '.other' }],
+    ['storybook build -s a -s b', { staticDir: ['b'] }],
+    ['storybook build -s a --staticDir b', { staticDir: ['b'] }],
+  ])('reads %s', (script, expected) => {
+    const packageJson = { scripts: { 'build-storybook': script } };
+    expect(findConfigFlags({ buildScriptName: 'build-storybook', packageJson })).toEqual(expected);
+  });
+
+  it('returns nothing when the build script is missing', () => {
+    expect(findConfigFlags({ buildScriptName: 'build-storybook', packageJson: {} })).toEqual({});
+  });
+});
 
 describe('findStaticDirectories', () => {
   it('returns string entries resolved relative to the config directory', () => {
