@@ -25,13 +25,13 @@ point_dsn_at_sink() {
     die "the files above still name Sentry's ingest host after the DSN rewrite; refusing to use this build"
   fi
   echo "$port" > "$dir/.sentry-sink-port"
-  echo "==> Sentry DSN points at the sink on 127.0.0.1:$port (release verify-$RUN_ID)" >&2
+  echo "==> Sentry DSN points at the sink on 127.0.0.1:$port" >&2
 }
 
 # drive_env <cli bundle>: set DRIVE_ENV to the `env` arguments every drive gets, and SINK_PORT to the
-# sink port of a `build-ref --sentry` bundle (empty otherwise). Bundles that still have the real DSN, such
-# as published releases, run with Sentry off, so a drive never reports to the real Sentry project; Sentry
-# builds run with it on, even if the shell turned it off.
+# sink port of a `build-ref --sentry` or `--sentry-dev` bundle (empty otherwise). Bundles that still have the
+# real DSN, such as published releases, run with Sentry off, so a drive never reports to the real Sentry
+# project; Sentry builds run opted in, even if the shell turned it off, unless SENTRY_DEFAULT is set.
 drive_env() {
   local marker; marker="$(dirname "$1")/../.sentry-sink-port"
   SINK_PORT=""; [[ -f "$marker" ]] && SINK_PORT="$(cat "$marker")"
@@ -42,7 +42,14 @@ drive_env() {
       die "the files above name Sentry's ingest host again, so this bundle was rebuilt after build-ref --sentry; run build-ref --sentry again"
     fi
     # Sentry's transport honors http_proxy unless no_proxy lists the host.
-    DRIVE_ENV+=(-u DISABLE_ERROR_MONITORING "no_proxy=127.0.0.1${no_proxy:+,$no_proxy}")
+    DRIVE_ENV+=("no_proxy=127.0.0.1${no_proxy:+,$no_proxy}")
+    # The CLI reports by default only from a release build that talks to production Chromatic, so sink
+    # drives opt in. --sentry-default leaves the choice to the bundle, as for a customer's run.
+    if [[ -n "${SENTRY_DEFAULT:-}" ]]; then
+      DRIVE_ENV=(-u DISABLE_ERROR_MONITORING "${DRIVE_ENV[@]}") # env takes options before assignments
+    else
+      DRIVE_ENV+=(DISABLE_ERROR_MONITORING=false)
+    fi
   else
     DRIVE_ENV+=(DISABLE_ERROR_MONITORING=true)
   fi

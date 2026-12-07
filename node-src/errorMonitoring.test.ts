@@ -5,9 +5,9 @@ import chalk from 'chalk';
 import { execa, ExecaError } from 'execa';
 import { tmpdir } from 'os';
 import path from 'path';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { createLogger } from './lib/log';
+import * as log from './lib/log';
 import { exitCodes, TaskFailure } from './lib/setExitCode';
 
 // The filters are tested through the options the module passes to `Sentry.init`.
@@ -182,9 +182,9 @@ describe('filterErrorEvent', () => {
   it('redacts every logger secret everywhere in the event', () => {
     const token = 'ghp_notARealToken';
     const userToken = 'notARealUserToken';
-    const log = createLogger();
-    log.setSecrets([token, userToken]);
-    onTestFinished(() => log.setSecrets([]));
+    const logger = log.createLogger();
+    logger.setSecrets([token, userToken]);
+    onTestFinished(() => logger.setSecrets([]));
     // Sentry's own scope objects reference each other, so scrubbing them would never finish.
     const scope: Record<string, unknown> = {};
     scope.self = scope;
@@ -257,9 +257,9 @@ describe('filterErrorEvent', () => {
     const path = `/work/node_modules/${name}/index.js`;
     const otherPath = `/work/${name}/cli.js`;
     const secret = 'notARealProjectToken';
-    const log = createLogger();
-    log.setSecrets([secret]);
-    onTestFinished(() => log.setSecrets([]));
+    const logger = log.createLogger();
+    logger.setSecrets([secret]);
+    onTestFinished(() => logger.setSecrets([]));
 
     const actual = filterErrorEvent({
       type: undefined,
@@ -339,5 +339,84 @@ describe('filterBreadcrumb', () => {
       message: '',
     });
     expect(actual).toBeNull();
+  });
+});
+
+// Reads the options a fresh import passes to `Sentry.init`, without starting a client that would
+// send sessions. Published releases are built with SENTRY_ENVIRONMENT=production.
+const initOptions = async (variables: Record<string, string | undefined>) => {
+  const init = vi.fn();
+  vi.resetModules();
+  vi.doMock('@sentry/node', () => ({ ...Sentry, init }));
+  // Reuse the logger, which adds a process listener each time it loads.
+  vi.doMock('./lib/log', () => log);
+  for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value);
+  onTestFinished(() => {
+    vi.doUnmock('@sentry/node');
+    vi.doUnmock('./lib/log');
+    vi.unstubAllEnvs();
+  });
+  await import('./errorMonitoring');
+  const { enabled, environment } = init.mock.calls[0][0];
+  return { enabled, environment };
+};
+
+describe('Sentry.init', () => {
+  const release = { SENTRY_ENVIRONMENT: 'production', DISABLE_ERROR_MONITORING: undefined };
+
+  it.each([undefined, 'https://chromatic.com', 'https://acme.chromatic.com/'])(
+    'reports a published release to production Chromatic (%s) as production',
+    async (CHROMATIC_INDEX_URL) => {
+      expect(await initOptions({ ...release, CHROMATIC_INDEX_URL })).toEqual({
+        enabled: true,
+        environment: 'production',
+      });
+    }
+  );
+
+  it.each([
+    'https://index.staging-chromatic.com',
+    'https://index.dev-chromatic.com',
+    'https://chromatic-www-pr-1234.herokuapp.com',
+    'http://127.0.0.1:9',
+    'https://chromatic.com.example.org',
+    'index',
+    '',
+  ])('turns Sentry off for a published release pointed at %j', async (CHROMATIC_INDEX_URL) => {
+    expect(await initOptions({ ...release, CHROMATIC_INDEX_URL })).toEqual({
+      enabled: false,
+      environment: 'development',
+    });
+  });
+
+  it('turns Sentry off for a development build, even against production Chromatic', async () => {
+    const development = { ...release, SENTRY_ENVIRONMENT: 'development' };
+    expect(await initOptions(development)).toEqual({ enabled: false, environment: 'development' });
+    // Only `false` opts in.
+    expect(await initOptions({ ...development, DISABLE_ERROR_MONITORING: '0' })).toEqual({
+      enabled: false,
+      environment: 'development',
+    });
+  });
+
+  it('reports our own runs with DISABLE_ERROR_MONITORING=false, as development', async () => {
+    const optIn = { DISABLE_ERROR_MONITORING: 'false' };
+    expect(await initOptions({ ...release, ...optIn, SENTRY_ENVIRONMENT: 'development' })).toEqual({
+      enabled: true,
+      environment: 'development',
+    });
+    expect(
+      await initOptions({ ...release, ...optIn, CHROMATIC_INDEX_URL: 'http://127.0.0.1:9' })
+    ).toEqual({ enabled: true, environment: 'development' });
+  });
+
+  it('turns Sentry off for a customer run with DISABLE_ERROR_MONITORING=true', async () => {
+    expect(
+      await initOptions({
+        ...release,
+        DISABLE_ERROR_MONITORING: 'true',
+        CHROMATIC_INDEX_URL: undefined,
+      })
+    ).toEqual({ enabled: false, environment: 'production' });
   });
 });
