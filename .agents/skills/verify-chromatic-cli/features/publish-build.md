@@ -9,6 +9,7 @@ The main `chromatic` command lets a user publish a Storybook to Chromatic and st
 - `pub-exit-once-uploaded` exits `0` once the Storybook is published, without waiting for tests (`--exit-once-uploaded`).
 - `pub-dry-run` authenticates and announces a build, but skips publish, verify and tests (`--dry-run`).
 - `pub-skip` marks the commit as passing without creating a build (`--skip`).
+- `pub-skip-no-token` exits `0` without contacting the index when `--skip` has no token.
 - `pub-junit` writes a JUnit XML of the build results (`--junit-report`).
 
 ## How to get to it (user POV)
@@ -16,7 +17,7 @@ The main `chromatic` command lets a user publish a Storybook to Chromatic and st
 - Run `npx chromatic --project-token <token>` in a project with a `build-storybook` script.
 - Run `npx chromatic -t <token> --storybook-build-dir storybook-static` after building Storybook yourself.
 - Set `CHROMATIC_PROJECT_TOKEN` and run `yarn chromatic` in this repo, which publishes the repo's own stories.
-- Run the GitHub Action `chromaui/action`. That entry point is not mapped here.
+- Run the GitHub Action `chromaui/action`. That entry point is not covered here (see SKILL.md).
 
 ## Driving it with control-chromatic
 
@@ -29,7 +30,7 @@ Preconditions:
 - Drive from the repo root, which is a git repo with commits. The CLI reads branch and commit from cwd.
 
 - **Prebuilt publish.** Run `mkdir -p "$EVIDENCE/pub-prebuilt" && $S run pub-prebuilt -- --storybook-build-dir "$SB_DIR" --exit-zero-on-changes --force-rebuild --skip-update-check --diagnostics-file "$EVIDENCE/pub-prebuilt/d.json" --log-file "$EVIDENCE/pub-prebuilt/chromatic.log"`. Exit code `0`. stdout runs, in order:
-  - `Authenticated with Chromatic` (` [staging]` is appended on staging), with the token masked as `'****************<last 4>'`
+  - `Authenticated with Chromatic` (` [staging]` is appended on staging), then `→ Using project token '<asterisks><last 4>'`, one asterisk per hidden character
   - `Build <N> initialized`
   - `Build Storybook [skipped]` / `Using prebuilt Storybook at <SB_DIR>`
   - `Publish complete in <duration>` / `→ Uploaded <n> files (<size>)`, with `, skipped <m> files` when some were already uploaded, or `Publish complete` / `→ No new files to upload` when nothing was
@@ -43,6 +44,8 @@ Preconditions:
 - **Dry run.** Run `mkdir -p "$EVIDENCE/pub-dry-run" && $S run pub-dry-run -- --storybook-build-dir "$SB_DIR" --dry-run --force-rebuild --skip-update-check --log-file "$EVIDENCE/pub-dry-run/chromatic.log"`. Exit code `0`. stdout still shows `Build <N> initialized`, so a build was announced server-side. Then `Publish your built Storybook`, `Verify your Storybook` and `Test your stories` each read `→ Skipped due to --dry-run`. `grep -c "Connecting to ${CHROMATIC_INDEX_URL:-https://index.chromatic.com}" "$EVIDENCE/pub-dry-run/chromatic.log"` is `1`.
 - **Skip.** Run `mkdir -p "$EVIDENCE/pub-skip" && $S run pub-skip -- --skip --skip-update-check --log-file "$EVIDENCE/pub-skip/chromatic.log"`. Exit code `0`. stdout ends with `Skipping build` / `→ Skipped build for commit <sha> due to --skip`. There is no `Build <N> initialized` line, and nothing is uploaded.
 - **JUnit.** Run `mkdir -p "$EVIDENCE/pub-junit" && $S run pub-junit -- --storybook-build-dir "$SB_DIR" --exit-zero-on-changes --force-rebuild --skip-update-check --junit-report "$EVIDENCE/pub-junit/build-{buildNumber}.xml" --log-file "$EVIDENCE/pub-junit/chromatic.log"`. Exit code `0`. stdout says `ℹ Wrote JUnit XML report to <EVIDENCE>/pub-junit/build-<N>.xml`. That file has one `<testsuite name="Chromatic build <N>" time="…" timestamp="…" tests="<n>" failures="…" …>` (match the attributes separately, not as one string) with `buildNumber`, `buildStatus`, `buildUrl` and `storybookUrl` properties, and `grep -c "<testcase"` equals that `<n>`. Visual changes appear as `<failure message="Snapshot contains visual changes and must be reviewed" type="PENDING"/>`.
+- **Skip without a token.** Run `env -u CHROMATIC_PROJECT_TOKEN $S run pub-skip-no-token --cwd "$FIXTURE" -- --skip --skip-update-check` after `$S fixture`. Exit code `0`. stderr has `⚠ Skipping Chromatic build locally because --skip is enabled, but no project token was available`, and there is no `Authenticat` line. This one is offline.
+- **Index HTTP error.** Run `env CHROMATIC_INDEX_URL=https://index.chromatic.com/no-such-path CHROMATIC_PROJECT_TOKEN=chpt_0000000000000000 $S run pub-http-error --cwd "$FIXTURE" -- --storybook-build-dir "$SB_DIR" --skip-update-check`. Exit code `201`. stderr has `✖ Failed to authenticate`, `Could not connect to the Chromatic API.`, `→ Status: 404 Not Found`, and a debug block with `"exitCodeKey": "FETCH_ERROR"`. No build is created.
 - **Proof.** For each label keep the command, both streams and the exit code. Keep diagnostics, log and JUnit where the journey writes them. Also keep the build URL from stdout or diagnostics. Run `$S cleanup` before sharing any of it, because it scrubs the diagnostics (see Gotchas).
 
 ## Gotchas
@@ -51,12 +54,14 @@ Preconditions:
 - A brand-new project is in onboarding mode, with `.isOnboarding: true` in diagnostics. stdout says `Continue setup at https://www.chromatic.com/setup?appId=…` instead of `View build details at …`. Build 1 is `auto-accepted`, and successful builds print `✔ Build passed. Welcome to Chromatic!` instead of `✔ Build <N> passed!`.
 - With `--exit-zero-on-changes`, a `PENDING` build with visual changes prints the result block with `✔`: `✔ <k> changes need review` and `View Build <N>: <webUrl>`, then the `Need review:` list. It doesn't print `passed!`. The JUnit report for such a build shows `failures` greater than `0`. Assert on `.build.status`, `.build.changeCount` or the JUnit file, not on the headline, whose count comes from the index's tests and is pluralized (`1 change needs review`). Without the flag the same build exits `1` (`BUILD_HAS_CHANGES`). See `turbosnap-only-changed`, `ts-onechange-strict`.
 - `--dry-run` still authenticates and announces a real build, which shows as `Build <N> initialized` and uses up a build number. It skips only publish, verify and tests. It is not offline, and it is not side-effect free.
-- Without `--exit-zero-on-changes`, a build with visual changes exits `1` (`BUILD_HAS_CHANGES`). That is a correct result, not a failed journey. Read `exitCodeKey` in diagnostics.
+- Without `--exit-zero-on-changes`, a build with visual changes exits `1` (`BUILD_HAS_CHANGES`). That is a correct result, not a failed journey. stderr has `✖ <k> changes need review`, `View Build <N>: <webUrl>` and `ℹ This command exits 1 while a build has unreviewed changes. To let CI pass and leave the review to the UI Tests status, run with --exit-zero-on-changes.` Read `exitCodeKey` in diagnostics.
 - `--skip` is keyed to the current commit. Run it last, or on a commit you will not publish again.
 - The repo's own `build-storybook` script already passes `--stats-json`, so it never shows the CLI adding the flag. Drive builds through an e2e fixture (`pub-build`).
 - A freshly prepared fixture has one commit, so its first run prints `✖ Found only one commit` as a warning. When `CI` is set or a CI environment is detected, that message is fatal instead. Run with `env -u CI`.
-- A token the backend doesn't recognize, such as a production token against staging, exits `202` with `✖ Invalid --project-token '<token>'`, and the token is not masked in stdout or stderr (only `chromatic.log` shows `<redacted>`, and `$S cleanup` scrubs only JSON). Match the token to `CHROMATIC_INDEX_URL` before driving, and never share that output.
+- A token the backend doesn't recognize, such as a production token against staging, exits `202` with `✖ Invalid --project-token '<token>'` and no fatal-error block or Sentry event, because it's a user error. The token is not masked in stdout or stderr (only `chromatic.log` shows `<redacted>`, and `$S cleanup` scrubs only JSON). Match the token to `CHROMATIC_INDEX_URL` before driving, and never share that output.
 - Never pass a real token as `-t`. `command.txt` records it as `REDACTED`, but CLIs older than 18.13.1 write it verbatim to diagnostics `.options.originalArgv` (see `preflight-and-config`).
 - `--patch-build`, `--only-changed` and `--auto-accept-changes` change baselines on the real project. Do not exercise them against a shared project.
 - Same commit and branch as a passed build means the CLI skips the run: `ℹ Skipping rebuild of an already fully passed/accepted build`, exit `0`, and no build. Every journey here runs from the repo root on one commit, and an earlier run of this skill may have built it already, so each needs `--force-rebuild` (the commands above include it). An exit `0` alone is not proof the journey ran; check for `Build <N> initialized`.
 - Concurrent builds on one project token must be on different branches. Builds published concurrently on the same branch become each other's baselines, so TurboSnap journeys then report `TurboSnap disabled due to missing git history` or trace against the wrong parent. This applies across repos too: every prepared e2e fixture starts on `main`, and the CLI adds the last `main` build as a parent even when its commit is from another copy. `$S e2e-fixture` puts each copy on its own branch for this reason. To run several in parallel, prepare a separate copy for each with `$S e2e-fixture <name> <copy>`, using a different copy name each time; every copy gets its own branch, which starts its own baseline chain with no ancestor. Without separate copies, run them one at a time. Never create branches in `$CHECKOUT` for this: it is a worktree of the developer's repo, so they land there, and `cleanup` only deletes `vcc-$RUN_ID`.
+- An HTTP error status from the index, or a refused connection, exits `201` (`FETCH_ERROR`). CLIs before 18.17.0 exit `255` for the HTTP case. An exit code a step already set, such as a build result, is kept.
+- `--build-script-name` naming a script package.json doesn't have exits `254` with `✖ Build script not found`, after authenticating.
