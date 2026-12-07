@@ -28,12 +28,13 @@ const maybe = (a: string | string[], b: any = undefined) => {
 const getCurrentBranch = (cwd: string) => {
   try {
     // Fails on a detached HEAD. Unlike `git branch --show-current`, works before Git 2.22.
-    const branch = execFileSync('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], {
+    // `--short` would print `heads/<branch>` when a tag has the same name, so strip the prefix.
+    const reference = execFileSync('git', ['symbolic-ref', '--quiet', 'HEAD'], {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    return branch.trim();
+    return reference.trim().replace(/^refs\/heads\//, '');
   } catch {
     return undefined;
   }

@@ -102,6 +102,15 @@ it('builds the checked-out branch when a push payload has no ref', async () => {
   expect(process.env.CHROMATIC_SLUG).toBe('my-org/my-app');
 });
 
+it('builds the checked-out branch when a tag has the same name', async () => {
+  git(checkout, 'tag', 'my-feature');
+
+  await runAction();
+
+  expect(mocks.runNode).toHaveBeenCalled();
+  expect(process.env.CHROMATIC_BRANCH).toBe('my-feature');
+});
+
 it('fails without a build when a push payload has no ref and no branch is checked out', async () => {
   git(checkout, 'checkout', '-q', '--detach');
 
