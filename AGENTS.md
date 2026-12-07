@@ -38,17 +38,7 @@ If you are unsure whether something is identifying, leave it out. If a ticket ti
 
 ## Label every pull request
 
-`check-labels` fails a PR unless it has exactly one label from each pair below, and `auto` reads them to set the version bump and decide whether to publish. Add both when you open the PR (`gh pr create --label <bump> --label <release>`) without asking, and fix them with `gh pr edit` if later commits change the answer. Say which labels you chose and why in your reply.
-
-1. **Version bump, one of `major`, `minor`, `patch`.** Judge it by what users of the published `chromatic` package see.
-   - `major`: a breaking change, such as a removed or renamed flag or config option, a changed exit code, changed output that users parse, or a dropped Node version.
-   - `minor`: a new flag, option, subcommand, or feature.
-   - `patch`: everything else, including bug fixes, performance work, refactors, and changes to docs, tests, CI, and agent files.
-2. **Release, one of `release`, `skip-release`.** Default to `skip-release`; changes without a release ship with the next one.
-   - `release`: a change in `bin-src/`, `node-src/`, `action-src/`, or `action.yml` that users need published on its own, such as a bug fix or new flag they are waiting on, or a field the index depends on.
-   - `skip-release`: everything else, including docs, tests, CI, tooling, agent files (`.agents/`, `AGENTS.md`), output wording, debug logging, and fixes another PR's release will ship.
-
-When the user names labels, use theirs. Never add `DO NOT MERGE` unless asked; `check-labels` fails while it is set.
+Every PR needs exactly one bump label (`major`, `minor`, `patch`) and one release label (`release`, `skip-release`). Load the `open-pull-requests` skill (`.agents/skills/open-pull-requests/`) when you open a PR, change its labels, or edit its body; it explains which labels to pick and when and how to write release notes.
 
 ## Verify changes in the real CLI
 
@@ -62,7 +52,8 @@ When a mistake keeps coming back, enforce the rule with a check and record it he
 |---|---|
 | Exactly one bump label and one release label on every PR | `check-labels` workflow |
 | A label added while the PR's previous `check-labels` run is still in progress cancels that run instead of leaving it to fail | `concurrency` in `check-labels.yml` |
-| Which release label to pick | Judgment ([Label every pull request](#label-every-pull-request)) |
+| Which release label to pick | Judgment ([`open-pull-requests`](.agents/skills/open-pull-requests/SKILL.md)) |
+| When a PR needs a `## Release Notes` section, and how to write it | Judgment ([`open-pull-requests`](.agents/skills/open-pull-requests/SKILL.md)) |
 | Source files stay under 500 lines; `git.ts` and `types.ts` under 1000. Split a file instead of disabling `max-lines` | ESLint `max-lines` and `eslint-comments/no-restricted-disable` |
 | Tests call commands in-process, never through `yarn chromatic` or `dist/bin.cjs` | ESLint `no-restricted-syntax` on `*.test.*` |
 | A subcommand in `bin-src/` throws on failure instead of printing the error or exiting itself; `register.js` prints `Error: <message>` and exits 1, or a `SubcommandFailure`'s exit code | ESLint `no-restricted-properties` (`process.exit`, `process.exitCode`) and `no-restricted-syntax` (`console.error`) on `bin-src/*.ts` except `main.ts` and tests |

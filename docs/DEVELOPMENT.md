@@ -72,16 +72,7 @@ Tests normally live in `<module>.test.ts`. When a module's test suite becomes la
 
 ## Publishing a new version
 
-We use `auto` to automate the release process. Versions are bumped, tags are created and the changelog is updated automatically. A new release goes out whenever a PR is merged to `main`. A PR **must** have **exactly one** of the following labels before merging:
-
-- `major` triggers a major version bump
-- `minor` triggers a minor version bump
-- `patch` triggers a patch version bump
-
-Additionally, a PR **may** have exactly one of these labels:
-
-- `release` creates a `latest` release on npm
-- `skip-release` does not create a release at all (changes roll into the next release)
+We use `auto` to automate the release process. Versions are bumped, tags are created and the changelog is updated automatically. A release runs when a PR merges to `main` and changes the published package or its dependencies (see the `push.paths` filter in `.github/workflows/release.yml`), unless that PR is labelled `skip-release`. Every PR needs one bump label (`major`, `minor`, `patch`) and one release label (`release`, `skip-release`); the [`open-pull-requests`](../.agents/skills/open-pull-requests/SKILL.md) skill explains which to pick and when and how to write release notes.
 
 We have two types of releases:
 
