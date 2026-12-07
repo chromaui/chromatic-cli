@@ -85,9 +85,13 @@ describe('runAuth', () => {
       userToken: 'tok',
       projectToken: 'test',
     };
-    const failure = runAuth(deps, input);
-    await expect(failure).rejects.toThrow(/Invalid project ID: Project:abc/);
-    await expect(failure).rejects.toMatchObject({ exitCode: 202, userError: false });
+    const error = await runAuth(deps, input).catch((error_) => error_);
+
+    // A user error, so it isn't reported to Sentry and the task logs its own message
+    expect(error).toBeInstanceOf(TaskFailure);
+    expect(error).toMatchObject({ exitCode: 202, userError: true });
+    expect(error.message).toMatch(/Invalid project ID: Project:abc/);
+    expect(deps.log.error).toHaveBeenCalledWith(error.message);
   });
 
   it('throws invalidProjectToken on "No app with code"', async () => {
