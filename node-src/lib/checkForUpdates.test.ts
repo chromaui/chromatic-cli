@@ -1,5 +1,7 @@
 import * as Sentry from '@sentry/node';
+import stripAnsi from 'strip-ansi';
 import { describe, expect, it, vi } from 'vitest';
+import { hasYarn } from 'yarn-or-npm';
 
 import checkForUpdates from './checkForUpdates';
 import spawn from './spawn';
@@ -12,6 +14,10 @@ vi.mock('@sentry/node', () => ({
 vi.mock('./spawn', () => ({
   default: vi.fn(),
 }));
+
+// Whether a yarn binary is on the PATH, as on GitHub's hosted runners, says nothing about the
+// project's package manager.
+vi.mock('yarn-or-npm', () => ({ hasYarn: vi.fn() }));
 
 const mockedSpawn = vi.mocked(spawn);
 const http = { fetch: vi.fn() };
@@ -41,6 +47,19 @@ describe('checkForUpdates', () => {
     );
     expect(ctx.http.fetch).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])(
+    'warns about a new major with the same upgrade command when hasYarn is %s',
+    async (yarn) => {
+      const ctx = getContext();
+      mockedSpawn.mockResolvedValue('https://registry.npmjs.org/');
+      http.fetch.mockResolvedValue({ json: async () => ({ 'dist-tags': { latest: '14.0.0' } }) });
+      vi.mocked(hasYarn).mockReturnValue(yarn);
+      await checkForUpdates(ctx as any);
+      const [message] = vi.mocked(ctx.log.warn).mock.calls[0];
+      expect(stripAnsi(message)).toContain('Run npx chromatic@latest doctor --fix to upgrade.');
+    }
+  );
 
   describe('registry url', () => {
     it('defaults to the npm registry on error', async () => {
