@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 import type { Options } from 'execa';
 
+import { markNotOurBug } from '../lib/setExitCode';
 import { runCommand } from '../lib/shell/shell';
 import { NULL_BYTE } from '../lib/utilities';
 import { Deps } from '../types';
@@ -314,7 +316,10 @@ function translateGitError(log: GitDeps['log'], command: string, error: any): Er
   // spawn counts: opening a `stdout` file in a missing folder is ENOENT too, from `open`. On Windows,
   // execa runs a command it can't resolve through cmd.exe, which fails with a localized message.
   if (error.code === 'ENOENT' && error.cause?.syscall?.startsWith('spawn')) {
-    return new Error(gitNotInstalled({ command }));
+    // Only the user can install git. A missing `cwd` fails the spawn the same way, but that may be
+    // our bug, so it stays reported.
+    const notInstalled = new Error(gitNotInstalled({ command }));
+    return existsSync(error.cwd) ? markNotOurBug(notInstalled) : notInstalled;
   }
 
   if (message.includes('does not have any commits yet')) {
