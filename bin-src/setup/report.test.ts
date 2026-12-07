@@ -88,6 +88,24 @@ describe('applyFixes', () => {
     expect(existsSync(plain)).toBe(false);
   });
 
+  it("asks about a plain fix in a terminal with the confirm's own default", async () => {
+    root = mkdtempSync(path.join(tmpdir(), 'chromatic-fixes-'));
+    const file = path.join(root, 'chromatic.config.json');
+    const fix = { id: 'config.add', summary: 'Add a config', edits: [{ file, content: '{}\n' }] };
+    vi.mocked(clack.confirm).mockResolvedValueOnce(true);
+
+    await applyFixes(async () => [{ group: 'Values', status: 'warn', title: 'Config', fix }], {
+      cwd: root,
+      yes: false,
+      terminal: true,
+      applyCommand,
+    });
+
+    // Only the confirm after picked files starts on No.
+    expect(clack.confirm).toHaveBeenLastCalledWith({ message: 'Apply this fix?' });
+    expect(readFileSync(file, 'utf8')).toBe('{}\n');
+  });
+
   it('hides a quoted token on a .env line the fix replaces', async () => {
     root = mkdtempSync(path.join(tmpdir(), 'chromatic-fixes-'));
     const file = path.join(root, '.env');
