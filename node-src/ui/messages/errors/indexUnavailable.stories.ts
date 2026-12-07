@@ -1,4 +1,4 @@
-import { IndexUnavailableError } from '../../../io/graphqlClient';
+import indexUnavailable from './indexUnavailable';
 import taskError from './taskError';
 
 export default {
@@ -6,4 +6,4 @@ export default {
 };
 
 export const IndexUnavailable = () =>
-  taskError({ title: 'Retrieve git information' }, new IndexUnavailableError());
+  taskError({ title: 'Retrieve git information' }, new Error(indexUnavailable()));
