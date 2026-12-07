@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
-import dotenv from 'dotenv';
 import JSON5 from 'json5';
 
 import type { InitialContext } from '../../node-src';
@@ -12,6 +11,7 @@ import { findBuildScriptName, getPartialOptions } from '../../node-src/lib/getOp
 import { findConfigDirectory, findConfigFlags } from '../../node-src/lib/getStorybookMetadata';
 import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
 import { createLogger } from '../../node-src/lib/log';
+import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { matchesFile } from '../../node-src/lib/utilities';
 import { validateFiles } from '../../node-src/tasks/prepare/validateFiles';
 import type { StorybookInfoDeps } from '../../node-src/tasks/storybookInfo';
@@ -114,31 +114,16 @@ async function readConfigFile(cwd: string, flags: Flags) {
 }
 
 /**
- * The .env a build from cwd loads.
- *
- * @param cwd Working directory Chromatic runs from.
- *
- * @returns Its variables, or none without one.
- */
-function dotEnvironment(cwd: string): Record<string, string> {
-  const environmentFile = path.join(cwd, '.env');
-  return existsSync(environmentFile) ? dotenv.parse(readFileSync(environmentFile)) : {};
-}
-
-/**
- * The environment a build from cwd sees: .env loaded from there, where a variable already set
- * wins, as with dotenv.
+ * The environment a build from cwd sees.
  *
  * @param cwd Working directory Chromatic runs from.
  *
  * @returns The main command's environment settings.
  */
 function buildEnvironment(cwd: string) {
-  const fromFile = dotEnvironment(cwd);
   return {
     ...getEnvironment(),
-    CHROMATIC_PROJECT_TOKEN:
-      process.env.CHROMATIC_PROJECT_TOKEN ?? fromFile.CHROMATIC_PROJECT_TOKEN,
+    CHROMATIC_PROJECT_TOKEN: projectEnvironment(cwd).CHROMATIC_PROJECT_TOKEN,
   };
 }
 
@@ -208,8 +193,7 @@ export async function loadDoctorInput(input: {
       packageJsonPath,
       packageJson,
       chromaticVersion: await chromaticVersion(packageJsonPath, packageJson),
-      archiveLocation:
-        process.env.CHROMATIC_ARCHIVE_LOCATION ?? dotEnvironment(cwd).CHROMATIC_ARCHIVE_LOCATION,
+      archiveLocation: projectEnvironment(cwd).CHROMATIC_ARCHIVE_LOCATION,
       prebuilt: !!options.storybookBuildDir || scriptUploadsPrebuilt(packageJson?.scripts),
       ...(await resolveStorybook(input.gitRoot, options, packageJson)),
     },

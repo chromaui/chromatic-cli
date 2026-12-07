@@ -183,17 +183,17 @@ const gap = (line: string) => `${line.slice(0, line.search(/\S|$/))}...`;
 const muted = (line: string) => color.muted(`  ${line}`);
 
 /**
- * Hides all but the last 4 characters of project tokens in a fix preview: the fix's known secrets
- * and the environment's token wherever they appear, and other CHROMATIC_PROJECT_TOKEN values.
+ * Hides all but the last 4 characters of project tokens in a fix preview: the given secrets
+ * wherever they appear, and other CHROMATIC_PROJECT_TOKEN values.
  *
  * @param text Preview text.
  * @param secrets Values to hide wherever they appear.
  *
  * @returns The text with tokens masked.
  */
-export function maskTokens(text: string, secrets: string[]) {
+export function maskTokens(text: string, secrets: (string | undefined)[]) {
   let masked = text;
-  for (const secret of [...secrets, process.env.CHROMATIC_PROJECT_TOKEN]) {
+  for (const secret of secrets) {
     if (secret && secret.length > 4) masked = masked.replaceAll(secret, `…${secret.slice(-4)}`);
   }
   // Also a token in a package script, wherever the rerun hint (doctorCommand) leaves one out: after

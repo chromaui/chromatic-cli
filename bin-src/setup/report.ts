@@ -3,6 +3,7 @@ import { stripVTControlCharacters } from 'node:util';
 
 import * as clack from '@clack/prompts';
 
+import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { PICK_IN_TERMINAL } from './apply';
 import { type Check, type Fix, fixIds, type Group } from './checks';
 import { lineDiff, maskTokens } from './editPreview';
@@ -144,7 +145,9 @@ export function showEdits(
       const name = color.bold(relativeOrDot(cwd, file));
       if (!terminal) return name;
       const before = existsSync(file) ? readFileSync(file, 'utf8') : '';
-      return `${name}\n${maskTokens(lineDiff(before, content, /\.json[5c]?$/.test(file)), secrets)}`;
+      // Also the token a build from cwd uses, wherever it appears.
+      const hidden = [...secrets, projectEnvironment(cwd).CHROMATIC_PROJECT_TOKEN];
+      return `${name}\n${maskTokens(lineDiff(before, content, /\.json[5c]?$/.test(file)), hidden)}`;
     })
     .join('\n\n');
   clack.note(preview, title);

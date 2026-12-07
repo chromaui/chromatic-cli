@@ -14,6 +14,7 @@ import invalidSingularOptions from '../ui/messages/errors/invalidSingularOptions
 import missingProjectToken from '../ui/messages/errors/missingProjectToken';
 import deprecatedOption from '../ui/messages/warnings/deprecatedOption';
 import { isE2EBuild } from './e2eUtils';
+import { resolveProjectToken } from './projectToken';
 
 export const DEFAULT_LOG_FILE = 'chromatic.log';
 export const DEFAULT_DIAGNOSTICS_FILE = 'chromatic-diagnostics.json';
@@ -65,7 +66,6 @@ export const getPartialOptions = (ctx: InitialContext): Partial<Options> => {
   const { argv, env, flags, extraOptions, configuration, log } = ctx;
 
   const defaultOptions = {
-    projectToken: env.CHROMATIC_PROJECT_TOKEN,
     fromCI: !!process.env.CI,
     inAction: false,
     dryRun: false,
@@ -123,8 +123,6 @@ export const getPartialOptions = (ctx: InitialContext): Partial<Options> => {
 
   // We need to strip out undefined because they otherwise they override anyway
   const optionsFromFlags = stripUndefined({
-    projectToken: takeLast(flags.projectToken),
-
     onlyChanged: trueIfSet(flags.onlyChanged),
     onlyStoryFiles: undefinedIfEmpty(ensureArray(flags.onlyStoryFiles)),
     onlyStoryNames: undefinedIfEmpty(ensureArray(flags.onlyStoryNames)),
@@ -191,6 +189,11 @@ export const getPartialOptions = (ctx: InitialContext): Partial<Options> => {
     ...defaultOptions,
     ...configurationOptions,
     ...optionsFromFlags,
+    projectToken: resolveProjectToken({
+      flag: takeLast(flags.projectToken),
+      configToken: configuration?.projectToken,
+      env,
+    })?.token,
     // Use the flag when it's passed, otherwise the config file. False keeps no log; true, empty or
     // absent logs to the default file. Options types this as a string, but both the config file and
     // `--no-storybook-log-file` can set false.

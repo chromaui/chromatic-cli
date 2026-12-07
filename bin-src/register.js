@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 
-import 'dotenv/config';
-
 import { SubcommandFailure } from './subcommandFailure';
 
 const commands = {
@@ -33,8 +31,25 @@ if (flags.includes('-h') || flags.includes('--help')) {
 // `console.error`, `process.exit`, and `process.exitCode` in them. (meow still exits by itself for
 // `--help` and unknown flags.) Print only the message: an error object can carry environment
 // variables (`envPairs`), response headers, and other details that must not end up in CI logs.
-// eslint-disable-next-line unicorn/prefer-top-level-await
-commands[command]().catch((err) => {
+// init and doctor take the project token from the .env of the project they set up or check
+// (projectEnvironment in node-src/lib/projectToken.ts), which may not be this folder. They still
+// load this folder's other settings, such as CHROMATIC_INDEX_URL, where a variable already set wins.
+const loadEnvironment = ['init', 'doctor'].includes(command)
+  ? () =>
+      import('dotenv').then(({ default: dotenv }) => {
+        const settings = {};
+        dotenv.config({ processEnv: settings, quiet: true });
+        delete settings.CHROMATIC_PROJECT_TOKEN;
+        for (const [name, value] of Object.entries(settings)) {
+          // dotenv reads its own settings, such as DOTENV_CONFIG_OVERRIDE, before it loads .env, so
+          // they don't apply to a build from there; keep them out of projectEnvironment's load too.
+          if (!name.startsWith('DOTENV_')) process.env[name] ??= value;
+        }
+      })
+  : () => import('dotenv/config');
+const run = () => loadEnvironment().then(commands[command]);
+// eslint-disable-next-line unicorn/prefer-top-level-await -- tsdown builds this into CJS, which can't use top-level await (INVALID_TLA_FORMAT)
+run().catch((err) => {
   console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
   process.exitCode = err instanceof SubcommandFailure ? err.exitCode : 1;
 });

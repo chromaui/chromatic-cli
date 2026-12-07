@@ -184,6 +184,16 @@ describe('getOptions', () => {
     });
   });
 
+  // An empty CI secret must stop the build, not fall through to another project's token.
+  it.each([
+    ['--project-token', ['--project-token', ''], 'config-token'],
+    ['config file projectToken', [], ''],
+  ])('stops on an empty %s', async (_, flags, configToken) => {
+    expect(() =>
+      getOptions({ ...getContext(flags), configuration: { projectToken: configToken } })
+    ).toThrow('Missing project token');
+  });
+
   it('allows you to override configuration with flags', async () => {
     expect(
       getOptions({
