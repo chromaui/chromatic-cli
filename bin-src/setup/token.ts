@@ -83,7 +83,9 @@ async function rejected(session: Session, token: string) {
 // eslint-disable-next-line complexity, max-statements -- prototype; split into smaller steps if this ships
 export async function tokenStep(session: Session, project: Project) {
   const { flags, interactive, writer } = session;
-  const configToken = existingConfig(project.directory).parsed?.projectToken;
+  // A build rejects a projectToken that isn't a string; the closing check reports it.
+  const fromConfig = existingConfig(project.directory).parsed?.projectToken;
+  const configToken = typeof fromConfig === 'string' ? fromConfig : undefined;
   const environment = projectEnvironment(project.directory);
   // The token a build from the project uses, and the one it uses without --project-token, which
   // the prompt offers.

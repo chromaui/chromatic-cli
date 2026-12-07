@@ -69,12 +69,23 @@ it.each([
 });
 
 it.each([
-  ["the config file's projectToken over CHROMATIC_PROJECT_TOKEN", 'chpt_shell', 'chpt_config'],
-  ["the project's .env when nothing else sets a token", undefined, 'chpt_dotenv'],
-])('uses %s, as a build would', async (_, environment, expected) => {
+  [
+    "the config file's projectToken over CHROMATIC_PROJECT_TOKEN",
+    '"chpt_config"',
+    'chpt_shell',
+    'chpt_config',
+  ],
+  ["the project's .env when nothing else sets a token", undefined, undefined, 'chpt_dotenv'],
+  [
+    'CHROMATIC_PROJECT_TOKEN over a projectToken that is not a string',
+    '123',
+    'chpt_shell',
+    'chpt_shell',
+  ],
+])('uses %s, as a build would', async (_, configToken, environment, expected) => {
   vi.stubEnv('CHROMATIC_PROJECT_TOKEN', environment);
-  if (expected === 'chpt_config') {
-    writeFileSync(path.join(root, 'chromatic.config.json'), '{ "projectToken": "chpt_config" }\n');
+  if (configToken) {
+    writeFileSync(path.join(root, 'chromatic.config.json'), `{ "projectToken": ${configToken} }\n`);
   }
   writeFileSync(path.join(root, '.env'), 'CHROMATIC_PROJECT_TOKEN=chpt_dotenv\n');
   const session: Session = {
