@@ -9,6 +9,7 @@ import { meowImportMeta } from '../../node-src/lib/meowImportMeta';
 import pkg from '../../package.json';
 import { collectChecks } from '../doctor';
 import { SubcommandFailure } from '../subcommandFailure';
+import { printFixCommands } from './apply';
 import type { Check, Fix } from './checks';
 import { chromaticScript } from './chromaticScript';
 import {
@@ -47,7 +48,7 @@ const HELP = `
     Sets up Chromatic in this repository: finds your Storybook or E2E tests, checks your project
     token, writes chromatic.config.json, adds the chromatic package and script, and checks the
     result with chromatic doctor. It doesn't set up CI; it links to the steps for yours.
-    Without a terminal (in CI), it applies doctor's fixes that ask nothing, as --yes does.
+    In a terminal it offers doctor's fixes; in CI or with --yes, it lists their commands.
 
     Options
       --project <dir>                  Package to set up, when the repository has several.
@@ -55,8 +56,8 @@ const HELP = `
       --project-token, -t <token>      Use this token instead of asking. Or set CHROMATIC_PROJECT_TOKEN.
       --skip-install                   Edit package.json but don't run the install.
       --dry-run                        Show what would change without writing anything.
-      --yes, -y                        Accept every default and change without asking, except fixes
-                                       that ask how CI runs Chromatic.
+      --yes, -y                        Accept every default and change without asking. Doctor's fixes
+                                       are only reported.
 `;
 
 const GITIGNORE_ENTRIES = [
@@ -424,32 +425,33 @@ export async function main(argv: string[]) {
   } else {
     process.chdir(project.directory);
     const problemsIn = (checks: Check[]) => checks.filter((c) => c.status !== 'pass');
-    // After a no to installing chromatic, don't offer to change package.json again; with
-    // --skip-install, don't offer a fix that installs, such as updating chromatic.
+    // This CLI's version, since npx would run an older installed chromatic, which may lack doctor.
+    const doctorHint = (...extra: string[]) =>
+      doctorCommand([], ['--project', runFrom, ...extra], `chromatic@${pkg.version}`);
+    // When init prompts, after a no to installing, or with --skip-install, don't offer to again.
     const packageJson = path.join(project.directory, 'package.json');
     const unwanted = (fix: Fix) =>
       (!installAccepted && fix.edits.some((edit) => edit.file === packageJson)) ||
       (!!flags.skipInstall && !!fix.install);
-    // Doctor's full run, with the stats file and the npm registry and Chromatic lookups, on the
-    // token init used, which may not be the one in CHROMATIC_PROJECT_TOKEN.
+    // Doctor's full run, with stats, registry and Chromatic lookups, on the token init used.
     const recheck = async () => {
       const results = await collectChecks(project.directory, [], session.token);
       return results.map((check): Check => {
         const { fix, ...rest } = check;
-        return fix && unwanted(fix) ? rest : check;
+        return fix && session.interactive && unwanted(fix) ? rest : check;
       });
     };
     let checks = await recheck();
     clack.log.step(`Checked the setup: ${summarize(checks)}`);
     printChecks(problemsIn(checks));
-    // Offer each fix like doctor --fix, then show what's left. Without a terminal, apply the ones
-    // that ask nothing, as --yes does, so init doesn't stop with a setup that can't run.
-    if (checks.some((c) => c.fix)) {
+    // Without a terminal, or with --yes, only report, like doctor without --fix.
+    if (!session.interactive) printFixCommands(checks, (id) => doctorHint('--apply', id));
+    if (session.interactive && checks.some((c) => c.fix)) {
       checks = await applyFixes(recheck, {
         cwd: project.directory,
-        yes: !!flags.yes || !session.interactive,
-        terminal: session.interactive,
-        applyCommand: (id) => doctorCommand([], ['--project', runFrom, '--apply', id]),
+        yes: false,
+        terminal: true,
+        applyCommand: (id) => doctorHint('--apply', id),
       });
       const left = problemsIn(checks);
       clack.log.step(`Checked again: ${summarize(checks)}`);

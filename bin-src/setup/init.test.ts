@@ -2,10 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
 import * as clack from '@clack/prompts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import pkg from '../../package.json';
 import { startFakeIndex } from './chromaticIndex.fake';
 import { main } from './init';
 
@@ -17,6 +19,14 @@ vi.mock('@clack/prompts', async (importOriginal) => {
     note: vi.fn(),
     log: { ...original.log, error: vi.fn(), info: vi.fn(), success: vi.fn(), warn: vi.fn() },
   };
+});
+
+// Installs succeed without the network; other commands, such as reading npm's config, run.
+vi.mock('execa', async (importOriginal) => {
+  const original = await importOriginal<typeof import('execa')>();
+  const execa = (command: string, args: string[], options: object) =>
+    args[0] === 'install' ? Promise.resolve({}) : original.execa(command, args, options);
+  return { ...original, execa };
 });
 
 // The registry, as doctor's update check reads it: a release a year old, past any release-age gate.
@@ -226,56 +236,51 @@ describe('init sets up', () => {
 });
 
 describe('init without a terminal', () => {
-  it("applies doctor's fixes that ask nothing, as --yes does, so the setup runs", async () => {
-    write('packages/app/.storybook/main.ts', 'export default {}\n');
-    write(
-      'packages/app/package.json',
-      JSON.stringify({ name: 'app', scripts: { 'build:storybook': 'storybook build' } })
-    );
-    commit();
-    process.chdir(root);
-    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+  it.each([[[]], [['--yes']], [['--skip-install']]])(
+    "only reports doctor's fixes, each with its --apply command, with %j",
+    async (flags) => {
+      write('packages/app/.storybook/main.ts', 'export default {}\n');
+      write(
+        'packages/app/package.json',
+        JSON.stringify({
+          name: 'app',
+          scripts: { 'build:storybook': 'storybook build' },
+          devDependencies: { chromatic: '^18.10.0' },
+        })
+      );
+      write(
+        'packages/app/node_modules/chromatic/package.json',
+        JSON.stringify({ name: 'chromatic', version: '18.10.0' })
+      );
+      commit();
+      process.chdir(root);
+      vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
 
-    await expect(
-      main(['--project', 'packages/app', '--framework', 'storybook', '--skip-install'])
-    ).resolves.toBeUndefined();
+      // The missing build script still fails, as doctor would report it, and init exits 1.
+      await expect(
+        main(['--project', 'packages/app', '--framework', 'storybook', ...flags])
+      ).rejects.toMatchObject({ exitCode: 1 });
 
-    const config = readFileSync(path.join(root, 'packages/app/chromatic.config.json'), 'utf8');
-    expect(JSON.parse(config)).toMatchObject({ buildScriptName: 'build:storybook' });
-    // TurboSnap's fix asks how CI uploads Storybook, so it waits for a terminal.
-    expect(JSON.parse(config).onlyChanged).toBeUndefined();
-  });
-
-  it("runs doctor's update check, but with --skip-install doesn't update chromatic", async () => {
-    write('packages/app/.storybook/main.ts', 'export default {}\n');
-    write(
-      'packages/app/package.json',
-      JSON.stringify({
-        name: 'app',
-        scripts: { 'build-storybook': 'storybook build' },
-        devDependencies: { chromatic: '^18.10.0' },
-      })
-    );
-    write(
-      'packages/app/node_modules/chromatic/package.json',
-      JSON.stringify({ name: 'chromatic', version: '18.10.0' })
-    );
-    commit();
-    process.chdir(root);
-    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
-
-    await main(['--project', 'packages/app', '--framework', 'storybook', '--skip-install']);
-
-    const shown = vi.mocked(clack.note).mock.calls.map(([text]) => String(text));
-    // From the registry's latest release, so only a run that looked it up says how far behind.
-    expect(shown).toContainEqual(
-      expect.stringContaining('chromatic 18.10.0 is installed, 2 minor versions behind')
-    );
-    const packageJson = JSON.parse(
-      readFileSync(path.join(root, 'packages/app/package.json'), 'utf8')
-    );
-    expect(packageJson.devDependencies.chromatic).toBe('^18.10.0');
-  });
+      const shown = vi.mocked(clack.note).mock.calls.map(([text]) => String(text));
+      // From the registry's latest release, so only a run that looked it up says how far behind.
+      expect(shown).toContainEqual(
+        expect.stringContaining('chromatic 18.10.0 is installed, 2 minor versions behind')
+      );
+      const app = (file: string) =>
+        JSON.parse(readFileSync(path.join(root, 'packages/app', file), 'utf8'));
+      expect(app('chromatic.config.json').buildScriptName).toBeUndefined();
+      expect(app('package.json').devDependencies.chromatic).toBe('^18.10.0');
+      expect(clack.log.success).not.toHaveBeenCalledWith(expect.stringMatching(/^Applied:/));
+      const warned = vi
+        .mocked(clack.log.warn)
+        .mock.calls.map(([text]) => stripVTControlCharacters(String(text)))
+        .join('\n');
+      // This CLI's version, since npx would run the installed 18.10.0.
+      const apply = `npx chromatic@${pkg.version} doctor --project packages/app --apply`;
+      expect(warned).toContain(`${apply} buildScriptName.set\n`);
+      expect(warned).toContain(`${apply} chromatic.update:minor\n`);
+    }
+  );
 });
 
 describe('init in a terminal', () => {
