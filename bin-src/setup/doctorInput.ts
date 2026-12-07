@@ -67,9 +67,9 @@ export interface DoctorInput {
    * it too, which doctor can't see.
    */
   prebuilt: boolean;
-  /** The installed chromatic and the latest release. Only doctor reads these, not init's closing check. */
+  /** The installed chromatic and the latest release. */
   cliVersions?: CliVersions;
-  /** What Chromatic says about the project token. Only doctor asks, not init's closing check. */
+  /** What Chromatic says about the project token, when there's one. */
   projectLookup?: TokenLookup;
 }
 

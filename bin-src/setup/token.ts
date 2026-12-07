@@ -13,6 +13,8 @@ export interface Session {
   flags: Record<string, any>;
   /** The project token's project, as Project:<id>, when Chromatic told. */
   projectId?: string;
+  /** The project token init uses, which the closing checks use too. */
+  token?: string;
 }
 
 /**
@@ -117,6 +119,7 @@ export async function tokenStep(session: Session, project: Project) {
     throw new SubcommandFailure('Invalid project token', { exitCode: 1 });
   }
 
+  session.token = token;
   // Offer to save only a token the user typed or passed as a flag, and only in a terminal.
   if (given) return;
   const save = answered(

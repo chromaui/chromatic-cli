@@ -205,6 +205,40 @@ export function unlockedFixesMessage(
 }
 
 /**
+ * Prints what init does instead of applying doctor's fixes, without a terminal or with --yes, as
+ * doctor does without --fix: each fix, and each choice --yes never picks, such as a major update,
+ * with the command that applies it. Prints nothing when there's no fix.
+ *
+ * @param checks The project's checks.
+ * @param applyCommand The command that applies one fix by its ID.
+ */
+export function printFixCommands(checks: Check[], applyCommand: (id: string) => string) {
+  const item = (title: string, fix: Fix, warning?: string) =>
+    [`- ${title}`, ...(warning?.split('\n') ?? []), applyLater(fix, applyCommand)].join('\n  ');
+  const items = checks.flatMap(({ fix }) =>
+    fix
+      ? [
+          item(
+            `${fix.summary}${fix.question ? `. It asks: ${fix.question}` : ''}`,
+            fix,
+            fix.choices?.find((choice) => choice.fix.id === fix.id)?.warning
+          ),
+          ...(fix.choices ?? [])
+            .filter((choice) => choice.warning && choice.fix.id !== fix.id)
+            .map((choice) => item(choice.label, choice.fix, choice.warning)),
+        ]
+      : []
+  );
+  if (items.length === 0) return;
+  clack.log.warn(
+    [
+      "Didn't apply doctor's fixes: without a terminal, or with --yes, init only reports them. To apply one, run the command below it:",
+      ...items,
+    ].join('\n')
+  );
+}
+
+/**
  * What to print when there's no terminal to confirm fixes: the command that applies the ones that
  * ask no question, and each question, or choice --yes never picks, with the command that applies it.
  *

@@ -42,10 +42,11 @@ function rerunShortFlags(argument: string) {
  * @param argv The arguments doctor ran with.
  * @param extra Arguments to add, such as --fix. A flag here replaces the same flag in argv, with its
  * value, such as --project or --apply.
+ * @param cli The package npx runs, such as chromatic@18.17.0 to skip an older installed chromatic.
  *
  * @returns The command, quoted for a POSIX shell.
  */
-export function doctorCommand(argv: string[], extra: string[]) {
+export function doctorCommand(argv: string[], extra: string[], cli = 'chromatic') {
   const dropped = new Map([
     ...RERUN_DROPPED,
     ...extra.flatMap((argument, index) =>
@@ -72,8 +73,6 @@ export function doctorCommand(argv: string[], extra: string[]) {
     }
     kept.push(argument);
   }
-  return [
-    'npx chromatic doctor',
-    ...[...kept, ...extra].map((argument) => shellQuote(argument)),
-  ].join(' ');
+  const quoted = [...kept, ...extra].map((argument) => shellQuote(argument));
+  return [`npx ${cli} doctor`, ...quoted].join(' ');
 }
