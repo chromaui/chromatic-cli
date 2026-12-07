@@ -48,9 +48,12 @@ for binary in node npm npx corepack yarn yarnpkg; do
   install -m 0755 "$wrapper" "/usr/local/bin/$binary"
 done
 # Bun isn't in .tool-versions, so name its version; this replaces any Bun the base image ships.
+# Bun reads argv[0] to act as bunx, so bunx needs its own wrapper rather than a link to bun's.
 if [[ -n $bun_dir ]]; then
-  printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$bun_dir/bin/bun" > "$wrapper"
-  install -m 0755 "$wrapper" /usr/local/bin/bun
+  for binary in bun bunx; do
+    printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$bun_dir/bin/$binary" > "$wrapper"
+    install -m 0755 "$wrapper" "/usr/local/bin/$binary"
+  done
 fi
 rm -f -- "$wrapper"
 trap - EXIT
