@@ -16,7 +16,8 @@ type Environment = Record<string, string | undefined>;
  */
 export function projectEnvironment(directory: string): Environment {
   const { DOTENV_PATH, DOTENV_CONFIG_PATH } = process.env;
-  const configured = DOTENV_PATH ?? DOTENV_CONFIG_PATH ?? '.env';
+  // dotenv reads an empty path as its default, .env.
+  const configured = (DOTENV_PATH ?? DOTENV_CONFIG_PATH) || '.env';
   // dotenv expands a path starting with ~ itself.
   const file = configured.startsWith('~') ? configured : path.resolve(directory, configured);
   const environment: Environment = { ...process.env };

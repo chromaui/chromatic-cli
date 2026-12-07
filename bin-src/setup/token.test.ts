@@ -100,9 +100,13 @@ it.each([
   expect(session.token).toBe(expected);
 });
 
-it.each(['.env.custom', '~/.env.custom'])(
-  'uses the .env file DOTENV_CONFIG_PATH names, %s, from the project, as a build would',
-  async (configured) => {
+it.each([
+  ['.env.custom', 'chpt_custom'],
+  ['~/.env.custom', 'chpt_custom'],
+  ['', 'chpt_dotenv'],
+])(
+  'uses the .env file DOTENV_CONFIG_PATH names, %j, from the project, as a build would',
+  async (configured, expected) => {
     vi.stubEnv('CHROMATIC_PROJECT_TOKEN', undefined);
     vi.stubEnv('HOME', root);
     vi.stubEnv('DOTENV_CONFIG_PATH', configured);
@@ -117,6 +121,6 @@ it.each(['.env.custom', '~/.env.custom'])(
 
     await tokenStep(session, { directory: root } as Project);
 
-    expect(session.token).toBe('chpt_custom');
+    expect(session.token).toBe(expected);
   }
 );
