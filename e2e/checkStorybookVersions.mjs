@@ -124,6 +124,7 @@ const lockfileParsers = {
   'package-lock.json': parseNpmLockfile,
   'yarn.lock': parseYarnLockfile,
   'pnpm-lock.yaml': parsePnpmLockfile,
+  'bun.lock': parseBunLockfile,
 };
 
 function readLockfile(directory) {
@@ -184,6 +185,15 @@ function parsePnpmLockfile(contents) {
     [...section.matchAll(/^ {2}'?((?:@[^@/]+\/)?[^@/'\s]+)@([^'\s]+)'?:$/gm)].map(
       ([, name, version]) => ({ name, version })
     )
+  );
+}
+
+// Bun's text lockfile lists each resolved package under `"packages"`, one per line, with its
+// name and version first. It allows trailing commas, so it isn't JSON.
+//     "@scope/b": ["@scope/b@1.0.0", "", { … }, "sha512-…"],
+function parseBunLockfile(contents) {
+  return [...contents.matchAll(/^ {4}"[^"]+": \["((?:@[^@/"]+\/)?[^@/"]+)@([^"]+)"/gm)].map(
+    ([, name, version]) => ({ name, version })
   );
 }
 
