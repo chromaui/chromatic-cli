@@ -44,29 +44,26 @@ Every PR needs exactly one bump label (`major`, `minor`, `patch`) and one releas
 
 Unit tests don't show that the CLI behaves correctly for users. Before you call a change to `bin-src/` or `node-src/` that affects behavior or output done, or a change to what the CLI or the Action sends to Sentry, or open or update a PR for it, load the `verify-chromatic-cli` skill (`.agents/skills/verify-chromatic-cli/`) and drive the built CLI through its `control-chromatic` helper. That covers comparing `main` against your branch (`build-ref`), reproducing a bug in an e2e fixture project with another builder or package manager (`e2e-fixture`), trying a published canary (`install-published`), and counting what the CLI or the Action sends to Sentry in a local sink (`build-ref --sentry`, then `run` or `run --action`). What the skill doesn't cover is listed at the top of its `SKILL.md`, and cases it covers but has no recipe for are listed at the end of `features/README.md`. A refactor or performance change that keeps output identical needs only tests and an explanation. When reviewing, re-run it only if the author's evidence doesn't cover the change. If the helper can't do what the change needs, extend it in the same PR instead of working around it. When you can't verify something, say what and why in the PR.
 
-## Rules and what enforces them
+## Rules and checks
 
-When a mistake keeps coming back, enforce the rule with a check and record it here. Rules enforced by nothing are judgment calls.
+`yarn lint`, `yarn typescript:check` and `yarn test` enforce most of this repo's rules, and their failure messages say how to fix what they catch, so those rules aren't listed here. This section lists the checks CI runs beyond those three and the rules no check catches. When a mistake keeps coming back, add a check whose failure message says the fix, and list the rule here only when no local check can catch it.
 
-| Rule | Enforced by |
-|---|---|
-| Exactly one bump label and one release label on every PR | `check-labels` workflow |
-| A label added while the PR's previous `check-labels` run is still in progress cancels that run instead of leaving it to fail | `concurrency` in `check-labels.yml` |
-| Which release label to pick | Judgment ([`open-pull-requests`](.agents/skills/open-pull-requests/SKILL.md)) |
-| When a PR needs a `## Release Notes` section, and how to write it | Judgment ([`open-pull-requests`](.agents/skills/open-pull-requests/SKILL.md)) |
-| Source files stay under 500 lines; `git.ts` and `types.ts` under 1000. Split a file instead of disabling `max-lines` | ESLint `max-lines` and `eslint-comments/no-restricted-disable` |
-| Tests call commands in-process, never through `yarn chromatic` or `dist/bin.cjs` | ESLint `no-restricted-syntax` on `*.test.*` |
-| A subcommand in `bin-src/` throws on failure instead of printing the error or exiting itself; `register.js` prints `Error: <message>` and exits 1, or a `SubcommandFailure`'s exit code | ESLint `no-restricted-properties` (`process.exit`, `process.exitCode`) and `no-restricted-syntax` (`console.error`) on `bin-src/*.ts` except `main.ts` and tests |
-| Each e2e fixture's Storybook packages match its `storybook` version, in `package.json` and the lockfile | `e2e/checkStorybookVersions.mjs` in the lint-and-test workflow |
-| No code change merges until the packed CLI passes on every fixture in the `e2e-fixtures` matrix: an invalid token, a first build, TurboSnap 2.0 and 1.0 builds, `trace`, and `turbosnap-manifest`. A new fixture gets a matrix row and an install command in `e2e/checkPackedCli.sh` | `e2e/checkPackedCli.sh` in the `e2e-fixtures` workflow, which runs in the merge queue and gates `ci-required` |
-| Every git call passes git options, so none silently falls back to the default timeout. Pass `ctx` or `{ log, options }`, or `options: {}` where there are no options | `GitDeps.options` is required (`node-src/git/execGit.ts`), so `{ log }` fails `yarn typescript:check` |
-| Forward the user's actual options rather than `{}` when they're in scope; `Options.gitTimeout` is milliseconds, the config file's is seconds | Judgment |
-| The bundled `dist/node.d.cts` typechecks for consumers with `skipLibCheck: false` | `yarn typescript:check-declarations` in the lint-and-test workflow |
-| Shipped code exports nothing that only tests, stories, or frames use. Delete it, un-export it, or test it through its caller; a deliberate seam carries `@internal` with the reason. Test-only helpers go in `knip.jsonc`'s `!…!` project patterns | `yarn knip --production` in the lint-and-test workflow; ESLint `jsdoc/match-description` rejects an `@internal` with no reason after it |
-| No nullish guard (`?.`, `??`, `\|\| []`) on a value whose type can't be `null` or `undefined`, no condition whose truthiness the type already decides, and no `as` cast or `!` assertion the types don't need. Before deleting a guard, check the type against runtime data: where GraphQL or JSON input can be `null` or missing, add `\| null` or `?` to the type and keep the guard. Old hits are counted per file in `eslint-suppressions.json`, so a new hit in a file that lost an old one still passes; after removing one, run `yarn lint --prune-suppressions`, and never suppress new ones | ESLint `@typescript-eslint/no-unnecessary-condition` and `no-unnecessary-type-assertion` |
-| Prettier skips Markdown, so it keeps its compact formatting; JS/TS must match Prettier | `.prettierignore` (`*.md`); ESLint `prettier/prettier` for JS/TS |
-| Behavior and output changes are verified in the real CLI | Judgment ([Verify changes in the real CLI](#verify-changes-in-the-real-cli)) |
-| No private customer details in public places | Judgment ([This repository is public](#this-repository-is-public)) |
+Before pushing, also run:
+
+- `yarn knip && yarn knip --production`. When `--production` reports an export that only tests, stories, or frames use, delete it, un-export it, or test it through its caller. A deliberate seam carries `@internal` with the reason, and a test-only helper goes in `knip.jsonc`'s `!…!` project patterns.
+- `yarn build && yarn typescript:check-declarations`, which typechecks the bundled `dist/node.d.cts` the way a consumer with `skipLibCheck: false` loads it.
+- `node e2e/checkStorybookVersions.mjs`, after changing an e2e fixture.
+
+The merge queue also runs the packed CLI against every fixture in the `e2e-fixtures` matrix with `e2e/checkPackedCli.sh`. A new fixture needs a matrix row and an install command in that script.
+
+No check catches these:
+
+- Pick the release label as the [`open-pull-requests`](.agents/skills/open-pull-requests/SKILL.md) skill says.
+- Write release notes as the [`open-pull-requests`](.agents/skills/open-pull-requests/SKILL.md) skill says.
+- Keep private customer details out of public places ([This repository is public](#this-repository-is-public)).
+- Verify behavior and output changes in the real CLI ([Verify changes in the real CLI](#verify-changes-in-the-real-cli)).
+- Pass a git call the user's actual options (`ctx` or `{ log, options }`) when they're in scope, not `options: {}`. `Options.gitTimeout` is milliseconds; the config file's is seconds.
+- Before deleting a guard that `@typescript-eslint/no-unnecessary-condition` flags, check the type against runtime data: where GraphQL or JSON input can be `null` or missing, add `| null` or `?` to the type and keep the guard. `eslint-suppressions.json` counts old hits per file, so a new hit in a file that lost an old one still passes `yarn lint`. After removing a hit, run `yarn lint --prune-suppressions`, and never suppress new ones.
 
 ## Service map
 
