@@ -415,10 +415,38 @@ describe('with values from outside the CLI', () => {
     await expect(findMergeBase(ctx, 'HEAD', `--output=${marker}`)).rejects.toThrow(
       'Invalid revision'
     );
-    await expect(findMergeBase(ctx, `main;touch ${marker};#`, 'HEAD')).rejects.toThrow(
-      /Not a valid object name main;touch/
-    );
+    // git reads it as one ref it can't resolve, so there is no merge base.
+    expect(await findMergeBase(ctx, `main;touch ${marker};#`, 'HEAD')).toBeUndefined();
     expect(existsSync(marker)).toBe(false);
+  });
+});
+
+describe('findMergeBase', () => {
+  it('finds no merge base when git exits 1 because the refs share no history', async () => {
+    execGitCommand.mockRejectedValue(Object.assign(new Error('Command failed'), { exitCode: 1 }));
+    expect(await findMergeBase(ctx, 'feature', 'main')).toBeUndefined();
+  });
+
+  it('finds no merge base when git cannot resolve a ref', async () => {
+    execGitCommand.mockRejectedValue(
+      Object.assign(new Error('Command failed'), {
+        exitCode: 128,
+        stderr: 'fatal: Not a valid object name feature',
+      })
+    );
+    expect(await findMergeBase(ctx, 'feature', 'main')).toBeUndefined();
+  });
+
+  it('rethrows any other git failure, even when a ref holds the diagnostic', async () => {
+    execGitCommand.mockRejectedValue(
+      Object.assign(new Error('git merge-base --all Not a valid object name main'), {
+        exitCode: 128,
+        stderr: 'fatal: bad object deadbeef',
+      })
+    );
+    await expect(findMergeBase(ctx, 'Not a valid object name', 'main')).rejects.toThrow(
+      'git merge-base'
+    );
   });
 });
 

@@ -496,13 +496,27 @@ export async function findMergeBase(deps: GitDeps, headReference: string, baseRe
   // Both come from `--patch-build`.
   assertNotOption(headReference);
   assertNotOption(baseReference);
-  const result = await execGitCommand(deps, [
-    'git',
-    'merge-base',
-    '--all',
-    headReference,
-    baseReference,
-  ]);
+  let result: string;
+  try {
+    result = await execGitCommand(deps, [
+      'git',
+      'merge-base',
+      '--all',
+      headReference,
+      baseReference,
+    ]);
+  } catch (error) {
+    // git exits 1 when the refs share no history, and 128 with this diagnostic when a branch name
+    // doesn't exist. Both mean there is no merge base, which is the user's to fix. Read stderr, not
+    // the message, which also holds the refs themselves.
+    if (
+      error.exitCode === 1 ||
+      (error.exitCode === 128 && error.stderr?.startsWith('fatal: Not a valid object name'))
+    ) {
+      return undefined;
+    }
+    throw error;
+  }
   const mergeBases = result.split(newline).filter((line) => line && !line.startsWith('warning: '));
   if (mergeBases.length === 0) return undefined;
   if (mergeBases.length === 1) return mergeBases[0];
