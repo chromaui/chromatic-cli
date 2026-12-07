@@ -32,7 +32,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 ## Feature entry contract
 
-`scripts/agentText.test.ts` checks each feature file's shape: an H1, a summary paragraph, then `Sub-features`, `How to get to it (user POV)`, `Driving it with control-chromatic` (starting with `Preconditions:`) and `Gotchas`, and that this index lists it. Keep implementation details out of the map: name only user paths, stable handles, required state, commands, and observable proof.
+`scripts/agentText.test.ts` checks each feature file's shape: an H1, a one-paragraph summary of the user-visible behavior, then `Sub-features`, `How to get to it (user POV)`, `Driving it with control-chromatic` (starting with `Preconditions:`) and `Gotchas`, and that this index lists it. Sub-features are short IDs with one line per behavior; How to get to it lists every user entry point; Driving pairs each user action with an exact command and its observable result in labeled bullets; Gotchas lists traps that can waste or invalidate a run. Keep implementation details out of the map, and write paths in a user's project as `./…` or under a placeholder such as `packages/ui/` so the test doesn't look for them in this repo.
 
 ## Features
 
