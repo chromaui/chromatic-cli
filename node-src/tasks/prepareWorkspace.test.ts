@@ -84,7 +84,8 @@ describe('runPrepareWorkspace', () => {
     isClean.mockResolvedValue(true);
     isUpToDate.mockResolvedValue(true);
     findMergeBase.mockResolvedValue('1234asd');
-    installDependencies.mockRejectedValueOnce(new Error('some error'));
+    const installError = new Error('some error');
+    installDependencies.mockRejectedValueOnce(installError);
     const deps = makeDeps();
 
     const error = await catchError(runPrepareWorkspace(deps, input));
@@ -93,5 +94,7 @@ describe('runPrepareWorkspace', () => {
     expect(error.message).toBe('Failed to install dependencies');
     expect(error.exitCode).toBe(104);
     expect(error.userError).toBe(false);
+    // Sentry drops the failure by its cause, see `isNotOurBug`.
+    expect(error.cause).toBe(installError);
   });
 });

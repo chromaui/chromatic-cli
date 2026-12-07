@@ -1,5 +1,6 @@
 import './errorMonitoring';
 
+import { getCliCommand } from '@antfu/ni';
 import * as Sentry from '@sentry/node';
 import chalk from 'chalk';
 import { execa, ExecaError } from 'execa';
@@ -7,8 +8,11 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { installDependencies } from './lib/installDependencies';
 import * as log from './lib/log';
 import { exitCodes, TaskFailure } from './lib/setExitCode';
+
+vi.mock('@antfu/ni');
 
 // The filters are tested through the options the module passes to `Sentry.init`.
 const { beforeBreadcrumb, beforeSend } = Sentry.getClient()?.getOptions() ?? {};
@@ -24,6 +28,12 @@ const execaError = (fields: Partial<ExecaError>) => Object.assign(new ExecaError
 
 const fingerprintOf = (originalException: unknown, event = {} as Sentry.ErrorEvent) =>
   filterErrorEvent(event, { originalException }).fingerprint;
+
+// Runs the dependency install with `command` as the package manager's install command.
+const install = async (command: string) => {
+  vi.mocked(getCliCommand).mockResolvedValue(command);
+  return installDependencies().catch((error) => error);
+};
 
 describe('filterErrorEvent', () => {
   it('removes ANSI from error.message', () => {
@@ -110,6 +120,25 @@ describe('filterErrorEvent', () => {
       execaError({ command: 'git ls-files', exitCode: 137 }),
     ]) {
       expect(filterErrorEvent(event, { originalException })).toBe(event);
+    }
+  });
+
+  it('drops a failed dependency install, also as the cause of a task failure', async () => {
+    const event = { exception: { values: [{ value: 'Command failed' }] } } as Sentry.ErrorEvent;
+    // A package manager that isn't installed.
+    const notInstalled = await install('chromatic-no-such-package-manager install');
+    // One killed by SIGKILL, such as by the runner running out of memory. Unlike other commands,
+    // which the test above keeps reportable when killed like this, an install is dropped.
+    const killed = await install(`${process.execPath} --eval process.kill(process.pid,'SIGKILL')`);
+    expect([notInstalled.code, killed.signal]).toEqual(['ENOENT', 'SIGKILL']);
+
+    for (const installError of [notInstalled, killed]) {
+      const taskFailure = new TaskFailure('Failed to install dependencies', {
+        exitCode: exitCodes.NPM_INSTALL_FAILED,
+        cause: installError,
+      });
+      expect(filterErrorEvent(event, { originalException: installError })).toBeNull();
+      expect(filterErrorEvent(event, { originalException: taskFailure })).toBeNull();
     }
   });
 
