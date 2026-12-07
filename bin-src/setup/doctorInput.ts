@@ -56,6 +56,8 @@ export interface DoctorInput {
    * package manager's minimum release age lets it install.
    */
   chromaticVersion: string;
+  /** CHROMATIC_PROJECT_TOKEN as a build from cwd sees it, from the environment or its .env. */
+  environmentToken?: string;
   /** CHROMATIC_ARCHIVE_LOCATION as a build from cwd sees it, from the environment or its .env. */
   archiveLocation?: string;
   /** The Storybook config directory a build would read, resolved by the build's own code. */
@@ -121,31 +123,35 @@ async function readConfigFile(cwd: string, flags: Flags) {
  * @returns Its variables, or none without one.
  */
 function dotEnvironment(cwd: string): Record<string, string> {
-  const environmentFile = path.join(cwd, '.env');
-  return existsSync(environmentFile) ? dotenv.parse(readFileSync(environmentFile)) : {};
+  try {
+    return dotenv.parse(readFileSync(path.join(cwd, '.env')));
+  } catch {
+    // Missing or unreadable, which dotenv skips too.
+    return {};
+  }
 }
 
 /**
- * The environment a build from cwd sees: .env loaded from there, where a variable already set
- * wins, as with dotenv. The CLI loaded the .env where it started, which a build from another
+ * CHROMATIC_PROJECT_TOKEN as a build from cwd sees it: from .env there, where a variable already
+ * set wins, as with dotenv. The CLI loaded the .env where it started, which a build from another
  * folder doesn't, so a token that came from that file doesn't count there.
  *
  * @param cwd Working directory Chromatic runs from.
- * @param startedIn The folder the CLI started in, whose .env it loaded.
+ * @param startedIn The folder the process was in before it moved to cwd, whose .env the CLI loaded
+ * when it started there.
  *
- * @returns The main command's environment settings.
+ * @returns The token, if any.
  */
-function buildEnvironment(cwd: string, startedIn: string) {
-  const fromStart = dotEnvironment(startedIn).CHROMATIC_PROJECT_TOKEN;
-  const fromShell =
+function environmentToken(cwd: string, startedIn: string) {
+  const fromEnvironment = process.env.CHROMATIC_PROJECT_TOKEN;
+  // With DOTENV_PATH or DOTENV_CONFIG_PATH, dotenv loads that file instead, as a build does.
+  const loadedStartFile =
+    (process.env.DOTENV_PATH ?? process.env.DOTENV_CONFIG_PATH) === undefined &&
     path.resolve(cwd) !== path.resolve(startedIn) &&
-    process.env.CHROMATIC_PROJECT_TOKEN === fromStart
-      ? undefined
-      : process.env.CHROMATIC_PROJECT_TOKEN;
-  return {
-    ...getEnvironment(),
-    CHROMATIC_PROJECT_TOKEN: fromShell ?? dotEnvironment(cwd).CHROMATIC_PROJECT_TOKEN,
-  };
+    fromEnvironment === dotEnvironment(startedIn).CHROMATIC_PROJECT_TOKEN;
+  return (
+    (loadedStartFile ? undefined : fromEnvironment) ?? dotEnvironment(cwd).CHROMATIC_PROJECT_TOKEN
+  );
 }
 
 /**
@@ -158,7 +164,7 @@ function buildEnvironment(cwd: string, startedIn: string) {
  * @param input.branch Current branch.
  * @param input.argv The arguments doctor got, which the main command's parser reads.
  * @param input.flags The main command's flags parsed from argv.
- * @param input.startedIn The folder the CLI started in, whose .env it loaded.
+ * @param input.startedIn The folder the process was in before it moved to cwd.
  *
  * @returns The input for runChecks, plus an error if the config file or the options are broken.
  */
@@ -171,6 +177,7 @@ export async function loadDoctorInput(input: {
   startedIn: string;
 }): Promise<{ doctorInput: DoctorInput; configError?: string; optionsError?: string }> {
   const { cwd, flags, argv } = input;
+  const projectToken = environmentToken(cwd, input.startedIn);
   const config = await readConfigFile(cwd, flags);
   const { configError } = config;
   let options: CheckedOptions = {};
@@ -180,7 +187,7 @@ export async function loadDoctorInput(input: {
       // getPartialOptions reads only these fields of a build's context.
       options = getPartialOptions({
         argv,
-        env: buildEnvironment(cwd, input.startedIn),
+        env: { ...getEnvironment(), CHROMATIC_PROJECT_TOKEN: projectToken },
         flags,
         configuration: config.configuration,
         extraOptions: {},
@@ -216,6 +223,7 @@ export async function loadDoctorInput(input: {
       packageJsonPath,
       packageJson,
       chromaticVersion: await chromaticVersion(packageJsonPath, packageJson),
+      environmentToken: projectToken,
       archiveLocation:
         process.env.CHROMATIC_ARCHIVE_LOCATION ?? dotEnvironment(cwd).CHROMATIC_ARCHIVE_LOCATION,
       prebuilt: !!options.storybookBuildDir || scriptUploadsPrebuilt(packageJson?.scripts),

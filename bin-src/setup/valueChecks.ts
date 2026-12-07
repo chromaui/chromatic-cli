@@ -362,7 +362,7 @@ function buildDirectoryChecks(input: DoctorInput): Check[] {
 function moveTokenFix(input: DoctorInput) {
   const token = input.configJson?.projectToken;
   if (!input.gitRoot || typeof token !== 'string') return {};
-  const fromEnvironment = process.env.CHROMATIC_PROJECT_TOKEN;
+  const fromEnvironment = input.environmentToken;
   // One from the shell or CI wins over .env, so moving this one there would switch projects. The CLI
   // has already loaded .env, so doctor can't tell the two apart and holds back for either.
   if (fromEnvironment && fromEnvironment !== token) {

@@ -403,7 +403,7 @@ function environmentChecks(input: DoctorInput): Check[] {
   );
 
   const inPlace = input.configKeys.has('projectToken') ? [] : ['projectToken.moveToEnv'];
-  if (input.options.projectToken || process.env.CHROMATIC_PROJECT_TOKEN) {
+  if (input.options.projectToken || input.environmentToken) {
     checks.push({ group: 'Environment', status: 'pass', title: 'Project token is set', inPlace });
   } else {
     checks.push({
