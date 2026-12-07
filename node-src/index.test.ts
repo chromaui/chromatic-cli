@@ -565,7 +565,7 @@ const noApp = { ok: true, json: async () => ({ data: { app: null } }) };
  */
 async function runWithFailingRequest(
   query: string,
-  response?: typeof forbidden | typeof noApp,
+  response?: typeof forbidden | { ok: boolean; json: () => Promise<unknown> },
   abortController?: AbortController,
   flags: string[] = []
 ) {
@@ -621,12 +621,22 @@ it('shows the HTTP status when the index fails with one', async () => {
   expect(ctx.testLogger.errors[0]).toContain('Status: 403 Forbidden');
 });
 
-it('exits 201 and says Chromatic may be having trouble when the index returns no app', async () => {
-  const ctx = await runWithFailingRequest('LastBuildQuery', noApp);
+it.each([
+  { body: 'no data', data: null },
+  { body: 'empty data', data: {} },
+  { body: 'no app', data: { app: null } },
+])(
+  'exits 201 and says Chromatic may be having trouble when the index returns $body',
+  async ({ data }) => {
+    const ctx = await runWithFailingRequest('LastBuildQuery', {
+      ...noApp,
+      json: async () => ({ data }),
+    });
 
-  expect(ctx.exitCode).toBe(201); // FETCH_ERROR
-  expect(ctx.testLogger.errors[0]).toContain('Chromatic may be having trouble');
-});
+    expect(ctx.exitCode).toBe(201); // FETCH_ERROR
+    expect(ctx.testLogger.errors[0]).toContain('Chromatic may be having trouble');
+  }
+);
 
 it('exits 201 when the index returns no app for a passed build report', async () => {
   const ctx = await runWithFailingRequest('ReportQuery', noApp, undefined, [
