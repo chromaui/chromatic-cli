@@ -127,18 +127,24 @@ function dotEnvironment(cwd: string): Record<string, string> {
 
 /**
  * The environment a build from cwd sees: .env loaded from there, where a variable already set
- * wins, as with dotenv.
+ * wins, as with dotenv. The CLI loaded the .env where it started, which a build from another
+ * folder doesn't, so a token that came from that file doesn't count there.
  *
  * @param cwd Working directory Chromatic runs from.
+ * @param startedIn The folder the CLI started in, whose .env it loaded.
  *
  * @returns The main command's environment settings.
  */
-function buildEnvironment(cwd: string) {
-  const fromFile = dotEnvironment(cwd);
+function buildEnvironment(cwd: string, startedIn: string) {
+  const fromStart = dotEnvironment(startedIn).CHROMATIC_PROJECT_TOKEN;
+  const fromShell =
+    path.resolve(cwd) !== path.resolve(startedIn) &&
+    process.env.CHROMATIC_PROJECT_TOKEN === fromStart
+      ? undefined
+      : process.env.CHROMATIC_PROJECT_TOKEN;
   return {
     ...getEnvironment(),
-    CHROMATIC_PROJECT_TOKEN:
-      process.env.CHROMATIC_PROJECT_TOKEN ?? fromFile.CHROMATIC_PROJECT_TOKEN,
+    CHROMATIC_PROJECT_TOKEN: fromShell ?? dotEnvironment(cwd).CHROMATIC_PROJECT_TOKEN,
   };
 }
 
@@ -152,6 +158,7 @@ function buildEnvironment(cwd: string) {
  * @param input.branch Current branch.
  * @param input.argv The arguments doctor got, which the main command's parser reads.
  * @param input.flags The main command's flags parsed from argv.
+ * @param input.startedIn The folder the CLI started in, whose .env it loaded.
  *
  * @returns The input for runChecks, plus an error if the config file or the options are broken.
  */
@@ -161,6 +168,7 @@ export async function loadDoctorInput(input: {
   branch?: string;
   argv: string[];
   flags: Flags;
+  startedIn: string;
 }): Promise<{ doctorInput: DoctorInput; configError?: string; optionsError?: string }> {
   const { cwd, flags, argv } = input;
   const config = await readConfigFile(cwd, flags);
@@ -172,7 +180,7 @@ export async function loadDoctorInput(input: {
       // getPartialOptions reads only these fields of a build's context.
       options = getPartialOptions({
         argv,
-        env: buildEnvironment(cwd),
+        env: buildEnvironment(cwd, input.startedIn),
         flags,
         configuration: config.configuration,
         extraOptions: {},

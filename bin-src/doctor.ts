@@ -62,6 +62,7 @@ export async function collectChecks(cwd: string, argv: string[] = [], withPrevie
       branch: gitRoot ? git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd) : undefined,
       argv,
       flags,
+      startedIn: previous,
     });
     if (withPreviewReach) {
       // Like a build, read a Yarn Plug'n'Play project's packages through its runtime.

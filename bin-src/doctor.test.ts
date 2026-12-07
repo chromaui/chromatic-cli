@@ -922,4 +922,34 @@ describe('projectId', () => {
       await index.close();
     }
   });
+
+  // dotenv/config loads the .env where the CLI starts, but a build of packages/ui runs there and
+  // loads its own. A token set in the shell wins over both, as with dotenv.
+  it.each([
+    ["the package's own token's ID, run from a root whose .env has another", true, id],
+    ["the shell's token's ID over the package's .env", false, other],
+  ])('adds %s', async (_, fromRootEnvironment, expected) => {
+    writePackage('ui', true);
+    const token = `chpt_start_${fromRootEnvironment}`;
+    if (fromRootEnvironment) {
+      writeFileSync(path.join(root, '.env'), `CHROMATIC_PROJECT_TOKEN=${token}\n`);
+    }
+    writeFileSync(
+      path.join(root, 'packages', 'ui', '.env'),
+      `CHROMATIC_PROJECT_TOKEN=chpt_ui_${fromRootEnvironment}\n`
+    );
+    commit();
+    vi.stubEnv('CHROMATIC_PROJECT_TOKEN', token);
+    const index = await startFakeIndex({ [token]: other, [`chpt_ui_${fromRootEnvironment}`]: id });
+    vi.stubEnv('CHROMATIC_INDEX_URL', index.url);
+    process.chdir(root);
+    try {
+      await applyToUi('projectId.add');
+      expect(JSON.parse(readFileSync(uiConfig(), 'utf8'))).toEqual({
+        projectId: `Project:${expected}`,
+      });
+    } finally {
+      await index.close();
+    }
+  });
 });
