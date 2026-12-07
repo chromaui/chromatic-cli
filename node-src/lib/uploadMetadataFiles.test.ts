@@ -319,32 +319,40 @@ describe('uploadMetadataFiles', () => {
     expect(actualFs.existsSync(uploaded[0].localPath)).toBe(false);
   });
 
-  it('leaves out a log it cannot copy and uploads the other files', async () => {
-    vi.mocked(copyFileSync).mockImplementationOnce(() => {
-      throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
-    });
-    const runQuery = vi.fn(async (_query, { files }) => ({
-      uploadMetadata: {
-        info: { targets: files.map(({ filePath }) => ({ filePath, formFields: {} })) },
-        userErrors: [],
-      },
-    }));
-    const ctx = {
-      ...baseContext,
-      options: { logFile: 'chromatic.log', diagnosticsFile: 'chromatic-diagnostics.json' },
-      announcedBuild: { id: '1' },
-      build: { storybookUrl: 'https://sample-storybook.dev-chromatic.com' },
-      client: { runQuery },
-    };
+  it.each([
+    ['reports', 'EACCES', 1],
+    ['does not report', 'ENOENT', 0],
+  ])(
+    'leaves out a log it cannot copy, uploads the other files, and %s %s',
+    async (_, code, reports) => {
+      const copyError = Object.assign(new Error(`${code}: copyfile failed`), { code });
+      vi.mocked(copyFileSync).mockImplementationOnce(() => {
+        throw copyError;
+      });
+      const runQuery = vi.fn(async (_query, { files }) => ({
+        uploadMetadata: {
+          info: { targets: files.map(({ filePath }) => ({ filePath, formFields: {} })) },
+          userErrors: [],
+        },
+      }));
+      const ctx = {
+        ...baseContext,
+        options: { logFile: 'chromatic.log', diagnosticsFile: 'chromatic-diagnostics.json' },
+        announcedBuild: { id: '1' },
+        build: { storybookUrl: 'https://sample-storybook.dev-chromatic.com' },
+        client: { runQuery },
+      };
 
-    await expect(uploadMetadataFiles(ctx)).resolves.toBeUndefined();
+      await expect(uploadMetadataFiles(ctx)).resolves.toBeUndefined();
 
-    // Uploading the live log instead would bring back the size mismatch.
-    const filePaths = runQuery.mock.calls[0][1].files.map(({ filePath }) => filePath);
-    expect(filePaths).not.toContain('.chromatic/chromatic.log');
-    expect(filePaths).toContain('.chromatic/chromatic-diagnostics.json');
-    expect(Sentry.captureException).not.toHaveBeenCalled();
-  });
+      // Uploading the live log instead would bring back the size mismatch.
+      const filePaths = runQuery.mock.calls[0][1].files.map(({ filePath }) => filePath);
+      expect(filePaths).not.toContain('.chromatic/chromatic.log');
+      expect(filePaths).toContain('.chromatic/chromatic-diagnostics.json');
+      // A log that silently stops being uploaded would look like the fix working.
+      expect(vi.mocked(Sentry.captureException).mock.calls).toEqual(reports ? [[copyError]] : []);
+    }
+  );
 
   it('does not throw when it cannot create the directory for the log copy', async () => {
     const error = new Error('EACCES: permission denied, mkdtemp');

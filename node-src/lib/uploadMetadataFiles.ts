@@ -54,7 +54,7 @@ export async function uploadMetadataFiles(ctx: Context) {
     const snapshotPath = snapshotDirectory.path;
     return await withPausedLog(ctx, async () => {
       const metadataFiles = [
-        ctx.options.logFile && snapshotLogFile(ctx.options.logFile, snapshotPath),
+        ctx.options.logFile && snapshotLogFile(ctx, ctx.options.logFile, snapshotPath),
         ctx.options.diagnosticsFile,
         ctx.options.storybookLogFile,
         ctx.sourceDir && getManifestPath(ctx.sourceDir),
@@ -128,17 +128,22 @@ export async function uploadMetadataFiles(ctx: Context) {
  * back new lines, but a write already handed to the file system can still land after the size is
  * read, and S3 rejects a file larger than the size it was promised.
  *
+ * @param ctx The context set when executing the CLI.
  * @param logFile The log file to copy.
  * @param directory The directory to copy it into, under the same name.
  *
- * @returns The copy's path, or undefined when there is no log file to copy.
+ * @returns The copy's path, or undefined when the log can't be copied.
  */
-function snapshotLogFile(logFile: string, directory: string) {
+function snapshotLogFile(ctx: Context, logFile: string, directory: string) {
   const snapshot = path.join(directory, path.basename(logFile));
   try {
     copyFileSync(logFile, snapshot);
     return snapshot;
-  } catch {
+  } catch (err) {
+    ctx.log.debug(`Failed to copy ${logFile} for the metadata upload`, err);
+    // A missing log has nothing to upload. Any other failure leaves the log out of `.chromatic/`,
+    // so report it rather than let the log disappear without a trace.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') Sentry.captureException(err);
     return undefined;
   }
 }
