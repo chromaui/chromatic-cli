@@ -37,13 +37,16 @@ if (flags.includes('-h') || flags.includes('--help')) {
 const loadEnvironment = ['init', 'doctor'].includes(command)
   ? () =>
       import('dotenv').then(({ default: dotenv }) => {
-        const settings = {};
+        // Load into a copy, so dotenv decides which value wins (DOTENV_CONFIG_OVERRIDE included),
+        // then take its result for every variable but the token.
+        const settings = { ...process.env };
         dotenv.config({ processEnv: settings, quiet: true });
-        delete settings.CHROMATIC_PROJECT_TOKEN;
         for (const [name, value] of Object.entries(settings)) {
           // dotenv reads its own settings, such as DOTENV_CONFIG_OVERRIDE, before it loads .env, so
           // they don't apply to a build from there; keep them out of projectEnvironment's load too.
-          if (!name.startsWith('DOTENV_')) process.env[name] ??= value;
+          if (name !== 'CHROMATIC_PROJECT_TOKEN' && !name.startsWith('DOTENV_')) {
+            process.env[name] = value;
+          }
         }
       })
   : () => import('dotenv/config');
