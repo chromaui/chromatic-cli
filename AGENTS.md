@@ -63,7 +63,7 @@ No check catches these:
 - Keep private customer details out of public places ([This repository is public](#this-repository-is-public)).
 - Verify behavior and output changes in the real CLI ([Verify changes in the real CLI](#verify-changes-in-the-real-cli)).
 - Pass a git call the user's actual options (`ctx` or `{ log, options }`) when they're in scope, not `options: {}`. `Options.gitTimeout` is milliseconds; the config file's is seconds.
-- Before deleting a guard that `@typescript-eslint/no-unnecessary-condition` flags, check the type against runtime data: where GraphQL or JSON input can be `null` or missing, add `| null` or `?` to the type and keep the guard. Fix new hits instead of adding them to `eslint-suppressions.json`.
+- Before deleting a guard that `@typescript-eslint/no-unnecessary-condition` flags, check the type against runtime data: where GraphQL or JSON input can be `null` or missing, add `| null` or `?` to the type and keep the guard. `eslint-suppressions.json` counts old hits per file, so a new hit in a file that lost an old one still passes `yarn lint`. After removing a hit, run `yarn lint --prune-suppressions`, and never suppress new ones.
 
 ## Service map
 
