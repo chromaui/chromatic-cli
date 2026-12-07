@@ -321,9 +321,11 @@ describe('uploadMetadataFiles', () => {
 
   it.each([
     ['reports', 'EACCES', 1],
+    ['reports', 'EBUSY', 1],
+    ['reports', undefined, 1],
     ['does not report', 'ENOENT', 0],
   ])(
-    'leaves out a log it cannot copy, uploads the other files, and %s %s',
+    'leaves out a log it cannot copy, uploads the other files, and %s error code %s',
     async (_, code, reports) => {
       const copyError = Object.assign(new Error(`${code}: copyfile failed`), { code });
       vi.mocked(copyFileSync).mockImplementationOnce(() => {
@@ -350,6 +352,10 @@ describe('uploadMetadataFiles', () => {
       expect(filePaths).not.toContain('.chromatic/chromatic.log');
       expect(filePaths).toContain('.chromatic/chromatic-diagnostics.json');
       // A log that silently stops being uploaded would look like the fix working.
+      expect(log.debug).toHaveBeenCalledWith(
+        'Failed to copy chromatic.log for the metadata upload',
+        copyError
+      );
       expect(vi.mocked(Sentry.captureException).mock.calls).toEqual(reports ? [[copyError]] : []);
     }
   );
