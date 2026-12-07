@@ -103,7 +103,7 @@ it('builds the checked-out branch when a push payload has no ref', async () => {
 });
 
 it('builds the checked-out branch when a tag has the same name', async () => {
-  git(checkout, 'tag', 'my-feature');
+  git(checkout, '-c', 'tag.gpgSign=false', 'tag', 'my-feature');
 
   await runAction();
 
