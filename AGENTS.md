@@ -120,7 +120,3 @@ One row per user-facing flow. [`.agents/skills/verify-chromatic-cli`](.agents/sk
 - Users pin CLI versions in their projects and upgrade on their own schedule, so the index keeps serving old CLIs long after a release. A CLI change that needs a new GraphQL field or argument only works once the index has shipped it, so check chromaui/chromatic before relying on it.
 - Build fields the CLI queries with an app token must be allowed by the index's `authorizedBuildFieldsViaAppCode`. A new field in a CLI build query fails authorization until it is added there.
 - The exit codes in `node-src/lib/setExitCode.ts` are documented in chromaui/chromatic-docs. Keep the two in sync.
-
-## Architecture decisions
-
-Architecture decision records live in `docs/adr/`. Read the ones that touch your area before changing how the pipeline works or questioning a design choice. They explain why the code works the way it does.
