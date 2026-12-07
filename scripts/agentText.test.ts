@@ -21,23 +21,30 @@ const repoPaths = new Set(
   )
 );
 const exists = (target: string, from: string) =>
-  repoPaths.has(target) || repoPaths.has(path.normalize(path.join(path.dirname(from), target)));
+  repoPaths.has(target) ||
+  repoPaths.has(path.posix.normalize(path.posix.join(path.posix.dirname(from), target)));
 const agentText = files.filter(
   (file) => file === 'AGENTS.md' || (file.startsWith('.agents/skills/') && file.endsWith('.md'))
 );
-const withoutFences = (text: string) => text.replaceAll(/^```[\S\s]*?^```/gm, '');
+// Code blocks hold commands and files written into fixtures, not references to this repo.
+const withoutFences = (text: string) => text.replaceAll(/^(```|~~~)[\S\s]*?^\1/gm, '');
 
-// Backticked paths under these roots must exist. Write a path in a user's project or a fixture as
-// `./e2e/login.spec.ts` or under a placeholder such as `packages/ui/`, which this doesn't check.
-const repoRoots = /^(node-src|bin-src|action-src|e2e|scripts|docs|\.agents|\.github)\//;
+// Backticked paths under these roots must exist. Only roots no user project has are checked, since
+// recipes also name paths such as `e2e/login.spec.ts` or `.github/workflows/` in a user's project.
+const repoRoots = /^(node-src|bin-src|action-src|\.agents)\//;
 
 describe.each(agentText)('%s', (file) => {
-  const text = readFileSync(file, 'utf8');
+  const text = withoutFences(readFileSync(file, 'utf8'));
 
   it('links only to files that exist', () => {
     const missing = [...text.matchAll(/\]\(<?([^\s#)>]+)[^)]*\)/g)]
       .map(([, target]) => target)
-      .filter((target) => !/^[a-z]+:/.test(target) && !exists(target, file));
+      // Markdown resolves a link from its document's directory, never from the repo root.
+      .filter(
+        (target) =>
+          !/^[a-z]+:/.test(target) &&
+          !repoPaths.has(path.posix.normalize(path.posix.join(path.posix.dirname(file), target)))
+      );
     expect(missing).toEqual([]);
   });
 
@@ -79,7 +86,8 @@ describe('verify-chromatic-cli feature map', () => {
 
 it("documents every control-chromatic subcommand in SKILL.md's helper table, and nothing else", () => {
   const helper = readFileSync(`${skill}/scripts/control-chromatic`, 'utf8');
-  const dispatched = [...helper.matchAll(/^ {2}([\d|a-z-]+)\) /gm)].flatMap(([, names]) =>
+  const dispatcher = helper.slice(helper.lastIndexOf('case "$sub" in'));
+  const dispatched = [...dispatcher.matchAll(/^ {2}([\d|a-z-]+)\)/gm)].flatMap(([, names]) =>
     names.split('|')
   );
   const table = readFileSync(`${skill}/SKILL.md`, 'utf8').split('## Helpers')[1].split('\n## ')[0];
