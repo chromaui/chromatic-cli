@@ -3,15 +3,34 @@ import picomatch, { Matcher } from 'picomatch';
 
 import { Context } from '../types';
 
+// The NUL character: git's `-z` entry separator, and the marker bundlers put in generated module ids.
+export const NULL_BYTE = '\0';
+
 export const lcfirst = (str: string) => `${str.charAt(0).toLowerCase()}${str.slice(1)}`;
 
 export const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-export const tick = async (times: number, interval: number, callback: (index: number) => any) => {
-  for (let index = 0; index < times; index += 1) {
-    await delay(interval);
-    callback(index);
-  }
-};
+
+/**
+ * Rejects with `message` if `promise` hasn't settled within `ms`. The timer is unref'd, so it never
+ * keeps the process alive by itself, not even while `promise` is still pending.
+ *
+ * @param promise The promise to race.
+ * @param ms How long to wait, in milliseconds.
+ * @param message The message of the error to reject with on timeout.
+ *
+ * @returns A promise that settles like `promise`, or rejects once `ms` has passed.
+ */
+export const withTimeout = <T>(
+  promise: Promise<T>,
+  ms: number,
+  message = `Timed out after ${ms}ms`
+): Promise<T> =>
+  Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error(message)), ms).unref();
+    }),
+  ]);
 
 export const throttle = (fn: (...args: any[]) => void, wait: number) => {
   let previous = 0;
@@ -22,20 +41,6 @@ export const throttle = (fn: (...args: any[]) => void, wait: number) => {
       fn(...args);
     }
   };
-};
-
-export const repeat = (n: number, char: string) =>
-  Array.from({ length: Math.round(n) }).map(() => char);
-export const progressBar = (percentage: number, size = 20) => {
-  const track = repeat(size, ' ');
-  const completed = repeat((percentage / 100) * size || 0, '=');
-  return `[${`${completed.join('')}${track.join('')}`.slice(0, 20)}]`;
-};
-export const activityBar = (n = 0, size = 20) => {
-  const track = repeat(size, ' ');
-  const index = n % ((size - 1) * 2);
-  track[index >= size ? (size - 1) * 2 - index : index] = '*';
-  return `[${track.join('')}]`;
 };
 
 export const rewriteErrorMessage = (err: Error, message: string) => {
@@ -105,4 +110,24 @@ export const redact = <T>(value: T, ...fields: string[]): T => {
     object[key] = fields.includes(key) ? undefined : redact(object[key], ...fields);
   }
   return object;
+};
+
+// The credentials given to this run, from flags, options and the environment.
+export const getSecrets = ({ env, flags, options }: Partial<Context>) =>
+  [flags?.projectToken, options?.projectToken, options?.userToken, env?.CHROMATIC_PROJECT_TOKEN]
+    .flat()
+    .filter((secret): secret is string => !!secret);
+
+// Replace every occurrence of the given secrets, or matches of global patterns, in any string inside value.
+export const scrubSecrets = <T>(value: T, secrets: (string | RegExp)[]): T => {
+  if (typeof value === 'string') {
+    let result: string = value;
+    for (const secret of secrets) result = result.replaceAll(secret, '<redacted>');
+    return result as T;
+  }
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((item) => scrubSecrets(item, secrets)) as T;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, scrubSecrets(item, secrets)])
+  ) as T;
 };

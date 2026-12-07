@@ -8,13 +8,13 @@ import {
 } from 'snyk-nodejs-lockfile-parser';
 import { inspect } from 'snyk-nodejs-plugin';
 
-import { Context } from '../../../types';
 import { posix } from '../../posix';
 import { BUN_LOCK_FILE, PNPM_LOCK_FILE } from '../../utilities';
+import { TurboSnapV1Input } from '../types';
 import { LockFileParseFailedError, LockFileSizeExceededError } from './errors';
 import { parseBunLockfile } from './parseBunLockfile';
 
-export const MAX_LOCK_FILE_SIZE = 10_485_760; // 10 MB
+const MAX_LOCK_FILE_SIZE = 10_485_760; // 10 MB
 
 // The same options `snyk-nodejs-plugin` uses when it drives the pnpm parser for us.
 const PNPM_PARSE_OPTIONS = {
@@ -38,7 +38,7 @@ const PNPM_PARSE_OPTIONS = {
  * @returns The dependency graph.
  */
 export const getDependencies = async (
-  ctx: Context,
+  ctx: TurboSnapV1Input,
   {
     rootPath,
     manifestPath,
@@ -70,6 +70,18 @@ export const getDependencies = async (
     throw err;
   }
 };
+
+/**
+ * Get a workspace's own package name from its manifest. The parsers name the root of a graph whose
+ * manifest has no `name` `package.json`, so the graph root can't stand for the workspace.
+ *
+ * @param manifest The parsed `package.json`.
+ *
+ * @returns The name the manifest sets, or undefined when it sets none.
+ */
+export function getWorkspaceName(manifest: Record<string, any>) {
+  return typeof manifest.name === 'string' && manifest.name ? manifest.name : undefined;
+}
 
 // `snyk-nodejs-plugin` always resolves a pnpm manifest against the root importer, which leaves
 // `catalog:` and `workspace:` specifiers of nested packages unresolved. Drive the parser directly
@@ -133,7 +145,7 @@ async function inspectLockfile(absoluteManifestPath: string, absoluteLockfilePat
   return result.scannedProjects[0].depGraph;
 }
 
-function ensureLockFileSize(ctx: Context, fullPath: string) {
+function ensureLockFileSize(ctx: TurboSnapV1Input, fullPath: string) {
   const maxLockFileSize =
     Number.parseInt(process.env.MAX_LOCK_FILE_SIZE ?? '') || MAX_LOCK_FILE_SIZE;
 
