@@ -362,10 +362,11 @@ function buildDirectoryChecks(input: DoctorInput): Check[] {
 function moveTokenFix(input: DoctorInput) {
   const token = input.configJson?.projectToken;
   if (!input.gitRoot || typeof token !== 'string') return {};
-  const fromEnvironment = input.environmentToken;
   // One from the shell or CI wins over .env, so moving this one there would switch projects. The CLI
-  // has already loaded .env, so doctor can't tell the two apart and holds back for either.
-  if (fromEnvironment && fromEnvironment !== token) {
+  // has already loaded the .env where it started, so doctor can't tell a shell token from one that
+  // file set, and holds back for either, even when a build from here wouldn't load that file.
+  const others = [input.environmentToken, process.env.CHROMATIC_PROJECT_TOKEN];
+  if (others.some((other) => other && other !== token)) {
     return {
       reason:
         "doctor can't move it to .env: CHROMATIC_PROJECT_TOKEN is set to another token here, which would win over .env.",

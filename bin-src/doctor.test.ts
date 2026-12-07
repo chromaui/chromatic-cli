@@ -934,13 +934,15 @@ describe('projectId', () => {
 
     // Runs doctor on packages/ui from the root, where loaded is what the CLI has in the environment.
     async function fromRoot<T>(
-      files: { rootEnv?: string; uiEnv?: string; uiConfig?: object },
+      files: { dotEnvironmentName?: string; rootEnv?: string; uiEnv?: string; uiConfig?: object },
       loaded: string,
       run: () => Promise<T>
     ) {
       writePackage('ui', true);
-      if (files.rootEnv) writeFileSync(path.join(root, '.env'), files.rootEnv);
-      if (files.uiEnv) writeFileSync(path.join(root, 'packages', 'ui', '.env'), files.uiEnv);
+      const dotEnvironmentName = files.dotEnvironmentName ?? '.env';
+      if (files.rootEnv) writeFileSync(path.join(root, dotEnvironmentName), files.rootEnv);
+      if (files.uiEnv)
+        writeFileSync(path.join(root, 'packages', 'ui', dotEnvironmentName), files.uiEnv);
       if (files.uiConfig) writeFileSync(uiConfig(), JSON.stringify(files.uiConfig));
       commit();
       vi.stubEnv('CHROMATIC_PROJECT_TOKEN', loaded);
@@ -984,6 +986,20 @@ describe('projectId', () => {
       expect(uiProjectId()).toBe(`Project:${other}`);
     });
 
+    it('reads a relative DOTENV_CONFIG_PATH from the package, as a build there does', async () => {
+      vi.stubEnv('DOTENV_CONFIG_PATH', '.env.ci');
+      await fromRoot(
+        {
+          dotEnvironmentName: '.env.ci',
+          rootEnv: 'CHROMATIC_PROJECT_TOKEN=chpt_root\n',
+          uiEnv: 'CHROMATIC_PROJECT_TOKEN=chpt_ui\n',
+        },
+        'chpt_root',
+        addId
+      );
+      expect(uiProjectId()).toBe(`Project:${id}`);
+    });
+
     it("uses the shell's token when the root .env can't be read", async () => {
       mkdirSync(path.join(root, '.env'));
       await fromRoot({}, 'chpt_shell', addId);
@@ -1001,14 +1017,15 @@ describe('projectId', () => {
       expect(titles).not.toContain('Project token is set');
     });
 
-    it("offers to move the package's token to .env when only the root's .env has another", async () => {
+    // A shell token equal to the root .env's would still win over the package's .env.
+    it("doesn't move the package's token to .env when the root's .env has another", async () => {
       const checks = await fromRoot(
         { rootEnv: 'CHROMATIC_PROJECT_TOKEN=chpt_root\n', uiConfig: { projectToken: 'chpt_ui' } },
         'chpt_root',
         checkUi
       );
       const fixes = checks.map((check) => check.fix?.id);
-      expect(fixes).toContain('projectToken.moveToEnv');
+      expect(fixes).not.toContain('projectToken.moveToEnv');
     });
   });
 });

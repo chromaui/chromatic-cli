@@ -116,7 +116,8 @@ async function readConfigFile(cwd: string, flags: Flags) {
 }
 
 /**
- * The .env a build from cwd loads.
+ * The variables in the file dotenv loads for a build from cwd: .env there, or DOTENV_PATH or
+ * DOTENV_CONFIG_PATH, which dotenv resolves from cwd when relative.
  *
  * @param cwd Working directory Chromatic runs from.
  *
@@ -124,30 +125,32 @@ async function readConfigFile(cwd: string, flags: Flags) {
  */
 function dotEnvironment(cwd: string): Record<string, string> {
   try {
-    return dotenv.parse(readFileSync(path.join(cwd, '.env')));
+    return dotenv.parse(readFileSync(dotEnvironmentFile(cwd)));
   } catch {
     // Missing or unreadable, which dotenv skips too.
     return {};
   }
 }
 
+function dotEnvironmentFile(cwd: string) {
+  return path.resolve(cwd, process.env.DOTENV_PATH ?? process.env.DOTENV_CONFIG_PATH ?? '.env');
+}
+
 /**
- * CHROMATIC_PROJECT_TOKEN as a build from cwd sees it: from .env there, where a variable already
- * set wins, as with dotenv. The CLI loaded the .env where it started, which a build from another
- * folder doesn't, so a token that came from that file doesn't count there.
+ * CHROMATIC_PROJECT_TOKEN as a build from cwd sees it: from its dotenv file, where a variable
+ * already set wins, as with dotenv. The CLI loaded the file for the folder it started in, which a
+ * build from cwd doesn't when that's another file, so a token that came from it doesn't count there.
  *
  * @param cwd Working directory Chromatic runs from.
- * @param startedIn The folder the process was in before it moved to cwd, whose .env the CLI loaded
- * when it started there.
+ * @param startedIn The folder the process was in before it moved to cwd, whose dotenv file the CLI
+ * loaded when it started there.
  *
  * @returns The token, if any.
  */
 function environmentToken(cwd: string, startedIn: string) {
   const fromEnvironment = process.env.CHROMATIC_PROJECT_TOKEN;
-  // With DOTENV_PATH or DOTENV_CONFIG_PATH, dotenv loads that file instead, as a build does.
   const loadedStartFile =
-    (process.env.DOTENV_PATH ?? process.env.DOTENV_CONFIG_PATH) === undefined &&
-    path.resolve(cwd) !== path.resolve(startedIn) &&
+    dotEnvironmentFile(cwd) !== dotEnvironmentFile(startedIn) &&
     fromEnvironment === dotEnvironment(startedIn).CHROMATIC_PROJECT_TOKEN;
   return (
     (loadedStartFile ? undefined : fromEnvironment) ?? dotEnvironment(cwd).CHROMATIC_PROJECT_TOKEN
