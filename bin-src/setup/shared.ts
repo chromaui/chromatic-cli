@@ -28,6 +28,28 @@ export const color = {
   error: picocolors.red,
 };
 
+// Clack's hint lines leave out keys its pickers answer, such as a, which ticks every option (or
+// unticks them all when all are ticked), so list them. The lines are Clack's exported arrays,
+// which every select and multiselect renders.
+const hints = (...pairs: [key: string, action: string][]) =>
+  pairs.map(([key, action]) => `${color.muted(key)} ${action}`);
+clack.SELECT_INSTRUCTIONS.splice(
+  0,
+  Infinity,
+  ...hints(['↑/↓ j/k', 'to navigate'], ['Enter:', 'confirm'])
+);
+clack.MULTISELECT_INSTRUCTIONS.splice(
+  0,
+  Infinity,
+  ...hints(
+    ['↑/↓ j/k', 'to navigate'],
+    ['Space:', 'select'],
+    ['a:', 'all'],
+    ['i:', 'invert'],
+    ['Enter:', 'confirm']
+  )
+);
+
 // Quotes an argument for a POSIX shell when it needs it, such as a fix ID with a glob, which bash
 // would expand and zsh would stop on.
 export const shellQuote = (argument: string) =>
