@@ -4,7 +4,7 @@ import { FilePath } from './graph';
 import {
   canonicalImporters,
   LAZY_CONTEXT_MARKER,
-  moduleKeys,
+  ModuleKeyOf,
   normalizeStatsPath,
   rootFilePath,
   StatsRoots,
@@ -25,6 +25,8 @@ interface OnDiskFiles {
 interface StoryDetectionContext extends StatsRoots {
   // Which canonical paths have a real file on disk.
   onDiskFiles: OnDiskFiles;
+  // The stats file's module keys, shared with the graph so both read one lookup; see `moduleKeys`.
+  keyOf: ModuleKeyOf;
 }
 
 // Generated entry points that import all story files. We use this to determine if a file is a story
@@ -121,8 +123,8 @@ interface ProcessedModule {
 
 /**
  * Turns each stats module into a `ProcessedModule`, so the heavy per-module work (the canonical
- * path and the canonical importer names) runs one time and both steps read the same shape. It
- * indexes the module keys first (see `moduleKeys`), then walks the modules once.
+ * path and the canonical importer names) runs one time and both steps read the same shape. It walks
+ * the stats modules once.
  *
  * A module is kept when it is not an external and has a non-null canonical file path. On-disk and
  * off-disk modules are both kept.
@@ -133,8 +135,7 @@ interface ProcessedModule {
  * @returns The processed modules.
  */
 function processModules(context: StoryDetectionContext, stats: Stats): ProcessedModule[] {
-  const { onDiskFiles } = context;
-  const keyOf = moduleKeys(stats, context);
+  const { onDiskFiles, keyOf } = context;
   const processed: ProcessedModule[] = [];
 
   for (const module of stats.modules) {

@@ -85,13 +85,16 @@ export const getStatsProjectRoot = (ctx: Pick<Context, 'storybook'>): AbsolutePa
  * root from there yields a glob — which has no file on disk and would promote the whole record to a
  * story importer. webpack and rspack both carry the real (absolute) source path in `nameForCondition`,
  * so it is preferred over `name`. The concatenation suffix is stripped from every name and duplicates
- * are dropped, so the root never duplicates a member that spells the same file without it.
+ * are dropped, so the root never duplicates a member that spells the same file without it. Empty
+ * names are dropped too, so a record whose own name is empty reads its first member as the root.
  *
  * @param module The stats module to read the file names of.
  *
  * @returns The source file names, root first, with empty entries and duplicates dropped.
  */
-export function moduleFileNames(module: Module): string[] {
+export function moduleFileNames(
+  module: Pick<Module, 'name' | 'nameForCondition' | 'modules'>
+): string[] {
   const root = module.nameForCondition ?? module.name;
   const names = [
     root,

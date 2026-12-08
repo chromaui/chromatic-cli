@@ -173,6 +173,25 @@ describe('buildManifest through a barrel webpack dropped', () => {
     });
   });
 
+  it('moves the config hash when the file a match resource loads changes', async () => {
+    // No node is keyed by the file after `!=!`; it stays hashed only because the on-disk locator
+    // folds reason names, and then rolls into the globals hash. Keying the locator through
+    // `moduleKeys` would leave the edit moving no hash at all. A moved config hash hands the build
+    // to TurboSnap 1.0, which can still skip it; linking the file to its stories is CAP-6076.
+    const alias = '/repo/packages/ui/src/components/alias.ts';
+    const matchResource = `${alias}!=!${card}`;
+    const stats = droppedBarrelStats();
+    stats.modules = [
+      ...stats.modules.filter((module) => ![card, cx].includes(module.name)),
+      { id: 4, name: matchResource, nameForCondition: alias, reasons: [active(cardStory)] },
+      { id: 5, name: cx, reasons: [active(button), active(matchResource)] },
+    ];
+    expect(await changedStories(stats, { [card]: 'C2' })).toEqual({
+      stories: [],
+      configChanged: true,
+    });
+  });
+
   describe('with each member concatenated into its story', () => {
     // A production build concatenates each member into the one story that uses it. The member is
     // then listed again on its own with no id, like the dropped barrel, but its code is in the build.

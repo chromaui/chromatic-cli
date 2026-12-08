@@ -112,6 +112,11 @@ describe('moduleKeys', () => {
             { name: './src/Button.tsx', nameForCondition: '/repo/packages/ui/src/Button.tsx' },
           ],
         }),
+        module({
+          name: './src/Card.stories.tsx + 1 modules',
+          nameForCondition: '',
+          modules: [{ name: './src/Card.tsx', nameForCondition: '/repo/packages/ui/src/Card.tsx' }],
+        }),
       ],
     };
     const keyOf = moduleKeys(stats, roots);

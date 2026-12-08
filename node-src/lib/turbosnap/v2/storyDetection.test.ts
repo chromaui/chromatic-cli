@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { Stats } from '../../../types';
+import { moduleKeys } from './paths';
 import { detectStoryFiles } from './storyDetection';
 
 const projectRoot = '/repo/packages/ui';
@@ -21,6 +22,7 @@ function detect(stats: Stats, onDiskFiles: string[]) {
       projectRoot,
       statsRoot: projectRoot,
       onDiskFiles: new Set(onDiskFiles),
+      keyOf: moduleKeys(stats, { projectRoot, statsRoot: projectRoot }),
     },
     stats
   ).storyFiles;

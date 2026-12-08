@@ -59,10 +59,9 @@ export function moduleKeys(stats: Stats, roots: StatsRoots): ModuleKeyOf {
   const byName = new Map<string, FilePath>();
   for (const module of stats.modules) {
     for (const named of [module, ...(module.modules ?? [])]) {
-      const file = named.nameForCondition ?? named.name;
-      if (named.name && file) {
-        byName.set(named.name, canonicalName(stripConcatenatedModuleSuffix(file), roots));
-      }
+      // The node's own root rule (see `canonicalFileNames`), so the two keys agree by construction.
+      const [file] = moduleFileNames(named);
+      if (named.name && file) byName.set(named.name, canonicalName(file, roots));
     }
   }
   return (statsName) => byName.get(statsName) ?? canonicalName(statsName, roots);
@@ -347,8 +346,11 @@ function prefixInProjectPath(relativePath: FilePath): FilePath {
  * include regex can hold `!` and `?` (`(?!.*node_modules)`), so it passes through unchanged.
  *
  * Every stats id is folded exactly once, where it enters the graph (see `canonicalFileNames`,
- * `canonicalImporters` and the on-disk locator in statsGraph). The shared normalizers never
- * fold: they also key real disk paths, where a `?` or `!` is part of the filename.
+ * `moduleKeys` and the on-disk locator in statsGraph). `canonicalImporters` reaches the fold only
+ * through `moduleKeys`' fallback for a name no module has. The locator folds reason names on
+ * purpose: it keeps the file after a match resource's `!=!` hashed, even though no node is keyed
+ * by it. The shared normalizers never fold: they also key real disk paths, where a `?` or `!` is
+ * part of the filename.
  *
  * @param statsPath The module name from the stats file.
  *

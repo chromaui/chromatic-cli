@@ -211,6 +211,35 @@ describe('readStatsGraph suffix-equivalent story importer identity', () => {
   });
 });
 
+describe('readStatsGraph story detection', () => {
+  it('detects stories imported through a require-context built from a match resource', async () => {
+    // Story detection reads the graph's module keys: the context's node is keyed by the resource
+    // before `!=!`, while its reasons into the story name the whole request.
+    const context = './src/context.js!=!./src/actual.js';
+    const story = '/repo/packages/ui/src/Card.stories.js';
+    const stats: Stats = {
+      modules: [
+        {
+          id: 1,
+          name: context,
+          nameForCondition: '/repo/packages/ui/src/context.js',
+          reasons: [{ moduleName: './storybook-config-entry.js' }],
+        },
+        { id: 2, name: story, reasons: [{ moduleName: context }] },
+      ],
+    };
+    // Only the story is on disk: the context stands for a require-context glob.
+    const { input } = createFixture({
+      fileHashes: { [story]: 'S' },
+      isAbsent: (absolutePath) => absolutePath !== story,
+    });
+
+    const graph = await readGraph(stats, input, skipNothing);
+
+    expect([...graph.storyFiles]).toEqual(['./src/Card.stories.js']);
+  });
+});
+
 describe('readStatsGraph concatenated modules with rspack-style child names', () => {
   // rspack labels a concatenated child's `name` with the parent group name (e.g.
   // `./Button.stories.tsx + 1 modules`) rather than the child's own file. The real path is only in
