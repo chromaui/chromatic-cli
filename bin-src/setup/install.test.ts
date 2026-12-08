@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execa } from 'execa';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { installableVersion } from './install';
+import { installableVersion, projectInstall } from './install';
 
 // What `yarn config get` and `pnpm config get` print for each setting; npm reads its real config.
 const settings: Record<string, string> = {};
@@ -154,3 +154,21 @@ it("reads the package manager from the project's own lockfile below the reposito
 
   expect(await installableVersion('chromatic', project, '18.15.3')).toBe('18.15.2');
 });
+
+// CI runs pnpm and Yarn Berry with a frozen lockfile, which would reject the dependency just added.
+it.each([
+  ['npm@10.9.0', 'npm', ['install']],
+  ['pnpm@10.24.0', 'pnpm', ['install', '--no-frozen-lockfile']],
+  ['yarn@4.9.0', 'yarn', ['install', '--no-immutable']],
+  ['yarn@1.22.22', 'yarn', ['install']],
+] as const)(
+  'installs with %s so the lockfile can change, even in CI',
+  async (manager, command, args) => {
+    writeFileSync(
+      path.join(directory, 'package.json'),
+      JSON.stringify({ name: 'app', packageManager: manager })
+    );
+
+    expect(await projectInstall(directory)).toMatchObject({ command, args });
+  }
+);

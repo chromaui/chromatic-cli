@@ -494,46 +494,52 @@ describe('doctor at a monorepo root', () => {
     expect(clack.confirm).not.toHaveBeenCalled();
   });
 
-  it('shows fixes by file name only with --ci, even in a terminal', async () => {
-    writePackage('ui', false);
-    const ui = path.join(root, 'packages', 'ui');
-    writeFileSync(
-      path.join(ui, 'package.json'),
-      JSON.stringify({
-        name: 'ui',
-        scripts: { 'build-storybook': 'storybook build' },
-        devDependencies: { chromatic: '^18.0.0' },
-      })
-    );
-    // One line, so a diff would show the neighbouring value with the line it changes.
-    writeFileSync(
-      path.join(ui, 'chromatic.config.json'),
-      '{"onlyChanged":"true","storybookLogFile":"neighbour1234.log"}'
-    );
-    commit();
-    process.chdir(root);
-    vi.stubEnv('CI', '');
-    const written: string[] = [];
-    const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      written.push(String(chunk));
-      return true;
-    });
-    const tty = [process.stdin, process.stdout].map((stream) => {
-      const before = stream.isTTY;
-      stream.isTTY = true;
-      return () => (stream.isTTY = before);
-    });
+  // --apply previews the fix it names on its own path, so it needs the same check.
+  it.each([[['--fix', '--yes']], [['--apply', 'onlyChanged.setBoolean']]])(
+    'shows fixes by file name only with --ci, even in a terminal, with %j',
+    async (flags) => {
+      writePackage('ui', false);
+      const ui = path.join(root, 'packages', 'ui');
+      writeFileSync(
+        path.join(ui, 'package.json'),
+        JSON.stringify({
+          name: 'ui',
+          scripts: { 'build-storybook': 'storybook build' },
+          devDependencies: { chromatic: '^18.0.0' },
+        })
+      );
+      // One line, so a diff would show the neighbouring value with the line it changes.
+      writeFileSync(
+        path.join(ui, 'chromatic.config.json'),
+        '{"onlyChanged":"true","storybookLogFile":"neighbour1234.log"}'
+      );
+      commit();
+      process.chdir(root);
+      vi.stubEnv('CI', '');
+      const written: string[] = [];
+      const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+        written.push(String(chunk));
+        return true;
+      });
+      const tty = [process.stdin, process.stdout].map((stream) => {
+        const before = stream.isTTY;
+        stream.isTTY = true;
+        return () => (stream.isTTY = before);
+      });
 
-    try {
-      await main(['--project', 'packages/ui', '--ci', '--fix', '--yes']);
-    } finally {
-      for (const restore of tty) restore();
-      write.mockRestore();
+      try {
+        await main(['--project', 'packages/ui', '--ci', ...flags]);
+      } finally {
+        for (const restore of tty) restore();
+        write.mockRestore();
+      }
+      const output = written.join('');
+      expect(output).toContain('Applied: ');
+      // The preview box still names the file, on a line of its own.
+      expect(stripVTControlCharacters(output)).toMatch(/^\S {2}chromatic\.config\.json +\S$/m);
+      expect(output).not.toContain('neighbour1234');
     }
-    const output = written.join('');
-    expect(output).toContain('Applied: ');
-    expect(output).not.toContain('neighbour1234');
-  });
+  );
 
   it('checks a set-up package even when no package has a Storybook or test config', async () => {
     mkdirSync(path.join(root, 'packages', 'lib'), { recursive: true });

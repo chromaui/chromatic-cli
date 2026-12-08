@@ -192,8 +192,19 @@ describe('applyFixes with choices', () => {
       '- Update across a major version?\n  Read the release notes\n  npx chromatic doctor --apply update:major'
     );
     expect(await listed()).not.toContain('- Major?');
-    // The select starts on the first choice without a warning, never on the major.
-    expect(clack.select).toHaveBeenCalledWith(expect.objectContaining({ initialValue: 'minor' }));
+    // The select starts on the first choice without a warning, never on the major, and offers
+    // Nothing last, the '' answer below.
+    expect(clack.select).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialValue: 'minor',
+        options: [
+          { value: 'major', label: 'Major' },
+          { value: 'minor', label: 'minor' },
+          { value: 'patch', label: 'patch' },
+          { value: '', label: 'Nothing' },
+        ],
+      })
+    );
     // The major, turned down in that choice, isn't offered again after the recheck, by any prompt.
     expect(clack.select).toHaveBeenCalledOnce();
     expect(clack.confirm).not.toHaveBeenCalled();
@@ -462,7 +473,12 @@ describe('applyFixes installs', () => {
     writeFileSync(path.join(root, 'package-lock.json'), '{}');
     execFileSync('git', ['init', '-q'], { cwd: root });
 
-    await applyFixes(async () => checks, { cwd: root, yes: true, terminal: false, applyCommand });
+    // The checks it returns come from after the install, not from before it.
+    const installed: Check[] = [{ group: 'Loading', status: 'pass', title: 'Installed' }];
+    const recheck = async () => (vi.mocked(execa).mock.calls.length > 0 ? installed : checks);
+    expect(
+      await applyFixes(recheck, { cwd: root, yes: true, terminal: false, applyCommand })
+    ).toEqual(installed);
     expect(execa).toHaveBeenCalledOnce();
     expect(execa).toHaveBeenCalledWith('npm', ['install'], expect.objectContaining({ cwd: root }));
 
