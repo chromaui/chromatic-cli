@@ -1264,6 +1264,22 @@ describe('parsing package.json', () => {
     expect(error.message).toContain(`(line 5 column 3) in ${path.join(directory, 'package.json')}`);
   });
 
+  it('names the file when a nearer package.json path fails to stat', async () => {
+    const directory = path.join(import.meta.dirname, '__mocks__', 'malformedPackageJson');
+    const decoy = path.join(directory, 'packages', 'ui', 'package.json');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(path.dirname(decoy));
+    onTestFinished(() => cwd.mockRestore());
+    const actualFs = await vi.importActual<typeof import('fs')>('fs');
+    vi.mocked(statSync).mockImplementation(((file: string, options?: object) => {
+      if (file === decoy) throw Object.assign(new Error('ELOOP'), { code: 'ELOOP' });
+      return actualFs.statSync(file, options);
+    }) as typeof statSync);
+
+    const error = await run({ flags: { dryRun: true } }).catch((err) => err);
+    expect(error).toMatchObject({ name: 'TaskFailure', userError: true });
+    expect(error.message).toContain(`(line 5 column 3) in ${path.join(directory, 'package.json')}`);
+  });
+
   it('rethrows other errors reading it, so they are still reported', async () => {
     const readError = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
     vi.mocked(readPackageUp).mockRejectedValueOnce(readError);
