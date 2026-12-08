@@ -3,12 +3,20 @@ import path from 'node:path';
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import getStorybookInfo from '../../node-src/lib/getStorybookInfo';
 import { createLogger } from '../../node-src/lib/log';
+import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import { isSyntheticFile } from '../../node-src/lib/turbosnap/v2/paths';
 import { matchesFile } from '../../node-src/lib/utilities';
 import type { StorybookInfoDeps } from '../../node-src/tasks/storybookInfo';
 import type { Check, Fix } from './checks';
 import { configFix, type DoctorInput } from './doctorInput';
 import { forEachRepoFile, relativeOrDot } from './shared';
+import { onlyChangedOffScript } from './valueChecks';
+
+// Whether a build rejects externals: TurboSnap is off by onlyChanged, the build's defaults, or a
+// package script that passes --no-only-changed while the config file and flags don't say.
+const isTurboSnapOff = (input: DoctorInput) =>
+  resolveOnlyChanged(input.options) === false ||
+  (input.options.onlyChanged === undefined && !!onlyChangedOffScript(input));
 
 const STYLESHEET = /\.(?:css|scss|sass|less|styl|pcss)$/i;
 const ASSET = /\.(?:png|jpe?g|gif|svg|webp|avif|ico|bmp|woff2?|ttf|otf|eot)$/i;
@@ -78,8 +86,7 @@ function externalsFix(
   inGraph: Set<string>,
   gitRoot: string
 ): Fix | undefined {
-  // A build rejects externals without onlyChanged, so offer it once TurboSnap is on.
-  if (!input.options.onlyChanged) return undefined;
+  if (isTurboSnapOff(input)) return undefined;
   const fixFor = (files: string[]) =>
     configFix(
       input,
@@ -211,11 +218,11 @@ export async function unseenFileChecks(
         "TurboSnap doesn't track them, so a change to one alone recaptures no stories. If Storybook reads them when it builds, such as Sass partials, files preview-head.html links, or files a plugin loads, list them in externals, from the repository root:",
         ...unseen.slice(0, FILES_SHOWN).map((file) => `- ${file}`),
         ...(more > 0 ? [`- and ${more} more`] : []),
-        ...(input.options.onlyChanged
-          ? []
-          : [
+        ...(isTurboSnapOff(input)
+          ? [
               'externals works only with TurboSnap: set "onlyChanged": true, or pass --only-changed to doctor when only CI or a script passes it.',
-            ]),
+            ]
+          : []),
       ].join('\n'),
       fix,
     },
