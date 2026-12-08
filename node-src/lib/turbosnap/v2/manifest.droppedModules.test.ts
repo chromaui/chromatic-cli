@@ -149,6 +149,30 @@ describe('buildManifest through a barrel webpack dropped', () => {
     });
   });
 
+  it('keeps the inactive imports of a module built through a match resource when a copy of its file was dropped', async () => {
+    // webpack 5.112+ shape: the built module is named by the matchResource request and keyed by the
+    // resource before `!=!`, while a dropped `?query` copy is keyed by the file after it. Card's
+    // import of tokens is inactive because webpack inlined the value it reads.
+    const alias = '/repo/packages/ui/src/components/alias.ts';
+    const tokens = '/repo/packages/ui/src/tokens.ts';
+    const matchResource = `${alias}!=!${card}`;
+    const stats = droppedBarrelStats();
+    stats.modules = [
+      ...stats.modules.filter((module) => ![card, cx].includes(module.name)),
+      { id: 4, name: matchResource, nameForCondition: alias, reasons: [active(cardStory)] },
+      { id: null, name: `${card}?dup`, nameForCondition: card, reasons: [inactive(cardStory)] },
+      {
+        id: 6,
+        name: tokens,
+        reasons: [active(button), inactive(matchResource), inactive(`${card}?dup`)],
+      },
+    ];
+    expect(await changedStories(stats, { [tokens]: 'T2' })).toEqual({
+      stories: ['./src/Button.stories.tsx', './src/Card.stories.tsx'],
+      configChanged: false,
+    });
+  });
+
   describe('with each member concatenated into its story', () => {
     // A production build concatenates each member into the one story that uses it. The member is
     // then listed again on its own with no id, like the dropped barrel, but its code is in the build.

@@ -9,6 +9,7 @@ import {
   gitRootGlobMatcher,
   isInstalledPackagePath,
   isSyntheticFile,
+  moduleKeys,
   normalizeStatsPath,
   resolveStatsPath,
   rootFilePath,
@@ -80,6 +81,48 @@ describe('canonicalFileNames', () => {
   });
 });
 
+describe('moduleKeys', () => {
+  it('gives an importer the same key as its node, for every name the stats give a module', () => {
+    // A key split here cuts edges: a reason naming its importer by one key while the importer's node
+    // has another links the import to a file the importer isn't, or to no node at all.
+    const stats = {
+      modules: [
+        module({
+          name: './src/alias.js!=!./src/card.js',
+          nameForCondition: '/repo/packages/ui/src/alias.js',
+        }),
+        module({
+          id: null,
+          name: './src/card.js?dup',
+          nameForCondition: '/repo/packages/ui/src/card.js',
+        }),
+        module({
+          name: '../../node_modules/css-loader/dist/cjs.js!./src/a.css',
+          nameForCondition: '/repo/packages/ui/src/a.css',
+        }),
+        module({ name: '\0./src/Foo.vue?vue&type=script&lang.ts' }),
+        module({
+          name: './src/Button.stories.tsx + 1 modules',
+          nameForCondition: '/repo/packages/ui/src/Button.stories.tsx',
+          modules: [
+            {
+              name: './src/Button.stories.tsx',
+              nameForCondition: '/repo/packages/ui/src/Button.stories.tsx',
+            },
+            { name: './src/Button.tsx', nameForCondition: '/repo/packages/ui/src/Button.tsx' },
+          ],
+        }),
+      ],
+    };
+    const keyOf = moduleKeys(stats, roots);
+    const named = stats.modules.flatMap((stat) => [stat, ...(stat.modules ?? [])]);
+
+    expect(named.map((stat) => [stat.name, keyOf(stat.name)])).toEqual(
+      named.map((stat) => [stat.name, rootFilePath(module(stat), roots)])
+    );
+  });
+});
+
 describe('canonicalImporters', () => {
   it.each([
     {
@@ -113,7 +156,7 @@ describe('canonicalImporters', () => {
       expected: [],
     },
   ])('$name', ({ module: input, expected }) => {
-    expect(canonicalImporters(input, roots)).toEqual(expected);
+    expect(canonicalImporters(input, moduleKeys({ modules: [] }, roots))).toEqual(expected);
   });
 
   it('resolves the resource of a loader chain reason from the stats root', () => {
@@ -123,7 +166,8 @@ describe('canonicalImporters', () => {
       ],
     });
 
-    expect(canonicalImporters(input, { projectRoot, statsRoot: '/repo' })).toEqual(['./src/a.css']);
+    const keyOf = moduleKeys({ modules: [] }, { projectRoot, statsRoot: '/repo' });
+    expect(canonicalImporters(input, keyOf)).toEqual(['./src/a.css']);
   });
 });
 

@@ -4,6 +4,7 @@ import { FilePath } from './graph';
 import {
   canonicalImporters,
   LAZY_CONTEXT_MARKER,
+  moduleKeys,
   normalizeStatsPath,
   rootFilePath,
   StatsRoots,
@@ -119,9 +120,9 @@ interface ProcessedModule {
 }
 
 /**
- * Walks the stats modules once and turns each into a `ProcessedModule`, so the heavy per-module
- * work (the canonical path and the canonical importer names) runs one time and both steps read the
- * same shape.
+ * Turns each stats module into a `ProcessedModule`, so the heavy per-module work (the canonical
+ * path and the canonical importer names) runs one time and both steps read the same shape. It
+ * indexes the module keys first (see `moduleKeys`), then walks the modules once.
  *
  * A module is kept when it is not an external and has a non-null canonical file path. On-disk and
  * off-disk modules are both kept.
@@ -133,6 +134,7 @@ interface ProcessedModule {
  */
 function processModules(context: StoryDetectionContext, stats: Stats): ProcessedModule[] {
   const { onDiskFiles } = context;
+  const keyOf = moduleKeys(stats, context);
   const processed: ProcessedModule[] = [];
 
   for (const module of stats.modules) {
@@ -146,7 +148,7 @@ function processModules(context: StoryDetectionContext, stats: Stats): Processed
       continue;
     }
 
-    const importers = canonicalImporters(module, context);
+    const importers = canonicalImporters(module, keyOf);
 
     processed.push({
       rawName: module.name,
