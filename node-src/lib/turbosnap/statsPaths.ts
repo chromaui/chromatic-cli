@@ -91,7 +91,9 @@ export const getStatsProjectRoot = (ctx: Pick<Context, 'storybook'>): AbsolutePa
  *
  * @returns The source file names, root first, with empty entries and duplicates dropped.
  */
-export function moduleFileNames(module: Module): string[] {
+export function moduleFileNames(
+  module: Pick<Module, 'name' | 'nameForCondition' | 'modules'>
+): string[] {
   const root = module.nameForCondition ?? module.name;
   const names = [
     root,

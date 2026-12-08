@@ -361,6 +361,8 @@ export function locateOnDiskFiles(
     for (const name of moduleFileNames(module)) {
       fileIds.add(foldStatsId(name));
     }
+    // Folded rather than keyed through `moduleKeys` on purpose: a match resource's node is keyed by
+    // the resource before `!=!`, and only this fold keeps the file after it hashed.
     for (const reason of module.reasons ?? []) {
       if (reason.moduleName) fileIds.add(foldStatsId(reason.moduleName));
     }

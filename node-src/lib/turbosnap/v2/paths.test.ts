@@ -114,6 +114,13 @@ describe('moduleKeys', () => {
         }),
       ],
     };
+    stats.modules.push(
+      module({
+        name: './src/Card.stories.tsx + 1 modules',
+        nameForCondition: '',
+        modules: [{ name: './src/Card.tsx', nameForCondition: '/repo/packages/ui/src/Card.tsx' }],
+      })
+    );
     const keyOf = moduleKeys(stats, roots);
     const named = stats.modules.flatMap((stat) => [stat, ...(stat.modules ?? [])]);
 
