@@ -163,6 +163,12 @@ const fileLogger = {
  */
 export const getRedactedSecrets = () => fileLogger.secrets;
 
+// With DEBUG=https-proxy-agent, the dependency logs its proxy URL, credentials included. However
+// debug escapes, normalizes, or truncates the URL, the line starts the same way, so drop everything
+// after it. The CLI's own "Using proxy agent" line logs the proxy with its credentials masked.
+const withoutProxyURL = (message: string) =>
+  message.replace(/(Creating new HttpsProxyAgent instance:).*/, '$1 <redacted>');
+
 /* eslint-disable-next-line complexity */
 export const createLogger = (flags?: Flags, options?: Partial<Options>) => {
   const { DISABLE_LOGGING, LOG_LEVEL = '', LOG_PREFIX } = process.env;
@@ -259,7 +265,7 @@ export const createLogger = (flags?: Flags, options?: Partial<Options>) => {
     },
   };
 
-  debug.log = (...args: any[]) => logger.debug(format(...args));
+  debug.log = (...args: any[]) => logger.debug(withoutProxyURL(format(...args)));
 
   // Redirect unhandled promise rejections
   process.off('unhandledRejection', handleRejection);
