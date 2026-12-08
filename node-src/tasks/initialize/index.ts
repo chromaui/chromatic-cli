@@ -85,7 +85,8 @@ export const applyInitializeOutput = async (ctx: Context, output: InitializeOutp
   }
 
   if (ctx.turboSnap && ctx.isReactNativeApp) {
-    throw new TaskFailure(turboSnapNotAvailableForReactNative(), {
+    ctx.log.error(turboSnapNotAvailableForReactNative());
+    throw new TaskFailure('TurboSnap is not supported for Storybook React Native projects', {
       exitCode: exitCodes.UNKNOWN_ERROR,
       userError: true,
     });

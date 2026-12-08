@@ -331,11 +331,12 @@ describe('applyInitializeOutput', () => {
       announcedBuild: { ...announcedBuild, features: makeFeatures({ isReactNativeApp: true }) },
     });
 
-    await expect(failure).rejects.toThrow(
-      /TurboSnap is not supported for Storybook React Native projects./
-    );
     // A user error stays out of Sentry; 255 is the exit code this failure has always had.
     await expect(failure).rejects.toMatchObject({ exitCode: 255, userError: true });
+    // The fatal-error block doesn't print for user errors, so the task logs the fix itself.
+    expect(ctx.log.error).toHaveBeenCalledWith(
+      expect.stringMatching(/Remove the .*--only-changed.* flag/)
+    );
   });
 
   describe('Storybook React Native version validation', () => {
