@@ -323,27 +323,26 @@ describe('applyInitializeOutput', () => {
       expect(ctx.isReactNativeApp).toBe(expected);
     }
   );
-  it.each([{ interactive: true }, { interactive: false }])(
-    'fails as a user error when TurboSnap is enabled for a React Native app (%o)',
-    async ({ interactive }) => {
-      const ctx = buildContext({ turboSnap: {}, options: { interactive } });
+  it('fails as a user error when TurboSnap is enabled for a React Native app', async () => {
+    const ctx = buildContext({ turboSnap: {} });
 
-      const failure = applyInitializeOutput(ctx, {
-        ...output,
-        announcedBuild: { ...announcedBuild, features: makeFeatures({ isReactNativeApp: true }) },
-      });
+    const failure = applyInitializeOutput(ctx, {
+      ...output,
+      announcedBuild: { ...announcedBuild, features: makeFeatures({ isReactNativeApp: true }) },
+    });
 
-      // A user error stays out of Sentry; 255 is the exit code this failure has always had. The
-      // error keeps the fix, since Node API callers such as the Visual Tests addon show it.
-      await expect(failure).rejects.toMatchObject({
-        exitCode: 255,
-        userError: true,
-        message: expect.stringMatching(/Remove the .*--only-changed.* flag/),
-      });
-      // The interactive renderer shows only the failed step's title, so the task logs the fix.
-      expect(ctx.log.error).toHaveBeenCalledTimes(interactive ? 1 : 0);
-    }
-  );
+    // A user error stays out of Sentry; 255 is the exit code this failure has always had. The
+    // error keeps the fix, since Node API callers such as the Visual Tests addon show it.
+    await expect(failure).rejects.toMatchObject({
+      exitCode: 255,
+      userError: true,
+      message: expect.stringMatching(/Remove the .*--only-changed.* flag/),
+    });
+    // No fatal-error block prints for a user error, so the task logs the fix at error level.
+    expect(ctx.log.error).toHaveBeenCalledWith(
+      expect.stringMatching(/Remove the .*--only-changed.* flag/)
+    );
+  });
 
   describe('Storybook React Native version validation', () => {
     it('validates Storybook React Native version for React Native apps', async () => {

@@ -86,9 +86,10 @@ export const applyInitializeOutput = async (ctx: Context, output: InitializeOutp
 
   if (ctx.turboSnap && ctx.isReactNativeApp) {
     const message = turboSnapNotAvailableForReactNative();
-    // The interactive renderer shows only the failed step's title, and a user error prints no
-    // fatal-error block, so log the fix there. Elsewhere the failed step prints the message.
-    if (ctx.options.interactive) ctx.log.error(message);
+    // A user error prints no fatal-error block, and the interactive renderer shows only the failed
+    // step's title, so log the fix at error level, which every log level but silent shows. The
+    // failed step leaves it out (see renderInitialize), and the error keeps it for Node API callers.
+    ctx.log.error(message);
     throw new TaskFailure(message, {
       exitCode: exitCodes.UNKNOWN_ERROR,
       userError: true,
