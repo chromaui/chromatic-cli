@@ -85,8 +85,11 @@ export const applyInitializeOutput = async (ctx: Context, output: InitializeOutp
   }
 
   if (ctx.turboSnap && ctx.isReactNativeApp) {
-    ctx.log.error(turboSnapNotAvailableForReactNative());
-    throw new TaskFailure('TurboSnap is not supported for Storybook React Native projects', {
+    const message = turboSnapNotAvailableForReactNative();
+    // The interactive renderer shows only the failed step's title, and a user error prints no
+    // fatal-error block, so log the fix there. Elsewhere the failed step prints the message.
+    if (ctx.options.interactive) ctx.log.error(message);
+    throw new TaskFailure(message, {
       exitCode: exitCodes.UNKNOWN_ERROR,
       userError: true,
     });
