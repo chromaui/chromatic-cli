@@ -219,6 +219,61 @@ describe('gatherGitInfo', () => {
     expect(result.output.git.replacementBuildIds).toEqual([['rebased', 'parent']]);
   });
 
+  it('runs at most 2 baseline diffs at once, keeping baseline order', async () => {
+    const baselines = Array.from(
+      { length: 6 },
+      (_, position) =>
+        ({
+          id: `b${position}`,
+          number: position,
+          commit: `c${position}`,
+          committedAt: 100 - position,
+        }) as any
+    );
+    getBaselineBuilds.mockResolvedValue(baselines);
+    let running = 0;
+    let maxRunning = 0;
+    getChangedFilesWithReplacement.mockImplementation(async (_deps, build) => {
+      running += 1;
+      maxRunning = Math.max(maxRunning, running);
+      const index = Number(build.id.slice(1));
+      // Later baselines finish first, so the results arrive out of order.
+      await new Promise((resolve) => setTimeout(resolve, (6 - index) * 5));
+      running -= 1;
+      return {
+        changedFiles: [`shared.js`, `file${index}.js`],
+        ...(index % 2 === 1 && {
+          replacementBuild: {
+            id: `r${index}`,
+            number: 10 + index,
+            commit: `rc${index}`,
+            uncommittedHash: '',
+            isLocalBuild: false,
+          },
+        }),
+      };
+    });
+
+    const result = await gatherGitInfo(buildDeps(), buildInput({ onlyChanged: true }));
+
+    expectKind(result, 'continue');
+    expect(maxRunning).toBe(2);
+    expect(result.output.git.changedFiles).toEqual([
+      'shared.js',
+      'file0.js',
+      'file1.js',
+      'file2.js',
+      'file3.js',
+      'file4.js',
+      'file5.js',
+    ]);
+    expect(result.output.git.replacementBuildIds).toEqual([
+      ['b1', 'r1'],
+      ['b3', 'r3'],
+      ['b5', 'r5'],
+    ]);
+  });
+
   it('drops changedFiles when matching --externals', async () => {
     getBaselineBuilds.mockResolvedValue([{ commit: '012qwes' } as any]);
     getChangedFilesWithReplacement.mockResolvedValue({
