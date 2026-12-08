@@ -417,11 +417,16 @@ describe('files TurboSnap cannot see', () => {
     root = mkdtempSync(path.join(tmpdir(), 'chromatic-unseen-'));
     execFileSync('git', ['init', '-q'], { cwd: root });
     write('src/a.css', '');
-    const checkWith = (onlyChanged?: boolean | string) =>
+    const checkWith = (
+      onlyChanged?: boolean | string,
+      vitest?: boolean,
+      chromaticScript?: string
+    ) =>
       unseenFileChecks(
         {
           ...inputFor(root ?? ''),
-          options: { onlyChanged },
+          options: { onlyChanged, vitest },
+          ...(chromaticScript && { packageJson: { scripts: { chromatic: chromaticScript } } }),
           configEditable: true,
           configKeys: new Set<string>(),
           flagKeys: new Set<string>(),
@@ -439,10 +444,28 @@ describe('files TurboSnap cannot see', () => {
     // A branch name turns TurboSnap on there, and a build accepts externals with it.
     const [branch] = await checkWith('main');
     expect(branch.fix?.id).toBe('externals.addUnseen');
+    // Unset, TurboSnap is on by default, except for Vitest, which needs onlyChanged, and a
+    // script that turns it off, since that build rejects externals.
     const [unset] = await checkWith();
+    expect(unset.fix?.id).toBe('externals.addUnseen');
+    expect(unset.detail).not.toContain('externals works only with TurboSnap');
+    const [vitestUnset] = await checkWith(undefined, true);
+    const [scriptOff] = await checkWith(undefined, false, 'chromatic --no-only-changed');
+    const [chainedOff] = await checkWith(
+      undefined,
+      false,
+      'chromatic --no-only-changed; echo done'
+    );
+    expect(chainedOff.fix).toBeUndefined();
+    // An empty --no-only-changed= turns it off too; --no-only-changed=main only on that branch.
+    const [emptyOff] = await checkWith(undefined, false, 'chromatic --no-only-changed= --zip');
+    const [branchOff] = await checkWith(undefined, false, 'chromatic --no-only-changed=main');
+    expect(emptyOff.fix).toBeUndefined();
+    expect(branchOff.fix?.id).toBe('externals.addUnseen');
     const [off] = await checkWith(false);
     expect(off).toMatchObject({ status: 'info', title: on.title });
-    expect([unset.fix, off.fix]).toEqual([undefined, undefined]);
+    expect([vitestUnset.fix, scriptOff.fix, off.fix]).toEqual([undefined, undefined, undefined]);
+    expect(scriptOff.detail).toContain('externals works only with TurboSnap');
     expect(off.detail).toContain('externals works only with TurboSnap: set "onlyChanged": true');
   });
 });

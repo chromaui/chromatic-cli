@@ -36,13 +36,15 @@ export function onlyChangedScript(input: DoctorInput) {
  *
  * @returns The script's name, or undefined.
  */
-function onlyChangedOffScript(input: DoctorInput) {
+export function onlyChangedOffScript(input: DoctorInput) {
   const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
   return Object.keys(scripts).find(
     (name) =>
       /\bchromatic\b/.test(scripts[name]) &&
       // `--no-only-changed <branch>` only turns it off on that branch.
-      /--(?:no-only-changed(?!\s+[^\s&|;-])|only-changed=false)(?=\s|$)/.test(scripts[name])
+      /--(?:no-only-changed(?:=|(?!\s+[^\s&|;-]))|only-changed=false)(?=[\s&|;]|$)/.test(
+        scripts[name]
+      )
   );
 }
 

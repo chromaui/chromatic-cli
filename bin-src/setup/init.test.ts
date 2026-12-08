@@ -274,11 +274,12 @@ describe('init without a terminal', () => {
       const warned = vi
         .mocked(clack.log.warn)
         .mock.calls.map(([text]) => stripVTControlCharacters(String(text)))
-        .join('\n');
+        .join('\n')
+        .split('\n');
       // This CLI's version, since npx would run the installed 18.10.0.
       const apply = `npx chromatic@${pkg.version} doctor --project packages/app --apply`;
-      expect(warned).toContain(`${apply} buildScriptName.set\n`);
-      expect(warned).toContain(`${apply} chromatic.update:minor\n`);
+      expect(warned).toContain(`  ${apply} buildScriptName.set`);
+      expect(warned).toContain(`  ${apply} chromatic.update:minor`);
     }
   );
 });
