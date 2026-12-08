@@ -299,12 +299,19 @@ redacted_args() {
 # redact_proxy_passwords <out dir>: the CLI reads HTTPS_PROXY and HTTP_PROXY (node-src/lib/getEnvironment.ts) and
 # its debug log prints the proxy URL, so replace their passwords in every file the drive left in <out dir>.
 redact_proxy_passwords() {
-  local var url
+  local var url pw encoded
   for var in HTTPS_PROXY HTTP_PROXY https_proxy http_proxy; do
     url="${!var:-}"
     # Up to the last @ before the host: Node takes http://user:p@ss@host as the password p@ss. The user may hold an @ too.
-    [[ "$url" =~ ^[^:/]+://[^:/]*:([^/]+)@ ]] || continue
-    find "$1" -type f -print0 | PW="${BASH_REMATCH[1]}" xargs -0r perl -pi -e 's/\Q$ENV{PW}\E/REDACTED/g'
+    # The scheme is optional: a value such as user:pw@host:port carries its password the same way, and is printed
+    # as given, so its password may also hold a /.
+    if [[ "$url" == *://* ]]; then [[ "$url" =~ ^[^:/]+://[^:/]*:([^/]+)@ ]] || continue
+    else [[ "$url" =~ ^[^:]*:(.+)@ ]] || continue; fi
+    pw="${BASH_REMATCH[1]}"
+    # A parsed URL percent-encodes the password (p@ss becomes p%40ss), and https-proxy-agent's DEBUG output prints it so.
+    # -- keeps a password that starts with - from being read as a node option.
+    encoded="$(node -e 'const u = new URL("http://user@host"); u.password = process.argv[1]; console.log(u.password)' -- "$pw")"
+    find "$1" -type f -print0 | PW="$pw" ENC="${encoded:-$pw}" xargs -0r perl -pi -e 's/\Q$ENV{PW}\E/REDACTED/g; s/\Q$ENV{ENC}\E/REDACTED/g'
   done
 }
 

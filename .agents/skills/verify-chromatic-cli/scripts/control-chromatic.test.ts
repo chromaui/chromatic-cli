@@ -8,9 +8,10 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { type AddressInfo, createServer } from 'node:net';
+import { type AddressInfo, connect as connectSocket, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 let root: string;
@@ -297,6 +298,73 @@ it('refuses to drive a --sentry bundle rebuilt with the real DSN', () => {
   expect(existsSync(join(root, 'runs/test/evidence/rebuilt-drive/exit_code'))).toBe(false);
 });
 
+it('leaves a proxy URL with a username and no password as it is', () => {
+  const url = 'http://user@127.0.0.1:18080';
+  mkdirSync(join(root, 'runs/test/evidence/no-password'), { recursive: true });
+  writeFileSync(join(root, 'runs/test/evidence/no-password/stdout.txt'), url);
+  const cleanup = helperRun(['cleanup'], { HTTPS_PROXY: url });
+  expect(cleanup.status, cleanup.stderr).toBe(0);
+  expect(readFileSync(join(root, 'runs/test/evidence/no-password/stdout.txt'), 'utf8')).toBe(url);
+});
+
+it('tunnels through the auth proxy only with its credentials, and never logs them', async () => {
+  const freePort = () =>
+    new Promise<number>((resolve) => {
+      const server = createServer().listen(0, '127.0.0.1', () => {
+        resolve((server.address() as AddressInfo).port);
+        server.close();
+      });
+    });
+  // The upstream the proxy tunnels to: it echoes what it receives.
+  const upstream = createServer((socket) => socket.pipe(socket)).listen(0, '127.0.0.1');
+  await new Promise((resolve) => upstream.once('listening', resolve));
+  const target = `127.0.0.1:${(upstream.address() as AddressInfo).port}`;
+  const port = await freePort();
+  const password = 'fake-proxy-p@ss';
+  const proxy = spawn('node', [
+    fileURLToPath(new URL('auth-proxy.mjs', import.meta.url)),
+    String(port),
+    'fake-user',
+    password,
+  ]);
+  let log = '';
+  proxy.stdout.on('data', (chunk) => (log += chunk));
+  proxy.stderr.on('data', (chunk) => (log += chunk));
+  // Sends CONNECT, then 'ping' once tunnelled, and returns everything the proxy sends back.
+  const tunnel = (credentials: string) =>
+    new Promise<string>((resolve, reject) => {
+      let received = '';
+      const socket = connectSocket(port, '127.0.0.1', () =>
+        socket.write(
+          `CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n` +
+            `Proxy-Authorization: Basic ${Buffer.from(credentials).toString('base64')}\r\n\r\n`
+        )
+      );
+      socket.on('data', (chunk) => {
+        received += chunk;
+        if (received.startsWith('HTTP/1.1 200') && !received.includes('ping')) socket.write('ping');
+        if (received.includes('ping')) socket.end();
+      });
+      socket.on('close', () => resolve(received));
+      socket.on('error', reject);
+    });
+  try {
+    while (!log.includes('listening')) {
+      if (proxy.exitCode !== null) throw new Error(`proxy exited with ${proxy.exitCode}: ${log}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(await tunnel(`fake-user:${password}`)).toMatch(/^HTTP\/1\.1 200 .*ping$/s);
+    expect(await tunnel('fake-user:wrong')).toMatch(/^HTTP\/1\.1 407 /);
+  } finally {
+    proxy.kill();
+    upstream.close();
+  }
+  expect(log).toContain(`CONNECT ${target} auth=ok`);
+  expect(log).toContain(`CONNECT ${target} auth=rejected`);
+  expect(log).not.toContain(password);
+  expect(log).not.toContain(Buffer.from(`fake-user:${password}`).toString('base64'));
+});
+
 it('records nothing from an envelope the sink rejects', async () => {
   const out = join(root, 'sink.jsonl');
   const ready = join(root, 'sink.ready');
@@ -342,9 +410,14 @@ it('keeps every secret input, CLI token flag and proxy password out of what the 
   // Node takes everything up to the last @ as the password, and perl must match it literally.
   const proxyPassword = 'fake.proxy+pa$s@word';
   const httpProxyPassword = 'fake-http-proxy-password';
+  const schemelessPassword = 'fake/schemeless-password';
+  const lowerHttpsPassword = '-fake-lower-https-password';
+  // Like the CLI's debug log, and https-proxy-agent's DEBUG output, which prints the parsed URL with
+  // its password percent-encoded (fake.proxy+pa$s%40word).
   writeFileSync(
     join(root, 'bundle.cjs'),
-    'console.log(`Using proxy agent ${process.env.HTTPS_PROXY} ${process.env.http_proxy}`);'
+    'const { HTTPS_PROXY, http_proxy, HTTP_PROXY, https_proxy } = process.env;' +
+      'console.log(`Using proxy agent ${HTTPS_PROXY} ${http_proxy} ${HTTP_PROXY} ${https_proxy} ${new URL(HTTPS_PROXY).href}`);'
   );
   const build = helperRun(['build-ref', 'secrets', 'WORKTREE']);
   expect(build.status, build.stderr).toBe(0);
@@ -355,6 +428,8 @@ it('keeps every secret input, CLI token flag and proxy password out of what the 
   const env = {
     HTTPS_PROXY: `http://me@example.com:${proxyPassword}@127.0.0.1:8`,
     http_proxy: `http://user:${httpProxyPassword}@127.0.0.1:9`,
+    HTTP_PROXY: `user:${schemelessPassword}@127.0.0.1:7`,
+    https_proxy: `http://user:${lowerHttpsPassword}@127.0.0.1:6`,
   };
   const inputs = secretInputs.map((name, index) => `${name}=${fakes[index]}`);
   const action = helperRun(
@@ -386,7 +461,10 @@ it('keeps every secret input, CLI token flag and proxy password out of what the 
   const secrets = [
     ...fakes,
     proxyPassword,
+    'fake.proxy+pa$s%40word',
     httpProxyPassword,
+    schemelessPassword,
+    lowerHttpsPassword,
     'fake-cli-secret',
     'fake-space-secret',
     'fake-t-secret',
@@ -397,7 +475,9 @@ it('keeps every secret input, CLI token flag and proxy password out of what the 
   // The drives did print the proxy URL, with its password replaced.
   expect(
     readFileSync(join(root, 'runs/test/evidence/secrets-action/stdout.txt'), 'utf8')
-  ).toContain('http://me@example.com:REDACTED@127.0.0.1:8 http://user:REDACTED@127.0.0.1:9');
+  ).toContain(
+    'http://me@example.com:REDACTED@127.0.0.1:8 http://user:REDACTED@127.0.0.1:9 user:REDACTED@127.0.0.1:7 http://user:REDACTED@127.0.0.1:6 http://me%40example.com:REDACTED@127.0.0.1:8/'
+  );
   const written = spawnSync(
     'grep',
     ['-rlF', ...secrets.flatMap((secret) => ['-e', secret]), 'runs'],
