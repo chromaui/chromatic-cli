@@ -422,7 +422,6 @@ export interface Context {
   options: Options;
   runtime: Runtime;
   task: TaskName;
-  title: string;
   skip?: boolean;
   skipSnapshots?: boolean;
   now?: number;

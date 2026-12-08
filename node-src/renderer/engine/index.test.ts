@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { exitCodes, TaskFailure } from '../../lib/setExitCode';
+import { getTaskTitle } from '../../lib/tasks';
 import { Context, Task } from '../../types';
 import { runTask, TaskConfig, TaskRenderer } from './index';
 
@@ -64,7 +65,7 @@ describe('runTask', () => {
     // Business logic ran and result was applied to context
     expect((ctx as any).result).toBe(2);
     expect(ctx.task).toBe('auth');
-    expect(ctx.title).toBe('Did the thing');
+    expect(getTaskTitle(ctx)).toBe('Did the thing');
   });
 
   it('uses the injected ctx.now', async () => {
@@ -163,7 +164,7 @@ describe('runTask', () => {
     expect(calls[1].state.output).toBe('Skipped due to --dry-run');
     // The pipeline continues: ctx.skip stays unset so downstream tasks still run.
     expect(ctx.skip).toBeUndefined();
-    expect(ctx.title).toBe('Skipped');
+    expect(getTaskTitle(ctx)).toBe('Skipped');
   });
 
   it('falls back to the pending state with the reason when skip-self has no skipped transition', async () => {
