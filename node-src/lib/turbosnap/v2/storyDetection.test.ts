@@ -61,6 +61,28 @@ describe('detectStoryFiles through a require-context', () => {
     expect([...storyFiles].some((key) => key.includes('lazy'))).toBe(false);
   });
 
+  it('detects stories imported through a require-context built from a match resource', () => {
+    // The context's node is keyed by the resource before `!=!`; its reasons into the story name the
+    // whole request, which must resolve to the same key.
+    const context = './src/context.js!=!./src/actual.js';
+    const storyFiles = detect(
+      {
+        modules: [
+          {
+            id: 1,
+            name: context,
+            nameForCondition: '/repo/packages/ui/src/context.js',
+            reasons: [{ moduleName: './storybook-config-entry.js' }],
+          },
+          { id: 2, name: './src/Card.stories.js', reasons: [{ moduleName: context }] },
+        ],
+      },
+      ['./src/Card.stories.js']
+    );
+
+    expect([...storyFiles]).toEqual(['./src/Card.stories.js']);
+  });
+
   // When a builder relocates its entry to a path we don't recognize, the context above the stories
   // is never tied to a known entry, so those stories go undetected. We accept that gap for now.
   it('detects no stories when the builder entry is relocated to an unrecognized path', () => {

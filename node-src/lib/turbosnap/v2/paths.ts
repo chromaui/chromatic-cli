@@ -1,6 +1,6 @@
 import path from 'path';
 
-import { AbsolutePath, Module } from '../../../types';
+import { AbsolutePath, Module, Stats } from '../../../types';
 import { relativeTo } from '../../getStorybookProjectRoot';
 import { matchesFile, NULL_BYTE } from '../../utilities';
 import { isNodeModulesPath, moduleFileNames, stripConcatenatedModuleSuffix } from '../statsPaths';
@@ -30,27 +30,63 @@ export interface StatsRoots {
  * @returns The canonical file paths, root first, with empty entries and duplicates dropped.
  */
 export function canonicalFileNames(module: Module, roots: StatsRoots): FilePath[] {
-  return moduleFileNames(module).map((name) =>
-    normalizeStatsPath(foldStatsId(name), roots.projectRoot, roots.statsRoot)
-  );
+  return moduleFileNames(module).map((name) => canonicalName(name, roots));
+}
+
+function canonicalName(name: string, roots: StatsRoots): FilePath {
+  return normalizeStatsPath(foldStatsId(name), roots.projectRoot, roots.statsRoot);
+}
+
+/** Maps the name a reason gives for its importer to that module's key; see `moduleKeys`. */
+export type ModuleKeyOf = (statsName: string) => FilePath;
+
+/**
+ * The key of each stats module, looked up by any name the stats give it: its own `name`, and the
+ * `name` of each module concatenated into another. The key is the module's canonical file name (see
+ * `canonicalFileNames`), so a module keyed as a graph node and the same module named by a reason as
+ * an importer get the same key, however differently the builder spells the two. A webpack
+ * matchResource (`./alias.js!=!./card.js`) names its node by the resource before `!=!` and its
+ * reasons by the whole request, which folds onto the file after it. A reason naming no module in
+ * the stats falls back to folding its name. The keys agree as long as each name belongs to one
+ * module; when two modules share a name with different files, the last one listed wins.
+ *
+ * @param stats The stats file.
+ * @param roots The roots to anchor against. See `StatsRoots`.
+ *
+ * @returns The lookup from a stats module name to the module's canonical key.
+ */
+export function moduleKeys(stats: Stats, roots: StatsRoots): ModuleKeyOf {
+  const byName = new Map<string, FilePath>();
+  for (const module of stats.modules) {
+    for (const named of [module, ...(module.modules ?? [])]) {
+      const file = named.nameForCondition ?? named.name;
+      if (named.name && file) {
+        byName.set(named.name, canonicalName(stripConcatenatedModuleSuffix(file), roots));
+      }
+    }
+  }
+  return (statsName) => byName.get(statsName) ?? canonicalName(statsName, roots);
 }
 
 /**
  * The canonical paths that import a stats module: its `reasons` mapped to `moduleName`, entry reasons
- * (null `moduleName`) dropped, each folded onto the file it stands for (see `foldStatsId`)
- * and normalized. The single place the "canonical importers" rule lives,
- * so `readStatsGraph` and story detection cannot drift apart.
+ * (null `moduleName`) dropped, each mapped to the importing module's key (see `moduleKeys`). The
+ * single place the "canonical importers" rule lives, so `readStatsGraph` and story detection cannot
+ * drift apart.
  *
  * @param module The stats module.
- * @param roots The roots to anchor against. See `StatsRoots`.
+ * @param keyOf The module keys of the stats file; see `moduleKeys`.
  *
  * @returns The canonical importer paths.
  */
-export function canonicalImporters(module: Pick<Module, 'reasons'>, roots: StatsRoots): FilePath[] {
+export function canonicalImporters(
+  module: Pick<Module, 'reasons'>,
+  keyOf: ModuleKeyOf
+): FilePath[] {
   return (module.reasons ?? [])
     .map((reason) => reason.moduleName)
     .filter((name): name is FilePath => typeof name === 'string')
-    .map((name) => normalizeStatsPath(foldStatsId(name), roots.projectRoot, roots.statsRoot));
+    .map((name) => keyOf(name));
 }
 
 /**

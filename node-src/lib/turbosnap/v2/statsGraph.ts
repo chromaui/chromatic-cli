@@ -13,6 +13,8 @@ import {
   canonicalImporters,
   foldStatsId,
   isSyntheticFile,
+  ModuleKeyOf,
+  moduleKeys,
   normalizeStatsPath,
   resolveStatsPath,
   StatsRoots,
@@ -109,6 +111,7 @@ export async function readStatsGraph(
   // story file, so its stories keep a hash that moves with the tracked files they import.
   const { storyFiles, foundStoriesEntry } = detectStoryFiles({ ...roots, onDiskFiles }, stats);
 
+  const keyOf = moduleKeys(stats, roots);
   const droppedFiles = findDroppedFiles(stats, roots);
   const files = new Map<FilePath, TurboSnapFile>();
   for (const module of stats.modules) {
@@ -119,7 +122,7 @@ export async function readStatsGraph(
     const [sourceFilePath, ...concatenated] = fileNames;
 
     // Canonicalised so a dependency edge names the same key wherever the builder spells it.
-    const importers = liveImporters(module, sourceFilePath, droppedFiles, roots);
+    const importers = liveImporters(module, sourceFilePath, droppedFiles, keyOf);
 
     linkConcatenatedFiles(files, sourceFilePath, concatenated, hashes);
 
@@ -182,7 +185,7 @@ function findDroppedFiles(stats: Stats, roots: StatsRoots): Set<FilePath> {
  * @param module The stats module.
  * @param sourceFilePath The canonical path of the module's root file.
  * @param droppedFiles The files of the modules webpack dropped; see `findDroppedFiles`.
- * @param roots The roots to anchor against. See `StatsRoots`.
+ * @param keyOf The module keys of the stats file; see `moduleKeys`.
  *
  * @returns The canonical importer paths to link.
  */
@@ -190,14 +193,14 @@ function liveImporters(
   module: Module,
   sourceFilePath: FilePath,
   droppedFiles: Set<FilePath>,
-  roots: StatsRoots
+  keyOf: ModuleKeyOf
 ): FilePath[] {
-  const importers = canonicalImporters(module, roots);
+  const importers = canonicalImporters(module, keyOf);
   if (droppedFiles.has(sourceFilePath)) return importers;
   const activeImporters = new Set(
     canonicalImporters(
       { reasons: module.reasons?.filter((reason) => reason.active !== false) },
-      roots
+      keyOf
     )
   );
   return importers.filter(
