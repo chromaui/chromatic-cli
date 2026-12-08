@@ -73,18 +73,24 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@antfu/ni@npm:^0.21.5":
-  version: 0.21.12
-  resolution: "@antfu/ni@npm:0.21.12"
+"@antfu/ni@npm:^30.6.0":
+  version: 30.6.0
+  resolution: "@antfu/ni@npm:30.6.0"
+  dependencies:
+    fzf: "npm:^0.5.2"
+    package-manager-detector: "npm:^1.8.0"
+    tinyexec: "npm:^1.3.0"
+    tinyglobby: "npm:^0.2.17"
   bin:
     na: bin/na.mjs
     nci: bin/nci.mjs
+    nd: bin/nd.mjs
     ni: bin/ni.mjs
     nlx: bin/nlx.mjs
     nr: bin/nr.mjs
-    nu: bin/nu.mjs
     nun: bin/nun.mjs
-  checksum: 10c0/729e03cdde75087bd1e959357fa69caf5c8ecf80087f19ac07ecceeb0def3eabbe87a8bd88a78444bea321cce8e385a1c90dca4b5146c351e32c2a516c2d9ea2
+    nup: bin/nup.mjs
+  checksum: 10c0/5736e4cca8082064e4533828bf8adddbdaba8bec993309ccd1e896e135e813c12f25921ddd2dd45313ae513bf69791667c660350c4015d60f69c718b23691ed0
   languageName: node
   linkType: hard
 
@@ -4441,7 +4447,7 @@ __metadata:
   dependencies:
     "@actions/core": "npm:^3.0.1"
     "@actions/github": "npm:^9.1.1"
-    "@antfu/ni": "npm:^0.21.5"
+    "@antfu/ni": "npm:^30.6.0"
     "@auto-it/slack": "npm:^11.1.6"
     "@clack/prompts": "npm:^1.4.0"
     "@discoveryjs/json-ext": "npm:^0.5.7"
@@ -6074,6 +6080,13 @@ __metadata:
   version: 1.1.2
   resolution: "function-bind@npm:1.1.2"
   checksum: 10c0/d8680ee1e5fcd4c197e4ac33b2b4dce03c71f4d91717292785703db200f5c21f977c568d28061226f9b5900cbcd2c84463646134fd5337e7925e0942bc3f46d5
+  languageName: node
+  linkType: hard
+
+"fzf@npm:^0.5.2":
+  version: 0.5.2
+  resolution: "fzf@npm:0.5.2"
+  checksum: 10c0/5b1f945b289855891c4e3cb03db35381f8d85464dceb15b6d32f0fc74e43d7d2b9a13554cf78a86760ba762de39134d40644ccb54e60668a4bc5b15c4765d36e
   languageName: node
   linkType: hard
 
@@ -10418,6 +10431,13 @@ __metadata:
   version: 1.6.0
   resolution: "tinycolor2@npm:1.6.0"
   checksum: 10c0/9aa79a36ba2c2a87cb221453465cabacd04b9e35f9694373e846fdc78b1c768110f81e581ea41440106c0f24d9a023891d0887e8075885e790ac40eb0e74a5c1
+  languageName: node
+  linkType: hard
+
+"tinyexec@npm:^1.3.0":
+  version: 1.4.0
+  resolution: "tinyexec@npm:1.4.0"
+  checksum: 10c0/88cd36d713eb426336968c2cb768af083fb2ef803c1b4cefefd2817ffbf93cf0e786cf6ac26519fbd52c08ef47cd696d71da6fe9e35db461e85b2647b83791e1
   languageName: node
   linkType: hard
 
