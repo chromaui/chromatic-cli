@@ -32,6 +32,7 @@ import NonTTYRenderer from './lib/nonTTYRenderer';
 import parseArguments from './lib/parseArguments';
 import { readNearestPackageJson } from './lib/readNearestPackageJson';
 import { exitCodes, setExitCode, TaskFailure } from './lib/setExitCode';
+import { getTaskTitle } from './lib/tasks';
 import { uploadMetadataFiles } from './lib/uploadMetadataFiles';
 import { getSecrets, rewriteErrorMessage } from './lib/utilities';
 import {
@@ -339,6 +340,7 @@ async function runBuild(ctx: Context) {
       ctx.log.debug('Tasks completed');
     } catch (err) {
       Sentry.captureException(err);
+      const task = { title: getTaskTitle(ctx) };
       // For HTTP status errors, keep a nonzero exit code a step already set and let the abort handler run
       if (
         err instanceof HTTPClientError &&
@@ -348,16 +350,16 @@ async function runBuild(ctx: Context) {
         setExitCode(ctx, exitCodes.FETCH_ERROR);
         throw rewriteErrorMessage(
           err,
-          fetchError(ctx, { response: err.response, statusCode: err.response.status })
+          fetchError(task, { response: err.response, statusCode: err.response.status })
         );
       }
       if (err.code === 'ECONNREFUSED') {
         setExitCode(ctx, exitCodes.FETCH_ERROR);
-        throw rewriteErrorMessage(err, fetchError(ctx, err));
+        throw rewriteErrorMessage(err, fetchError(task, err));
       }
       if (err.name === 'GraphQLError') {
         setExitCode(ctx, exitCodes.GRAPHQL_ERROR);
-        throw rewriteErrorMessage(err, graphqlError(ctx, err));
+        throw rewriteErrorMessage(err, graphqlError(task, err));
       }
       if (err.message.startsWith('Cannot run a build with no stories')) {
         setExitCode(ctx, exitCodes.BUILD_NO_STORIES);
@@ -367,7 +369,7 @@ async function runBuild(ctx: Context) {
         setExitCode(ctx, exitCodes.BUILD_WAS_CANCELED, true);
         throw rewriteErrorMessage(err, buildCanceled());
       }
-      throw rewriteErrorMessage(err, taskError(ctx, err));
+      throw rewriteErrorMessage(err, taskError(task, err));
     } finally {
       if (ctx.mergeBase) {
         try {
