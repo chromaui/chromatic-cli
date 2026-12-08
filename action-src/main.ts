@@ -3,6 +3,7 @@ import '../node-src/errorMonitoring';
 import { error, getInput, getMultilineInput, setFailed, setOutput, warning } from '@actions/core';
 import { context } from '@actions/github';
 import * as Sentry from '@sentry/node';
+import { execFileSync } from 'child_process';
 import path from 'path';
 
 import { run as runNode } from '../node-src';
@@ -24,9 +25,24 @@ const maybe = (a: string | string[], b: any = undefined) => {
   }
 };
 
+const getCurrentBranch = (cwd: string) => {
+  try {
+    // Fails on a detached HEAD. Unlike `git branch --show-current`, works before Git 2.22.
+    // `--short` would print `heads/<branch>` when a tag has the same name, so strip the prefix.
+    const reference = execFileSync('git', ['symbolic-ref', '--quiet', 'HEAD'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return reference.trim().replace(/^refs\/heads\//, '');
+  } catch {
+    return undefined;
+  }
+};
+
 // TODO: refactor this function
 // eslint-disable-next-line complexity
-const getBuildInfo = (event: typeof context) => {
+const getBuildInfo = (event: typeof context, workingDirectory: string) => {
   switch (event.eventName) {
     case 'pull_request':
     case 'pull_request_review':
@@ -41,11 +57,27 @@ const getBuildInfo = (event: typeof context) => {
     }
     case 'push': {
       const { after, ref, repository } = event.payload;
-      return {
-        sha: after,
-        branch: ref.replace('refs/heads/', ''),
-        slug: repository?.full_name,
-      };
+      if (ref) {
+        return {
+          sha: after,
+          branch: ref.replace('refs/heads/', ''),
+          slug: repository?.full_name,
+        };
+      }
+
+      // nektos/act sends an empty push payload unless given an event file. Use the checkout's
+      // branch rather than act's GITHUB_REF, which guesses `master` on a commit no branch points
+      // to, and the GITHUB_SHA and GITHUB_REPOSITORY act sets from the checkout.
+      const sha = after || event.sha;
+      const branch = getCurrentBranch(workingDirectory);
+      const slug = repository?.full_name || process.env.GITHUB_REPOSITORY;
+      if (!sha || !branch || !slug) {
+        setFailed(
+          `This push event has no ref, and the Action couldn't work out the build's commit, branch, or repository (commit: ${sha || 'missing'}, branch: ${branch || 'missing'}, repository: ${slug || 'missing'}). The branch comes from git in ${workingDirectory}. If you run the Action outside GitHub, such as with act, check out a branch there with git installed, or pass an event file with ref, after, and repository.`
+        );
+        return;
+      }
+      return { sha, branch, slug };
     }
     case 'workflow_run': {
       const { repository } = event.payload;
@@ -96,7 +128,9 @@ const getBuildInfo = (event: typeof context) => {
 // TODO: refactor this function
 // eslint-disable-next-line complexity, max-statements
 async function run() {
-  const { sha, branch, slug, mergeCommit } = getBuildInfo(context) || {};
+  const workingDirectory = getInput('workingDir') || getInput('workingDirectory');
+  const { sha, branch, slug, mergeCommit } =
+    getBuildInfo(context, path.resolve(process.cwd(), workingDirectory || '')) || {};
   if (!sha || !branch || !slug) return;
 
   try {
@@ -138,7 +172,6 @@ async function run() {
     const untraced = getMultilineInput('untraced');
     const uploadMetadata = getInput('uploadMetadata');
     const vitest = getInput('vitest');
-    const workingDirectory = getInput('workingDir') || getInput('workingDirectory');
     const zip = getInput('zip');
     const junitReport = getInput('junitReport');
 
