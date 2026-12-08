@@ -59,7 +59,8 @@ export function runCommand(
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => {
       subprocess.kill();
-      reject(new Error(`Command timed out after ${timeout}ms`));
+      // `isTimeout` lets callers tell a timeout from a failing command without a new error class.
+      reject(Object.assign(new Error(`Command timed out after ${timeout}ms`), { isTimeout: true }));
     }, timeout);
   });
 

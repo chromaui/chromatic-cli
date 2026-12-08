@@ -21,6 +21,11 @@ describe('runCommand', () => {
   });
 
   it('times out and kills the process', async () => {
-    await expect(runCommand('sleep 60', { timeout: 200 })).rejects.toThrow(/timed out/);
+    // A plain `Error`, so git timeouts keep `errorType: Error` in diagnostics and Sentry.
+    await expect(runCommand('sleep 60', { timeout: 200 })).rejects.toMatchObject({
+      name: 'Error',
+      message: 'Command timed out after 200ms',
+      isTimeout: true,
+    });
   });
 });
