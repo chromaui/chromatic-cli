@@ -2,7 +2,6 @@ import 'any-observable/register/zen';
 
 import * as Sentry from '@sentry/node';
 import Listr from 'listr';
-import { readPackageUp } from 'read-package-up';
 import { v4 as uuid } from 'uuid';
 
 import { setupContext } from './context';
@@ -31,6 +30,7 @@ import LoggingRenderer from './lib/loggingRenderer';
 import matchesBranch from './lib/matchesBranch';
 import NonTTYRenderer from './lib/nonTTYRenderer';
 import parseArguments from './lib/parseArguments';
+import { readNearestPackageJson } from './lib/readNearestPackageJson';
 import { exitCodes, setExitCode, TaskFailure } from './lib/setExitCode';
 import { uploadMetadataFiles } from './lib/uploadMetadataFiles';
 import { getSecrets, rewriteErrorMessage } from './lib/utilities';
@@ -118,9 +118,7 @@ export async function run({
 
   checkNodeVersion(log, config.pkg.engines?.node);
 
-  // We don't normalize because if the `version` field isn't a proper semver string, the process
-  // silently exits.
-  const packageInfo = await readPackageUp({ cwd: process.cwd(), normalize: false });
+  const packageInfo = await readNearestPackageJson();
   if (!packageInfo) {
     log.error(noPackageJson());
     process.exit(253);

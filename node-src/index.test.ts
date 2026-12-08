@@ -1,11 +1,12 @@
 /* eslint-disable max-lines */
 import dns from 'dns';
 import { execa as execaDefault, parseCommandString } from 'execa';
-import { rmSync } from 'fs';
+import { rmSync, statSync } from 'fs';
 import jsonfile from 'jsonfile';
 import { confirm } from 'node-ask';
 import fetchDefault from 'node-fetch';
 import path from 'path';
+import { readPackageUp } from 'read-package-up';
 import { Readable } from 'stream';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
@@ -279,6 +280,11 @@ const mockStats = {
   ],
 };
 const mockStatsFile = Readable.from([JSON.stringify(mockStats)]);
+
+vi.mock('read-package-up', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('read-package-up')>();
+  return { readPackageUp: vi.fn(actual.readPackageUp) };
+});
 
 vi.mock('./tasks/readStatsFile', () => ({
   readStatsFile: () => Promise.resolve(mockStats),
@@ -1224,6 +1230,20 @@ describe('getGitInfo', () => {
 });
 
 describe('parsing package.json', () => {
+  // The fs mock's statSync opens package.json files for writing, which empties them, so finding
+  // the file needs the real one.
+  let mockStatSync: ReturnType<
+    ReturnType<typeof vi.mocked<typeof statSync>>['getMockImplementation']
+  >;
+  beforeEach(async () => {
+    const actualFs = await vi.importActual<typeof import('fs')>('fs');
+    mockStatSync = vi.mocked(statSync).getMockImplementation();
+    vi.mocked(statSync).mockImplementation(actualFs.statSync);
+  });
+  afterEach(() => {
+    if (mockStatSync) vi.mocked(statSync).mockImplementation(mockStatSync);
+  });
+
   it('should handle invalid `version` strings', async () => {
     vi.spyOn(process, 'cwd').mockReturnValue(
       path.resolve('./node-src/__mocks__/invalidPackageJson')
@@ -1231,6 +1251,24 @@ describe('parsing package.json', () => {
 
     const result = await run({ flags: { dryRun: true } });
     expect(result.code).toBeDefined();
+  });
+
+  it('fails as a user error that names the file when it is not valid JSON', async () => {
+    // packages/ui has a directory named package.json, which the lookup must skip.
+    const directory = path.join(import.meta.dirname, '__mocks__', 'malformedPackageJson');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(path.join(directory, 'packages', 'ui'));
+    onTestFinished(() => cwd.mockRestore());
+
+    const error = await run({ flags: { dryRun: true } }).catch((err) => err);
+    expect(error).toMatchObject({ name: 'TaskFailure', userError: true });
+    expect(error.message).toContain(`(line 5 column 3) in ${path.join(directory, 'package.json')}`);
+  });
+
+  it('rethrows other errors reading it, so they are still reported', async () => {
+    const readError = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    vi.mocked(readPackageUp).mockRejectedValueOnce(readError);
+
+    await expect(run({ flags: { dryRun: true } })).rejects.toBe(readError);
   });
 });
 
