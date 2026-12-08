@@ -9,6 +9,7 @@ import { configFix, DoctorInput } from './doctorInput';
 import { packageJsonEdit } from './fixes';
 import { projectIdCheck } from './projectId';
 import { relativeOrDot } from './shared';
+import type { StorybookBuildTarget } from './storybookBuild';
 import { testConfigChecks } from './testConfigChecks';
 import { valueChecks } from './valueChecks';
 
@@ -105,6 +106,8 @@ export interface Check {
   inPlace?: string[];
   /** How to make the stats file this check needs, which the unseen-file fix needs too. */
   statsHint?: string;
+  /** How doctor can build the missing stats file itself; see `withStorybookBuild`. */
+  storybookBuild?: StorybookBuildTarget;
 }
 
 function loadingChecks(input: DoctorInput, configError?: string): Check[] {

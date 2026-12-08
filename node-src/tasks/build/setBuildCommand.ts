@@ -23,9 +23,17 @@ const isStatsFlagSupported = (storybook?: Context['storybook']) => {
     : true;
 };
 
-// Storybook 8.0.0 deprecated --webpack-stats-json in favor of --stats-json.
-// However, the angular builder did not support it until 8.5.0
-const getStatsFlag = (storybook?: Context['storybook']) => {
+/**
+ * The flag that makes `storybook build` write its stats file. Storybook 8.0.0 deprecated
+ * --webpack-stats-json in favor of --stats-json, but the Angular builder didn't support it until
+ * 8.5.0.
+ *
+ * @param storybook The installed Storybook, or anything with its version.
+ * @param storybook.version Its version.
+ *
+ * @returns The flag.
+ */
+export const getStatsFlag = (storybook?: { version?: string }) => {
   return storybook?.version && semver.gte(semver.coerce(storybook.version) || '0.0.0', '8.5.0')
     ? '--stats-json'
     : '--webpack-stats-json';

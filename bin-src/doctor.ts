@@ -25,10 +25,11 @@ import { lookUpToken } from './setup/projectId';
 import { applyFixes, printChecks, skillsHint, summarize } from './setup/report';
 import { doctorCommand } from './setup/rerunHint';
 import { answered, color, git, relativeOrDot } from './setup/shared';
+import { withStorybookBuild } from './setup/storybookBuild';
 import { SubcommandFailure } from './subcommandFailure';
 
 /**
- * Loads the options the way a build does and runs every check, without starting a build.
+ * Loads the options the way a build does and runs every check, without starting a Chromatic build.
  *
  * @param cwd Directory Chromatic runs from.
  * @param argv Arguments for the main command's parser; flags win over the config file.
@@ -36,10 +37,16 @@ import { SubcommandFailure } from './subcommandFailure';
  * options name, such as the one init used. Not a flag, so config fixes that a flag would block, such
  * as moving a token out of the config file, are still offered, and not an option, so a token set only
  * for this run still shows as missing for later builds.
+ * @param builtStatsFile The stats file doctor built, read in place of the project's own.
  *
  * @returns The check results.
  */
-export async function collectChecks(cwd: string, argv: string[] = [], projectToken?: string) {
+export async function collectChecks(
+  cwd: string,
+  argv: string[] = [],
+  projectToken?: string,
+  builtStatsFile?: string
+) {
   const flags = parseArguments(argv).flags;
   // --config-file names a file from where doctor runs, even when it checks another project.
   if (flags.configFile) flags.configFile = path.resolve(flags.configFile);
@@ -65,7 +72,7 @@ export async function collectChecks(cwd: string, argv: string[] = [], projectTok
     doctorInput.projectLookup = token ? await lookUpToken(token) : undefined;
     const checks = runChecks(doctorInput, configError, optionsError);
     if (configError || optionsError) return checks;
-    return [...checks, ...(await previewReachChecks(doctorInput))];
+    return [...checks, ...(await previewReachChecks(doctorInput, builtStatsFile))];
   } finally {
     process.chdir(previous);
   }
@@ -82,7 +89,7 @@ export async function main(argv: string[]) {
     Usage
       $ chromatic doctor [--fix] [--apply <id>] [options]
 
-    Checks your Chromatic setup without starting a build: that the config loads, that each
+    Checks your Chromatic setup without starting a Chromatic build: that the config loads, that each
     option's value matches what's on disk and in git, and the git history and token around it.
     Run it from a project to check that project. From anywhere else in a monorepo, it asks which
     project with Chromatic set up to check. Without a terminal (in CI), pass --project instead:
@@ -101,6 +108,9 @@ export async function main(argv: string[]) {
       --apply <id>        Apply the fix with this ID from the report, answering yes to its
                           question. Implies --fix; repeatable. Exits 2 if it isn't offered.
                           With --apply but not --yes, doctor applies no other fixes.
+      --build-storybook   With TurboSnap on and no stats file, build Storybook into a
+                          temporary folder without asking, to show what preview imports.
+                          In a terminal, doctor asks first, unless --yes or --apply is set.
 
     Doctor also asks your npm registry for the latest chromatic release, to show how far behind
     the installed one is; --skip-update-check skips that.
@@ -119,6 +129,7 @@ export async function main(argv: string[]) {
         fix: { type: 'boolean' },
         yes: { type: 'boolean', shortFlag: 'y' },
         apply: { type: 'string', isMultiple: true },
+        buildStorybook: { type: 'boolean' },
       },
     }
   );
@@ -136,7 +147,7 @@ export async function main(argv: string[]) {
 
   // Same frame title as the main command, with what this command does on the line below.
   clack.intro(`Chromatic CLI v${pkg.version}`);
-  clack.log.message(color.muted('doctor · checking your setup without starting a build'));
+  clack.log.message(color.muted('doctor · checking your setup without starting a Chromatic build'));
 
   const apply = appliedIds(argv, flags.apply);
   const fix = flags.fix || apply.length > 0;
@@ -194,7 +205,15 @@ export async function main(argv: string[]) {
   let skipped: string | undefined;
   for (const target of targets) {
     if (multi) clack.log.step(color.bold(color.cta(`Project ${target.label}`)));
-    const check = () => collectChecks(target.directory, argvFor(target));
+    // Asks to build Storybook only in a plain run or --fix: --yes and --apply don't ask questions.
+    const check = withStorybookBuild(
+      (statsFile) => collectChecks(target.directory, argvFor(target), undefined, statsFile),
+      {
+        build: !!flags.buildStorybook,
+        ask: interactive && !flags.yes && apply.length === 0,
+        rerun: doctorCommand(hintArgv, ['--build-storybook']),
+      }
+    );
     let checks = await check();
     printChecks(checks);
 

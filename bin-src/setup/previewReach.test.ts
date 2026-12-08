@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -117,6 +117,30 @@ Imports`
     expect(untraced.title).toBe('.storybook/preview.ts reaches 6 project files and 1 package file');
     expect(untraced.detail).toContain('1 commit in the last 90 days');
   });
+
+  // Doctor's own build sits in the temporary folder, whose path may have characters a shell reads.
+  // POSIX only: these folder names aren't valid on Windows, and the check pastes into sh.
+  it.skipIf(process.platform === 'win32')(
+    'quotes the trace hint so sh reads the path as written',
+    async () => {
+      writeProject(graph);
+      commit('Add everything', 1);
+      for (const name of [`chromatic doctor $HOME;'it's' "q" `, String.raw`chromatic\doctor-`]) {
+        const built = mkdtempSync(path.join(tmpdir(), name));
+        try {
+          const statsFile = path.join(built, 'preview-stats.json');
+          copyFileSync(path.join(root ?? '', 'storybook-static', 'preview-stats.json'), statsFile);
+          const [fromBuild] = await previewReachChecks(inputFor(root ?? ''), statsFile);
+          const pasted = /trace -s (.*) <file>\.$/m.exec(fromBuild.detail ?? '')?.[1] ?? '';
+          expect(execFileSync('sh', ['-c', `printf %s ${pasted}`], { encoding: 'utf8' })).toBe(
+            statsFile
+          );
+        } finally {
+          rmSync(built, { recursive: true, force: true });
+        }
+      }
+    }
+  );
 
   it("counts a file preview imports directly as no other import's alone", async () => {
     writeProject({

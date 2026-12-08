@@ -39,6 +39,7 @@ import {
   relativeOrDot,
   rewriteJson,
 } from './shared';
+import { withStorybookBuild } from './storybookBuild';
 import { projectIdValue, Session, tokenStep } from './token';
 
 const HELP = `
@@ -434,13 +435,21 @@ export async function main(argv: string[]) {
       (!installAccepted && fix.edits.some((edit) => edit.file === packageJson)) ||
       (!!flags.skipInstall && !!fix.install);
     // Doctor's full run, with stats, registry and Chromatic lookups, on the token init used.
-    const recheck = async () => {
-      const results = await collectChecks(project.directory, [], session.token);
-      return results.map((check): Check => {
-        const { fix, ...rest } = check;
-        return fix && session.interactive && unwanted(fix) ? rest : check;
-      });
-    };
+    // Asks to build Storybook as doctor does, once TurboSnap is on.
+    const recheck = withStorybookBuild(
+      async (statsFile) => {
+        const results = await collectChecks(project.directory, [], session.token, statsFile);
+        return results.map((check): Check => {
+          const { fix, ...rest } = check;
+          return fix && session.interactive && unwanted(fix) ? rest : check;
+        });
+      },
+      {
+        build: false,
+        ask: session.interactive,
+        rerun: doctorHint('--build-storybook'),
+      }
+    );
     let checks = await recheck();
     clack.log.step(`Checked the setup: ${summarize(checks)}`);
     printChecks(problemsIn(checks));

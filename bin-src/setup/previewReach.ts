@@ -11,6 +11,7 @@ import type { Check } from './checks';
 import { isDirectory } from './detect';
 import type { DoctorInput } from './doctorInput';
 import { forEachGitRecord, git, relativeOrDot } from './shared';
+import { storybookBuildTarget } from './storybookBuild';
 import { unseenFileChecks } from './unseenFiles';
 
 const HISTORY_DAYS = 90;
@@ -37,6 +38,22 @@ function reach(graph: Graph, roots: Iterable<string>) {
     queue.push(...(graph.get(file)?.dependencies ?? []));
   }
   return seen;
+}
+
+/**
+ * A path to paste into a shell. Doctor's own build sits in the temporary folder, whose path may
+ * have a space or other characters a shell reads. Single quotes keep every character in sh. On
+ * Windows, double quotes keep spaces in cmd and PowerShell, and a Windows path has no `"`.
+ *
+ * @param file The path.
+ *
+ * @returns The path, quoted when it needs quotes.
+ */
+function shellQuote(file: string) {
+  const windows = process.platform === 'win32';
+  // A backslash separates folders on Windows, but sh reads it as an escape.
+  if ((windows ? /^[\w./\\:-]+$/ : /^[\w./:-]+$/).test(file)) return file;
+  return windows ? `"${file}"` : `'${file.replaceAll("'", String.raw`'\''`)}'`;
 }
 
 const plural = (n: number, word: string) =>
@@ -213,7 +230,7 @@ async function previewCheck(
       }
       return `- ${display(dependency)}: ${brief(through)} (only through it: ${only.project.length} and ${only.packages})${barrel}`;
     }),
-    `To see how preview reaches one file, run chromatic trace -s ${shownStats} <file>.`,
+    `To see how preview reaches one file, run chromatic trace -s ${shellQuote(shownStats)} <file>.`,
   ];
   // A warning only when the files behind preview changed recently, info when git can't tell, and
   // never a failure.
@@ -301,18 +318,27 @@ function statsFileFor(input: DoctorInput) {
  * see, which --fix can add to externals; see `unseenFileChecks`.
  *
  * @param input What loadDoctorInput read.
+ * @param builtStatsFile The stats file doctor built in a temporary folder, read in place of the
+ * project's own.
  *
  * @returns One check per preview file and the unseen-file check when there are such files, or one
- * check that says how to make a stats file.
+ * check that says how to make a stats file, and how doctor can build it when it can.
  */
-export async function previewReachChecks(input: DoctorInput): Promise<Check[]> {
+export async function previewReachChecks(
+  input: DoctorInput,
+  builtStatsFile?: string
+): Promise<Check[]> {
   const { gitRoot, options } = input;
   // TurboSnap doesn't apply to Playwright or Cypress, and Vitest's Storybook ships in a package.
   if (!gitRoot || options.playwright || options.cypress || options.vitest) return [];
-  const statsFile = statsFileFor(input);
+  const statsFile = builtStatsFile ?? statsFileFor(input);
   const relative = relativeOrDot(input.cwd, statsFile);
   const shown = relative.startsWith('..') ? statsFile : relative;
-  if (!existsSync(statsFile)) return [missingStatsCheck(statsFile, shown)];
+  if (!existsSync(statsFile)) {
+    return [
+      { ...missingStatsCheck(statsFile, shown), storybookBuild: storybookBuildTarget(input) },
+    ];
+  }
 
   const projectRoot = getStorybookProjectRoot({
     storybookBaseDir: options.storybookBaseDir,
