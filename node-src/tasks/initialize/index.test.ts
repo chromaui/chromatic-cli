@@ -323,15 +323,19 @@ describe('applyInitializeOutput', () => {
       expect(ctx.isReactNativeApp).toBe(expected);
     }
   );
-  it('throws an error when TurboSnap is enabled for a React Native app', async () => {
+  it('fails as a user error when TurboSnap is enabled for a React Native app', async () => {
     const ctx = buildContext({ turboSnap: {} });
 
-    await expect(
-      applyInitializeOutput(ctx, {
-        ...output,
-        announcedBuild: { ...announcedBuild, features: makeFeatures({ isReactNativeApp: true }) },
-      })
-    ).rejects.toThrow(/TurboSnap is not supported for Storybook React Native projects./);
+    const failure = applyInitializeOutput(ctx, {
+      ...output,
+      announcedBuild: { ...announcedBuild, features: makeFeatures({ isReactNativeApp: true }) },
+    });
+
+    await expect(failure).rejects.toThrow(
+      /TurboSnap is not supported for Storybook React Native projects./
+    );
+    // A user error stays out of Sentry; 255 is the exit code this failure has always had.
+    await expect(failure).rejects.toMatchObject({ exitCode: 255, userError: true });
   });
 
   describe('Storybook React Native version validation', () => {

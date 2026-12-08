@@ -1,6 +1,7 @@
 import { createAnalyticsClient } from '@cli/analytics';
 import { trySetComponentOwnersIfPresent } from '@cli/componentowners';
 import { validateStorybookReactNativeVersion } from '@cli/react-native/validateStorybookVersion';
+import { exitCodes, TaskFailure } from '@cli/setExitCode';
 
 import { AnnouncedBuild, Context, Deps, RuntimeMetadata, TaskResult } from '../../types';
 import turboSnapNotAvailableForReactNative from '../../ui/messages/errors/turboSnapNotAvailableForReactNative';
@@ -84,7 +85,10 @@ export const applyInitializeOutput = async (ctx: Context, output: InitializeOutp
   }
 
   if (ctx.turboSnap && ctx.isReactNativeApp) {
-    throw new Error(turboSnapNotAvailableForReactNative());
+    throw new TaskFailure(turboSnapNotAvailableForReactNative(), {
+      exitCode: exitCodes.UNKNOWN_ERROR,
+      userError: true,
+    });
   }
 
   if (!ctx.isOnboarding && (!ctx.git.parentCommits || ctx.git.parentCommits.length === 0)) {
