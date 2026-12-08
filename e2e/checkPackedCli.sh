@@ -94,7 +94,13 @@ git -C "$project" switch --quiet --create \
 
 cd "$project/$storybook"
 if [[ $fixture == react-vitest ]]; then
-  npx playwright install ${GITHUB_ACTIONS:+--with-deps} chromium
+  echo "▶ Install Playwright's Chromium"
+  # Playwright's Docker image (/ms-playwright) already has the browser's system packages.
+  if [[ -n ${GITHUB_ACTIONS:-} && ! -d /ms-playwright ]]; then
+    npx playwright install --with-deps chromium
+  else
+    npx playwright install chromium
+  fi
 fi
 
 # @chromatic-com/vitest numbers each archive's story file in the order archives are written, and

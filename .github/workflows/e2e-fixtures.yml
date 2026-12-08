@@ -1,7 +1,8 @@
 name: E2E fixtures
 
 # Runs the packed CLI, the same tarball a release publishes, against each e2e fixture in the matrix
-# below: every builder, package manager, and Vitest. See e2e/checkPackedCli.sh for what each job
+# below, every builder and package manager, and against react-vitest in its own job (see
+# fixture-vitest for why). See e2e/checkPackedCli.sh for what each job
 # checks. A new fixture needs a row here and an install command in that script.
 on:
   workflow_call:
@@ -16,12 +17,20 @@ jobs:
   pack:
     name: Build and pack the CLI
     runs-on: ubuntu-latest
+    outputs:
+      playwright-version: ${{ steps.playwright.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: |
           yarn build
           yarn pack --out chromatic.tgz
+      # The react-vitest job's image tag, so it always matches the fixture's Playwright.
+      - id: playwright
+        run: |
+          version=$(jq -er '.packages["node_modules/playwright"].version | strings | select(length > 0)' \
+            e2e/fixtures/react-vitest/package-lock.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           # smoke-test.yml uploads packed-cli in the same workflow run
@@ -41,7 +50,6 @@ jobs:
           - react-vite
           - react-webpack5
           - react-rsbuild
-          - react-vitest
           - monorepo-npm
           - monorepo-pnpm
           - monorepo-bun
@@ -58,6 +66,38 @@ jobs:
           path: ${{ runner.temp }}
       - name: Run the packed CLI against ${{ matrix.fixture }}
         run: e2e/checkPackedCli.sh "${{ matrix.fixture }}" "$RUNNER_TEMP/chromatic.tgz" "$RUNNER_TEMP/e2e"
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+          CHROMATIC_PROJECT_TOKEN: ${{ secrets.SMOKE_TESTS_CHROMATIC_PROJECT_TOKEN }}
+
+  # react-vitest runs in Playwright's image, as https://playwright.dev/docs/ci#via-containers
+  # recommends, because installing Chromium's apt packages on the bare runner sometimes waits over
+  # 10 minutes on a slow mirror.
+  fixture-vitest:
+    name: fixture (react-vitest)
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.pack.outputs.playwright-version }}-noble
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      # checkPackedCli.sh needs jq, which the image doesn't have.
+      - name: Install jq
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL -o "$RUNNER_TEMP/bin/jq" https://github.com/jqlang/jq/releases/download/jq-1.8.1/jq-linux-amd64
+          echo "020468de7539ce70ef1bceaf7cde2e8c4f2ca6c3afb84642aabc5c97d9fc2a0d  $RUNNER_TEMP/bin/jq" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/bin/jq"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: packed-cli-e2e
+          path: ${{ runner.temp }}
+      - name: Run the packed CLI against react-vitest
+        run: e2e/checkPackedCli.sh react-vitest "$RUNNER_TEMP/chromatic.tgz" "$RUNNER_TEMP/e2e"
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
           CHROMATIC_PROJECT_TOKEN: ${{ secrets.SMOKE_TESTS_CHROMATIC_PROJECT_TOKEN }}
