@@ -197,7 +197,8 @@ export default function main(_: Context) {
   return createTask({
     name: 'report',
     title: initial.title,
-    skip: (ctx: Context) => ctx.skip,
+    // A dry run tests no build, so there is nothing to report.
+    skip: (ctx: Context) => ctx.skip || (ctx.options.dryRun && 'Skipped due to --dry-run'),
     steps: [transitionTo(pending), generateReport, transitionTo(success, true)],
   });
 }

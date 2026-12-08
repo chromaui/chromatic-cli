@@ -1,4 +1,5 @@
 import reportBuilder from 'junit-report-builder';
+import Listr from 'listr';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +8,7 @@ import TestLogger from '../lib/testLogger';
 import report from './report';
 
 // Runs the report task the way the pipeline does.
-const generateReport = (ctx: any) => report(ctx).task(ctx, {} as any);
+const generateReport = (ctx: any) => new Listr([report(ctx)], { renderer: 'silent' }).run(ctx);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -103,5 +104,12 @@ describe('generateReport', () => {
     expect(reportBuilder.writeTo).toHaveBeenCalledWith(
       path.join(__dirname, '../../chromatic-build-1.xml')
     );
+  });
+
+  it('skips the report on a dry run, which tests no build', async () => {
+    const ctx = { client, log, options: { junitReport: true, dryRun: true }, build } as any;
+    await generateReport(ctx);
+    expect(client.runQuery).not.toHaveBeenCalled();
+    expect(reportBuilder.writeTo).not.toHaveBeenCalled();
   });
 });
