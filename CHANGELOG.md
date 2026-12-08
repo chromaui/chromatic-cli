@@ -1,3 +1,86 @@
+# v18.18.0 (Tue Dec 08 2026)
+
+### Release Notes
+
+#### Build Storybook in doctor to show what preview imports ([#1816](https://github.com/chromaui/chromatic-cli/pull/1816))
+
+`chromatic doctor` can now build your Storybook to show what the preview imports. With TurboSnap, a change to any of those files recaptures every story. When TurboSnap is on and there's no `preview-stats.json`, doctor asks before building. It runs Storybook's own CLI into a temporary folder, so your `storybook-static` and build scripts aren't touched.
+
+`chromatic init` asks the same question at the end of setup once TurboSnap is on.
+
+#### Skip the JUnit report on a dry run instead of crashing ([#1850](https://github.com/chromaui/chromatic-cli/pull/1850))
+
+Running with `--dry-run` and `--junit-report` together no longer fails with "Cannot destructure property 'number'" and exit code 255. A dry run tests no build, so the CLI now skips the JUnit report and exits 0, the same as a dry run without `--junit-report`.
+
+
+<!-- This is an auto-generated comment: release notes by coderabbit.ai -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+#### Fall back to git's branch when a push event has no ref ([#1840](https://github.com/chromaui/chromatic-cli/pull/1840))
+
+The GitHub Action no longer crashes with "Cannot read properties of undefined (reading 'replace')" when you run a workflow locally with nektos/act on a `push` event without an event file. It now builds the branch checked out in `workingDir`. If no branch is checked out there (a detached HEAD), the step fails with a message saying what's missing; check out a branch or pass an event file with `ref`, `after`, and `repository`.
+
+#### Point the outdated CLI warning at npx chromatic@latest doctor --fix ([#1837](https://github.com/chromaui/chromatic-cli/pull/1837))
+
+When the CLI is a major version behind, its warning now tells you to run `npx chromatic@latest doctor --fix`. Doctor updates `chromatic` with your project's package manager (npm, pnpm or Yarn), then checks your project and offers fixes for anything that could cause trouble with the new version.
+
+#### Run doctor at the end of init ([#1805](https://github.com/chromaui/chromatic-cli/pull/1805))
+
+`chromatic init` now finishes by running `chromatic doctor` on the project it set up, so it also reports files TurboSnap can't see and an outdated `chromatic`. Without a terminal or with `--yes`, init reports what doctor found and prints the command to apply each fix; a failing check exits 1. `doctor` now offers to add files to `externals` only when TurboSnap is on.
+
+
+<!-- This is an auto-generated comment: release notes by coderabbit.ai -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+#### Skip the imports of a barrel webpack dropped in TurboSnap 2.0 ([#1800](https://github.com/chromaui/chromatic-cli/pull/1800))
+
+On webpack projects that declare `sideEffects` in `package.json`, TurboSnap 2.0 no longer recaptures every story that imports through a barrel file (an `index` file that re-exports components) when only one component changed. It now recaptures only the stories that use the changed component.
+
+The first build after upgrading may recapture the stories that import through a barrel once.
+
+---
+
+#### 🚀 Enhancement
+
+- Build Storybook in doctor to show what preview imports [#1816](https://github.com/chromaui/chromatic-cli/pull/1816) ([@codykaup](https://github.com/codykaup))
+- Run doctor at the end of init [#1805](https://github.com/chromaui/chromatic-cli/pull/1805) ([@codykaup](https://github.com/codykaup))
+
+#### 🐛 Bug Fix
+
+- Skip the JUnit report on a dry run instead of crashing [#1850](https://github.com/chromaui/chromatic-cli/pull/1850) ([@codykaup](https://github.com/codykaup))
+- Key TurboSnap 2.0 importers the same way as graph nodes [#1852](https://github.com/chromaui/chromatic-cli/pull/1852) ([@codykaup](https://github.com/codykaup))
+- Fall back to git's branch when a push event has no ref [#1840](https://github.com/chromaui/chromatic-cli/pull/1840) ([@codykaup](https://github.com/codykaup))
+- Show the keys doctor's pickers answer, and start the externals confirm on No [#1822](https://github.com/chromaui/chromatic-cli/pull/1822) ([@codykaup](https://github.com/codykaup))
+- Point the outdated CLI warning at npx chromatic@latest doctor --fix [#1837](https://github.com/chromaui/chromatic-cli/pull/1837) ([@codykaup](https://github.com/codykaup))
+- Upload a copy of chromatic.log so its declared size can't go stale [#1843](https://github.com/chromaui/chromatic-cli/pull/1843) ([@codykaup](https://github.com/codykaup))
+- Trim AGENTS.md rules table to CI-only checks and judgment rules [#1801](https://github.com/chromaui/chromatic-cli/pull/1801) ([@codykaup](https://github.com/codykaup))
+- Skip the imports of a barrel webpack dropped in TurboSnap 2.0 [#1800](https://github.com/chromaui/chromatic-cli/pull/1800) ([@codykaup](https://github.com/codykaup))
+- Move PR label and release notes rules into an open-pull-requests skill [#1799](https://github.com/chromaui/chromatic-cli/pull/1799) ([@codykaup](https://github.com/codykaup))
+- Keep our own test runs out of Sentry by default [#1804](https://github.com/chromaui/chromatic-cli/pull/1804) ([@codykaup](https://github.com/codykaup))
+- Run the Bun fixture in the e2e-fixtures matrix [#1809](https://github.com/chromaui/chromatic-cli/pull/1809) ([@codykaup](https://github.com/codykaup))
+- Keep commands stopped by SIGTERM or SIGINT out of Sentry [#1806](https://github.com/chromaui/chromatic-cli/pull/1806) ([@codykaup](https://github.com/codykaup))
+- Add a Bun fixture and a verify recipe that drives the CLI in it [#1808](https://github.com/chromaui/chromatic-cli/pull/1808) ([@codykaup](https://github.com/codykaup))
+- Keep proxy credentials out of the debug log [#1803](https://github.com/chromaui/chromatic-cli/pull/1803) ([@codykaup](https://github.com/codykaup))
+- Lint against fs imports in TurboSnap 2.0 outside ProjectFiles [#1795](https://github.com/chromaui/chromatic-cli/pull/1795) ([@codykaup](https://github.com/codykaup))
+- Suggest the nearest key on an unknown config file key [#1818](https://github.com/chromaui/chromatic-cli/pull/1818) ([@codykaup](https://github.com/codykaup))
+- Keep the Storybook build working when the output directory has a space [#1811](https://github.com/chromaui/chromatic-cli/pull/1811) ([@codykaup](https://github.com/codykaup))
+- Read the Storybook build script's -c and -s with parseArgs instead of meow [#1819](https://github.com/chromaui/chromatic-cli/pull/1819) ([@codykaup](https://github.com/codykaup))
+- Move the react-webpack5 e2e fixture to Storybook 11 [#1781](https://github.com/chromaui/chromatic-cli/pull/1781) ([@codykaup](https://github.com/codykaup))
+- Split the verify skill's unmapped list into uncovered surfaces and cases without a recipe [#1807](https://github.com/chromaui/chromatic-cli/pull/1807) ([@codykaup](https://github.com/codykaup))
+- Bump @actions/core from 1.11.1 to 3.0.1 [#1814](https://github.com/chromaui/chromatic-cli/pull/1814) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump ws from 8.23.0 to 8.23.1 [#1815](https://github.com/chromaui/chromatic-cli/pull/1815) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump knip from 6.43.0 to 6.49.0 [#1812](https://github.com/chromaui/chromatic-cli/pull/1812) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Capture CLI and Action Sentry events in a local verify sink [#1752](https://github.com/chromaui/chromatic-cli/pull/1752) ([@codykaup](https://github.com/codykaup))
+
+#### Authors: 2
+
+- [@dependabot[bot]](https://github.com/dependabot[bot])
+- Cody Kaup ([@codykaup](https://github.com/codykaup))
+
+---
+
 # v18.17.0 (Fri Dec 04 2026)
 
 ### Release Notes
