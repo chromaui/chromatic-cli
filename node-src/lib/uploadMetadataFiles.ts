@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/node';
-import { stat, writeFileSync } from 'fs';
+import { copyFileSync, stat, writeFileSync } from 'fs';
 import path from 'path';
-import { withFile } from 'tmp-promise';
+import { dir, DirectoryResult, withFile } from 'tmp-promise';
 
 import { trimStatsFile } from '../../bin-src/trimStatsFile';
 import { HTTPClientError } from '../io/httpClient';
@@ -48,10 +48,13 @@ export async function uploadMetadataFiles(ctx: Context) {
     return;
   }
 
+  let snapshotDirectory: DirectoryResult | undefined;
   try {
+    snapshotDirectory = await dir({ unsafeCleanup: true });
+    const snapshotPath = snapshotDirectory.path;
     return await withPausedLog(ctx, async () => {
       const metadataFiles = [
-        ctx.options.logFile,
+        ctx.options.logFile && snapshotLogFile(ctx, ctx.options.logFile, snapshotPath),
         ctx.options.diagnosticsFile,
         ctx.options.storybookLogFile,
         ctx.sourceDir && getManifestPath(ctx.sourceDir),
@@ -113,13 +116,42 @@ export async function uploadMetadataFiles(ctx: Context) {
     // shouldn't impact the build pipeline.
     ctx.log.debug('Failed to upload metadata files to Chromatic', err);
     Sentry.captureException(err);
+  } finally {
+    await snapshotDirectory
+      ?.cleanup()
+      .catch((err) => ctx.log.debug('Failed to remove the metadata log copy', err));
+  }
+}
+
+/**
+ * Copies the log file so the upload reads exactly the bytes that were sized. Pausing the log holds
+ * back new lines, but a write already handed to the file system can still land after the size is
+ * read, and S3 rejects a file larger than the size it was promised.
+ *
+ * @param ctx The context set when executing the CLI.
+ * @param logFile The log file to copy.
+ * @param directory The directory to copy it into, under the same name.
+ *
+ * @returns The copy's path, or undefined when the log can't be copied.
+ */
+function snapshotLogFile(ctx: Context, logFile: string, directory: string) {
+  const snapshot = path.join(directory, path.basename(logFile));
+  try {
+    copyFileSync(logFile, snapshot);
+    return snapshot;
+  } catch (err) {
+    ctx.log.debug(`Failed to copy ${logFile} for the metadata upload`, err);
+    // A missing log has nothing to upload. Any other failure leaves the log out of `.chromatic/`,
+    // so report it rather than let the log disappear without a trace.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') Sentry.captureException(err);
+    return undefined;
   }
 }
 
 /**
  * Pauses the log file stream during a callback execution, ensuring it's always resumed.
- * This prevents writes to the log file during operations that require a stable file size,
- * such as uploading to S3 with file size limits.
+ * This holds back new log lines while the metadata files are sized and uploaded. It can't stop a
+ * write already in progress, so the log itself is uploaded from a copy (see `snapshotLogFile`).
  *
  * @param ctx The context set when executing the CLI.
  * @param callback The async function to execute while the log is paused.

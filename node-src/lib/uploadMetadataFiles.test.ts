@@ -1,6 +1,8 @@
 import * as Sentry from '@sentry/node';
-import { stat } from 'fs';
+import { copyFileSync, stat } from 'fs';
+import os from 'os';
 import path from 'path';
+import { dir } from 'tmp-promise';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HTTPClientError } from '../io/httpClient';
@@ -13,9 +15,15 @@ vi.mock('@sentry/node', () => ({
 }));
 
 vi.mock('fs', () => ({
+  copyFileSync: vi.fn(),
   stat: vi.fn().mockImplementation((_path, callback) => callback(null, { size: 100 })),
   writeFileSync: vi.fn().mockResolvedValue(undefined),
 }));
+
+vi.mock('tmp-promise', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('tmp-promise')>();
+  return { ...actual, dir: vi.fn(actual.dir) };
+});
 
 vi.mock('./getStorybookMetadata', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./getStorybookMetadata')>();
@@ -107,8 +115,10 @@ describe('uploadMetadataFiles', () => {
 
     await uploadMetadataFiles(ctx);
 
+    const [[, logCopy]] = vi.mocked(copyFileSync).mock.calls;
+    expect(copyFileSync).toHaveBeenCalledWith('first/build.log', expect.any(String));
     expect(uploadFiles).toHaveBeenCalledWith(ctx, [
-      expect.objectContaining({ ...target, localPath: 'first/build.log' }),
+      expect.objectContaining({ ...target, localPath: logCopy }),
     ]);
   });
 
@@ -241,7 +251,13 @@ describe('uploadMetadataFiles', () => {
 
       expect(uploadFiles).toHaveBeenCalledTimes(filePaths.length);
       expect(vi.mocked(Sentry.captureException).mock.calls).toEqual([
-        [expect.objectContaining({ message: 'chromatic.log', cause: logCause }), {}],
+        [
+          expect.objectContaining({
+            message: expect.stringMatching(/chromatic\.log$/),
+            cause: logCause,
+          }),
+          {},
+        ],
         [
           expect.objectContaining({
             message: '/repo/storybook-static/.chromatic/turbosnap-manifest.json',
@@ -252,4 +268,112 @@ describe('uploadMetadataFiles', () => {
       ]);
     }
   );
+
+  it('uploads the log as it was sized, even when it grows before the upload', async () => {
+    const actualFs = await vi.importActual<typeof import('fs')>('fs');
+    vi.mocked(stat).mockImplementation(actualFs.stat);
+    vi.mocked(copyFileSync).mockImplementation(actualFs.copyFileSync);
+    const testDirectory = actualFs.mkdtempSync(path.join(os.tmpdir(), 'chromatic-test-'));
+    const logFile = path.join(testDirectory, 'chromatic.log');
+    actualFs.writeFileSync(logFile, 'sized\n');
+    const uploaded: { localPath: string; contentLength: number; content: string }[] = [];
+    vi.mocked(uploadFiles).mockImplementation(async (_ctx, [target]) => {
+      if (target.targetPath === '.chromatic/chromatic.log') {
+        const { contentLength, localPath } = target;
+        const content = actualFs.readFileSync(localPath, 'utf8');
+        uploaded.push({ localPath, contentLength, content });
+      }
+    });
+    const ctx = {
+      ...baseContext,
+      options: { logFile },
+      announcedBuild: { id: '1' },
+      build: { storybookUrl: 'https://sample-storybook.dev-chromatic.com' },
+      client: {
+        // A log write that was already on its way lands after the log was sized.
+        runQuery: vi.fn(async (_query, { files }) => {
+          actualFs.appendFileSync(logFile, 'landed late\n');
+          return {
+            uploadMetadata: {
+              info: { targets: files.map(({ filePath }) => ({ filePath, formFields: {} })) },
+              userErrors: [],
+            },
+          };
+        }),
+      },
+    };
+
+    try {
+      await uploadMetadataFiles(ctx);
+    } finally {
+      vi.mocked(stat).mockImplementation((_path, callback: any) => callback(null, { size: 100 }));
+      vi.mocked(copyFileSync).mockReset();
+      vi.mocked(uploadFiles).mockResolvedValue(undefined);
+      actualFs.rmSync(testDirectory, { recursive: true, force: true });
+    }
+
+    expect(uploaded).toEqual([
+      { localPath: expect.any(String), contentLength: 6, content: 'sized\n' },
+    ]);
+    // The copy is removed once the upload is done.
+    expect(actualFs.existsSync(uploaded[0].localPath)).toBe(false);
+  });
+
+  it.each([
+    ['reports', 'EACCES', 1],
+    ['reports', 'EBUSY', 1],
+    ['reports', undefined, 1],
+    ['does not report', 'ENOENT', 0],
+  ])(
+    'leaves out a log it cannot copy, uploads the other files, and %s error code %s',
+    async (_, code, reports) => {
+      const copyError = Object.assign(new Error(`${code}: copyfile failed`), { code });
+      vi.mocked(copyFileSync).mockImplementationOnce(() => {
+        throw copyError;
+      });
+      const runQuery = vi.fn(async (_query, { files }) => ({
+        uploadMetadata: {
+          info: { targets: files.map(({ filePath }) => ({ filePath, formFields: {} })) },
+          userErrors: [],
+        },
+      }));
+      const ctx = {
+        ...baseContext,
+        options: { logFile: 'chromatic.log', diagnosticsFile: 'chromatic-diagnostics.json' },
+        announcedBuild: { id: '1' },
+        build: { storybookUrl: 'https://sample-storybook.dev-chromatic.com' },
+        client: { runQuery },
+      };
+
+      await expect(uploadMetadataFiles(ctx)).resolves.toBeUndefined();
+
+      // Uploading the live log instead would bring back the size mismatch.
+      const filePaths = runQuery.mock.calls[0][1].files.map(({ filePath }) => filePath);
+      expect(filePaths).not.toContain('.chromatic/chromatic.log');
+      expect(filePaths).toContain('.chromatic/chromatic-diagnostics.json');
+      // A log that silently stops being uploaded would look like the fix working.
+      expect(log.debug).toHaveBeenCalledWith(
+        'Failed to copy chromatic.log for the metadata upload',
+        copyError
+      );
+      expect(vi.mocked(Sentry.captureException).mock.calls).toEqual(reports ? [[copyError]] : []);
+    }
+  );
+
+  it('does not throw when it cannot create the directory for the log copy', async () => {
+    const error = new Error('EACCES: permission denied, mkdtemp');
+    vi.mocked(dir).mockRejectedValueOnce(error);
+    const ctx = {
+      ...baseContext,
+      options: { logFile: 'chromatic.log' },
+      announcedBuild: { id: '1' },
+      build: { storybookUrl: 'https://sample-storybook.dev-chromatic.com' },
+      client: { runQuery: vi.fn() },
+    };
+
+    await expect(uploadMetadataFiles(ctx)).resolves.toBeUndefined();
+
+    expect(Sentry.captureException).toHaveBeenCalledWith(error);
+    expect(uploadFiles).not.toHaveBeenCalled();
+  });
 });
