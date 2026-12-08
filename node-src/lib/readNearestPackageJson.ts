@@ -5,6 +5,15 @@ import { readPackageUp } from 'read-package-up';
 
 import { exitCodes, TaskFailure } from './setExitCode';
 
+// Like readPackageUp's lookup, skip a directory named package.json or a path it can't stat.
+const isFile = (file: string) => {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Read the package.json nearest the working directory. A file that isn't valid JSON is the user's
  * to fix, so it fails as a user error, which keeps it out of Sentry, with the parser's message and
@@ -18,13 +27,9 @@ export async function readNearestPackageJson() {
     return await readPackageUp({ cwd: process.cwd(), normalize: false });
   } catch (err) {
     if (!(err instanceof Error) || err.name !== 'JSONError') throw err;
-    // read-pkg doesn't pass the path to parse-json, so find the file the way readPackageUp does:
-    // the nearest regular file, skipping a directory with that name.
+    // read-pkg doesn't pass the path to parse-json, so find the file the way readPackageUp does.
     let directory = process.cwd();
-    while (
-      !statSync(path.join(directory, 'package.json'), { throwIfNoEntry: false })?.isFile() &&
-      directory !== path.dirname(directory)
-    ) {
+    while (!isFile(path.join(directory, 'package.json')) && directory !== path.dirname(directory)) {
       directory = path.dirname(directory);
     }
     Object.assign(err, { fileName: path.join(directory, 'package.json') });
