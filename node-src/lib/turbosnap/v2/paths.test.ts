@@ -542,9 +542,49 @@ describe('buildRollUpPath', () => {
       '../../node_modules/@storybook/react/dist/index.js',
     ],
     [
-      'a node_modules nested inside the package',
+      'a package nested inside a store package',
       `${store}/a@1.0.0_b@2.0.0/node_modules/a/node_modules/c/index.js`,
-      '../../node_modules/a/node_modules/c/index.js',
+      '../../node_modules/c/index.js',
+    ],
+    [
+      "a package in Bun's isolated store",
+      '../../node_modules/.bun/@storybook+react@10.6.9+8c946c653d6e959d/node_modules/@storybook/react/dist/index.js',
+      '../../node_modules/@storybook/react/dist/index.js',
+    ],
+    [
+      'an npm package nested under another',
+      '../../node_modules/@scope/parent-a/node_modules/@scope/shared/dist/index.mjs',
+      '../../node_modules/@scope/shared/dist/index.mjs',
+    ],
+    [
+      "a Yarn Plug'n'Play archive in the global cache",
+      '../../../../home/user/.yarn/berry/cache/react-npm-19.2.8-e1ddc6ce73-10c0.zip/node_modules/react/index.js',
+      './node_modules/react/index.js',
+    ],
+    [
+      "a Yarn Plug'n'Play virtual package",
+      '../../.yarn/__virtual__/@storybook-react-virtual-252e2ead6a/0/cache/@storybook-react-npm-10.6.9-547216d3b1-10c0.zip/node_modules/@storybook/react/dist/index.js',
+      './node_modules/@storybook/react/dist/index.js',
+    ],
+    [
+      "an unplugged Yarn Plug'n'Play package",
+      '../../.yarn/unplugged/react-dom-virtual-5154c816e6/node_modules/react-dom/index.js',
+      './node_modules/react-dom/index.js',
+    ],
+    [
+      "a Yarn Plug'n'Play virtual portal package",
+      '../../.yarn/__virtual__/portal-lib-virtual-70f36f9524/1/vendor/node_modules/portal-lib/index.js',
+      './node_modules/portal-lib/index.js',
+    ],
+    [
+      'a package under an unplugged folder outside Yarn',
+      '../unplugged/app/node_modules/react/index.js',
+      '../unplugged/app/node_modules/react/index.js',
+    ],
+    [
+      'a file in a dot directory of a package',
+      '../../node_modules/a/node_modules/.cache/index.js',
+      '../../node_modules/a/node_modules/.cache/index.js',
     ],
     [
       'Windows separators',
@@ -553,7 +593,7 @@ describe('buildRollUpPath', () => {
     ],
     ['a project file', './src/Button.tsx', './src/Button.tsx'],
     ['an npm package', '../../node_modules/a/index.js', '../../node_modules/a/index.js'],
-  ])('drops the store directory of %s with one copy', (_, filePath, expected) => {
+  ])('drops the install location of %s with one copy', (_, filePath, expected) => {
     expect(buildRollUpPath([filePath])(filePath)).toBe(expected);
   });
 
@@ -562,6 +602,59 @@ describe('buildRollUpPath', () => {
     const after = `${store}/a@1.0.0_b@2.0.1/node_modules/a/index.js`;
 
     expect(buildRollUpPath([before])(before)).toBe(buildRollUpPath([after])(after));
+  });
+
+  it.each([
+    [
+      'a Yarn cache key change',
+      '../../.yarn/cache/react-npm-19.2.8-e1ddc6ce73-10c0.zip/node_modules/react/index.js',
+      '../../.yarn/cache/react-npm-19.2.8-e1ddc6ce73-10c1.zip/node_modules/react/index.js',
+    ],
+    [
+      'a Yarn virtual hash change',
+      '../../.yarn/__virtual__/a-virtual-1111111111/0/cache/a-npm-1.0.0-abc-10c0.zip/node_modules/a/index.js',
+      '../../.yarn/__virtual__/a-virtual-2222222222/0/cache/a-npm-1.0.0-abc-10c0.zip/node_modules/a/index.js',
+    ],
+    [
+      'an unplugged Yarn virtual hash change',
+      '../../.yarn/unplugged/react-dom-virtual-1111111111/node_modules/react-dom/index.js',
+      '../../.yarn/unplugged/react-dom-virtual-2222222222/node_modules/react-dom/index.js',
+    ],
+    [
+      'the bundler resolving another nested npm copy',
+      '../../node_modules/@scope/parent-a/node_modules/@scope/shared/index.js',
+      '../../node_modules/@scope/parent-b/node_modules/@scope/shared/index.js',
+    ],
+    [
+      'an npm copy moving from hoisted to nested',
+      './node_modules/is-number/index.js',
+      './node_modules/is-odd/node_modules/is-number/index.js',
+    ],
+  ])('gives the same path to one copy of a package before and after %s', (_, before, after) => {
+    expect(buildRollUpPath([before])(before)).toBe(buildRollUpPath([after])(after));
+  });
+
+  it.each([
+    [
+      'two nested npm copies',
+      '../../node_modules/a/node_modules/c/index.js',
+      '../../node_modules/b/node_modules/c/index.js',
+    ],
+    [
+      'a hoisted and a nested npm copy',
+      '../../node_modules/c/index.js',
+      '../../node_modules/b/node_modules/c/other.js',
+    ],
+    [
+      'two Yarn virtual instances of one archive',
+      '../../.yarn/__virtual__/a-virtual-1111111111/0/cache/a-npm-1.0.0-abc-10c0.zip/node_modules/a/index.js',
+      '../../.yarn/__virtual__/a-virtual-2222222222/0/cache/a-npm-1.0.0-abc-10c0.zip/node_modules/a/index.js',
+    ],
+  ])('keeps the real paths of %s in one build', (_, first, second) => {
+    const rollUpPath = buildRollUpPath([first, second]);
+
+    expect(rollUpPath(first)).toBe(first);
+    expect(rollUpPath(second)).toBe(second);
   });
 
   it('keeps the real path of every file of a package with two copies in the build', () => {
