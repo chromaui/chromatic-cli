@@ -1,17 +1,19 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import { getCliCommand, resolveCommand, Runner, serializeCommand } from '@antfu/ni';
+import { Runner } from '@antfu/ni';
 
 import { Deps } from '../types';
 import missingDependency from '../ui/messages/errors/missingDependency';
+import { getPackageManagerCommand } from './getPackageManager';
 import { exitCodes, TaskFailure } from './setExitCode';
 
 export const buildBinName = 'build-archive-storybook';
 
 // Runs a binary installed in the project. ni's own `execute-local` command uses `npx`, `yarn exec`
-// and `bun x`, so the package managers we've always supported keep the commands they had.
-const EXEC_PREFIX: Partial<Record<Parameters<Runner>[0], string[]>> = {
+// and `bun x`, so each package manager keeps the command it had. `getPackageManagerCommand` only
+// passes these package managers.
+const EXEC_PREFIX: Record<string, string[]> = {
   npm: ['npm', 'exec', '--'],
   yarn: ['yarn'],
   'yarn@berry': ['yarn'],
@@ -21,10 +23,7 @@ const EXEC_PREFIX: Partial<Record<Parameters<Runner>[0], string[]>> = {
 };
 
 const parseNexec: Runner = (agent, args) => {
-  const prefix = EXEC_PREFIX[agent];
-  if (!prefix) return resolveCommand(agent, 'execute-local', args) ?? undefined;
-
-  const [command, ...prefixArguments] = prefix;
+  const [command, ...prefixArguments] = EXEC_PREFIX[agent];
   return { command, args: [...prefixArguments, ...args] };
 };
 
@@ -62,11 +61,7 @@ export async function getE2EBuildCommand(
 
     // The action cannot "peer depend" on or import anything. So instead, we must attempt to exec the binary directly.
     // This will fail if user has multiple packages that define identically named `build-archive-storybook` bin.
-    return serializeCommand(
-      await getCliCommand(parseNexec, [buildBinName, ...buildCommandOptions], {
-        programmatic: true,
-      })
-    );
+    return getPackageManagerCommand(parseNexec, [buildBinName, ...buildCommandOptions]);
   }
 
   try {

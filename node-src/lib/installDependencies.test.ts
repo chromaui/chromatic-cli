@@ -6,11 +6,7 @@ import { installDependencies } from './installDependencies';
 import { exitCodes, isNotOurBug, TaskFailure } from './setExitCode';
 import { runCommand as unmockedRunCommand } from './shell/shell';
 
-// Only detection is mocked; the real serializeCommand turns its result into the command we run.
-vi.mock(import('@antfu/ni'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  getCliCommand: vi.fn(),
-}));
+vi.mock('@antfu/ni');
 vi.mock('./shell/shell');
 
 const getCliCommand = vi.mocked(unmockedGetCliCommand);

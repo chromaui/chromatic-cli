@@ -13,10 +13,7 @@ import { installDependencies } from './lib/installDependencies';
 import * as log from './lib/log';
 import { exitCodes, TaskFailure } from './lib/setExitCode';
 
-vi.mock(import('@antfu/ni'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  getCliCommand: vi.fn(),
-}));
+vi.mock('@antfu/ni');
 
 // The filters are tested through the options the module passes to `Sentry.init`.
 const { beforeBreadcrumb, beforeSend } = Sentry.getClient()?.getOptions() ?? {};
