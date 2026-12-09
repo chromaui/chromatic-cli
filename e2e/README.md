@@ -76,7 +76,7 @@ The `build-storybook` scripts leave out the stats flag, as most projects do, so 
 
 ## In CI
 
-The `e2e-fixtures` workflow runs in the merge queue, so no code change merges without it. It packs the CLI once, the same tarball a release publishes, and runs `e2e/checkPackedCli.sh` against each fixture in its matrix, one job each. The script prepares the fixture with `prepare.mjs`, installs the tarball with the fixture's package manager, and checks an invalid token, a first build, and a TurboSnap 2.0 build and a TurboSnap 1.0 build after commits to a file only `Button`'s story depends on, then `trace` and `turbosnap-manifest`. The builds publish to the smoke-test project. To run it yourself against a project of your own:
+The `e2e-fixtures` workflow runs in the merge queue, so no code change merges without it. It packs the CLI once, the same tarball a release publishes, and runs `e2e/checkPackedCli.sh` against each fixture, one job each. `react-vitest` runs in Playwright's Docker image, which already has Chromium and its system packages, tagged with the Playwright version in the fixture's lockfile; the other fixtures run in the workflow's matrix. The script prepares the fixture with `prepare.mjs`, installs the tarball with the fixture's package manager, and checks an invalid token, a first build, and a TurboSnap 2.0 build and a TurboSnap 1.0 build after commits to a file only `Button`'s story depends on, then `trace` and `turbosnap-manifest`. The builds publish to the smoke-test project. To run it yourself against a project of your own:
 
 ```sh
 yarn build && yarn pack --out chromatic.tgz && yarn clean-package restore
@@ -86,7 +86,7 @@ CHROMATIC_PROJECT_TOKEN=<token> e2e/checkPackedCli.sh react-vite chromatic.tgz
 ## Changing a fixture
 
 - Keep fixtures minimal. Add something only when every scenario needs it.
-- `checkPackedCli.sh` expects a `Button` and a `Badge` story, and a change to `src/Button.tsx` (or `packages/shared` in a monorepo) to reach only `Button`. A new fixture needs a row in the matrix in `.github/workflows/e2e-fixtures.yml` and an install command in `checkPackedCli.sh`, which refuses fixtures it has none for.
+- `checkPackedCli.sh` expects a `Button` and a `Badge` story, and a change to `src/Button.tsx` (or `packages/shared` in a monorepo) to reach only `Button`. A new fixture needs a row in the matrix in `.github/workflows/e2e-fixtures.yml` and an install command in `checkPackedCli.sh`, which refuses fixtures it has none for. When you bump `react-vitest`'s Playwright, Playwright's Docker image for that version (`mcr.microsoft.com/playwright:v<version>-noble`) must already be published, or its CI job fails to start.
 - Pin exact versions and commit the lockfile. That keeps installs reproducible and gives dependency-change scenarios a real lockfile diff. Dependabot's version updates skip `e2e/fixtures/`, but its security updates can still bump a single package there, such as `storybook`, without the packages that must match it.
 - To update a lockfile, prepare the fixture, change it and install in the copy, then copy the lockfile back. Installing in place is not recommended: Yarn would pick up this repository's `.yarnrc.yml`.
 - Use neutral names (`@myorg/*`, `Button`) and never commit project tokens. This repository is public.
