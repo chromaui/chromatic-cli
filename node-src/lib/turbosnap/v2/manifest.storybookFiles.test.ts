@@ -622,3 +622,112 @@ describe('buildManifest of files build tools generate under node_modules', () =>
     );
   });
 });
+
+describe('buildManifest of a library the preview imports through its barrel', () => {
+  // A global decorator imports Provider from a side-effect-free library barrel, and one story imports
+  // Extra from the same barrel. rspack lists the barrel's edge to every member it keeps, so the
+  // decorator reaches extra.js only while a story uses it. The decorator is either the preview or a
+  // file the composition root loads, which lands in the globals.
+  const storiesEntry = './storybook-stories.js';
+  const configEntry = './storybook-config-entry.js';
+  const buttonStory = '/repo/packages/ui/src/Button.stories.tsx';
+  const extraStory = '/repo/packages/ui/src/Extra.stories.tsx';
+  const preview = '/repo/packages/ui/.storybook/preview.ts';
+  const globalDecorator = '/repo/packages/ui/src/decorators.ts';
+  const library = '/repo/packages/ui/node_modules/@acme/ui';
+  const barrel = `${library}/index.js`;
+  const provider = `${library}/provider.js`;
+  const extra = `${library}/extra.js`;
+  const nestedDependency = `${library}/node_modules/nested/index.js`;
+
+  function makeStats({
+    withExtraStory,
+    decorator = preview,
+  }: {
+    withExtraStory: boolean;
+    decorator?: string;
+  }): Stats {
+    return {
+      modules: [
+        { id: 1, name: buttonStory, reasons: [{ moduleName: storiesEntry }] },
+        { id: 2, name: decorator, reasons: [{ moduleName: configEntry }] },
+        { id: 3, name: barrel, reasons: [{ moduleName: decorator }] },
+        { id: 4, name: provider, reasons: [{ moduleName: barrel }, { moduleName: decorator }] },
+        ...(withExtraStory
+          ? [
+              { id: 5, name: extraStory, reasons: [{ moduleName: storiesEntry }] },
+              { id: 6, name: extra, reasons: [{ moduleName: barrel }, { moduleName: extraStory }] },
+            ]
+          : []),
+      ],
+    };
+  }
+
+  const baseHashes = {
+    [buttonStory]: 'S1',
+    [extraStory]: 'S2',
+    [preview]: 'P',
+    [globalDecorator]: 'D',
+    [`${library}/package.json`]: 'PKG',
+    [barrel]: 'I',
+    [provider]: 'PR',
+    [extra]: 'E',
+    [nestedDependency]: 'N',
+  };
+
+  function fixture(untraced: string[] = []) {
+    const fixture = createFixture({
+      fileHashes: { ...baseHashes },
+      isAbsent: syntheticAbsent,
+      directories: {
+        '/repo/packages/ui/.storybook': ['main.ts', 'preview.ts'],
+        [library]: ['package.json', 'index.js', 'provider.js', 'extra.js', 'node_modules'],
+        [`${library}/node_modules`]: ['nested'],
+        [`${library}/node_modules/nested`]: ['index.js'],
+      },
+    });
+    fixture.input.untraced = untraced;
+    return fixture;
+  }
+
+  it.each([
+    ['preview', 'previewSubtree', preview],
+    ['storybookGlobals', 'storybookGlobals', globalDecorator],
+  ] as const)(
+    'leaves the %s hash alone when a story stops using another export of the library',
+    async (key, attributionSet, decorator) => {
+      const { input } = fixture();
+
+      const before = await buildManifest(makeStats({ withExtraStory: true, decorator }), input);
+      const after = await buildManifest(makeStats({ withExtraStory: false, decorator }), input);
+
+      expect(before.attribution[attributionSet]).toContain('./node_modules/@acme/ui/extra.js');
+      expect(after.attribution[attributionSet]).not.toContain('./node_modules/@acme/ui/extra.js');
+      expect(after.storybookConfigHashes.get(key)).toBe(before.storybookConfigHashes.get(key));
+    }
+  );
+
+  it('moves the preview hash when a library file the bundle left out changes', async () => {
+    const { disk, input } = fixture();
+    const before = await buildManifest(makeStats({ withExtraStory: false }), input);
+
+    disk.fileHashes = { ...baseHashes, [extra]: 'E2' };
+    const after = await buildManifest(makeStats({ withExtraStory: false }), input);
+
+    expect(after.storybookConfigHashes.get('preview')).not.toBe(
+      before.storybookConfigHashes.get('preview')
+    );
+  });
+
+  it('leaves the preview hash alone when a nested package or an untraced file of the library changes', async () => {
+    const { disk, input } = fixture(['packages/ui/node_modules/@acme/ui/extra.js']);
+    const before = await buildManifest(makeStats({ withExtraStory: false }), input);
+
+    disk.fileHashes = { ...baseHashes, [extra]: 'E2', [nestedDependency]: 'N2' };
+    const after = await buildManifest(makeStats({ withExtraStory: false }), input);
+
+    expect(after.storybookConfigHashes.get('preview')).toBe(
+      before.storybookConfigHashes.get('preview')
+    );
+  });
+});

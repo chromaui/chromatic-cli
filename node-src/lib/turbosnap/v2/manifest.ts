@@ -10,6 +10,7 @@ import {
   OutOfGraphFiles,
   rollUpOutOfGraphFiles,
 } from './outOfGraphFiles';
+import { hashInstalledPackages } from './packageIdentity';
 import { buildRollUpPath, gitRootGlobMatcher, normalizeStatsPath } from './paths';
 import { loadPnpRuntime } from './pnpRuntime';
 import { ProjectFiles } from './projectFiles';
@@ -191,7 +192,7 @@ export async function buildManifest(
   const rollUpPath = buildRollUpPath(hashes.keys());
   const storyFileHashes = hashStorySubtrees(files, hashes, storyFiles, rollUpPath, hasher);
 
-  const { storybookConfigHashes, attribution } = collectStorybookFiles(
+  const { storybookConfigHashes, attribution } = await collectStorybookFiles(
     files,
     hashes,
     storyFiles,
@@ -199,7 +200,14 @@ export async function buildManifest(
     globalRoots,
     untracedSubtrees,
     h64ToString,
-    rollUpPath
+    rollUpPath,
+    async (roots) => {
+      const packageHashes = await hashInstalledPackages(roots, input, h64ToString);
+      input.log.debug(
+        `Hashed ${packageHashes.size} installed packages that can affect every story by everything they ship`
+      );
+      return packageHashes;
+    }
   );
   input.log.debug(
     `Attributed ${attribution.previewSubtree.size} files to the preview config subtree`
