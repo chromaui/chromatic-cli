@@ -228,6 +228,10 @@ describe('storybookBuildTarget', () => {
     expect(storybookBuildTarget({ ...input, ...override })).toBeUndefined();
   });
 
+  it('keeps a project whose chromatic script uploads with -d', () => {
+    expect(storybookBuildTarget({ ...writeProject('9.1.0'), prebuilt: true })).toBeDefined();
+  });
+
   it('leaves out Storybook 6 and a project where Storybook does not resolve', () => {
     expect(storybookBuildTarget(writeProject('6.5.16'))).toBeUndefined();
     const input = writeProject('9.1.0');
