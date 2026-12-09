@@ -1,4 +1,5 @@
 /* eslint-disable max-lines */
+import { execFileSync } from 'child_process';
 import { existsSync, mkdtempSync, rmSync } from 'fs';
 import os from 'os';
 import path from 'path';
@@ -380,6 +381,47 @@ describe('commitsExist', () => {
       throw new Error('Command timed out');
     });
     expect(await commitsExist(ctx, ['aaa', 'bbb'])).toEqual(new Set(['aaa']));
+  });
+});
+
+describe('findMergeBase', () => {
+  let repository: string;
+  const git = (...args: string[]) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
+      { cwd: repository, encoding: 'utf8' }
+    ).trim();
+
+  beforeEach(async () => {
+    const actualExecGit = await vi.importActual<typeof execGit>('./execGit');
+    repository = mkdtempSync(path.join(os.tmpdir(), 'chromatic-git-'));
+    execGitCommand.mockImplementation((deps, command, options) =>
+      actualExecGit.execGitCommand(deps, command, { ...options, cwd: repository })
+    );
+  });
+
+  afterEach(() => {
+    execGitCommand.mockReset();
+    rmSync(repository, { recursive: true, force: true });
+  });
+
+  it('picks one of several merge bases', async () => {
+    git('init', '-q');
+    git('checkout', '-q', '-b', 'main');
+    git('commit', '-q', '--allow-empty', '-m', 'common');
+    git('checkout', '-q', '-b', 'feature');
+    git('commit', '-q', '--allow-empty', '-m', 'feature');
+    const featureCommit = git('rev-parse', 'HEAD');
+    git('checkout', '-q', 'main');
+    git('commit', '-q', '--allow-empty', '-m', 'main');
+    const mainCommit = git('rev-parse', 'HEAD');
+    // A criss-cross merge: each branch merges the other's commit, so both commits are merge bases.
+    git('merge', '-q', '--no-ff', '-m', 'merge feature', featureCommit);
+    git('checkout', '-q', 'feature');
+    git('merge', '-q', '--no-ff', '-m', 'merge main', mainCommit);
+
+    expect([featureCommit, mainCommit]).toContain(await findMergeBase(ctx, 'feature', 'main'));
   });
 });
 
