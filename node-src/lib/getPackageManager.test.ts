@@ -21,6 +21,19 @@ const inProject = (files: string[], cwd = '.') => {
 };
 
 describe('getPackageManagerRunCommand', () => {
+  // ni caches its settings the first time it reads them, so this runs first.
+  it("runs the script through the package manager even when ni's runAgent is node", async () => {
+    vi.stubEnv('NI_RUN_AGENT', 'node');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    inProject(['package.json', 'package-lock.json']);
+
+    await expect(
+      getPackageManagerRunCommand(['build-storybook', '--output-dir=/tmp/out'])
+    ).resolves.toBe('npm run build-storybook -- --output-dir=/tmp/out');
+  });
+
   // ni detects deno from a deno.json before any lockfile, but the CLI never supported deno.
   it.each([
     ['its lockfile', ['deno.json', 'pnpm-lock.yaml'], '.', 'pnpm run build-storybook'],
