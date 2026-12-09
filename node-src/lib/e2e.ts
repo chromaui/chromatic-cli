@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import { AGENTS, getCliCommand, Runner } from '@antfu/ni';
+import { getCliCommand, resolveCommand, Runner, serializeCommand } from '@antfu/ni';
 
 import { Deps } from '../types';
 import missingDependency from '../ui/messages/errors/missingDependency';
@@ -9,25 +9,24 @@ import { exitCodes, TaskFailure } from './setExitCode';
 
 export const buildBinName = 'build-archive-storybook';
 
-const quote = (argument: string) =>
-  !argument.startsWith('--') && argument.includes(' ') ? JSON.stringify(argument) : argument;
+// Runs a binary installed in the project. ni's own `execute-local` command uses `npx`, `yarn exec`
+// and `bun x`, so the package managers we've always supported keep the commands they had.
+const EXEC_PREFIX: Partial<Record<Parameters<Runner>[0], string[]>> = {
+  npm: ['npm', 'exec', '--'],
+  yarn: ['yarn'],
+  'yarn@berry': ['yarn'],
+  pnpm: ['pnpm', 'exec'],
+  'pnpm@6': ['pnpm', 'exec'],
+  bun: ['bun', 'run'],
+};
 
-// ni doesn't currently have a "exec" command (equivalent to `npm exec`).
-// It has a "download & exec" command (equivalent to `npx`).
-// We should probably PR this up to ni
-const parseNexec = ((agent, args) => {
-  const map: Record<keyof typeof AGENTS, string> = {
-    npm: 'npm exec -- {0}',
-    yarn: 'yarn {0}',
-    'yarn@berry': 'yarn {0}',
-    pnpm: 'pnpm exec {0}',
-    'pnpm@6': 'pnpm exec {0}',
-    bun: 'bun run {0}',
-  };
+const parseNexec: Runner = (agent, args) => {
+  const prefix = EXEC_PREFIX[agent];
+  if (!prefix) return resolveCommand(agent, 'execute-local', args) ?? undefined;
 
-  const command = map[agent];
-  return command.replace('{0}', args.map((c) => quote(c)).join(' ')).trim();
-}) as Runner;
+  const [command, ...prefixArguments] = prefix;
+  return { command, args: [...prefixArguments, ...args] };
+};
 
 /**
  *
@@ -63,9 +62,11 @@ export async function getE2EBuildCommand(
 
     // The action cannot "peer depend" on or import anything. So instead, we must attempt to exec the binary directly.
     // This will fail if user has multiple packages that define identically named `build-archive-storybook` bin.
-    return await getCliCommand(parseNexec, [buildBinName, ...buildCommandOptions], {
-      programmatic: true,
-    });
+    return serializeCommand(
+      await getCliCommand(parseNexec, [buildBinName, ...buildCommandOptions], {
+        programmatic: true,
+      })
+    );
   }
 
   try {

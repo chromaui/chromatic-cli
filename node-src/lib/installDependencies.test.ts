@@ -6,7 +6,11 @@ import { installDependencies } from './installDependencies';
 import { exitCodes, isNotOurBug, TaskFailure } from './setExitCode';
 import { runCommand as unmockedRunCommand } from './shell/shell';
 
-vi.mock('@antfu/ni');
+// Only detection is mocked; the real serializeCommand turns its result into the command we run.
+vi.mock(import('@antfu/ni'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getCliCommand: vi.fn(),
+}));
 vi.mock('./shell/shell');
 
 const getCliCommand = vi.mocked(unmockedGetCliCommand);
@@ -14,7 +18,7 @@ const runCommand = vi.mocked(unmockedRunCommand);
 
 describe('installDependencies', () => {
   it('runs the install command detected for the project, without streaming its output', async () => {
-    getCliCommand.mockResolvedValue('yarn install');
+    getCliCommand.mockResolvedValue({ command: 'yarn', args: ['install'] });
 
     await installDependencies();
 
@@ -25,7 +29,7 @@ describe('installDependencies', () => {
 
   it('fails when the install command fails, marking only package manager failures', async () => {
     const failure = Object.assign(new ExecaError(), { message: 'yarn install exited with code 1' });
-    getCliCommand.mockResolvedValue('yarn install');
+    getCliCommand.mockResolvedValue({ command: 'yarn', args: ['install'] });
     runCommand.mockRejectedValue(failure);
 
     let err;

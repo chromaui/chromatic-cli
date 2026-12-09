@@ -1,15 +1,16 @@
-import { getCliCommand, parseNa, parseNr } from '@antfu/ni';
+import { getCliCommand, parseNa, parseNr, serializeCommand } from '@antfu/ni';
 
 import { runCommand } from './shell/shell';
 
-// 'npm' | 'pnpm' | 'yarn' | 'bun'
+// e.g. 'npm', 'pnpm', 'yarn' or 'bun'
 export const getPackageManagerName = async () => {
-  return getCliCommand(parseNa, [], { programmatic: true });
+  const command = await getCliCommand(parseNa, [], { programmatic: true });
+  return command?.command;
 };
 
 // e.g. `npm run build-storybook`
 export const getPackageManagerRunCommand = async (args: string[]) => {
-  return getCliCommand(parseNr, args, { programmatic: true });
+  return serializeCommand(await getCliCommand(parseNr, args, { programmatic: true }));
 };
 
 // e.g. `8.19.2`
