@@ -6,7 +6,11 @@ import TestLogger from '../../lib/testLogger';
 import { patchModulePath } from '../../lib/testUtilities';
 import { setBuildCommand } from './setBuildCommand';
 
-vi.mock('@antfu/ni');
+// Only detection is mocked; the real serializeCommand turns its result into the command we run.
+vi.mock(import('@antfu/ni'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getCliCommand: vi.fn(),
+}));
 
 const getCliCommand = vi.mocked(getCliCommandDefault);
 
@@ -19,7 +23,9 @@ beforeEach(() => {
 
 describe('setBuildCommand', () => {
   it('returns the build command', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
@@ -40,7 +46,9 @@ describe('setBuildCommand', () => {
   });
 
   it('supports yarn', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('yarn run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'yarn', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
@@ -61,7 +69,9 @@ describe('setBuildCommand', () => {
   });
 
   it('supports pnpm', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('pnpm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'pnpm', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
@@ -82,7 +92,9 @@ describe('setBuildCommand', () => {
   });
 
   it('emits the stats file when TurboSnap is enabled', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
@@ -98,7 +110,9 @@ describe('setBuildCommand', () => {
   });
 
   it('emits the stats file when TurboSnap bailed on a rebuild', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
@@ -114,7 +128,9 @@ describe('setBuildCommand', () => {
   });
 
   it('emits the stats file even when TurboSnap is unavailable', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
@@ -130,7 +146,9 @@ describe('setBuildCommand', () => {
   });
 
   it('uses --build-command, if set', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       { ...baseDeps, options: { buildCommand: 'nx run my-app:build-storybook' } },
@@ -163,7 +181,9 @@ describe('setBuildCommand', () => {
   });
 
   it('stays silent when the Storybook version is unsupported and TurboSnap was not requested', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
+    );
     const log = new TestLogger();
 
     const result = await setBuildCommand(
@@ -240,7 +260,9 @@ describe('setBuildCommand', () => {
   );
 
   it('does not emit the stats file when the off switch is set and TurboSnap was not requested', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       {
@@ -260,7 +282,9 @@ describe('setBuildCommand', () => {
   });
 
   it('does not emit the stats file when onlyChanged is explicitly false', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       { ...baseDeps, options: { buildScriptName: 'build:storybook', onlyChanged: false } },
@@ -286,7 +310,9 @@ describe('setBuildCommand', () => {
   });
 
   it('emits the stats file when the off switch is set but TurboSnap was requested', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       {
@@ -306,7 +332,9 @@ describe('setBuildCommand', () => {
   });
 
   it('uses the correct flag for webpack stats for < 8.5.0', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
@@ -327,7 +355,9 @@ describe('setBuildCommand', () => {
   });
 
   it('uses the correct flag for webpack stats for >= 8.5.0', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
@@ -348,7 +378,9 @@ describe('setBuildCommand', () => {
   });
 
   it('uses the old flag when the storybook version is undetected', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm run build:storybook'));
+    getCliCommand.mockReturnValue(
+      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
+    );
 
     const result = await setBuildCommand(
       { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
