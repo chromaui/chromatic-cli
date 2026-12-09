@@ -6,7 +6,7 @@ import TestLogger from '../../lib/testLogger';
 import { patchModulePath } from '../../lib/testUtilities';
 import { setBuildCommand } from './setBuildCommand';
 
-// Only detection is mocked; the real serializeCommand turns its result into the command we run.
+// Only detection is mocked, so the real parsers build the commands from the detected package manager.
 vi.mock(import('@antfu/ni'), async (importOriginal) => ({
   ...(await importOriginal()),
   getCliCommand: vi.fn(),
@@ -428,4 +428,58 @@ describe('setBuildCommand', () => {
 
     expect(result).toEqual('npm exec -- build-archive-storybook --output-dir=./source-dir/');
   });
+
+  it.each([
+    [
+      'npm',
+      { buildScriptName: 'build:storybook' },
+      [
+        'npm',
+        'run',
+        'build:storybook',
+        '--',
+        '--output-dir=/tmp/my dir/',
+        '--webpack-stats-json=/tmp/my dir/',
+      ],
+    ],
+    [
+      'npm in the action',
+      { playwright: true, inAction: true },
+      [
+        'npm',
+        'exec',
+        '--',
+        'build-archive-storybook',
+        '--output-dir=/tmp/my dir/',
+        '--webpack-stats-json=/tmp/my dir/',
+      ],
+    ],
+    // ni detects deno, but the CLI never supported it, so it runs as npm, as it did before.
+    [
+      'deno',
+      { buildScriptName: 'build:storybook' },
+      [
+        'npm',
+        'run',
+        'build:storybook',
+        '--',
+        '--output-dir=/tmp/my dir/',
+        '--webpack-stats-json=/tmp/my dir/',
+      ],
+    ],
+  ])(
+    'runs the build through the package manager detected as %s, keeping a source directory with spaces as one argument',
+    async (agent, options, expected) => {
+      getCliCommand.mockImplementation(async (runner, args, ctx) =>
+        runner(agent.split(' ')[0] as 'npm' | 'deno', args, ctx)
+      );
+
+      const result = await setBuildCommand(
+        { ...baseDeps, options },
+        { ...baseInput, sourceDir: '/tmp/my dir/', turboSnap: {} }
+      );
+
+      expect(parseCommandString(result as string)).toEqual(expected);
+    }
+  );
 });
