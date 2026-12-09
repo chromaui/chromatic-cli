@@ -139,82 +139,87 @@ export function isInstalledPackagePath(filePath: string): boolean {
   return isNodeModulesPath(filePath) && !isGeneratedNodeModulesPath(filePath);
 }
 
-// A file inside a package in pnpm's virtual store: `node_modules/.pnpm/<dir>/node_modules/<pkg>/…`.
-// Captures the separator before `node_modules`, the `.pnpm/<dir>/node_modules/` hop, the store
-// directory and the package name (`@scope/name` for a scoped package). Either separator.
-const PNPM_STORE_FILE =
-  /(^|[\\/])node_modules[\\/](\.pnpm[\\/]([^\\/]+)[\\/]node_modules[\\/])((?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/;
-// A file inside a package installed straight into `node_modules` (npm, Yarn classic, or pnpm's
-// hoisted links): the first `node_modules/<pkg>/` along the path whose package is not a dot directory.
-const PACKAGE_FILE = /(^|[\\/])node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/.][^\\/]*)[\\/]/;
+// The first `node_modules` along a path, at its start or after a separator. Either separator.
+const NODE_MODULES = /(^|[\\/])node_modules[\\/]/;
+// Each `node_modules/<pkg>` along a path whose package is not a dot directory such as `.pnpm`,
+// capturing `<pkg>` (`@scope/name` when scoped). The lookahead lets a nested `node_modules` match.
+const PACKAGE_DIRECTORY =
+  /(?:^|[\\/])node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/.][^\\/]*)(?=[\\/])/g;
+
+// Whether the directory holding a `node_modules` is one Yarn Plug'n'Play names after a cache entry
+// or the package's peers: an archive (`<slug>-<cacheKey>.zip`), anything under `__virtual__`, or
+// a package in the default unplugged folder (`.yarn/unplugged/<locator>`).
+function isYarnCacheRoot(installRoot: string): boolean {
+  const segments = installRoot.split(/[\\/]/).filter(Boolean);
+  return (
+    segments.at(-1)?.endsWith('.zip') === true ||
+    segments.includes('__virtual__') ||
+    (segments.at(-3) === '.yarn' && segments.at(-2) === 'unplugged')
+  );
+}
 
 /**
- * Where a file's package sits: the path the package rolls up under, which is its pnpm store path
- * with the `.pnpm/<dir>/node_modules/` hop dropped, and the directory that holds this copy of it.
+ * Where a file's package sits. The package is the innermost `node_modules/<pkg>` along the path.
+ * Its folded path keeps the install root (what precedes the first `node_modules`, or `./` for a
+ * Yarn Plug'n'Play cache entry) and drops everything between that `node_modules` and the package.
  *
  * @param filePath The canonical path of the file.
  *
- * @returns The package's roll-up path and copy directory, the length of the hop, and where the hop
- * starts, or undefined when the file is in no package.
+ * @returns The folded path, the package's folded path, and the directory of this copy, or
+ * undefined when the file is in no package.
  */
 function packageCopy(
   filePath: FilePath
-): { packagePath: string; copy: string; hopStart: number; hopLength: number } | undefined {
-  const store = PNPM_STORE_FILE.exec(filePath);
-  if (store) {
-    const hopStart = store.index + store[1].length + 'node_modules/'.length;
-    return {
-      packagePath: filePath.slice(0, hopStart) + store[4],
-      copy: store[3],
-      hopStart,
-      hopLength: store[2].length,
-    };
-  }
-  const installed = PACKAGE_FILE.exec(filePath);
-  if (installed) {
-    const packageStart = installed.index + installed[1].length + 'node_modules/'.length;
-    return {
-      packagePath: filePath.slice(0, packageStart) + installed[2],
-      copy: '',
-      hopStart: 0,
-      hopLength: 0,
-    };
-  }
-  return undefined;
+): { folded: FilePath; packagePath: string; copy: string } | undefined {
+  const root = NODE_MODULES.exec(filePath);
+  const innermost = [...filePath.matchAll(PACKAGE_DIRECTORY)].at(-1);
+  if (!root || !innermost) return undefined;
+
+  const nodeModulesStart = root.index + root[1].length;
+  const packageEnd = innermost.index + innermost[0].length;
+  const packageStart = packageEnd - innermost[1].length;
+  const installRoot = filePath.slice(0, nodeModulesStart);
+  const packagePath =
+    (isYarnCacheRoot(installRoot) ? './' : installRoot) +
+    filePath.slice(nodeModulesStart, nodeModulesStart + 'node_modules/'.length) +
+    filePath.slice(packageStart, packageEnd);
+  return {
+    folded: packagePath + filePath.slice(packageEnd),
+    packagePath,
+    copy: filePath.slice(0, packageEnd),
+  };
 }
 
 /**
  * Builds the path a file takes inside a roll-up. A roll-up names each file by path and content
- * hash (see `rollUpEntryHashes`); this drops pnpm's store directory from the path of a package that
- * has exactly one copy in the build, so `node_modules/.pnpm/<dir>/node_modules/<pkg>/<subpath>`
- * rolls up as `node_modules/<pkg>/<subpath>`. Every other path is returned unchanged.
+ * hash (see `rollUpEntryHashes`); this drops where a package is installed from the path of a
+ * package with exactly one copy in the build, so its files roll up as
+ * `<root>node_modules/<pkg>/<subpath>` (see `packageCopy`). Every other path is unchanged. That
+ * location moves while the bytes stay the same:
  *
- * pnpm names the store directory after the package's version and its resolved peers, and shortens a
- * long name to a hash. A peer changing renames the directory and so every file path under it, while
- * the package's bytes stay identical. A rename of `storybook`'s directory after a bump of its
- * `@types/react` peer would otherwise move every roll-up and recapture every story, though nothing
- * that renders changed.
+ * - pnpm and Bun name a store directory (`.pnpm/<dir>` or `.bun/<dir>`) after the package's
+ *   resolved peers, so a peer bump, such as `@types/react` for `storybook`, renames it.
+ * - Yarn Plug'n'Play names archives after the cache key, which a new `compressionLevel` changes,
+ *   names `__virtual__` and unplugged directories after the package's peers, and may keep a global
+ *   cache under the user's home directory.
+ * - npm and Yarn classic nest an identical copy under whichever parent the install or the bundler
+ *   picks (`node_modules/<parent>/node_modules/<pkg>`), or hoist it.
  *
- * What keeps ignoring the rename safe:
+ * What keeps ignoring the location safe:
  * - The content hash stays in every entry, so a new version of a package, or of a peer that is
  *   bundled, still moves the roll-up through its own files.
- * - A peer that is not bundled (types, test tooling) changes no output byte.
- * - The directory is dropped only when the build holds a single copy of the package. A rename can
- *   also split a package into two copies with identical bytes but separate module state, as when
- *   a story's `@emotion/react` stops seeing the `ThemeProvider` preview renders from the other
- *   copy. Those files keep their real paths, so a copy appearing or disappearing moves the
- *   roll-ups, including when the copies land in different roll-ups. Copies are counted per
- *   package, not per file, because a package split across copies breaks the same way. A copy
- *   installed straight into `node_modules/<pkg>` counts too, so no rewritten path can collide with
- *   a real one.
- * - Bundlers inline no store path into what renders: Vite's output is byte-identical across the
- *   rename. webpack inlines a bare `import.meta.url` as the absolute path, which only matters when
- *   a story renders that string.
+ * - The location is dropped only when the build holds a single copy of the package. Two copies
+ *   with identical bytes have separate module state, as when a story's `@emotion/react` stops
+ *   seeing the `ThemeProvider` preview renders from the other copy. Those files keep their real
+ *   paths, so a copy appearing or disappearing moves the roll-ups. Copies are counted per package,
+ *   not per file, and two `__virtual__` instances of one archive are two copies. A copy already
+ *   at the folded path counts too, so no rewritten path can collide with a real one.
+ * - Bundlers inline no install path into what renders, with one accepted exception: webpack
+ *   inlines a bare `import.meta.url` as the absolute path, so a story that renders that string
+ *   misses a move of the package that holds it.
  *
  * Only roll-up identities use this. Manifest keys (`files`, `storyFiles`, `skippedFiles`) keep the
- * real path, so a story file's identity still follows its location. Other layouts are out of scope:
- * npm and Yarn classic paths never pass through `.pnpm`, and there a moved package is often a real
- * second copy.
+ * real path, so a story file's identity still follows its location.
  *
  * @param filePaths Every on-disk file in the build, keyed by canonical path. Copies are counted
  * across all of them, not per roll-up.
@@ -232,12 +237,10 @@ export function buildRollUpPath(filePaths: Iterable<FilePath>): (filePath: FileP
 
   return (filePath) => {
     const located = packageCopy(filePath);
-    if (!located?.hopLength || copiesByPackage.get(located.packagePath)?.size !== 1) {
+    if (!located || copiesByPackage.get(located.packagePath)?.size !== 1) {
       return filePath;
     }
-    return (
-      filePath.slice(0, located.hopStart) + filePath.slice(located.hopStart + located.hopLength)
-    );
+    return located.folded;
   };
 }
 
