@@ -1,3 +1,5 @@
+import pLimit from 'p-limit';
+
 import { execGitCommand, GitDeps } from '../../../git/execGit';
 import { assertNotOption } from '../../../git/revisions';
 import { isPackageMetadataFile } from '../../utilities';
@@ -50,37 +52,42 @@ const arePackageDependenciesEqual = (
   packageJsonB: Record<string, unknown>
 ) => dependencyFields.every((field) => isEqual(packageJsonA[field], packageJsonB[field]));
 
-// Caches `git show` output for one `findChangedPackageFiles` call, which reads the HEAD version
-// of a manifest once per baseline commit.
-type FileCache = Map<string, string>;
+// Each `git show` is its own process, and a lockfile can be tens of MB, so starting one per file per
+// baseline at once can exhaust memory and push reads past the git timeout.
+const GIT_SHOW_CONCURRENCY = 2;
 
-const readGitFile = async (
-  ctx: GitDeps,
-  fileCache: FileCache,
-  fileName: string,
-  commit = 'HEAD'
-) => {
-  assertNotOption(commit);
-  const key = `${commit}:${fileName}`;
-  if (fileCache.has(key)) return fileCache.get(key);
-  const contents = await execGitCommand(ctx, ['git', 'show', key]);
-  if (contents) fileCache.set(key, contents);
-  return contents;
+// Reads `git show` output once per `findChangedPackageFiles` call, at most `GIT_SHOW_CONCURRENCY`
+// at a time. It caches the pending read, so baselines comparing against the same HEAD manifest
+// share one read instead of each starting their own before the first finishes.
+type GitFileReader = (fileName: string, commit?: string) => Promise<string>;
+
+const createGitFileReader = (ctx: GitDeps): GitFileReader => {
+  const limit = pLimit(GIT_SHOW_CONCURRENCY);
+  const reads = new Map<string, Promise<string>>();
+  return (fileName, commit = 'HEAD') => {
+    assertNotOption(commit);
+    const key = `${commit}:${fileName}`;
+    let read = reads.get(key);
+    if (!read) {
+      read = limit(() => execGitCommand(ctx, ['git', 'show', key]));
+      reads.set(key, read);
+    }
+    return read;
+  };
 };
 
 // Filters a list of manifest files by whether they have dependency-related changes compared to
 // their counterpart from another (baseline) commit.
 const getManifestFilesWithChangedDependencies = async (
-  ctx: GitDeps,
-  fileCache: FileCache,
+  readGitFile: GitFileReader,
   manifestFiles: string[],
   commit: string
 ) => {
   const withChangedDependencies = await Promise.all(
     manifestFiles.map(async (fileName) => {
       try {
-        const base = await readGitFile(ctx, fileCache, fileName, commit);
-        const head = await readGitFile(ctx, fileCache, fileName);
+        const base = await readGitFile(fileName, commit);
+        const head = await readGitFile(fileName);
 
         if (!base || !head) {
           throw new Error('Failed to read git file');
@@ -101,12 +108,12 @@ export const findChangedPackageFiles = async (
   ctx: GitDeps,
   packageMetadataChanges: { changedFiles: string[]; commit: string }[]
 ) => {
-  const fileCache: FileCache = new Map();
+  const readGitFile = createGitFileReader(ctx);
   const changedManifestFiles = await Promise.all(
     packageMetadataChanges.map(({ changedFiles, commit }) => {
       const changedManifestFiles = changedFiles.filter((f) => isPackageMetadataFile(f));
       if (changedManifestFiles.length === 0) return [];
-      return getManifestFilesWithChangedDependencies(ctx, fileCache, changedManifestFiles, commit);
+      return getManifestFilesWithChangedDependencies(readGitFile, changedManifestFiles, commit);
     })
   );
   // Remove duplicate entries (in case multiple ancestor builds changed the same package.json)
