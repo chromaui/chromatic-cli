@@ -1,9 +1,4 @@
 {
-  "bin-src/init.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 4
-    }
-  },
   "node-src/git/execGit.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
@@ -42,11 +37,6 @@
   "node-src/index.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
-    }
-  },
-  "node-src/io/getDNSResolveAgent.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
     }
   },
   "node-src/io/httpClient.ts": {
