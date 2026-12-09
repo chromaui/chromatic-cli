@@ -1,3 +1,42 @@
+# v18.18.1 (Wed Dec 09 2026)
+
+### Release Notes
+
+#### Run at most 2 TurboSnap baseline git diffs at once ([#1856](https://github.com/chromaui/chromatic-cli/pull/1856))
+
+**TurboSnap uses much less memory in repositories with many baseline builds.** TurboSnap used to compare your commit with every baseline build at the same time, which could run large repositories out of CI memory. It now compares two at a time, and in our tests with 40 baseline builds, this step's peak memory dropped by about 90%, from 2.8 GB to 250 MB, while taking slightly longer.
+
+#### Exit 201 with a clear message when the index returns no data ([#1842](https://github.com/chromaui/chromatic-cli/pull/1842))
+
+When Chromatic can't load your project, such as during a service outage, the CLI now exits with code 201 and tells you Chromatic may be having trouble, instead of crashing with an error like "Cannot read properties of null". If your CI retries on exit code 201, it will now retry these failures too.
+
+<!-- This is an auto-generated comment: release notes by coderabbit.ai -->
+<!-- coderabbit-ai-generated:v1 -->
+
+#### Pick the same project token in init and doctor as in a build ([#1841](https://github.com/chromaui/chromatic-cli/pull/1841))
+
+`chromatic init` and `chromatic doctor` now use the same project token a build would: `--project-token` first, then `projectToken` in your Chromatic config file, then `CHROMATIC_PROJECT_TOKEN` from the environment or the `.env` file in the project folder, including the folder given with `--project`. Before, they could pick a different token, so init could save another project's `projectId` to your config file without an error.
+
+If you ran `init` or `doctor` with a `projectToken` in your config file, or with `--project` in a monorepo, rerun `npx chromatic doctor` to check your `projectId`.
+
+<!-- This is an auto-generated comment: release notes by coderabbit.ai -->
+<!-- coderabbit-ai-generated:v1 -->
+
+---
+
+#### 🐛 Bug Fix
+
+- Run at most 2 TurboSnap baseline git diffs at once [#1856](https://github.com/chromaui/chromatic-cli/pull/1856) ([@codykaup](https://github.com/codykaup))
+- Exit 201 with a clear message when the index returns no data [#1842](https://github.com/chromaui/chromatic-cli/pull/1842) ([@codykaup](https://github.com/codykaup))
+- Keep patch-build dependency install failures out of Sentry [#1834](https://github.com/chromaui/chromatic-cli/pull/1834) ([@codykaup](https://github.com/codykaup))
+- Pick the same project token in init and doctor as in a build [#1841](https://github.com/chromaui/chromatic-cli/pull/1841) ([@codykaup](https://github.com/codykaup))
+
+#### Authors: 1
+
+- Cody Kaup ([@codykaup](https://github.com/codykaup))
+
+---
+
 # v18.18.0 (Tue Dec 08 2026)
 
 ### Release Notes
