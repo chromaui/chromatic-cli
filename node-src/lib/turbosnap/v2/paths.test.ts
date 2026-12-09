@@ -293,6 +293,16 @@ describe('foldStatsId', () => {
       expected: './src/lib/PathDerived/styles.module.css',
     },
     {
+      name: 'a match resource whose alias holds a mode word',
+      id: './src/missing sync alias.js!=!./src/annotation.js',
+      expected: './src/annotation.js',
+    },
+    {
+      name: 'a match resource whose request holds a mode word',
+      id: './src/missing-alias.js!=!./src/preview sync annotation.js',
+      expected: './src/preview sync annotation.js',
+    },
+    {
       name: 'a !!-prefixed loader chain',
       id: '!!../../node_modules/raw-loader/dist/cjs.js!./src/a.txt',
       expected: './src/a.txt',
@@ -386,6 +396,14 @@ describe('foldStatsId', () => {
     [
       'an rspack async-weak context name with a query',
       String.raw`./icons|async-weak|/^\.\/.*$/|include: /(?:svg)$?query`,
+    ],
+    [
+      'an rspack lazy context whose include regex holds a literal !=!',
+      String.raw`./src|lazy|/^\.\/.*$/|include: /(?:\.stories|!=!unused)\.tsx$/|chunkName: [request]`,
+    ],
+    [
+      'a webpack lazy context whose custom chunk name holds a literal !=!',
+      String.raw`./src/ lazy ^\.\/.*$ include: (%3F%21.*node_modules)\.stories\.tsx$ chunkName: story!=![request] namespace object`,
     ],
     [
       'an rspack lazy-once context name with a query',

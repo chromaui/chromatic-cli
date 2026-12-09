@@ -68,9 +68,10 @@ describe('readStatsGraph concatenated modules', () => {
   });
 
   // `storybook-builder-rsbuild` 3.3.0/3.3.1 fill `modules` with the record's require-contexts rather
-  // than its concatenated files, and omit the root file. Reading the root from `modules` then yields
-  // a glob, which has no file on disk, so the whole record is promoted to a story importer and every
-  // module that imports it becomes a story file.
+  // than its concatenated files, and omit the root file. Reading the root from `modules` yielded a
+  // glob, which has no file on disk, so while story detection treated any off-disk importer as a
+  // story importer, the whole record was promoted to one and every module it imports became a story
+  // file.
   const contextsInModules: Stats = {
     modules: [
       {
@@ -88,8 +89,8 @@ describe('readStatsGraph concatenated modules', () => {
   };
 
   it('roots a module at its own name when `modules` holds contexts rather than concatenated files', async () => {
-    // The glob has no file on disk, which is what would promote the record to a story importer if
-    // the root were read from `modules`.
+    // The glob has no file on disk, which is what promoted the record to a story importer when the
+    // root was read from `modules`.
     const { input } = createFixture({
       isAbsent: (candidate) => candidate.includes('*.js'),
       fileHashes: {
@@ -208,35 +209,6 @@ describe('readStatsGraph suffix-equivalent story importer identity', () => {
     );
 
     expect(concatenated).toEqual(plain);
-  });
-});
-
-describe('readStatsGraph story detection', () => {
-  it('detects stories imported through a require-context built from a match resource', async () => {
-    // Story detection reads the graph's module keys: the context's node is keyed by the resource
-    // before `!=!`, while its reasons into the story name the whole request.
-    const context = './src/context.js!=!./src/actual.js';
-    const story = '/repo/packages/ui/src/Card.stories.js';
-    const stats: Stats = {
-      modules: [
-        {
-          id: 1,
-          name: context,
-          nameForCondition: '/repo/packages/ui/src/context.js',
-          reasons: [{ moduleName: './storybook-config-entry.js' }],
-        },
-        { id: 2, name: story, reasons: [{ moduleName: context }] },
-      ],
-    };
-    // Only the story is on disk: the context stands for a require-context glob.
-    const { input } = createFixture({
-      fileHashes: { [story]: 'S' },
-      isAbsent: (absolutePath) => absolutePath !== story,
-    });
-
-    const graph = await readGraph(stats, input, skipNothing);
-
-    expect([...graph.storyFiles]).toEqual(['./src/Card.stories.js']);
   });
 });
 
