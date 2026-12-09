@@ -3,7 +3,7 @@ import { ExecaError, parseCommandString } from 'execa';
 import stripAnsi from 'strip-ansi';
 
 import { getRedactedSecrets } from './lib/log';
-import { TaskFailure } from './lib/setExitCode';
+import { isNotOurBug, TaskFailure } from './lib/setExitCode';
 import { scrubSecrets } from './lib/utilities';
 
 /**
@@ -108,9 +108,27 @@ function gitCommandFingerprint(error: unknown): string[] | undefined {
 }
 
 /**
- * Drop failures the user has to fix and commands stopped from outside, such as by a cancelled CI
- * job, remove ANSI escape codes from Sentry ErrorEvents, group failed git commands by subcommand,
- * and redact the logger's secrets.
+ * Whether an event should be dropped because its error isn't ours to fix, so reporting it only
+ * buries our own bugs: a user error, such as a failing Storybook build or a dirty workspace, which
+ * the output already explains; a command a cancelled CI job or Ctrl+C stopped; or an error marked
+ * with `markNotOurBug` where it was thrown, such as a dependency install that failed in the user's
+ * environment, either itself or as the cause of the error that wraps it.
+ *
+ * @param error The captured exception.
+ *
+ * @returns True when the event should not be sent.
+ */
+function shouldDrop(error: unknown) {
+  return (
+    (error instanceof TaskFailure && error.userError) ||
+    stoppedFromOutside(error) ||
+    isNotOurBug(error)
+  );
+}
+
+/**
+ * Drop failures that aren't ours to fix, remove ANSI escape codes from Sentry ErrorEvents, group
+ * failed git commands by subcommand, and redact the logger's secrets.
  *
  * @param event An event containing a captured exception.
  * @param hint The event hint, which holds the original exception.
@@ -118,13 +136,7 @@ function gitCommandFingerprint(error: unknown): string[] | undefined {
  * @returns The modified event, or `null` when it should not be sent.
  */
 function filterErrorEvent(event: Sentry.ErrorEvent, hint: Sentry.EventHint) {
-  // A user error, such as a failing Storybook build or a dirty workspace, is the user's to fix and
-  // already explained in the output, so reporting it only buries our own bugs. So does a command
-  // a cancelled CI job or Ctrl+C stopped.
-  if (
-    (hint.originalException instanceof TaskFailure && hint.originalException.userError) ||
-    stoppedFromOutside(hint.originalException)
-  ) {
+  if (shouldDrop(hint.originalException)) {
     // eslint-disable-next-line unicorn/no-null
     return null;
   }

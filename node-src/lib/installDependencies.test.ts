@@ -1,7 +1,9 @@
 import { getCliCommand as unmockedGetCliCommand } from '@antfu/ni';
+import { ExecaError } from 'execa';
 import { describe, expect, it, vi } from 'vitest';
 
 import { installDependencies } from './installDependencies';
+import { exitCodes, isNotOurBug, TaskFailure } from './setExitCode';
 import { runCommand as unmockedRunCommand } from './shell/shell';
 
 vi.mock('@antfu/ni');
@@ -21,8 +23,8 @@ describe('installDependencies', () => {
     expect(runCommand).toHaveBeenCalledWith('yarn install', { timeout: expect.any(Number) });
   });
 
-  it('fails when the install command fails', async () => {
-    const failure = new Error('yarn install exited with code 1');
+  it('fails when the install command fails, marking only package manager failures', async () => {
+    const failure = Object.assign(new ExecaError(), { message: 'yarn install exited with code 1' });
     getCliCommand.mockResolvedValue('yarn install');
     runCommand.mockRejectedValue(failure);
 
@@ -34,6 +36,22 @@ describe('installDependencies', () => {
     }
 
     expect(err).toBe(failure);
+    expect(isNotOurBug(failure)).toBe(true);
+    const taskFailure = new TaskFailure('Failed to install dependencies', {
+      exitCode: exitCodes.NPM_INSTALL_FAILED,
+      cause: failure,
+    });
+    expect(isNotOurBug(taskFailure)).toBe(true);
+
+    // Our own timeout and execa's buffer limit are ours to look into.
+    for (const ours of [
+      new Error('Command timed out after 600000ms'),
+      Object.assign(new ExecaError(), { isMaxBuffer: true }),
+    ]) {
+      runCommand.mockRejectedValueOnce(ours);
+      await expect(installDependencies()).rejects.toBe(ours);
+      expect(isNotOurBug(ours)).toBe(false);
+    }
   });
 
   it('fails when no install command is detected', async () => {
@@ -47,6 +65,7 @@ describe('installDependencies', () => {
     }
 
     expect(err).toEqual(new Error('Unable to determine the package manager install command'));
+    expect(isNotOurBug(err)).toBe(false);
     expect(runCommand).not.toHaveBeenCalled();
   });
 });

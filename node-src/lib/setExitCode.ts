@@ -60,10 +60,40 @@ export class TaskFailure extends Error {
   readonly exitCode: number;
   readonly userError: boolean;
 
-  constructor(message: string, options: { exitCode: number; userError?: boolean }) {
-    super(message);
+  constructor(
+    message: string,
+    options: { exitCode: number; userError?: boolean; cause?: unknown }
+  ) {
+    super(message, { cause: options.cause });
     this.name = 'TaskFailure';
     this.exitCode = options.exitCode;
     this.userError = options.userError ?? false;
   }
+}
+
+const notOurBugs = new WeakSet<object>();
+
+/**
+ * Mark an error as one we can't fix, such as a package manager that failed in the user's
+ * environment, so Sentry drops it. Mark it where it is thrown, as in `throw markNotOurBug(err)`.
+ *
+ * @param error The error to mark.
+ *
+ * @returns The same error.
+ */
+export function markNotOurBug<T extends object>(error: T): T {
+  notOurBugs.add(error);
+  return error;
+}
+
+/**
+ * Whether an error, or any error in its `cause` chain, was marked with `markNotOurBug`, such as a
+ * `TaskFailure` whose cause is a failed install.
+ *
+ * @param error The error to check.
+ *
+ * @returns True when the error or one of its causes is marked.
+ */
+export function isNotOurBug(error: unknown): boolean {
+  return error instanceof Error && (notOurBugs.has(error) || isNotOurBug(error.cause));
 }

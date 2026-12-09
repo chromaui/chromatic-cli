@@ -73,6 +73,7 @@ export const runPrepareWorkspace: TaskFunction<
     await runRestoreWorkspace(deps); // checkout already happened; don't strand the user
     throw new TaskFailure('Failed to install dependencies', {
       exitCode: exitCodes.NPM_INSTALL_FAILED,
+      cause: err,
     });
   }
 
