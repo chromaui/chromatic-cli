@@ -39,10 +39,12 @@ export const STORYBOOK_VERSION_KEY = 'storybookVersion';
  * build, which has no config directory, stores the roll-up of no files; see `ManifestInput.e2ePackage`.
  *
  * `package.json` and lockfiles deliberately have no key here, even though they are also not modules.
- * v1 diffed them only to derive changed package *names*; v2 content-hashes the installed files that
- * are in the graph, which covers a dependency change more precisely, except for files the stats
- * leave out, such as assets Vite builds reference from CSS with `url()`. Hashing manifest bytes on
- * top would recapture everything on lockfile churn that v1 correctly captures nothing for.
+ * v1 diffed them only to derive changed package *names*; v2 content-hashes the installed packages
+ * the graph reaches, which covers a dependency change more precisely: a story roll-up hashes the
+ * package's files in the graph, and `preview` and `storybookGlobals` hash every file the package
+ * ships, its own `package.json` included. Story roll-ups still miss files the stats leave out, such
+ * as assets Vite builds reference from CSS with `url()`. Hashing the project's manifests on top
+ * would recapture everything on lockfile churn that v1 correctly captures nothing for.
  */
 export const STORYBOOK_CONFIG_KEY = 'storybookConfigFiles';
 

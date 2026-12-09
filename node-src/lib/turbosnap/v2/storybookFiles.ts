@@ -4,9 +4,11 @@ import {
   FileHash,
   FilePath,
   hasContentHash,
-  rollUpFileHashes,
+  rollUpEntryHashes,
+  SKIPPED_HASH,
   TurboSnapFile,
 } from './graph';
+import { installedPackageRoot } from './packageIdentity';
 import {
   STORYBOOK_GLOBALS_KEY,
   STORYBOOK_PREVIEW_KEY,
@@ -74,11 +76,13 @@ export interface FileAttribution {
  * severed; see `StatsGraph.untracedSubtrees`.
  * @param h64ToString The hash function.
  * @param rollUpPath The path each file is rolled up under; see `buildRollUpPath`.
+ * @param hashPackages Hashes the installed packages at the given roots; see `hashInstalledPackages`.
+ * A root it returns no hash for rolls up file by file.
  *
  * @returns The rolled-up hash per Storybook config file, and the `FileAttribution` recording
  * which of the three hashing homes each real file landed in.
  */
-export function collectStorybookFiles(
+export async function collectStorybookFiles(
   files: Map<FilePath, TurboSnapFile>,
   hashes: Map<FilePath, FileHash>,
   storyFiles: Set<FilePath>,
@@ -86,8 +90,12 @@ export function collectStorybookFiles(
   globalRoots: Set<FilePath>,
   untracedSubtrees: Set<FilePath>,
   h64ToString: (input: string) => string,
-  rollUpPath: (filePath: FilePath) => FilePath
-): { storybookConfigHashes: Map<StorybookFileKey, FileHash>; attribution: FileAttribution } {
+  rollUpPath: (filePath: FilePath) => FilePath,
+  hashPackages: (roots: Set<FilePath>) => Promise<Map<FilePath, FileHash>>
+): Promise<{
+  storybookConfigHashes: Map<StorybookFileKey, FileHash>;
+  attribution: FileAttribution;
+}> {
   // Every preview config subtree, unioned into one `preview` roll-up rather than one entry per path,
   // so the map stays a homogeneous set of category roll-ups (preview, globals, config, static). The
   // shared accumulator is safe because every preview feeds the same hash, so there is no cross-preview
@@ -95,8 +103,8 @@ export function collectStorybookFiles(
   const storybookConfigHashes = new Map<StorybookFileKey, FileHash>();
   // A skipped preview still roots the subtree: an untracked preview keeps its edges, so the tracked
   // files it imports roll up here rather than falling through to globals. The roll-up leaves the
-  // skipped file itself out (see `rollUpFileHashes`), and like the globals entry it is omitted when
-  // nothing hashed is left, as when the preview is untraced and so has no edges to follow.
+  // skipped file itself out (see `rollUpStorybookWideFiles`), and like the globals entry it is omitted
+  // when nothing hashed is left, as when the preview is untraced and so has no edges to follow.
   // The preview is found by path because the config-entry import edge is spelled three incompatible
   // ways across builders (vite has no such edge at all, leaving preview a detached root).
   const previewSubtree = new Set<FilePath>();
@@ -105,12 +113,6 @@ export function collectStorybookFiles(
     collectTransitiveDependencies(files, filePath, previewSubtree);
   }
   const previewFiles = contentHashed(hashes, previewSubtree);
-  if (previewFiles.size > 0) {
-    storybookConfigHashes.set(
-      STORYBOOK_PREVIEW_KEY,
-      rollUpFileHashes(hashes, previewSubtree, h64ToString, rollUpPath)
-    );
-  }
 
   const storyReachable = new Set<FilePath>();
   for (const storyFile of storyFiles) {
@@ -134,16 +136,24 @@ export function collectStorybookFiles(
       (filePath) => hasContentHash(hashes, filePath) && !previewSubtree.has(filePath)
     )
   );
+  const packageRoots = new Set(
+    [...previewFiles, ...globals].flatMap((filePath) => installedPackageRoot(filePath) ?? [])
+  );
+  const packageHashes = await hashPackages(packageRoots);
+  const rollUp = (filePaths: Set<FilePath>) =>
+    rollUpStorybookWideFiles(hashes, filePaths, packageHashes, h64ToString, rollUpPath);
+  if (previewFiles.size > 0) {
+    storybookConfigHashes.set(STORYBOOK_PREVIEW_KEY, rollUp(previewSubtree));
+  }
   if (globals.size > 0) {
-    storybookConfigHashes.set(
-      STORYBOOK_GLOBALS_KEY,
-      rollUpFileHashes(hashes, globals, h64ToString, rollUpPath)
-    );
+    storybookConfigHashes.set(STORYBOOK_GLOBALS_KEY, rollUp(globals));
   }
 
   // Report only content-hashed files, matching how the globals set is defined, so the three sets cover
-  // exactly the files that feed a hash. The walks pass through synthetic nodes (globs, externals,
-  // virtual modules) and skipped files, which feed none. A file can be in more than one home.
+  // exactly the graph files that feed a hash. The walks pass through synthetic nodes (globs,
+  // externals, virtual modules) and skipped files, which feed none. A file can be in more than one
+  // home. An installed package in `preview` or `storybookGlobals` also feeds the hash through files
+  // of it outside the graph, which no set lists; see `rollUpStorybookWideFiles`.
   const attribution: FileAttribution = {
     storyReachable: contentHashed(hashes, storyReachable),
     previewSubtree: previewFiles,
@@ -151,6 +161,49 @@ export function collectStorybookFiles(
   };
 
   return { storybookConfigHashes, attribution };
+}
+
+/**
+ * Rolls a Storybook-wide set up into one hash, naming each installed package by its identity
+ * instead of by the files of it the set holds. Which of a library's files the bundle keeps depends on
+ * what the stories use: a preview that imports a library's barrel reaches every member a story also
+ * imports, and rspack drops a member nobody uses from the stats. Naming the package by everything it
+ * ships keeps a story that starts or stops using part of it from moving every story, while an
+ * upgrade or patch of the package still moves the roll-up. Every other file rolls up by path and
+ * content hash, and a skipped file is left out; see `rollUpFileHashes`.
+ *
+ * @param hashes The hash of every on-disk file, keyed by canonical path, or `SKIPPED_HASH` for a file v2 skipped.
+ * @param filePaths The files to roll up.
+ * @param packageHashes The hash of each installed package, keyed by its canonical root; see
+ * `hashInstalledPackages`.
+ * @param h64ToString The hash function.
+ * @param rollUpPath The path each file is rolled up under; see `buildRollUpPath`.
+ *
+ * @returns The rolled-up hash.
+ */
+function rollUpStorybookWideFiles(
+  hashes: Map<FilePath, FileHash>,
+  filePaths: Set<FilePath>,
+  packageHashes: Map<FilePath, FileHash>,
+  h64ToString: (input: string) => string,
+  rollUpPath: (filePath: FilePath) => FilePath
+): FileHash {
+  const entries = new Map<FilePath, FileHash>();
+  for (const filePath of filePaths) {
+    const hash = hashes.get(filePath) ?? '';
+    if (hash === SKIPPED_HASH) continue;
+    const root = installedPackageRoot(filePath);
+    const packageHash = root === undefined ? undefined : packageHashes.get(root);
+    const rolledUpPath = rollUpPath(filePath);
+    if (packageHash === undefined) {
+      entries.set(rolledUpPath, hash);
+    } else {
+      // The folded path keeps `node_modules/<pkg>/`, so cutting it names the package the way
+      // `buildRollUpPath` names its files, with any store directory it drops dropped here too.
+      entries.set(installedPackageRoot(rolledUpPath) ?? rolledUpPath, packageHash);
+    }
+  }
+  return rollUpEntryHashes(entries, h64ToString);
 }
 
 /**
