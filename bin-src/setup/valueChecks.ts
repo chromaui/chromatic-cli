@@ -134,8 +134,8 @@ function vitestPluginNote(input: DoctorInput) {
     : '';
 }
 
-// externals, untraced and traceChanged need onlyChanged, so a fix that turns it off would break
-// the options.
+// traceChanged needs onlyChanged, so a fix that turns it off would break it. A project that sets
+// externals or untraced tunes TurboSnap, so don't offer to turn it off there either.
 // As getOptions does: an empty list counts as set.
 const needsOnlyChanged = ({ options }: DoctorInput) =>
   !!(options.externals || options.untraced || options.traceChanged);

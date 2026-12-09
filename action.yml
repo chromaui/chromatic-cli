@@ -42,7 +42,7 @@ inputs:
     description: 'Positive exit of action even when there are changes: boolean or branchname'
     required: false
   externals:
-    description: 'Disable TurboSnap when any of these files have changed since the baseline build'
+    description: 'Disable TurboSnap when any of these files have changed since the baseline build. Pass the same globs on every build, with or without onlyChanged.'
     required: false
   fileHashing:
     description: 'Whether to apply file hashing to skip uploading unchanged files (default: true)'
@@ -111,7 +111,7 @@ inputs:
     description: 'Print dependency trace for changed files to potentially affected story files; set to "expanded" to list individual modules'
     required: false
   untraced:
-    description: 'Disregard these files and their dependencies when tracing dependent stories for TurboSnap'
+    description: 'Disregard these files and their dependencies when tracing dependent stories for TurboSnap. Pass the same globs on every build, with or without onlyChanged.'
     required: false
   uploadMetadata:
     description: 'Upload Chromatic metadata files as part of the published Storybook. Defaults to enabled when TurboSnap is requested.'

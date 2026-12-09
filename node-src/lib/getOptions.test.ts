@@ -176,6 +176,16 @@ describe('getOptions', () => {
     expect(getOptions(getContext(flags))).toMatchObject({ externals: ['foo', 'bar'] });
   });
 
+  // A build without --only-changed still uploads TurboSnap 2.0 hashes, which must use the same
+  // globs as the --only-changed builds that compare against it.
+  it.each([
+    ['--untraced', 'untraced'],
+    ['--externals', 'externals'],
+  ])('accepts %s without --only-changed', async (flag, key) => {
+    const options = getOptions(getContext([flag, 'src/generated/**']));
+    expect(options).toMatchObject({ onlyChanged: undefined, [key]: ['src/generated/**'] });
+  });
+
   it('allows you to set options with configuration', async () => {
     expect(
       getOptions({ ...getContext([]), configuration: { projectToken: 'config-token' } })
