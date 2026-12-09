@@ -1,6 +1,8 @@
 import retry from 'async-retry';
 
 import { InitialContext } from '..';
+import { exitCodes, markNotOurBug, TaskFailure } from '../lib/setExitCode';
+import indexUnavailable from '../ui/messages/errors/indexUnavailable';
 import HTTPClient, { HTTPClientOptions } from './httpClient';
 
 const RETRYABLE_ERROR_CODE = 'RETRYABLE_ERROR_CODE';
@@ -14,6 +16,21 @@ export interface GraphQLError {
   };
   /** Every error in the response, which `runQuery` attaches to the first one it throws. */
   errors?: GraphQLError[];
+}
+
+/**
+ * Thrown when the index answers without errors but returns no data, empty data, or no app. The
+ * index does that when it can't load the project, such as during an outage, and also when it
+ * rejects the machine's IP address: it treats the request as anonymous and resolves `app` to null
+ * instead of reporting an error.
+ */
+class IndexUnavailableError extends TaskFailure {
+  constructor() {
+    super(indexUnavailable(), { exitCode: exitCodes.FETCH_ERROR });
+    this.name = 'IndexUnavailableError';
+    // An outage is monitored on the index side, so Sentry drops it, also when another error wraps it.
+    markNotOurBug(this);
+  }
 }
 
 /**
@@ -55,7 +72,13 @@ export default class GraphQLClient {
           .then((result) => result.json() as any)
           .catch(bail);
 
-        if (!errors) return data;
+        if (!errors) {
+          // The CLI's operations always select fields, so empty data has nothing for the caller
+          if (!data || Object.keys(data).length === 0 || data.app === null) {
+            return bail(new IndexUnavailableError());
+          }
+          return data;
+        }
         if (!Array.isArray(errors)) return bail(errors);
 
         // GraphQL typically returns a list of errors

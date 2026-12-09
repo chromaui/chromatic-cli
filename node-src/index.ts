@@ -31,7 +31,7 @@ import LoggingRenderer from './lib/loggingRenderer';
 import matchesBranch from './lib/matchesBranch';
 import NonTTYRenderer from './lib/nonTTYRenderer';
 import parseArguments from './lib/parseArguments';
-import { exitCodes, setExitCode } from './lib/setExitCode';
+import { exitCodes, setExitCode, TaskFailure } from './lib/setExitCode';
 import { uploadMetadataFiles } from './lib/uploadMetadataFiles';
 import { getSecrets, rewriteErrorMessage } from './lib/utilities';
 import {
@@ -407,9 +407,10 @@ async function runBuild(ctx: Context) {
       }
     }
   } catch (error) {
-    // Set the fallback before formatting, so the debug block shows the code the process exits with
+    // Set the fallback before formatting, so the debug block shows the code the process exits with.
+    // A TaskFailure thrown outside `runTask`, such as by the report step, brings its own exit code.
     if (!ctx.exitCode) {
-      setExitCode(ctx, exitCodes.UNKNOWN_ERROR);
+      setExitCode(ctx, error instanceof TaskFailure ? error.exitCode : exitCodes.UNKNOWN_ERROR);
     }
     const formattedError = fatalError(ctx, error);
 

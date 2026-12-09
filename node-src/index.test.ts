@@ -550,6 +550,8 @@ it('reports each distinct GraphQL error when the index returns several', async (
 });
 
 const forbidden = { ok: false, status: 403, statusText: 'Forbidden', text: async () => '' };
+// What the index returns when it can't load the project during an outage
+const noApp = { ok: true, json: async () => ({ data: { app: null } }) };
 
 /**
  * Fail one index request, then run the CLI to completion past the HTTP client's retry backoff.
@@ -557,13 +559,15 @@ const forbidden = { ok: false, status: 403, statusText: 'Forbidden', text: async
  * @param query The GraphQL operation to fail.
  * @param response The response to return for it, or undefined to throw an unclassified error.
  * @param abortController A controller passed as the abort signal, aborted when the request fails.
+ * @param flags More CLI flags to run with.
  *
  * @returns The context after the run.
  */
 async function runWithFailingRequest(
   query: string,
-  response?: typeof forbidden,
-  abortController?: AbortController
+  response?: typeof forbidden | { ok: boolean; json: () => Promise<unknown> },
+  abortController?: AbortController,
+  flags: string[] = []
 ) {
   const defaultFetch = fetch.getMockImplementation();
   if (!defaultFetch) throw new Error('node-fetch is not mocked');
@@ -577,7 +581,7 @@ async function runWithFailingRequest(
     fetch.mockImplementation(defaultFetch);
   });
 
-  const ctx = getContext(['--project-token=asdf1234', '--junit-report']);
+  const ctx = getContext(['--project-token=asdf1234', '--junit-report', ...flags]);
   ctx.extraOptions = { experimental_abortSignal: abortController?.signal };
   const run = { settled: false };
   const running = runAll(ctx).finally(() => (run.settled = true));
@@ -615,6 +619,31 @@ it('shows the HTTP status when the index fails with one', async () => {
   const ctx = await runWithFailingRequest('AnnounceBuildMutation', forbidden);
 
   expect(ctx.testLogger.errors[0]).toContain('Status: 403 Forbidden');
+});
+
+it.each([
+  { body: 'no data', data: null },
+  { body: 'empty data', data: {} },
+  { body: 'no app', data: { app: null } },
+])(
+  'exits 201 and says Chromatic may be having trouble when the index returns $body',
+  async ({ data }) => {
+    const ctx = await runWithFailingRequest('LastBuildQuery', {
+      ...noApp,
+      json: async () => ({ data }),
+    });
+
+    expect(ctx.exitCode).toBe(201); // FETCH_ERROR
+    expect(ctx.testLogger.errors[0]).toContain('Chromatic may be having trouble');
+  }
+);
+
+it('exits 201 when the index returns no app for a passed build report', async () => {
+  const ctx = await runWithFailingRequest('ReportQuery', noApp, undefined, [
+    '--exit-zero-on-changes',
+  ]);
+
+  expect(ctx.exitCode).toBe(201); // FETCH_ERROR
 });
 
 it('keeps the build result when a later index request fails with an HTTP error status', async () => {

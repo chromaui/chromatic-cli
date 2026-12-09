@@ -8,6 +8,7 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import GraphQLClient from './io/graphqlClient';
 import { installDependencies } from './lib/installDependencies';
 import * as log from './lib/log';
 import { exitCodes, TaskFailure } from './lib/setExitCode';
@@ -140,6 +141,22 @@ describe('filterErrorEvent', () => {
       expect(filterErrorEvent(event, { originalException: installError })).toBeNull();
       expect(filterErrorEvent(event, { originalException: taskFailure })).toBeNull();
     }
+  });
+
+  it('drops index outages, also as the cause of another error', async () => {
+    const event = { exception: { values: [{ value: 'No data' }] } } as Sentry.ErrorEvent;
+    // The index answers { app: null } with no errors when it can't load the project.
+    const client = new GraphQLClient(
+      { env: {}, log: log.createLogger() } as any,
+      'http://index',
+      {}
+    );
+    client.client.fetch = async () => ({ json: async () => ({ data: { app: null } }) }) as any;
+    const outage = await client.runQuery('query { app { id } }', {}).catch((error) => error);
+    const wrapped = new Error('Lookup failed', { cause: outage });
+
+    expect(filterErrorEvent(event, { originalException: outage })).toBeNull();
+    expect(filterErrorEvent(event, { originalException: wrapped })).toBeNull();
   });
 
   it('groups a git command killed by a signal with one whose shell exited 137', async () => {
