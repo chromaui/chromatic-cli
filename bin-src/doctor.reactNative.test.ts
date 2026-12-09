@@ -422,6 +422,43 @@ describe("doctor follows the project's own setting when the token tells it", () 
     }
   });
 
+  it("doesn't take a React Native token from the root's .env for a web package", async () => {
+    write('.env', 'CHROMATIC_PROJECT_TOKEN=chpt_rn_root\n');
+    write('package.json', { name: 'root', private: true });
+    write(
+      'packages/ui/.storybook/main.ts',
+      "export default { framework: '@storybook/react-vite' }\n"
+    );
+    write('packages/ui/package.json', {
+      name: 'ui',
+      scripts: { 'build-storybook': 'storybook build' },
+      devDependencies: { storybook: '^9.1.0', chromatic: '^18' },
+    });
+    write('packages/ui/chromatic.config.json', { onlyChanged: true });
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: root });
+    execFileSync('git', ['add', '-A'], { cwd: root });
+    execFileSync('git', ['-c', 'user.email=a@b', '-c', 'user.name=x', 'commit', '-qm', 'init'], {
+      cwd: root,
+    });
+    process.chdir(root);
+    // The CLI doesn't load the token from the root's .env for doctor, so only that file has it.
+    vi.stubEnv('CHROMATIC_PROJECT_TOKEN', undefined);
+    const index = await startFakeIndex(
+      { chpt_rn_root: '6af754c5146235893e94bea3' },
+      { isReactNativeApp: true }
+    );
+    vi.stubEnv('CHROMATIC_INDEX_URL', index.url);
+    try {
+      await main(['--project', 'packages/ui', '--skip-update-check', '--fix', '--yes']);
+      const config = JSON.parse(
+        readFileSync(path.join(root, 'packages/ui/chromatic.config.json'), 'utf8')
+      );
+      expect(config).toEqual({ onlyChanged: true });
+    } finally {
+      await index.close();
+    }
+  });
+
   it("doesn't warn for a web build in a React Native package linked to a web project", async () => {
     reactNativeApp({ config: { buildCommand: 'nx run web:build-storybook', outputDir: 'dist' } });
     const index = await withIndex('chpt_web_command', undefined);
