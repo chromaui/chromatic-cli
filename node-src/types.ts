@@ -735,6 +735,12 @@ export interface HashBasedTurboSnap {
   bailed: boolean;
   /** Why it bailed, such as `NO_ANCESTORS`. Only set when `bailed` is. */
   bailReason?: string;
+  /**
+   * Set by the CLI, not the Index: the installed `@storybook/builder-vite` version when it leaves
+   * Vite's virtual modules out of the stats and TurboSnap 2.0 bailed because the Storybook
+   * configuration differs from every ancestor build. Upgrading Storybook stops those bails.
+   */
+  outdatedViteBuilder?: string;
 }
 
 /**
