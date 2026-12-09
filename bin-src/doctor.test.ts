@@ -20,7 +20,7 @@ import { startFakeIndex } from './setup/chromaticIndex.fake';
 
 vi.mock('@clack/prompts', async (importOriginal) => {
   const original = await importOriginal<typeof import('@clack/prompts')>();
-  return { ...original, note: vi.fn(original.note) };
+  return { ...original, note: vi.fn(original.note), confirm: vi.fn(original.confirm) };
 });
 
 // The registry, as doctor's update check reads it: releases a year old, past any release-age gate.
@@ -463,6 +463,35 @@ describe('doctor at a monorepo root', () => {
     } finally {
       for (const restore of tty) restore();
     }
+  });
+
+  it('asks no question with --debug, even in a terminal where it would offer to build Storybook', async () => {
+    writePackage('ui', false);
+    const ui = path.join(root, 'packages', 'ui');
+    writeFileSync(path.join(ui, 'chromatic.config.json'), '{"onlyChanged":true}\n');
+    // A Storybook doctor could build, so only --debug stops the question.
+    const storybook = path.join(ui, 'node_modules', 'storybook');
+    mkdirSync(storybook, { recursive: true });
+    writeFileSync(
+      path.join(storybook, 'package.json'),
+      JSON.stringify({ name: 'storybook', version: '9.1.0', bin: { storybook: './index.cjs' } })
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CI', '');
+    vi.mocked(clack.confirm).mockClear();
+    const tty = [process.stdin, process.stdout].map((stream) => {
+      const before = stream.isTTY;
+      stream.isTTY = true;
+      return () => (stream.isTTY = before);
+    });
+
+    try {
+      await main(['--project', 'packages/ui', '--debug', '--skip-update-check']);
+    } finally {
+      for (const restore of tty) restore();
+    }
+    expect(clack.confirm).not.toHaveBeenCalled();
   });
 
   it('shows fixes by file name only with --ci, even in a terminal', async () => {

@@ -114,12 +114,14 @@ export async function main(argv: string[]) {
   const { flags, mainFlags } = parseDoctorArguments(argv);
 
   const cwd = process.cwd();
-  // Prompts only when someone can answer them; in CI a prompt would hold the job forever.
+  // Prompts only when someone can answer them; in CI a prompt would hold the job forever. As in a
+  // build, --debug implies --no-interactive.
   const interactive =
     !!process.stdin.isTTY &&
     !!process.stdout.isTTY &&
     !process.env.CI &&
     !mainFlags.ci &&
+    !mainFlags.debug &&
     mainFlags.interactive !== false;
 
   // Same frame title as the main command, with what this command does on the line below.
