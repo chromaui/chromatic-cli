@@ -1,4 +1,6 @@
+import debug from 'debug';
 import { createWriteStream, rmSync } from 'fs';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 import { afterEach, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 
 import { createLogger } from './log';
@@ -211,6 +213,44 @@ describe('log file', () => {
 
     expect(writes.join('')).toContain("No app with code '<redacted>' found");
     expect(writes.join('')).not.toContain('secret-token');
+  });
+
+  // However debug prints the URL (escaped, percent-encoded, or as given), the password never shows.
+  it.each([
+    'http://user:fake-pw@127.0.0.1:8080',
+    'http://user:fake@pw@127.0.0.1:8080',
+    'user:fake\'pw"x@127.0.0.1:8080/`',
+    'user:fake\npw@127.0.0.1:8080',
+    String.raw`user:fake\pw@127.0.0.1:8080`,
+  ])("keeps the proxy password in %j out of https-proxy-agent's DEBUG output", (proxy) => {
+    process.env.LOG_LEVEL = 'debug';
+    const writes = captureFileWrites();
+    const logger = createLogger();
+    logger.setLogFile('chromatic.log');
+    debug.enable('https-proxy-agent');
+    try {
+      new HttpsProxyAgent(proxy);
+    } finally {
+      debug.disable();
+    }
+
+    for (const output of [JSON.stringify(consoleDebug.mock.calls), writes.join('')]) {
+      expect(output).toContain('Creating new HttpsProxyAgent instance: <redacted>');
+      expect(output).not.toMatch(/fake/);
+    }
+  });
+
+  it("keeps dependencies' other DEBUG output as it is", () => {
+    process.env.LOG_LEVEL = 'debug';
+    const writes = captureFileWrites();
+    const logger = createLogger();
+    logger.setLogFile('chromatic.log');
+
+    debug.log('Creating `net.Socket`: %o', { host: 'proxy.example', port: 8080 });
+
+    for (const output of [JSON.stringify(consoleDebug.mock.calls), writes.join('')]) {
+      expect(output).toContain("Creating `net.Socket`: { host: 'proxy.example', port: 8080 }");
+    }
   });
 
   it('does not write to the file when DISABLE_LOGGING is set', () => {
