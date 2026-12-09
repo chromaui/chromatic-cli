@@ -10,6 +10,7 @@ import { relativeTo } from '../getStorybookProjectRoot';
 import { matchesFile } from '../utilities';
 import { getE2EPackage } from './e2ePackage';
 import { isHashCollectionDisabled } from './isHashCollectionDisabled';
+import { withOutdatedViteBuilder } from './outdatedViteBuilder';
 import { isTurboSnapV1Enabled, shouldTraceWithV1 } from './shouldTraceWithV1';
 import { storybookConfigFileKind } from './storybookConfigFiles';
 import {
@@ -258,7 +259,8 @@ async function runTurboSnapV2(
         externals: ctx.options.externals ?? [],
         projectFiles,
       });
-      return result.status === 'fallback' ? result.hashBased : undefined;
+      const hashBased = result.status === 'fallback' ? result.hashBased : undefined;
+      return withOutdatedViteBuilder(ctx, stats, hashBased);
     });
   } catch (error) {
     // An error that escaped v2's own handling is the same kind of failure, so it takes the same

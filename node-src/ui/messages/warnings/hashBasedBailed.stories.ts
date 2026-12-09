@@ -14,3 +14,12 @@ export const HashBasedBailedNoAncestorConfigurationMatch = () =>
   hashBasedBailed({
     hashBasedTurboSnap: { bailed: true, bailReason: 'NO_ANCESTOR_CONFIGURATION_MATCH' },
   });
+
+export const HashBasedBailedOutdatedViteBuilder = () =>
+  hashBasedBailed({
+    hashBasedTurboSnap: {
+      bailed: true,
+      bailReason: 'NO_ANCESTOR_CONFIGURATION_MATCH',
+      outdatedViteBuilder: '10.6.7',
+    },
+  });
