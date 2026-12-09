@@ -1,5 +1,6 @@
 import path from 'path';
 
+import { mapLimit } from '../lib/mapLimit';
 import { TaskFailure } from '../lib/setExitCode';
 import { uploadBuild, UploadBuildContext, UploadBuildResult } from '../lib/upload';
 import { throttle } from '../lib/utilities';
@@ -84,7 +85,9 @@ const uploadAndWaitForSentinels = async (
     })
   );
 
-  await Promise.all(Object.values(sentinels).map((sentinel) => waitForSentinel(deps, sentinel)));
+  // A files-copied sentinel per upload batch, plus one per zip, each polled once a second until it
+  // reads OK. 10 matches how many files uploadFiles sends to S3 at once.
+  await mapLimit(Object.values(sentinels), 10, (sentinel) => waitForSentinel(deps, sentinel));
 
   return result;
 };

@@ -94,6 +94,11 @@
       "count": 1
     }
   },
+  "node-src/lib/turbosnap/v1/findChangedPackageFiles.ts": {
+    "local/no-unbounded-fan-out": {
+      "count": 2
+    }
+  },
   "node-src/lib/turbosnap/v1/getDependentStoryFiles.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 6
@@ -162,6 +167,9 @@
   "node-src/tasks/gitInfo.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 3
+    },
+    "local/no-unbounded-fan-out": {
+      "count": 1
     }
   },
   "node-src/tasks/report.ts": {

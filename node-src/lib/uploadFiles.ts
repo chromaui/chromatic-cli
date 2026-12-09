@@ -25,13 +25,13 @@ export async function uploadFiles(
   let totalProgress = 0;
 
   await Promise.all(
-    targets.map(({ contentLength, filePath, formAction, formFields, localPath }) => {
-      let fileProgress = 0; // The bytes uploaded for this particular file
+    targets.map(({ contentLength, filePath, formAction, formFields, localPath }) =>
+      limitConcurrency(() => {
+        let fileProgress = 0; // The bytes uploaded for this particular file
 
-      ctx.log.debug(`Uploading ${filePath} (${filesize(contentLength)}) to ${formAction}`);
+        ctx.log.debug(`Uploading ${filePath} (${filesize(contentLength)}) to ${formAction}`);
 
-      return limitConcurrency(() =>
-        retry(
+        return retry(
           async (bail) => {
             if (signal?.aborted) {
               return bail(signal.reason || new Error('Aborted'));
@@ -71,8 +71,8 @@ export async function uploadFiles(
               onProgress?.(totalProgress);
             },
           }
-        )
-      );
-    })
+        );
+      })
+    )
   );
 }

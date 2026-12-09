@@ -9,6 +9,8 @@ import unicorn from 'eslint-plugin-unicorn';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+import noUnboundedFanOut from './eslint/noUnboundedFanOut.mjs';
+
 export default [
   { languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   {
@@ -60,9 +62,20 @@ export default [
     files: ['**/*.js', '**/*.ts', '**/*.jsx', '**/*.tsx'],
     rules: {
       '@eslint-community/eslint-comments/disable-enable-pair': ['error', { allowWholeFile: true }],
-      // Split a source file that hits max-lines instead of disabling the rule.
-      '@eslint-community/eslint-comments/no-restricted-disable': ['error', 'max-lines'],
+      // Split a source file that hits max-lines instead of disabling the rule, and pick a limit
+      // instead of disabling local/no-unbounded-fan-out.
+      '@eslint-community/eslint-comments/no-restricted-disable': [
+        'error',
+        'max-lines',
+        'local/no-unbounded-fan-out',
+      ],
     },
+  },
+  // Promise.all over .map starts every call at once; see eslint/noUnboundedFanOut.mjs.
+  {
+    ignores: ['**/*.test.*'],
+    plugins: { local: { rules: { 'no-unbounded-fan-out': noUnboundedFanOut } } },
+    rules: { 'local/no-unbounded-fan-out': 'error' },
   },
   // These files were already past 500 lines. They may not grow past 1000; split them before then.
   {

@@ -1,5 +1,6 @@
 import gql from 'fake-tag';
 
+import { mapLimit } from '../lib/mapLimit';
 import { isNetworkError, NetworkError, ReplacementFailedError } from '../lib/turbosnap/v1/errors';
 import { Deps } from '../types';
 import { GitDeps } from './execGit';
@@ -74,12 +75,12 @@ export async function findAncestorBuildWithCommit(
       throw new ReplacementFailedError({ cause: error });
     }
 
-    const results = await Promise.all(
-      app.build.ancestorBuilds.map(async (build) => {
-        const exists = await commitExists(deps, build.commit);
-        return [build, exists] as const;
-      })
-    );
+    // A git process per ancestor build in the page (10 by default), for each baseline that needs a
+    // replacement.
+    const results = await mapLimit(app.build.ancestorBuilds, 4, async (build) => {
+      const exists = await commitExists(deps, build.commit);
+      return [build, exists] as const;
+    });
     const result = results.find(
       ([build, exists]) => !(build.isLocalBuild && build.uncommittedHash) && exists
     );

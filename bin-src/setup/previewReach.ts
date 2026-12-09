@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
 import { createLogger } from '../../node-src/lib/log';
+import { mapLimit } from '../../node-src/lib/mapLimit';
 import { buildManifest } from '../../node-src/lib/turbosnap/v2/manifest';
 import { isInstalledPackagePath, isSyntheticFile } from '../../node-src/lib/turbosnap/v2/paths';
 import { realProjectFiles } from '../../node-src/lib/turbosnap/v2/projectFiles';
@@ -366,17 +367,16 @@ export async function previewReachChecks(
       PREVIEW_FILE.test(path.posix.basename(file))
   );
   return [
-    ...(await Promise.all(
-      previews.map((preview) =>
-        previewCheck(
-          { ...input, gitRoot },
-          manifest.files,
-          preview,
-          (key) => relativeOrDot(input.cwd, path.isAbsolute(key) ? key : absolute(key)),
-          (key) => relativeOrDot(gitRoot, absolute(key)),
-          shown,
-          new Set(manifest.skippedFiles.keys())
-        )
+    // Each check runs git for the file's history. A config directory usually has one preview file.
+    ...(await mapLimit(previews, 4, (preview) =>
+      previewCheck(
+        { ...input, gitRoot },
+        manifest.files,
+        preview,
+        (key) => relativeOrDot(input.cwd, path.isAbsolute(key) ? key : absolute(key)),
+        (key) => relativeOrDot(gitRoot, absolute(key)),
+        shown,
+        new Set(manifest.skippedFiles.keys())
       )
     )),
     ...(await unseenFileChecks(

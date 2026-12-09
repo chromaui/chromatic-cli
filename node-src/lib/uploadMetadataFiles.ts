@@ -13,6 +13,7 @@ import {
   MAIN_CONFIG_PATTERN,
   PREVIEW_CONFIG_PATTERN,
 } from './getStorybookMetadata';
+import { mapLimit } from './mapLimit';
 import { getManifestPath } from './turbosnap/v2/manifest';
 import { uploadMetadata } from './upload';
 
@@ -71,13 +72,12 @@ export async function uploadMetadataFiles(ctx: Context) {
           })),
       ].filter((m): m is string => !!m);
 
-      const unfilteredFiles = await Promise.all(
-        metadataFiles.map(async (localPath) => {
-          const contentLength = await fileSize(localPath);
-          const targetPath = `.chromatic/${path.basename(localPath)}`;
-          return contentLength && { contentLength, localPath, targetPath };
-        })
-      );
+      // At most 7 files to stat; 10 matches the stat limit in git.ts.
+      const unfilteredFiles = await mapLimit(metadataFiles, 10, async (localPath) => {
+        const contentLength = await fileSize(localPath);
+        const targetPath = `.chromatic/${path.basename(localPath)}`;
+        return contentLength && { contentLength, localPath, targetPath };
+      });
       const files = unfilteredFiles
         .filter((f): f is FileDesc => !!f)
         .sort((a, b) => a.targetPath.localeCompare(b.targetPath, 'en', { numeric: true }));

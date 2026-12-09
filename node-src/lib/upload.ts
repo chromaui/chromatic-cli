@@ -5,6 +5,7 @@ import { maxFileCountExceeded } from '../ui/messages/errors/maxFileCountExceeded
 import { maxFileSizeExceeded } from '../ui/messages/errors/maxFileSizeExceeded';
 import { uploadFailed } from '../ui/messages/errors/uploadFailed';
 import makeZipFile from './compress';
+import { mapLimit } from './mapLimit';
 import { exitCodes, TaskFailure } from './setExitCode';
 import { uploadFiles } from './uploadFiles';
 import { uploadZip } from './uploadZip';
@@ -477,14 +478,18 @@ export async function uploadMetadata(ctx: Context, files: FileDesc[]) {
   );
 
   const targets = withLocalFiles(uploadMetadata.info?.targets ?? [], files);
-  // Upload each file on its own, so one failure doesn't hide the others.
-  const results = await Promise.allSettled(targets.map((target) => uploadFiles(ctx, [target])));
+  // Upload each file on its own, so one failure doesn't hide the others. There are at most 8
+  // metadata files; 10 matches how many files uploadFiles sends to S3 at once.
+  const failures = await mapLimit(targets, 10, (target) =>
+    uploadFiles(ctx, [target]).then(
+      () => [],
+      (error) => [{ target, error }]
+    )
+  );
 
   if (uploadMetadata.userErrors.length > 0) {
     uploadMetadata.userErrors.map((err) => ctx.log.warn(err.message));
   }
 
-  return results.flatMap((result, index) =>
-    result.status === 'rejected' ? [{ target: targets[index], error: result.reason }] : []
-  );
+  return failures.flat();
 }

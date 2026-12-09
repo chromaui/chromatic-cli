@@ -8,6 +8,7 @@ import {
   DEFAULT_LOG_FILE,
   DEFAULT_STORYBOOK_LOG_FILE,
 } from '../lib/getOptions';
+import { mapLimit } from '../lib/mapLimit';
 import {
   AncestorMissingError,
   BaselineCheckoutFailedError,
@@ -509,19 +510,18 @@ export async function findMergeBase(deps: GitDeps, headReference: string, baseRe
 
   // If we find multiple merge bases, look for one on the base branch.
   // If we don't find a merge base on the base branch, just return the first one.
-  const branchNames = await Promise.all(
-    mergeBases.map(async (sha) => {
-      const name = await execGitCommand(deps, [
-        'git',
-        'name-rev',
-        '--name-only',
-        '--no-relative',
-        '--exclude=tags/*',
-        sha,
-      ]);
-      return name.replace(/~\d+$/, ''); // Drop the potential suffix
-    })
-  );
+  // One git process per merge base. Two or three is usual, so 4 still runs them all at once.
+  const branchNames = await mapLimit(mergeBases, 4, async (sha) => {
+    const name = await execGitCommand(deps, [
+      'git',
+      'name-rev',
+      '--name-only',
+      '--no-relative',
+      '--exclude=tags/*',
+      sha,
+    ]);
+    return name.replace(/~\d+$/, ''); // Drop the potential suffix
+  });
   const baseReferenceIndex = branchNames.indexOf(baseReference);
   return mergeBases[baseReferenceIndex] || mergeBases[0];
 }

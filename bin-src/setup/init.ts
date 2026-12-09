@@ -5,6 +5,7 @@ import * as clack from '@clack/prompts';
 import { execa } from 'execa';
 import meow from 'meow';
 
+import { mapLimit } from '../../node-src/lib/mapLimit';
 import { meowImportMeta } from '../../node-src/lib/meowImportMeta';
 import pkg from '../../package.json';
 import { collectChecks } from '../doctor';
@@ -275,10 +276,9 @@ async function packageStep(session: Session, project: Project, dlx: string) {
   // Install the packages first, with a script that runs the installed CLI.
   // The newest release the package manager's minimum release age lets it install, as storybook
   // init picks one; for chromatic, no newer than this CLI.
-  const versions = await Promise.all(
-    missing.map((name) =>
-      installableVersion(name, project.directory, name === 'chromatic' ? pkg.version : undefined)
-    )
+  // At most 2 packages, chromatic and an addon, each asking the registry through the package manager.
+  const versions = await mapLimit(missing, 2, (name) =>
+    installableVersion(name, project.directory, name === 'chromatic' ? pkg.version : undefined)
   );
   json.devDependencies = {
     ...json.devDependencies,
