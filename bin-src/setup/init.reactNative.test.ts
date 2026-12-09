@@ -142,6 +142,18 @@ describe('init finds a React Native Storybook', () => {
     expect(vi.mocked(clack.log.info).mock.calls.flat().join('\n')).toMatch(found);
   });
 
+  // As a build reads storybookConfigDir, a main config there that can't be read isn't the config.
+  it('next to a dangling main config in storybookConfigDir', () => {
+    write('.storybook/main.ts', "export default { framework: '@storybook/react-vite' };\n");
+    write('chromatic.config.json', JSON.stringify({ storybookConfigDir: 'web' }));
+    write('package.json', JSON.stringify({ name: 'app' }));
+    mkdirSync(path.join(root, 'web'));
+    symlinkSync(path.join(root, 'shared/main.js'), path.join(root, 'web/main.js'));
+    written.push('web/main.js');
+
+    expect(projectAt('.')).toMatchObject({ evidence: '.storybook/main.ts' });
+  });
+
   it.each([
     ['in .storybook', '.storybook', {}, "{ framework: '@storybook/react-vite' }"],
     [

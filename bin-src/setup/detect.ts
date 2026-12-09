@@ -350,9 +350,11 @@ function storybookMains(gitRoot: string, present: Set<string>) {
   // Read from disk, as the build and init's own check do, so the repository root (-c .) and a
   // folder outside the repository count too.
   const mainIn = (folder: string) => {
-    // A -c that names a file, or nothing, isn't a Storybook.
+    // A -c that names a file, or nothing, isn't a Storybook, and neither is a dangling main config.
     const name = isDirectory(folder)
-      ? readdirSync(folder).find((f) => MAIN_CONFIG_PATTERN.test(f))
+      ? readdirSync(folder).find(
+          (f) => MAIN_CONFIG_PATTERN.test(f) && existsSync(path.join(folder, f))
+        )
       : undefined;
     return name && path.relative(gitRoot, path.join(folder, name));
   };
