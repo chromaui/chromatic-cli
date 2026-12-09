@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
+import { projectEnvironment } from '../../node-src/lib/projectToken';
 import type { Check, Fix } from './checks';
 import { findMainFile, matchesBranch } from './checks';
 import { findTestConfig, isDirectory } from './detect';
@@ -362,9 +363,9 @@ function buildDirectoryChecks(input: DoctorInput): Check[] {
 function moveTokenFix(input: DoctorInput) {
   const token = input.configJson?.projectToken;
   if (!input.gitRoot || typeof token !== 'string') return {};
-  const fromEnvironment = process.env.CHROMATIC_PROJECT_TOKEN;
-  // One from the shell or CI wins over .env, so moving this one there would switch projects. The CLI
-  // has already loaded .env, so doctor can't tell the two apart and holds back for either.
+  const fromEnvironment = projectEnvironment(input.cwd).CHROMATIC_PROJECT_TOKEN;
+  // One from the shell or CI wins over .env, so moving this one there would switch projects. Doctor
+  // reads the shell's and the project's .env together, as a build does, and holds back for either.
   if (fromEnvironment && fromEnvironment !== token) {
     return {
       reason:

@@ -9,6 +9,17 @@ import unicorn from 'eslint-plugin-unicorn';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+// Builds, init and doctor must agree on which project token wins, so only these two files read the
+// variable: getEnvironment.ts for builds and projectToken.ts for init and doctor.
+const projectTokenRead = {
+  selector: [
+    "MemberExpression[object.object.name='process'][object.property.name='env']:matches([property.name='CHROMATIC_PROJECT_TOKEN'], [property.value='CHROMATIC_PROJECT_TOKEN'])",
+    "VariableDeclarator[init.object.name='process'][init.property.name='env'] > ObjectPattern > Property[key.name='CHROMATIC_PROJECT_TOKEN']",
+  ].join(', '),
+  message:
+    "Resolve the token with resolveProjectToken (node-src/lib/projectToken.ts), which ranks --project-token, the config file and the project's .env the way a build does.",
+};
+
 export default [
   { languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   {
@@ -288,6 +299,11 @@ export default [
       '@typescript-eslint/no-var-requires': 'off',
     },
   },
+  {
+    files: ['**/*.{js,mjs,cjs,ts,tsx}'],
+    ignores: ['**/*.test.*', 'node-src/lib/projectToken.ts', 'node-src/lib/getEnvironment.ts'],
+    rules: { 'no-restricted-syntax': ['error', projectTokenRead] },
+  },
   // Subcommands throw, and bin-src/register.js is the only place their failures are handled.
   // main.ts sets the main command's exit code from the build result.
   {
@@ -310,6 +326,7 @@ export default [
           message:
             'Throw an Error instead: bin-src/register.js prints only its message, so error objects (env vars, headers) never reach CI logs.',
         },
+        projectTokenRead,
       ],
     },
   },

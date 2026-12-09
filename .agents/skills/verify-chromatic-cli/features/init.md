@@ -30,7 +30,7 @@
 ## How to get to it (user POV)
 
 - Run `npx chromatic init` in a repository, at its root or inside a package.
-- Add `--project <dir>` to pick the package, `--framework <name>` (`storybook`, `playwright`, `cypress`, `vitest`) when detection is wrong, `-t <token>` or `CHROMATIC_PROJECT_TOKEN` for the token, `--skip-install`, `--dry-run`, and `--yes` to accept every default.
+- Add `--project <dir>` to pick the package, `--framework <name>` (`storybook`, `playwright`, `cypress`, `vitest`) when detection is wrong, `-t <token>`, the config file's `projectToken`, or `CHROMATIC_PROJECT_TOKEN` from the shell or the project's `.env` for the token (ranked as a build ranks them), `--skip-install`, `--dry-run`, and `--yes` to accept every default.
 
 ## Driving it with control-chromatic
 

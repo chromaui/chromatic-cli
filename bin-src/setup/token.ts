@@ -1,7 +1,8 @@
 import * as clack from '@clack/prompts';
 
+import { projectEnvironment, resolveProjectToken } from '../../node-src/lib/projectToken';
 import { SubcommandFailure } from '../subcommandFailure';
-import type { Project } from './detect';
+import { existingConfig, type Project } from './detect';
 import { lookUpToken, projectHex } from './projectId';
 import { answered, color, FileWriter, tokenEnvironmentEdits } from './shared';
 
@@ -18,32 +19,33 @@ export interface Session {
 }
 
 /**
- * Asks for the project token, offering Enter to use CHROMATIC_PROJECT_TOKEN when it's set.
+ * Asks for the project token, offering Enter to use the one a build would use when there is one.
  *
- * @param fromEnvironment The token in CHROMATIC_PROJECT_TOKEN, unless it was already rejected.
+ * @param offered The token a build would use, unless it was already rejected.
+ * @param where Where that token is set, such as CHROMATIC_PROJECT_TOKEN.
  *
- * @returns The token, and whether it came from the environment.
+ * @returns The token, and whether it's the offered one, which is already set somewhere.
  */
-async function askForToken(fromEnvironment: string | undefined) {
-  // Still ask when the variable is set: in a repo with several Storybooks it may be another
+async function askForToken(offered: string | undefined, where: string) {
+  // Still ask when a token is set: in a repo with several Storybooks it may be another
   // project's token. Show only its last characters, so people can tell which one it is.
-  const ending = fromEnvironment?.slice(-4);
+  const ending = offered?.slice(-4);
   // Clack returns undefined, not an empty string, when Enter is pressed on an empty box.
   const answer: string | undefined = answered(
     await clack.password({
-      message: fromEnvironment
-        ? `Paste your project token, or press Enter to use CHROMATIC_PROJECT_TOKEN ${color.muted(`(ends in …${ending})`)}`
+      message: offered
+        ? `Paste your project token, or press Enter to use ${where} ${color.muted(`(ends in …${ending})`)}`
         : 'Paste your project token',
       validate: (value) =>
-        value?.trim() || fromEnvironment
+        value?.trim() || offered
           ? undefined
           : 'Paste a token, or press Ctrl+C and pass --project-token later.',
     })
   );
   const typed = (answer || '').trim();
-  if (typed) return { token: typed, fromEnvironment: false };
-  clack.log.info(`Using CHROMATIC_PROJECT_TOKEN (ends in …${ending}).`);
-  return { token: fromEnvironment as string, fromEnvironment: true };
+  if (typed) return { token: typed, wasOffered: false };
+  clack.log.info(`Using ${where} (ends in …${ending}).`);
+  return { token: offered as string, wasOffered: true };
 }
 
 /**
@@ -81,32 +83,42 @@ async function rejected(session: Session, token: string) {
 // eslint-disable-next-line complexity, max-statements -- prototype; split into smaller steps if this ships
 export async function tokenStep(session: Session, project: Project) {
   const { flags, interactive, writer } = session;
-  let fromEnvironment = process.env.CHROMATIC_PROJECT_TOKEN?.trim() || undefined;
-  // True when there's nothing to offer to save: the token came from the environment, so it's set
-  // somewhere already, or there's no terminal to ask in.
+  // A build rejects a projectToken that isn't a string; the closing check reports it.
+  const fromConfig = existingConfig(project.directory).parsed?.projectToken;
+  const configToken = typeof fromConfig === 'string' ? fromConfig : undefined;
+  const environment = projectEnvironment(project.directory);
+  // The token a build from the project uses, and the one it uses without --project-token, which
+  // the prompt offers.
+  const chosen = resolveProjectToken({ flag: flags.projectToken, configToken, env: environment });
+  const unflagged = resolveProjectToken({ configToken, env: environment });
+  let offered = unflagged?.token;
+  const where =
+    unflagged?.source === 'config' ? 'projectToken in the config file' : 'CHROMATIC_PROJECT_TOKEN';
+  // True when there's nothing to offer to save: the token is set somewhere already, or there's no
+  // terminal to ask in.
   let given = false;
   let token: string;
-  if (flags.projectToken) {
+  if (chosen?.source === 'flag') {
     clack.log.info('Using the project token from --project-token.');
-    token = flags.projectToken;
-    given = !interactive || token === fromEnvironment;
+    token = chosen.token;
+    given = !interactive || token === offered;
   } else if (interactive) {
     clack.log.info(
       `Find your project token on your project's Manage page: ${color.cta('https://www.chromatic.com/start')}`
     );
     for (;;) {
-      const asked = await askForToken(fromEnvironment);
+      const asked = await askForToken(offered, where);
       if (!(await rejected(session, asked.token))) {
         token = asked.token;
-        given = asked.fromEnvironment;
+        given = asked.wasOffered;
         break;
       }
-      // Don't offer Enter for the variable again once Chromatic has rejected it.
-      if (asked.fromEnvironment) fromEnvironment = undefined;
+      // Don't offer Enter for that token again once Chromatic has rejected it.
+      if (asked.wasOffered) offered = undefined;
     }
-  } else if (fromEnvironment) {
-    clack.log.info(`Using CHROMATIC_PROJECT_TOKEN (ends in …${fromEnvironment.slice(-4)}).`);
-    token = fromEnvironment;
+  } else if (chosen) {
+    clack.log.info(`Using ${where} (ends in …${chosen.token.slice(-4)}).`);
+    token = chosen.token;
     given = true;
   } else {
     clack.log.warn('No project token. Set CHROMATIC_PROJECT_TOKEN before running Chromatic.');
@@ -139,9 +151,6 @@ export async function tokenStep(session: Session, project: Project) {
   clack.log.success(
     `${writer.say('Saved', 'save')} the token to ${writer.display(environmentFile)} ${color.muted('(gitignored, never committed)')}`
   );
-  // The CLI read .env before init wrote it, so set the variable for the checks that follow, the
-  // way dotenv would: a value already in the environment wins.
-  process.env.CHROMATIC_PROJECT_TOKEN ??= token;
 }
 
 /**

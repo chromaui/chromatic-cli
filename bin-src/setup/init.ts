@@ -54,7 +54,8 @@ const HELP = `
     Options
       --project <dir>                  Package to set up, when the repository has several.
       --framework, -f <name>           storybook, playwright, cypress or vitest, when detection is wrong.
-      --project-token, -t <token>      Use this token instead of asking. Or set CHROMATIC_PROJECT_TOKEN.
+      --project-token, -t <token>      Use this token instead of asking. Or set projectToken in the
+                                       config file, or CHROMATIC_PROJECT_TOKEN.
       --skip-install                   Edit package.json but don't run the install.
       --dry-run                        Show what would change without writing anything.
       --yes, -y                        Accept every default and change without asking. Doctor's fixes
