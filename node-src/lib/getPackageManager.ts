@@ -1,10 +1,33 @@
-import { getCliCommand, parseNa, parseNr, Runner } from '@antfu/ni';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
+import { getCliCommand, LOCKS, parseNa, parseNr, Runner } from '@antfu/ni';
 
 import { runCommand } from './shell/shell';
 
-// ni also detects package managers the CLI never supported, such as deno and Rush. Those run as
-// npm, as they did before ni detected them.
-const SUPPORTED_AGENTS = new Set(['npm', 'yarn', 'yarn@berry', 'pnpm', 'pnpm@6', 'bun']);
+type Agent = Parameters<Runner>[0];
+
+const SUPPORTED_AGENTS = new Set<Agent>(['npm', 'yarn', 'yarn@berry', 'pnpm', 'pnpm@6', 'bun']);
+const SUPPORTED_LOCKS = Object.entries(LOCKS).filter(([, agent]) => SUPPORTED_AGENTS.has(agent));
+
+/**
+ * ni also detects package managers the CLI never supported, such as deno from a `deno.json`, even
+ * next to another package manager's lockfile. Those use the closest supported lockfile instead,
+ * else npm, as they did before ni detected them.
+ *
+ * @param agent The package manager ni detected.
+ *
+ * @returns A package manager the CLI supports.
+ */
+const toSupportedAgent = (agent: Agent): Agent => {
+  if (SUPPORTED_AGENTS.has(agent)) return agent;
+
+  for (let directory = process.cwd(); ; directory = path.dirname(directory)) {
+    const lock = SUPPORTED_LOCKS.find(([file]) => existsSync(path.join(directory, file)));
+    if (lock) return lock[1];
+    if (directory === path.dirname(directory)) return 'npm';
+  }
+};
 
 /**
  * Build a command for the project's package manager.
@@ -17,7 +40,7 @@ const SUPPORTED_AGENTS = new Set(['npm', 'yarn', 'yarn@berry', 'pnpm', 'pnpm@6',
  */
 export const getPackageManagerCommand = async (runner: Runner, args: string[]) => {
   const command = await getCliCommand(
-    (agent, ...rest) => runner(SUPPORTED_AGENTS.has(agent) ? agent : 'npm', ...rest),
+    (agent, ...rest) => runner(toSupportedAgent(agent), ...rest),
     args,
     { programmatic: true }
   );
