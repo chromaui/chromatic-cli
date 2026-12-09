@@ -1,5 +1,7 @@
 /* eslint max-lines: ["error", 550] */
 
+import pLimit from 'p-limit';
+
 import { getBaselineBuilds } from '../git/getBaselineBuilds';
 import { getChangedFilesWithReplacement } from '../git/getChangedFilesWithReplacement';
 import getCommitAndBranch from '../git/getCommitAndBranch';
@@ -88,6 +90,10 @@ export type GitInfoPartial =
     };
 
 const UNDEFINED_BRANCH_PREFIX_REGEXP = /^undefined:/;
+
+// Each baseline diff is a git process that can hold hundreds of MB in a large repository. Two at
+// once gave most of the speedup of running them all in parallel, at a fraction of the memory.
+const BASELINE_DIFF_CONCURRENCY = 2;
 
 const SkipBuildMutation = `
   mutation SkipBuildMutation($commit: String!, $branch: String, $slug: String) {
@@ -372,14 +378,17 @@ export async function gatherGitInfo(
     try {
       // Map the baseline builds to their changed files, falling back to an earlier "replacement"
       // build if the baseline commit no longer exists or the baseline had uncommitted changes.
+      const limitDiffs = pLimit(BASELINE_DIFF_CONCURRENCY);
       const changedFilesWithInfo = await Promise.all(
-        baselineBuilds.map(async (build) => {
-          const changedFilesWithReplacement = await getChangedFilesWithReplacement(
-            { log, client, options },
-            build
-          );
-          return { build, ...changedFilesWithReplacement };
-        })
+        baselineBuilds.map((build) =>
+          limitDiffs(async () => {
+            const changedFilesWithReplacement = await getChangedFilesWithReplacement(
+              { log, client, options },
+              build
+            );
+            return { build, ...changedFilesWithReplacement };
+          })
+        )
       );
 
       // Take the distinct union of changed files across all baselines.
