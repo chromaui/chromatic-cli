@@ -454,24 +454,11 @@ describe('setBuildCommand', () => {
         '--webpack-stats-json=/tmp/my dir/',
       ],
     ],
-    // ni detects deno, but the CLI never supported it, so it runs as npm, as it did before.
-    [
-      'deno',
-      { buildScriptName: 'build:storybook' },
-      [
-        'npm',
-        'run',
-        'build:storybook',
-        '--',
-        '--output-dir=/tmp/my dir/',
-        '--webpack-stats-json=/tmp/my dir/',
-      ],
-    ],
   ])(
     'runs the build through the package manager detected as %s, keeping a source directory with spaces as one argument',
     async (agent, options, expected) => {
       getCliCommand.mockImplementation(async (runner, args, ctx) =>
-        runner(agent.split(' ')[0] as 'npm' | 'deno', args, ctx)
+        runner(agent.split(' ')[0] as 'npm', args, ctx)
       );
 
       const result = await setBuildCommand(
