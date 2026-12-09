@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { getCliCommand, LOCKS, parseNa, parseNr, Runner } from '@antfu/ni';
+import { getCliCommand, getCommand, LOCKS, parseNa, Runner } from '@antfu/ni';
 
 import { runCommand } from './shell/shell';
 
@@ -52,9 +52,13 @@ export const getPackageManagerName = async () => {
   return getPackageManagerCommand(parseNa, []);
 };
 
-// e.g. `npm run build-storybook`
+// e.g. `npm run build-storybook`. ni's `parseNr` would honor its `runAgent` setting and run
+// `node --run` instead, which rejects the build flags.
 export const getPackageManagerRunCommand = async (args: string[]) => {
-  return getPackageManagerCommand(parseNr, args);
+  return getPackageManagerCommand(
+    (agent, scriptArguments) => getCommand(agent, 'run', scriptArguments),
+    args
+  );
 };
 
 // e.g. `8.19.2`
