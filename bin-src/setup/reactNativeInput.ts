@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
@@ -95,16 +95,16 @@ async function reactNativeBuildError(deps: StorybookInfoDeps, buildDirectory: st
  *
  * @param buildDirectory The prebuilt folder.
  *
- * @returns 'android' for storybook.apk and 'ios' for a storybook.app with files in it.
+ * @returns 'android' for a storybook.apk file and 'ios' for a storybook.app with files in it.
  */
 function appPlatforms(buildDirectory: string) {
-  // The upload needs the files inside storybook.app, not just the folder.
+  // The upload needs the files inside storybook.app, not just the folder, and storybook.apk itself.
   const app = path.resolve(buildDirectory, 'storybook.app');
   const hasApp = isDirectory(app) && readdirSync(app).length > 0;
-  return [
-    existsSync(path.resolve(buildDirectory, 'storybook.apk')) && 'android',
-    hasApp && 'ios',
-  ].filter((platform) => typeof platform === 'string');
+  const apk = statSync(path.resolve(buildDirectory, 'storybook.apk'), { throwIfNoEntry: false });
+  return [apk?.isFile() && 'android', hasApp && 'ios'].filter(
+    (platform) => typeof platform === 'string'
+  );
 }
 
 /**

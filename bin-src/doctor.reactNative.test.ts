@@ -174,6 +174,24 @@ describe('doctor on a React Native Storybook', () => {
     expect(await findCheck(installed)).toMatchObject({ status });
   });
 
+  it.each([
+    ['a prerelease of a supported version', '10.0.0-beta.1', 'info'],
+    ['a prerelease before the minimum', '9.0.0-beta.1', 'fail'],
+  ])('checks %s declared when nothing is installed', async (_name, declared, status) => {
+    reactNativeApp({ declared });
+    rmSync(path.join(root, 'node_modules'), { recursive: true });
+
+    expect(await findCheck('@storybook/react-native')).toMatchObject({ status });
+  });
+
+  it('fails a branch glob that the branch the build is given matches', async () => {
+    reactNativeApp({ config: { onlyChanged: 'release/*' } });
+
+    expect(await turboSnapCheck(['--branch-name', 'release/one'])).toMatchObject({
+      status: 'fail',
+    });
+  });
+
   it('points a .storybook config at storybookConfigDir', async () => {
     reactNativeApp({
       configDirectory: '.storybook',
@@ -222,6 +240,13 @@ describe('doctor on a React Native Storybook', () => {
       status: 'fail',
       title: "storybookBuildDir build isn't an app build",
     });
+    // The upload needs storybook.apk to be a file.
+    mkdirSync(path.join(root, 'build', 'storybook.apk'));
+    expect(await findCheck('storybookBuildDir build')).toMatchObject({
+      status: 'fail',
+      title: "storybookBuildDir build isn't an app build",
+    });
+    rmSync(path.join(root, 'build', 'storybook.apk'), { recursive: true });
     // Without manifest.json, the build generates it from the Storybook config.
     write('build/storybook.apk', 'apk');
     expect(await findCheck('built in build')).toMatchObject({

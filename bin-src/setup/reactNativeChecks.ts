@@ -35,7 +35,11 @@ export function reactNativeVersionCheck(input: DoctorInput, deps: Record<string,
       ? tooOld(installed)
       : { group: 'Loading', status: 'pass', title: `React Native Storybook ${installed}` };
   }
-  if (declared && semver.validRange(declared) && !semver.intersects(declared, `>=${minimum}`)) {
+  // A prerelease of a later version passes, as semver.lt passes it in the build.
+  const allowsSupported =
+    !semver.validRange(declared) ||
+    semver.intersects(declared, `>=${minimum}`, { includePrerelease: true });
+  if (declared && !allowsSupported) {
     return tooOld(declared);
   }
   const packageJson = relativeOrDot(input.cwd, input.packageJsonPath ?? 'package.json');
@@ -75,7 +79,8 @@ export function reactNativeOnlyChangedChecks(input: DoctorInput): Check[] {
   return [
     {
       group: 'Values',
-      status: offBranch(input.branch, branches) ? 'warn' : 'fail',
+      // As in a build, --branch-name names the branch over the checkout's.
+      status: offBranch(input.options.branchName || input.branch, branches) ? 'warn' : 'fail',
       ...(script
         ? {
             title: `The "${script}" script turns on TurboSnap`,
