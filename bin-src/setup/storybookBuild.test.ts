@@ -228,6 +228,10 @@ describe('storybookBuildTarget', () => {
     expect(storybookBuildTarget({ ...input, ...override })).toBeUndefined();
   });
 
+  it('keeps a project whose chromatic script uploads with -d', () => {
+    expect(storybookBuildTarget({ ...writeProject('9.1.0'), prebuilt: true })).toBeDefined();
+  });
+
   it('leaves out Storybook 6 and a project where Storybook does not resolve', () => {
     expect(storybookBuildTarget(writeProject('6.5.16'))).toBeUndefined();
     const input = writeProject('9.1.0');
@@ -256,6 +260,19 @@ describe('withStorybookBuild', () => {
     // Yes is the default, so Enter builds.
     expect(clack.confirm).toHaveBeenCalledWith(expect.objectContaining({ initialValue: true }));
     expect(calls.slice(2).every((file) => file?.endsWith('preview-stats.json'))).toBe(true);
+  });
+
+  it('asks when TurboSnap is on but its check warns', async () => {
+    const { check } = fakeChecks(() => true);
+    vi.mocked(clack.confirm).mockResolvedValue(false);
+    const warned = async (statsFile?: string): Promise<Check[]> => {
+      const [on, ...rest] = await check(statsFile);
+      return [{ ...on, status: 'warn' }, ...rest];
+    };
+
+    await withStorybookBuild(warned, { build: false, ask: true, rerun: 'rerun' })();
+
+    expect(clack.confirm).toHaveBeenCalledTimes(1);
   });
 
   it("doesn't ask again after a no, and points to the flag that builds", async () => {

@@ -106,18 +106,13 @@ function binEntry(packageJsonPath: string) {
   return typeof entry === 'string' ? path.join(path.dirname(packageJsonPath), entry) : undefined;
 }
 
-// A project that builds Storybook from source with `storybook build`, from a config folder doctor found.
-function buildsFromSource({
-  options,
-  packageJson,
-  prebuilt,
-  storybookConfigDirectory,
-}: DoctorInput) {
+// Whether doctor may try `storybook build` from the config folder it found. A chromatic script's -d
+// only says what that script uploads, so it doesn't rule the build out.
+function buildsFromSource({ options, packageJson, storybookConfigDirectory }: DoctorInput) {
   const declared = { ...packageJson?.dependencies, ...packageJson?.devDependencies };
   return (
     !options.storybookBuildDir &&
     !options.buildCommand &&
-    !prebuilt &&
     existsSync(storybookConfigDirectory) &&
     !UNBUILDABLE.some((name) => name in declared)
   );
@@ -263,8 +258,10 @@ async function buildStorybookStats(
   };
 }
 
+// The TurboSnap check marks onlyChanged.enable in place whenever TurboSnap is on, including when it
+// only warns, as on by default for a script that uploads with -d and no stats file there yet.
 const turboSnapOn = (checks: Check[]) =>
-  checks.some((c) => c.status === 'pass' && c.inPlace?.includes('onlyChanged.enable'));
+  checks.some((c) => c.inPlace?.includes('onlyChanged.enable'));
 
 function failedCheck(build: Extract<StorybookBuild, { error: string }>): Check {
   const memory = build.outOfMemory
