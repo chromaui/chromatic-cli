@@ -162,6 +162,16 @@ describe('build command check', () => {
     expect(checks.length).toBeGreaterThan(1);
   });
 
+  // The shell fills in $CI, which doctor reads as written, so doctor can't tell.
+  it('warns instead of failing when the refused flags use a shell variable', async () => {
+    project({}, { chromatic: 'chromatic --ci=$CI' });
+    const checks = await collectChecks(root);
+    expect(checks.find((check) => check.title.includes("script's flags"))).toMatchObject({
+      status: 'warn',
+      title: 'Doctor can\'t tell whether the "chromatic" script\'s flags stop the build',
+    });
+  });
+
   it('skips a prebuilt Storybook, which runs no build command', async () => {
     project({ buildCommand: 'npm run build-storybook', outputDir: 'out' });
     expect(await buildCommandCheck(['--storybook-build-dir', 'out'])).toBeUndefined();
