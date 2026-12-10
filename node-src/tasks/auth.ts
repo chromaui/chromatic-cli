@@ -95,8 +95,11 @@ export const runAuth: TaskFunction<AuthInput, AuthOutput, AuthDeps> = async (dep
     // Keep the exit code these failures have always had
     const failure = { exitCode: exitCodes.GRAPHQL_ERROR };
     if (message?.match('No Access')) {
+      // A user error, like an invalid token below, so it stays out of Sentry and logs its own message
       const projectId = input.mode === 'cli' ? input.projectId : '';
-      throw new TaskFailure(invalidProjectId({ projectId }), failure);
+      const projectIdMessage = invalidProjectId({ projectId });
+      deps.log.error(projectIdMessage);
+      throw new TaskFailure(projectIdMessage, { ...failure, userError: true });
     }
     if (message?.match('No app with code')) {
       // A user error skips the fatal error block and Sentry, so log the message here. The thrown
