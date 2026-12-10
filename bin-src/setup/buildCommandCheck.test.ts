@@ -150,6 +150,18 @@ describe('build command check', () => {
     expect(await buildCommandCheck()).toBeUndefined();
   });
 
+  // A script with a flag the build refuses fails its check, and doctor still reports the rest.
+  it('fails a script whose flags stop the build, such as an unknown one', async () => {
+    project({}, { chromatic: 'chromatic --no-such-flag' });
+    const checks = await collectChecks(root);
+    expect(checks.find((check) => check.title.includes('stop the build'))).toMatchObject({
+      status: 'fail',
+      title: 'The "chromatic" script\'s flags stop the build before it starts',
+      detail: "unknown option '--no-such-flag'",
+    });
+    expect(checks.length).toBeGreaterThan(1);
+  });
+
   it('skips a prebuilt Storybook, which runs no build command', async () => {
     project({ buildCommand: 'npm run build-storybook', outputDir: 'out' });
     expect(await buildCommandCheck(['--storybook-build-dir', 'out'])).toBeUndefined();
@@ -275,7 +287,7 @@ describe('build command check', () => {
       { chromatic: 'chromatic --no-only-changed --no-only-changed' }
     );
     const checks = await collectChecks(root, ['--skip-update-check']);
-    expect(checks.find((check) => check.title.endsWith("options don't work"))).toMatchObject({
+    expect(checks.find((check) => check.title.includes('stop the build'))).toMatchObject({
       status: 'fail',
       detail: expect.stringContaining('can only be set once'),
     });

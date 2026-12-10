@@ -887,17 +887,17 @@ describe('doctor --apply', () => {
     commit();
     process.chdir(root);
 
-    for (const apply of [
-      ['--apply'],
-      ['--apply='],
-      ['--apply', ''],
-      ['--apply', ' '],
-      ['--no-apply'],
-      ['--apply', 'chromatic.addDependency', '--apply'],
-    ]) {
+    for (const apply of [['--apply='], ['--apply', ''], ['--apply', ' '], ['--no-apply']]) {
       await expect(main(['--project', 'packages/ui', ...apply])).rejects.toMatchObject({
         exitCode: 2,
         message: expect.stringContaining('--apply needs the ID of a fix'),
+      });
+    }
+    // A bare --apply at the end is missing its value, so doctor doesn't start.
+    for (const apply of [['--apply'], ['--apply', 'chromatic.addDependency', '--apply']]) {
+      await expect(main(['--project', 'packages/ui', ...apply])).rejects.toMatchObject({
+        exitCode: 254,
+        message: "option '--apply <id>' argument missing",
       });
     }
     expect(readFileSync(uiConfig(), 'utf8')).toBe('{}\n');

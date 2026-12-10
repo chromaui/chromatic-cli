@@ -3,6 +3,7 @@ import { Command, Option } from 'commander';
 import pkg from '../../package.json';
 import { Flags } from '../types';
 import {
+  ArgumentError,
   collect,
   matchAnySpelling,
   negationName,
@@ -38,7 +39,7 @@ const MAIN_OPTIONS: [heading: string, options: OptionSpec[]][] = [
     'Building Storybook:',
     [
       [
-        '-b, --build-script-name [name]',
+        '-b, --build-script-name <name>',
         'The npm script Chromatic uses to build your Storybook before capturing snapshots. Use this if your Storybook build script is named differently. [build-storybook]',
       ],
       [
@@ -263,13 +264,13 @@ export function parseMainCommand(command: Command, argv: string[]) {
   const offFlags = argv
     .slice(0, end)
     .filter((argument) => negationName(argument.split('=')[0]) === OFF);
-  if (offFlags.length > 1) throw new Error(`The flag ${OFF} can only be set once.`);
+  if (offFlags.length > 1) throw new ArgumentError(`The flag ${OFF} can only be set once.`);
   const parsed = parseCommand(command, argv);
   const { onlyChangedOff, ...flags } = parsed.flags;
   if (onlyChangedOff === 'true' || onlyChangedOff === 'false') {
     // As the bare flag is, these are --only-changed set a second time.
     if (flags.onlyChanged !== undefined) {
-      throw new Error('The flag --only-changed can only be set once.');
+      throw new ArgumentError('The flag --only-changed can only be set once.');
     }
     return {
       ...parsed,

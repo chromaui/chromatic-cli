@@ -73,6 +73,21 @@ function doctorOptions(input: DoctorInput): Partial<Options> {
 }
 
 /**
+ * Reads the chromatic script's flags as a build does.
+ *
+ * @param argv The script's arguments.
+ *
+ * @returns The flags, or why the build would refuse them, such as an unknown flag.
+ */
+function readScriptFlags(argv: string[]): { flags: Partial<Flags>; refused?: string } {
+  try {
+    return { flags: parseArguments(argv).flags };
+  } catch (err) {
+    return { flags: {}, refused: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
  * The options of the build the chromatic script runs: its own flags read by the CLI's parser over
  * the config file, as in a build, with the flags doctor got on top.
  *
@@ -90,12 +105,13 @@ function buildOptions(input: DoctorInput) {
   }
   const argv = parseArgsStringToArgv(args);
   // A build stops on the same errors, such as --no-only-changed given twice.
+  const { flags: scriptFlags, refused } = readScriptFlags(argv);
+  if (refused !== undefined) return { refused, scriptName };
+  const unreadable = unreadableReason(input, args, scriptFlags);
+  if (unreadable) return { unreadable, scriptName };
+  // A backslash escapes in a shell, which string-argv doesn't do, so the command may be misread.
+  const readable = !args.includes('\\');
   try {
-    const scriptFlags = parseArguments(argv).flags;
-    const unreadable = unreadableReason(input, args, scriptFlags);
-    if (unreadable) return { unreadable, scriptName };
-    // A backslash escapes in a shell, which string-argv doesn't do, so the command may be misread.
-    const readable = !args.includes('\\');
     // getPartialOptions reads only these fields of a build's context.
     const options = getPartialOptions({
       argv,
@@ -179,6 +195,10 @@ function unreadableReason(input: DoctorInput, args: string, scriptFlags: Partial
  * @returns The check, or undefined when doctor can check the build.
  */
 function scriptProblem(build: ReturnType<typeof buildOptions>): Check | undefined {
+  if (build.refused !== undefined) {
+    const title = `The "${build.scriptName}" script's flags stop the build before it starts`;
+    return { group: 'Values', status: 'fail', title, detail: build.refused };
+  }
   if (build.error !== undefined) {
     const title = `The "${build.scriptName}" script's options don't work`;
     return { group: 'Values', status: 'fail', title, detail: build.error };

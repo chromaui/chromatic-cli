@@ -102,11 +102,12 @@ describe('Trim Stats File', () => {
 
   it('rejects unknown flags instead of treating the next argument as their value', async () => {
     await expect(main(['--verbose', './stats.json/preview-stats.json'])).rejects.toMatchObject({
-      exitCode: 2,
+      exitCode: 254,
+      message: "unknown option '--verbose'",
     });
     await expect(main(['--projet-token=chpt_secret'])).rejects.toMatchObject({
-      exitCode: 2,
-      message: 'Unknown flag --projet-token',
+      exitCode: 254,
+      message: "unknown option '--projet-token'",
     });
     expect(existsSync('./storybook-static/preview-stats.trimmed.json')).toBe(false);
   });
