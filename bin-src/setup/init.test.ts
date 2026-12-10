@@ -203,6 +203,7 @@ describe('init sets up', () => {
     await expect(
       main(['--yes', '--dry-run', '--project', 'packages/app', '--framework', 'storybook'])
     ).resolves.toBeUndefined();
+    expect(changedFiles()).toBe('');
   });
 
   it.each([
@@ -231,6 +232,7 @@ describe('init sets up', () => {
       vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
 
       await expect(main(['--yes', '--dry-run'])).resolves.toBeUndefined();
+      expect(changedFiles()).toBe('');
     }
   );
 });
@@ -381,6 +383,7 @@ describe('init in a monorepo', () => {
     vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
 
     await main(['--yes', '--dry-run', '--skip-install', '--framework', 'storybook']);
+    expect(changedFiles()).toBe('');
 
     const logged = vi.mocked(clack.log.info).mock.calls.map(([text]) => String(text));
     expect(logged.some((line) => line.startsWith('Package manager: npm'))).toBe(true);
@@ -401,6 +404,25 @@ describe('init in a monorepo', () => {
 
     expect(changedFiles()).toContain('packages/app/chromatic.config.json');
     expect(changedFiles()).not.toMatch(/^\?\? chromatic\.config\.json$/m);
+    // TurboSnap reads paths from the package even when CI runs Chromatic from the root.
+    expect(config()).toMatchObject({ storybookBaseDir: 'packages/app' });
+  });
+
+  it("keeps the config's own storybookBaseDir", async () => {
+    write('packages/app/.storybook/main.ts', 'export default {}\n');
+    write(
+      'packages/app/package.json',
+      JSON.stringify({ name: 'app', scripts: { 'build-storybook': 'storybook build' } })
+    );
+    // The user's own spelling, which differs from the one init would write.
+    write('packages/app/chromatic.config.json', '{ "storybookBaseDir": "./packages/app" }\n');
+    commit();
+    process.chdir(path.join(root, 'packages/app'));
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+    await main(['--yes', '--skip-install']);
+
+    expect(config()).toMatchObject({ storybookBaseDir: './packages/app' });
   });
 });
 

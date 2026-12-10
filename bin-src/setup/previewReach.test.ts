@@ -145,15 +145,16 @@ Imports`
   it("counts a file preview imports directly as no other import's alone", async () => {
     writeProject({
       './.storybook/preview.ts': ['./src/a.ts', './src/index.ts'],
-      './src/index.ts': ['./src/a.ts', './src/b.ts'],
+      './src/index.ts': ['./src/a.ts', './src/b.ts', './src/c.ts', './src/d.ts'],
       './src/Button.stories.tsx': ['./src/a.ts'],
     });
     commit('Add everything', 200);
 
     const [check] = await previewReachChecks(inputFor(root ?? ''));
 
+    // Four imports, one short of a barrel, so the line ends there.
     expect(check.detail).toContain(
-      '- src/index.ts: 3 project and 0 package files (only through it: 2 and 0)'
+      '- src/index.ts: 5 project and 0 package files (only through it: 4 and 0)\n'
     );
     expect(check.detail).toContain(
       '- src/a.ts: 1 project and 0 package files (only through it: 0 and 0)'
@@ -269,9 +270,14 @@ describe('files TurboSnap cannot see', () => {
       `${ui}/src/generated.css`,
       `${ui}/src/Button.test.ts`,
       'packages/other/src/other.css',
-      // Unseen: a Sass partial, an image, and a stylesheet whose name has glob characters.
+      // Unseen: a Sass partial, fonts in every extension and case, and a stylesheet whose name has
+      // glob characters.
       `${ui}/src/_partial.scss`,
-      `${ui}/src/assets/hero.png`,
+      `${ui}/src/assets/hero.woff2`,
+      `${ui}/src/assets/hero.WOFF`,
+      `${ui}/src/assets/hero.ttf`,
+      `${ui}/src/assets/hero.otf`,
+      `${ui}/src/assets/hero.eot`,
       `${ui}/src/[theme].scss`,
       // A partial in a folder below the graph's stylesheet, a stylesheet in the config folder, and
       // test screenshots and docs, which no build reads.
@@ -310,6 +316,8 @@ describe('files TurboSnap cannot see', () => {
         externals: [`${ui}/src/legacy.css`],
         untraced: [`${ui}/src/generated.css`],
       },
+      // The fix adds to the config's own externals and keeps them.
+      configJson: { externals: [`${ui}/src/legacy.css`] },
       // Uploads a prebuilt Storybook, so a build never runs this script or reads its static dir.
       packageJson: { scripts: { 'build-storybook': 'storybook build -s src' } },
       configEditable: true,
@@ -322,12 +330,13 @@ describe('files TurboSnap cannot see', () => {
 
     expect(unseen).toMatchObject({
       status: 'info',
-      title: '8 stylesheets, images and fonts outside the module graph and staticDirs',
+      title: '12 stylesheets, images and fonts outside the module graph and staticDirs',
       fix: { question: 'Does Storybook read these files when it builds?' },
     });
     expect(unseen?.detail).toContain(`- ${ui}/.storybook/fonts.css\n- ${ui}/docs/diagram.png`);
     // Folders the build reads from start ticked: ones holding a module, the config folder, and a
-    // stylesheet's folder below a stylesheet in the graph. Screenshots, docs and a lone image don't.
+    // stylesheet's folder below a stylesheet in the graph. Screenshots, docs and a folder of fonts
+    // don't.
     const fix = unseen?.fix as Fix;
     const pick = fix.pick as FilePick;
     expect(pick.folders.map(({ folder, files, ticked }) => [folder, files.length, ticked])).toEqual(
@@ -335,7 +344,7 @@ describe('files TurboSnap cannot see', () => {
         [`${ui}/.storybook`, 1, true],
         [`${ui}/docs`, 1, false],
         [`${ui}/src`, 2, true],
-        [`${ui}/src/assets`, 1, false],
+        [`${ui}/src/assets`, 5, false],
         [`${ui}/src/styles/base`, 1, true],
         [`${ui}/tests/__screenshots__`, 2, false],
       ]
@@ -346,16 +355,18 @@ describe('files TurboSnap cannot see', () => {
     expect(fix.edits[0].file).toBe(path.join(cwd, 'chromatic.config.json'));
     const externals = externalsOf(fix);
     expect(externals).toEqual([
+      'packages/ui/src/legacy.css',
       'packages/ui/.storybook/fonts.css',
       String.raw`packages/ui/src/\[theme\].scss`,
       'packages/ui/src/_partial.scss',
       'packages/ui/src/styles/base/_reset.scss',
     ]);
     // Glob characters in a name are escaped, so the glob matches that file and no other.
-    expect(matchesFile(externals[1], `${ui}/src/[theme].scss`)).toBe(true);
-    expect(matchesFile(externals[1], `${ui}/src/t.scss`)).toBe(false);
-    // What the user picks is what's written, and nothing else.
+    expect(matchesFile(externals[2], `${ui}/src/[theme].scss`)).toBe(true);
+    expect(matchesFile(externals[2], `${ui}/src/t.scss`)).toBe(false);
+    // What the user picks is added after the config's own, and nothing else.
     expect(externalsOf(pick.fixFor([`${ui}/docs/diagram.png`]))).toEqual([
+      'packages/ui/src/legacy.css',
       'packages/ui/docs/diagram.png',
     ]);
 
