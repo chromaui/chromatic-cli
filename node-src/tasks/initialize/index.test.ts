@@ -334,6 +334,23 @@ describe('applyInitializeOutput', () => {
     ).rejects.toThrow(/TurboSnap is not supported for Storybook React Native projects./);
   });
 
+  it.each([
+    ['a React Native app', { features: makeFeatures({ isReactNativeApp: true }) }],
+    [
+      'a project without TurboSnap',
+      { app: { ...announcedBuild.app, turboSnapAvailability: 'UNAVAILABLE' } },
+    ],
+  ])('turns TurboSnap that is on by default off for %s', async (_, overrides) => {
+    const ctx = buildContext({ turboSnap: { byDefault: true } });
+
+    await applyInitializeOutput(ctx, {
+      ...output,
+      announcedBuild: { ...announcedBuild, ...overrides },
+    });
+
+    expect(ctx.turboSnap).toBeUndefined();
+  });
+
   describe('Storybook React Native version validation', () => {
     it('validates Storybook React Native version for React Native apps', async () => {
       const ctx = buildContext();

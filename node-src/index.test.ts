@@ -1022,9 +1022,17 @@ it('should write context to chromatic-diagnostics.json if --diagnostics-file is 
 });
 
 it('should not write context to chromatic-diagnostics.json if --diagnostics-file is not passed', async () => {
-  const ctx = getContext(['--project-token=asdf1234']);
+  const ctx = getContext(['--project-token=asdf1234', '--no-upload-metadata']);
   await runAll(ctx);
   expect(jsonfile.writeFile).not.toHaveBeenCalled();
+});
+
+it('uploads metadata files by default, because TurboSnap is on', async () => {
+  const ctx = getContext(['--project-token=asdf1234', '--output-dir=storybook-out']);
+  await runAll(ctx);
+  expect(upload.mock.calls.flatMap(([, targets]) => targets)).toEqual(
+    expect.arrayContaining([expect.objectContaining({ targetPath: '.chromatic/main.ts' })])
+  );
 });
 
 it('should upload metadata files if --upload-metadata is passed', async () => {

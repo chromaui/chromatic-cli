@@ -99,8 +99,8 @@ function explainUnedited(
 async function configStep(session: Session, project: Project) {
   const { writer } = session;
   const { file, previous, parsed, json: existing } = existingConfig(project.directory);
-  // TurboSnap comes from doctor's fix in the closing check, which asks how CI runs Chromatic
-  // first: a prebuilt Storybook may have no stats file, and TurboSnap fails the build without one.
+  // TurboSnap is on by default, so init leaves onlyChanged unset; the closing check says when a
+  // build may have no stats file for it.
   const wanted = {
     ...configValues(project, session.gitRoot, parsed),
     ...projectIdValue(session, file, parsed),

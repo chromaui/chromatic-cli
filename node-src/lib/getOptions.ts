@@ -31,6 +31,12 @@ const ensureArray = (input?: string | string[]) => {
 };
 
 const trueIfSet = <T>(value: T) => ((value as unknown) === '' ? true : value);
+// meow reads --only-changed as text, so --only-changed=false would otherwise be a branch glob.
+const booleanIfText = <T>(value: T) => {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return value;
+};
 const defaultIfSet = <T>(value: T, fallback: T) => ((value as unknown) === '' ? fallback : value);
 const defaultUnlessSet = <T>(value: T, fallback: T) =>
   ['', true, undefined].includes(value as any) ? fallback : value;
@@ -123,7 +129,9 @@ export const getPartialOptions = (ctx: InitialContext): Partial<Options> => {
 
   // We need to strip out undefined because they otherwise they override anyway
   const optionsFromFlags = stripUndefined({
-    onlyChanged: trueIfSet(flags.onlyChanged),
+    // An empty `--no-only-changed=` turns TurboSnap off, like the bare flag.
+    onlyChanged: flags.noOnlyChanged === '' ? false : booleanIfText(trueIfSet(flags.onlyChanged)),
+    noOnlyChanged: flags.noOnlyChanged || undefined,
     onlyStoryFiles: undefinedIfEmpty(ensureArray(flags.onlyStoryFiles)),
     onlyStoryNames: undefinedIfEmpty(ensureArray(flags.onlyStoryNames)),
     untraced: undefinedIfEmpty(ensureArray(flags.untraced)),
@@ -285,16 +293,17 @@ export const getPartialOptions = (ctx: InitialContext): Partial<Options> => {
     throw new Error(invalidSingularOptions(['--only-story-files', '--only-story-names']));
   }
 
-  if (partialOptions.untraced && !partialOptions.onlyChanged) {
-    throw new Error(dependentOption('--untraced', '--only-changed'));
-  }
-
-  if (partialOptions.externals && !partialOptions.onlyChanged) {
-    throw new Error(dependentOption('--externals', '--only-changed'));
-  }
-
-  if (partialOptions.traceChanged && !partialOptions.onlyChanged) {
-    throw new Error(dependentOption('--trace-changed', '--only-changed'));
+  // TurboSnap is on unless onlyChanged is false, so these only conflict with turning it off.
+  if (partialOptions.onlyChanged === false) {
+    if (partialOptions.untraced) {
+      throw new Error(incompatibleOptions(['--untraced', '--no-only-changed']));
+    }
+    if (partialOptions.externals) {
+      throw new Error(incompatibleOptions(['--externals', '--no-only-changed']));
+    }
+    if (partialOptions.traceChanged) {
+      throw new Error(incompatibleOptions(['--trace-changed', '--no-only-changed']));
+    }
   }
 
   if (partialOptions.junitReport && partialOptions.exitOnceUploaded) {

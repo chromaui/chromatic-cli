@@ -17,7 +17,7 @@ interface SetBuildCommandInput {
   turboSnap?: Context['turboSnap'];
 }
 
-const isStatsFlagSupported = (storybook?: Context['storybook']) => {
+export const isStatsFlagSupported = (storybook?: Context['storybook']) => {
   return storybook?.version
     ? semver.gte(semver.coerce(storybook.version) || '0.0.0', '6.2.0')
     : true;
@@ -41,8 +41,9 @@ export const getStatsFlag = (storybook?: { version?: string }) => {
 
 /**
  * Decide whether the build command gets the stats flag. Each condition after the TurboSnap check
- * blocks the always-on path only: a user who asked for TurboSnap keeps the flag in every case,
- * because without the stats file `turbosnap/index.ts` throws `missingStatsFile`.
+ * blocks the always-on path only: TurboSnap, asked for or on by default, keeps the flag in every
+ * case, including a custom build command, because without the stats file `turbosnap/index.ts`
+ * throws `missingStatsFile`.
  *
  * @param deps Narrow set of dependencies used to inspect options and environment.
  * @param input The build input carrying the Storybook version and TurboSnap settings.
@@ -78,6 +79,11 @@ function shouldAddStatsFlag(
   return true;
 }
 
+// TurboSnap the user asked for, as opposed to TurboSnap that is on by default.
+function isTurboSnapRequested(input: SetBuildCommandInput) {
+  return isTurboSnapV1Enabled(input) && !input.turboSnap?.byDefault;
+}
+
 /**
  * Resolves a custom, E2E, or package script build command with applicable output and stats flags.
  * Custom commands receive no `--output-dir` flag.
@@ -110,7 +116,7 @@ export const setBuildCommand = async (
 
   if (shouldAddStatsFlag(deps, input, buildCommand)) {
     buildCommandOptions.push(`${getStatsFlag(input.storybook)}=${sourceDirectory}`);
-  } else if (isTurboSnapV1Enabled(input)) {
+  } else if (isTurboSnapRequested(input)) {
     deps.log.warn('Storybook version 6.2.0 or later is required to use the --only-changed flag');
   }
 

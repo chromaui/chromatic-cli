@@ -7,7 +7,10 @@ import { getChangedFilesWithReplacement as getChangedFilesWithReplacementUnmocke
 import * as getCommitInfo from '../git/getCommitAndBranch';
 import { getParentCommits as getParentCommitsUnmocked } from '../git/getParentCommits';
 import * as git from '../git/git';
+import getEnvironment from '../lib/getEnvironment';
 import { getHasRouter as getHasRouterUnmocked } from '../lib/getHasRouter';
+import getOptions from '../lib/getOptions';
+import parseArguments from '../lib/parseArguments';
 import TestLogger from '../lib/testLogger';
 import {
   AncestorMissingError,
@@ -103,6 +106,7 @@ const buildInput = (overrides: Partial<GitInfoInput> = {}): GitInfoInput => ({
   isLocalBuild: false,
   skip: false,
   onlyChanged: false,
+  turboSnapByDefault: false,
   ...overrides,
 });
 
@@ -163,6 +167,92 @@ describe('gatherGitInfo', () => {
     expectKind(result, 'continue');
     expect(result.output.git.changedFiles).toEqual(['styles/main.scss', 'lib/utils.js']);
     expect(result.output.git.replacementBuildIds).toEqual([]);
+  });
+
+  it('marks TurboSnap that is on only by default', async () => {
+    getBaselineBuilds.mockResolvedValue([{ commit: '012qwes' } as any]);
+    getChangedFilesWithReplacement.mockResolvedValue({ changedFiles: ['lib/utils.js'] });
+
+    const byDefault = await gatherGitInfo(
+      buildDeps(),
+      buildInput({ onlyChanged: true, turboSnapByDefault: true })
+    );
+    const explicit = await gatherGitInfo(buildDeps(), buildInput({ onlyChanged: true }));
+
+    expectKind(byDefault, 'continue');
+    expectKind(explicit, 'continue');
+    expect(byDefault.output.turboSnap).toMatchObject({ byDefault: true });
+    expect(explicit.output.turboSnap?.byDefault).toBeUndefined();
+  });
+
+  it('turns TurboSnap off for the build when the baseline lookup fails and it is on only by default', async () => {
+    getBaselineBuilds.mockRejectedValue(new Error('index unavailable'));
+    const warnings = new TestLogger();
+
+    const byDefault = await gatherGitInfo(
+      buildDeps({ log: warnings }),
+      buildInput({ onlyChanged: true, turboSnapByDefault: true })
+    );
+    expectKind(byDefault, 'continue');
+    expect(byDefault.output.turboSnap).toBeUndefined();
+    expect(warnings.warn).toHaveBeenCalledTimes(1);
+    expect(warnings.warn).toHaveBeenCalledWith(expect.stringContaining('index unavailable'));
+    await expect(gatherGitInfo(buildDeps(), buildInput({ onlyChanged: true }))).rejects.toThrow(
+      'index unavailable'
+    );
+  });
+
+  it.each([
+    ['{release/**,hotfix/*}', 'release/1.2/rc', false],
+    ['{release/**,hotfix/*}', 'hotfix/a', false],
+    ['{release/**,hotfix/*}', 'main', true],
+    ['@(main|develop)', 'develop', false],
+    ['@(main|develop)', 'feature/main', true],
+    ['+(a|b)', 'aab', false],
+    ['+(a|b)', 'c', true],
+    ['!main', 'main', true],
+    ['!main', 'feature/a', false],
+    ['!(main|develop)', 'main', true],
+    ['!(main|develop)', 'feature/a', false],
+    ['release-[0-9]*', 'release-1', false],
+    ['release-[0-9]*', 'release-x', true],
+    ['**/wip', 'wip', false],
+    ['**/wip', 'a/wip/b', true],
+    ['release/**', 'release', false],
+    ['release/**', 'main', true],
+    ['{release/{1,2}.*,hotfix/@(a|b)}', 'release/1.0', false],
+    ['{release/{1,2}.*,hotfix/@(a|b)}', 'release/3.0', true],
+    ['{release/{1,2}.*,hotfix/@(a|b)}', 'hotfix/b', false],
+  ])(
+    'with noOnlyChanged %s on branch %s, turns TurboSnap on: %s, the opposite of onlyChanged',
+    async (glob, branch, on) => {
+      getCommitAndBranch.mockResolvedValue({ ...commitInfo, branch });
+
+      const off = await gatherGitInfo(
+        buildDeps(),
+        buildInput({ onlyChanged: true, noOnlyChanged: glob })
+      );
+      const only = await gatherGitInfo(buildDeps(), buildInput({ onlyChanged: glob }));
+
+      expectKind(off, 'continue');
+      expectKind(only, 'continue');
+      expect(!!off.output.turboSnap).toBe(on);
+      expect(!!only.output.turboSnap).toBe(!on);
+    }
+  );
+
+  it.each([
+    ['feature/a', true],
+    ['feature/legacy-x', false],
+    ['main', false],
+  ])('combines onlyChanged and noOnlyChanged globs on %s', async (branch, on) => {
+    getCommitAndBranch.mockResolvedValue({ ...commitInfo, branch });
+    const result = await gatherGitInfo(
+      buildDeps(),
+      buildInput({ onlyChanged: 'feature/**', noOnlyChanged: 'feature/legacy-*' })
+    );
+    expectKind(result, 'continue');
+    expect(!!result.output.turboSnap).toBe(on);
   });
 
   it('sets changedFiles on a branch name containing a slash', async () => {
@@ -450,7 +540,11 @@ describe('invalidChangedFiles bail detail', () => {
     expect(Sentry.captureException).toHaveBeenCalledWith(
       err,
       expect.objectContaining({
-        tags: { bail_path: 'gitInfo.invalidChangedFiles', bail_detail: subreason },
+        tags: {
+          bail_path: 'gitInfo.invalidChangedFiles',
+          bail_detail: subreason,
+          turbosnap_by_default: 'false',
+        },
         fingerprint: [subreason],
       })
     );
@@ -460,7 +554,10 @@ describe('invalidChangedFiles bail detail', () => {
     const err = new Error('something else');
     getChangedFilesWithReplacement.mockRejectedValueOnce(err);
 
-    const result = await gatherGitInfo(buildDeps(), buildInput({ onlyChanged: true }));
+    const result = await gatherGitInfo(
+      buildDeps(),
+      buildInput({ onlyChanged: true, turboSnapByDefault: true })
+    );
     expectKind(result, 'continue');
 
     expect(result.output.turboSnap?.bailReason).toEqual({
@@ -470,7 +567,7 @@ describe('invalidChangedFiles bail detail', () => {
     expect(Sentry.captureException).toHaveBeenCalledWith(
       err,
       expect.objectContaining({
-        tags: { bail_path: 'gitInfo.invalidChangedFiles' },
+        tags: { bail_path: 'gitInfo.invalidChangedFiles', turbosnap_by_default: 'true' },
       })
     );
     const captureContext = vi.mocked(Sentry.captureException).mock.calls.at(-1)?.[1] as any;
@@ -612,7 +709,46 @@ describe('extractGitInfoInput', () => {
       onlyChanged: false,
       externals: ['foo'],
       untraced: ['bar'],
+      turboSnapByDefault: false,
     });
+  });
+
+  it.each([
+    [{}, true, true],
+    [{ onlyChanged: 'feature/*' }, 'feature/*', false],
+    [{ onlyStoryFiles: ['src/Button.stories.tsx'] }, false, true],
+    [{ onlyStoryNames: ['Button/Primary'] }, false, true],
+    [{ playwright: true }, false, true],
+    [{ cypress: true }, false, true],
+    [{ vitest: true }, false, true],
+    [{ vitest: true, onlyChanged: true }, true, false],
+    [{ buildCommand: 'make build-storybook' }, true, true],
+  ])('turns TurboSnap on by default for %o', (options, onlyChanged, turboSnapByDefault) => {
+    const input = extractGitInfoInput({ runtime: {}, env: {}, options } as any);
+
+    expect(input).toMatchObject({ onlyChanged, turboSnapByDefault });
+  });
+
+  it('passes the branch glob from --no-only-changed', () => {
+    const options = getOptions({
+      env: getEnvironment(),
+      log: new TestLogger(),
+      packageJson: { scripts: { 'build-storybook': 'build-storybook' } },
+      ...parseArguments(['--project-token', 'token', '--no-only-changed', 'release/**']),
+    } as any);
+    const input = extractGitInfoInput({ runtime: {}, env: {}, options } as any);
+
+    expect(input).toMatchObject({ onlyChanged: true, noOnlyChanged: 'release/**' });
+  });
+
+  it.each([
+    [{}, false],
+    [{ onlyChanged: true }, true],
+  ])('keeps TurboSnap off by default when hash collection is off (%o)', (options, onlyChanged) => {
+    const environment = { CHROMATIC_TURBOSNAP_DISABLE_HASHES: true };
+    const input = extractGitInfoInput({ runtime: {}, env: environment, options } as any);
+
+    expect(input.onlyChanged).toBe(onlyChanged);
   });
 });
 

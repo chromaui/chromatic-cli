@@ -400,13 +400,14 @@ describe('traceChangedFiles', () => {
 
   // The user sees a failure of the feature they asked for; they never see a failure of an
   // optimisation for a build they have not heard of.
-  // The Index applies TurboSnap only when the user asked for it.
+  // The Index applies TurboSnap only when it's on, asked for or by default.
   it.each([
-    ['error', {}, 'true', true],
-    ['debug', undefined, 'false', false],
+    ['error', {}, 'true', true, 'false'],
+    ['debug', { byDefault: true }, 'false', true, 'true'],
+    ['debug', undefined, 'false', false, 'false'],
   ])(
     'gives v2 the %s log level and onlyChanged, and tags the run, when turboSnap is %o',
-    async (failureLogLevel, turboSnap, tag, onlyChanged) => {
+    async (failureLogLevel, turboSnap, tag, onlyChanged, byDefaultTag) => {
       const input = { ...makeInput(), turboSnap };
 
       await traceChangedFiles(input);
@@ -415,6 +416,7 @@ describe('traceChangedFiles', () => {
         expect.objectContaining({ failureLogLevel, onlyChanged })
       );
       expect(scopeSetTag).toHaveBeenCalledWith('turbosnap_requested', tag);
+      expect(scopeSetTag).toHaveBeenCalledWith('turbosnap_by_default', byDefaultTag);
     }
   );
 
