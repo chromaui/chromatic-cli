@@ -445,6 +445,18 @@ describe('fixes doctor holds back', () => {
   });
 });
 
+// Runs as if in a terminal, where doctor could ask questions, then puts stdin and stdout back.
+async function inTerminal<T>(run: () => Promise<T>) {
+  const streams = [process.stdin, process.stdout];
+  const before = streams.map((stream) => stream.isTTY);
+  for (const stream of streams) stream.isTTY = true;
+  try {
+    return await run();
+  } finally {
+    for (const [index, stream] of streams.entries()) stream.isTTY = before[index];
+  }
+}
+
 describe('doctor at a monorepo root', () => {
   it('asks no question with --ci, even in a terminal', async () => {
     writePackage('ui', true);
@@ -452,17 +464,8 @@ describe('doctor at a monorepo root', () => {
     commit();
     process.chdir(root);
     vi.stubEnv('CI', '');
-    const tty = [process.stdin, process.stdout].map((stream) => {
-      const before = stream.isTTY;
-      stream.isTTY = true;
-      return () => (stream.isTTY = before);
-    });
 
-    try {
-      await expect(main(['--ci'])).rejects.toMatchObject({ exitCode: 2 });
-    } finally {
-      for (const restore of tty) restore();
-    }
+    await expect(inTerminal(() => main(['--ci']))).rejects.toMatchObject({ exitCode: 2 });
   });
 
   it('asks no question with --debug, even in a terminal where it would offer to build Storybook', async () => {
@@ -480,17 +483,8 @@ describe('doctor at a monorepo root', () => {
     process.chdir(root);
     vi.stubEnv('CI', '');
     vi.mocked(clack.confirm).mockClear();
-    const tty = [process.stdin, process.stdout].map((stream) => {
-      const before = stream.isTTY;
-      stream.isTTY = true;
-      return () => (stream.isTTY = before);
-    });
 
-    try {
-      await main(['--project', 'packages/ui', '--debug', '--skip-update-check']);
-    } finally {
-      for (const restore of tty) restore();
-    }
+    await inTerminal(() => main(['--project', 'packages/ui', '--debug', '--skip-update-check']));
     expect(clack.confirm).not.toHaveBeenCalled();
   });
 
@@ -521,16 +515,10 @@ describe('doctor at a monorepo root', () => {
         written.push(String(chunk));
         return true;
       });
-      const tty = [process.stdin, process.stdout].map((stream) => {
-        const before = stream.isTTY;
-        stream.isTTY = true;
-        return () => (stream.isTTY = before);
-      });
 
       try {
-        await main(['--project', 'packages/ui', '--ci', ...flags]);
+        await inTerminal(() => main(['--project', 'packages/ui', '--ci', ...flags]));
       } finally {
-        for (const restore of tty) restore();
         write.mockRestore();
       }
       const output = written.join('');
