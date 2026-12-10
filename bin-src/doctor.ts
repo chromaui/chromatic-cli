@@ -1,12 +1,12 @@
 import path from 'node:path';
 
 import * as clack from '@clack/prompts';
-import meow from 'meow';
 
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
-import { meowImportMeta } from '../node-src/lib/meowImportMeta';
-import parseArguments from '../node-src/lib/parseArguments';
+import { parseCommand } from '../node-src/lib/parseCommand';
+import { Flags } from '../node-src/types';
 import pkg from '../package.json';
+import { createDoctorCommand } from './commands';
 import {
   appliedIds,
   conflictingChoicesFailure,
@@ -29,10 +29,35 @@ import { withStorybookBuild } from './setup/storybookBuild';
 import { SubcommandFailure } from './subcommandFailure';
 
 /**
+ * Reads doctor's arguments once: its own flags, and every option of the main command, read as a
+ * build reads them.
+ *
+ * @param argv doctor's arguments.
+ *
+ * @returns doctor's own flags, and the main command's.
+ */
+function parseDoctorArguments(argv: string[]) {
+  const { project, fix, yes, apply, buildStorybook, ...mainFlags } = parseCommand(
+    createDoctorCommand(),
+    argv
+  ).flags;
+  return {
+    flags: { project, fix, yes, apply, buildStorybook } as {
+      project?: string;
+      fix?: boolean;
+      yes?: boolean;
+      apply: string[];
+      buildStorybook?: boolean;
+    },
+    mainFlags: mainFlags as Flags,
+  };
+}
+
+/**
  * Loads the options the way a build does and runs every check, without starting a Chromatic build.
  *
  * @param cwd Directory Chromatic runs from.
- * @param argv Arguments for the main command's parser; flags win over the config file.
+ * @param argv doctor's arguments, whose main command options win over the config file.
  * @param projectToken The token whose project to check projectId against, in place of the one the
  * options name, such as the one init used. Not a flag, so config fixes that a flag would block, such
  * as moving a token out of the config file, are still offered, and not an option, so a token set only
@@ -47,7 +72,7 @@ export async function collectChecks(
   projectToken?: string,
   builtStatsFile?: string
 ) {
-  const flags = parseArguments(argv).flags;
+  const flags = parseDoctorArguments(argv).mainFlags;
   // --config-file names a file from where doctor runs, even when it checks another project.
   if (flags.configFile) flags.configFile = path.resolve(flags.configFile);
   // The config file and package.json are found from the process's directory, as in a build.
@@ -85,57 +110,8 @@ export async function collectChecks(
  */
 // eslint-disable-next-line complexity, max-statements -- prototype; split into smaller steps if this ships
 export async function main(argv: string[]) {
-  const { flags } = meow(
-    `
-    Usage
-      $ chromatic doctor [--fix] [--apply <id>] [options]
-
-    Checks your Chromatic setup without starting a Chromatic build: that the config loads, that each
-    option's value matches what's on disk and in git, and the git history and token around it.
-    Run it from a project to check that project. From anywhere else in a monorepo, it asks which
-    project with Chromatic set up to check. Without a terminal (in CI), pass --project instead:
-    doctor lists the projects and exits 2 without checking any. In a folder with no Storybook,
-    no Vitest, Playwright or Cypress config and no Chromatic setup, it points to the folder
-    above where they run, or else to init, and exits 2.
-
-    Options
-      --project <dir>     Check only this project.
-      --fix               Offer to fix what can be fixed, one change at a time.
-                          Without a terminal (in CI), fixes are listed, not applied.
-      --yes, -y           With --fix, apply every fix without asking, except fixes that
-                          ask a question doctor can't answer from your files, such as how
-                          CI runs Chromatic or whether to update chromatic to a new major.
-                          When chromatic is behind, it updates within the installed major.
-      --apply <id>        Apply the fix with this ID from the report, answering yes to its
-                          question. Implies --fix; repeatable. Exits 2 if it isn't offered.
-                          With --apply but not --yes, doctor applies no other fixes.
-      --build-storybook   With TurboSnap on and no stats file, build Storybook into a
-                          temporary folder without asking, to show what preview imports.
-                          In a terminal, doctor asks first, unless --yes or --apply is set.
-
-    Doctor also asks your npm registry for the latest chromatic release, to show how far behind
-    the installed one is; --skip-update-check skips that.
-    With a project token, it also asks Chromatic which project the token is for, to check
-    projectId in the config file, or to add it when it's missing.
-
-    Every option chromatic takes, such as --config-file, --only-changed or --build-command, is
-    read the same way as in a build, and flags win over the config file.
-    `,
-    {
-      importMeta: meowImportMeta,
-      argv,
-      description: 'Check your Chromatic setup without starting a Chromatic build',
-      flags: {
-        project: { type: 'string' },
-        fix: { type: 'boolean' },
-        yes: { type: 'boolean', shortFlag: 'y' },
-        apply: { type: 'string', isMultiple: true },
-        buildStorybook: { type: 'boolean' },
-      },
-    }
-  );
-  // The main command's parser ignores doctor's own flags, as they're unknown to it.
-  const mainFlags = parseArguments(argv).flags;
+  // doctor's own flags and the main command's, from one parse.
+  const { flags, mainFlags } = parseDoctorArguments(argv);
 
   const cwd = process.cwd();
   // Prompts only when someone can answer them; in CI a prompt would hold the job forever.

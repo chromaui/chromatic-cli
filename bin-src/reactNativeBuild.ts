@@ -1,14 +1,14 @@
 import chalk from 'chalk';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, type WriteStream } from 'fs';
-import meow from 'meow';
 import os from 'os';
 import path from 'path';
 
 import { Configuration, getConfiguration } from '../node-src/lib/getConfiguration';
 import { openLogFileStream } from '../node-src/lib/logFile';
-import { meowImportMeta } from '../node-src/lib/meowImportMeta';
+import { parseCommand } from '../node-src/lib/parseCommand';
 import { buildAndroid, buildIos } from '../node-src/lib/react-native/build';
 import { ExpoConfig, readExpoConfig } from '../node-src/lib/react-native/expoConfig';
+import { createReactNativeBuildCommand } from './commands';
 
 const SUPPORTED_PLATFORMS = ['android', 'ios'];
 
@@ -49,35 +49,7 @@ function humanizeDuration(seconds: number) {
  * @returns Validated requested platforms, or undefined if none specified.
  */
 function parseFlags(argv: string[]) {
-  const { flags } = meow(
-    `
-        Usage
-          $ chromatic react-native-build [options]
-
-        Options
-          --platform    Platform to build (android, ios). Can be specified multiple times. Defaults to all platforms in Expo config.
-          --output-dir  Directory to write build artifacts and log file to.
-          --overwrite   Overwrite existing output directory if it exists.
-        `,
-    {
-      importMeta: meowImportMeta,
-      argv,
-      description: 'Build React Native Storybook for Chromatic',
-      flags: {
-        platform: {
-          type: 'string',
-          isMultiple: true,
-        },
-        outputDir: {
-          type: 'string',
-        },
-        overwrite: {
-          type: 'boolean',
-          default: false,
-        },
-      },
-    }
-  );
+  const { flags } = parseCommand(createReactNativeBuildCommand(), argv);
 
   const requestedPlatforms =
     flags.platform && flags.platform.length > 0 ? flags.platform : undefined;

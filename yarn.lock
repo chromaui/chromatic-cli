@@ -4475,6 +4475,7 @@ __metadata:
     auto: "npm:^11.0.5"
     chalk: "npm:^4.1.2"
     clean-package: "npm:^2.2.0"
+    commander: "npm:^14.0.3"
     cpy: "npm:^8.1.2"
     cross-env: "npm:^10.1.0"
     cross-spawn: "npm:^7.0.2"
@@ -4503,7 +4504,6 @@ __metadata:
     knip: "npm:^6.43.0"
     listr: "npm:0.14.3"
     listr-update-renderer: "npm:^0.5.0"
-    meow: "npm:^14.1.0"
     mime-types: "npm:^3.0.2"
     mock-fs: "npm:^5.1.2"
     no-proxy: "npm:^1.0.3"
@@ -4721,6 +4721,13 @@ __metadata:
     table-layout: "npm:^1.0.2"
     typical: "npm:^5.2.0"
   checksum: 10c0/23d7577ccb6b6c004e67bb6a9a8cb77282ae7b7507ae92249a9548a39050b7602fef70f124c765000ab23b8f7e0fb7a3352419ab73ea42a2d9ea32f520cdfe9e
+  languageName: node
+  linkType: hard
+
+"commander@npm:^14.0.3":
+  version: 14.0.3
+  resolution: "commander@npm:14.0.3"
+  checksum: 10c0/755652564bbf56ff2ff083313912b326450d3f8d8c85f4b71416539c9a05c3c67dbd206821ca72635bf6b160e2afdefcb458e86b317827d5cb333b69ce7f1a24
   languageName: node
   linkType: hard
 
@@ -7685,13 +7692,6 @@ __metadata:
     map-age-cleaner: "npm:^0.1.3"
     mimic-fn: "npm:^3.1.0"
   checksum: 10c0/5829c404d024c1accaf76ebacbc7eae9b59e5ce5722d184aa24e8387a8097a499f6aa7e181021003c51eb87b2dcdc9a2270050c58753cce761de206643cba91c
-  languageName: node
-  linkType: hard
-
-"meow@npm:^14.1.0":
-  version: 14.1.0
-  resolution: "meow@npm:14.1.0"
-  checksum: 10c0/f0ca4bb4fd08e4b9470fcbb7332deb61d72d40d4bda18ffb87c1a98e5014c0b44749ae9f0cab18fa532e26d61cef5d453831f9ae23ac09fa8ea0e0469be73ebc
   languageName: node
   linkType: hard
 

@@ -25,12 +25,12 @@ const applyLater = (fix: Fix, applyCommand: (id: string) => string, id = fix.id)
   fix.edits.length > 0 ? color.cta(applyCommand(id)) : PICK_IN_TERMINAL;
 
 /**
- * The fix IDs named with --apply. meow drops an --apply without an ID, so a bare --apply or
+ * The fix IDs named with --apply. The parser drops an --apply without an ID, so a bare --apply or
  * --apply= is found in the arguments instead, up to the -- that ends the flags. Like an ID the
  * project doesn't offer, it exits 2.
  *
  * @param argv doctor's arguments.
- * @param apply The values meow read for --apply, which include false for --no-apply.
+ * @param apply The values the parser read for --apply.
  *
  * @returns The IDs.
  */

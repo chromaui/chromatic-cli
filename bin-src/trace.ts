@@ -1,14 +1,14 @@
 import { getDependentStoryFiles } from '@cli/turbosnap/v1';
-import meow from 'meow';
 import path from 'path';
 
 import { getRepositoryRoot } from '../node-src/git/git';
 import { createLogger } from '../node-src/lib/log';
-import { meowImportMeta } from '../node-src/lib/meowImportMeta';
+import { parseCommand } from '../node-src/lib/parseCommand';
 import { posix } from '../node-src/lib/posix';
 import { isPackageManifestFile } from '../node-src/lib/utilities';
 import { readStatsFile } from '../node-src/tasks/readStatsFile';
 import { Context } from '../node-src/types';
+import { createTraceCommand } from './commands';
 
 /**
  * Utility to trace a set of changed file paths to dependent story files using a Webpack stats file.
@@ -35,59 +35,13 @@ import { Context } from '../node-src/types';
  *   npx build-storybook --webpack-stats-json
  */
 
-const { STORYBOOK_BASE_DIR, STORYBOOK_CONFIG_DIR, WEBPACK_STATS_FILE } = process.env;
-
 /**
  * The main entrypoint for `chromatic trace`.
  *
  * @param argv A list of arguments passed.
  */
 export async function main(argv: string[]) {
-  const { flags, input } = meow(
-    `
-    Usage
-      $ chromatic trace [-b|--base-dir] [-c|--config-dir] [-s|--stats-file] [-u|--untraced] [-m|--mode] [<changed files>...]
-
-    Options
-      <changed files>...                    List of changed files, either relative to repository root or absolute.
-      --stats-file, -s <filepath>           Path to preview-stats.json. Alternatively, set WEBPACK_STATS_FILE. (default: 'storybook-static/preview-stats.json')
-      --storybook-base-dir, -b <dirname>    Relative path from repository root to Storybook project root. Alternatively, set STORYBOOK_BASE_DIR. Use when your Storybook is located in a subdirectory of your repository.
-      --storybook-config-dir, -c <dirname>  Directory where to load Storybook configurations from. Alternatively, set STORYBOOK_CONFIG_DIR. (default: '.storybook')
-      --untraced, -u <filepath>             Disregard these files and their dependencies. Globs are supported via picomatch. This flag can be specified multiple times.
-      --mode, -m <mode>                     Set to 'expanded' to reveal the underlying list of files for each bundle, or set to 'compact' to only show a flat list of potentially affected story files.
-    `,
-    {
-      importMeta: meowImportMeta,
-      argv,
-      description: 'Trace utility for TurboSnap',
-      flags: {
-        statsFile: {
-          type: 'string',
-          shortFlag: 's',
-          default: WEBPACK_STATS_FILE || 'storybook-static/preview-stats.json',
-        },
-        storybookBaseDir: {
-          type: 'string',
-          shortFlag: 'b',
-          default: STORYBOOK_BASE_DIR || '.',
-        },
-        storybookConfigDir: {
-          type: 'string',
-          shortFlag: 'c',
-          default: STORYBOOK_CONFIG_DIR || '.storybook',
-        },
-        untraced: {
-          type: 'string',
-          shortFlag: 'u',
-          isMultiple: true,
-        },
-        mode: {
-          type: 'string',
-          shortFlag: 'm',
-        },
-      },
-    }
-  );
+  const { flags, input } = parseCommand(createTraceCommand(), argv);
 
   const log = createLogger({}, { logPrefix: '', logLevel: 'info' });
   const gitRoot = await getRepositoryRoot({ log, options: {} });
