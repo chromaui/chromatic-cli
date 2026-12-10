@@ -244,8 +244,9 @@ const NPM = "npm doesn't pass it on to the script unless it comes after --";
 const UNKNOWN = "Doctor can't tell whether the command passes it on to Storybook.";
 
 /**
- * Why the command fails. Without a stats file, TurboSnap the user turned on fails the build, while
- * TurboSnap that's on by default warns and captures every story.
+ * Why the command fails. npm without -- fails on npm 12 and later, which reject the argument, so it
+ * fails here too. Otherwise, without a stats file, TurboSnap the user turned on fails the build,
+ * while TurboSnap that's on by default warns and captures every story.
  *
  * @param kind What the command does with the argument.
  * @param requested Whether the user turned TurboSnap on, rather than leaving it on by default.
@@ -260,12 +261,12 @@ function reason(kind: Exclude<Kind, 'forwards'>, requested: boolean) {
     };
   }
   if (kind === 'npm') {
-    return requested
-      ? { fails: true, text: `${NPM}, so the build fails.` }
-      : {
-          fails: false,
-          text: `${NPM}. npm 12 and later reject it, so the build fails. Earlier versions drop it, so Storybook writes no stats file and every build captures every story.`,
-        };
+    return {
+      fails: true,
+      text: requested
+        ? `${NPM}, so the build fails.`
+        : `${NPM}. npm 12 and later reject it, so the build fails. Earlier versions drop it, so Storybook writes no stats file and every build captures every story.`,
+    };
   }
   return {
     fails: false,

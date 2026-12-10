@@ -86,10 +86,10 @@ describe('build command check', () => {
     expect(after.filter((title) => title.includes('build command'))).toEqual([]);
   });
 
-  // TurboSnap that's on by default warns without a stats file; turbo fails on the argument itself.
+  // npm 12 and later reject the argument without --, and turbo always does.
   it.each([
-    ['npm run build-storybook', 'warn', 'every build captures every story'],
-    ['npm run-script build-storybook -w ui', 'warn', 'every build captures every story'],
+    ['npm run build-storybook', 'fail', 'npm 12 and later reject it'],
+    ['npm run-script build-storybook -w ui', 'fail', 'npm 12 and later reject it'],
     ['npx turbo run sb --filter=@myorg/ui', 'fail', 'turbo rejects'],
     ['yarn turbo run sb', 'fail', 'turbo rejects'],
     ['yarn run turbo run sb', 'fail', 'turbo rejects'],
