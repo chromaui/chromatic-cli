@@ -222,6 +222,30 @@ describe('doctor where there is no project', () => {
     );
   });
 
+  it('checks a React Native Storybook in .rnstorybook', async () => {
+    mkdirSync(path.join(root, '.rnstorybook'));
+    writeFileSync(path.join(root, '.rnstorybook', 'main.ts'), 'export default {}\n');
+    commit();
+    process.chdir(root);
+
+    await expect(main(['--skip-update-check'])).rejects.toMatchObject({
+      exitCode: 1,
+      message: 'Some checks failed',
+    });
+    // Nor does a web build script whose -c folder is missing hide it.
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ scripts: { 'build-storybook': 'storybook build -c web' } })
+    );
+    await expect(main(['--skip-update-check'])).rejects.toMatchObject({ exitCode: 1 });
+    // From a folder inside it, doctor points up to it.
+    mkdirSync(path.join(root, 'src'));
+    await expect(main(['--project', 'src'])).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining('Storybook builds from the repository root (.rnstorybook)'),
+    });
+  });
+
   it('still checks a set-up folder without a Storybook', async () => {
     writeFileSync(path.join(root, 'chromatic.config.json'), '{}\n');
     commit();
