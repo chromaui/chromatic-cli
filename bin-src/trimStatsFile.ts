@@ -3,7 +3,6 @@ import { outputFile } from 'fs-extra';
 import { parseCommand } from '../node-src/lib/parseCommand';
 import { readStatsFile } from '../node-src/tasks/readStatsFile';
 import { createTrimStatsFileCommand } from './commands';
-import { SubcommandFailure } from './subcommandFailure';
 
 const dedupe = <T>(array: T[]) => [...new Set(array)];
 const isUserCode = ({ name, moduleName = name }: { name?: string; moduleName?: string | null }) =>
@@ -61,11 +60,7 @@ export async function trimStatsFile(statsFile: string) {
  * @param argv A list of arguments passed.
  */
 export async function main(argv: string[]) {
-  const { input, unknown } = parseCommand(createTrimStatsFileCommand(), argv);
-  // Unlike the other commands, it has always refused an unknown flag.
-  if (unknown.length > 0) {
-    throw new SubcommandFailure(`Unknown flag ${unknown[0]}`, { exitCode: 2 });
-  }
+  const { input } = parseCommand(createTrimStatsFileCommand(), argv);
 
   await trimStatsFile(input[0] ?? './storybook-static/preview-stats.json');
 }
