@@ -10,10 +10,25 @@ class DNSResolveAgent extends Agent {
       ...options,
       lookup(
         hostname: string,
-        _options: dns.LookupOptions,
-        callback: (err: NodeJS.ErrnoException | null, address: string, family: number) => void
+        lookupOptions: dns.LookupOptions,
+        callback: (
+          err: NodeJS.ErrnoException | null,
+          address: string | dns.LookupAddress[],
+          family?: number
+        ) => void
       ) {
-        dns.resolve(hostname, (err, addresses) => callback(err, addresses?.[0], 4));
+        // `dns.resolve` returns IPv4 (A record) addresses only.
+        dns.resolve(hostname, (err, addresses = []) => {
+          // Node 20+ connects with `autoSelectFamily` by default, which asks for every address with `all: true`.
+          if (lookupOptions.all) {
+            callback(
+              err,
+              addresses.map((address) => ({ address, family: 4 }))
+            );
+          } else {
+            callback(err, addresses[0], 4);
+          }
+        });
       },
     });
   }
