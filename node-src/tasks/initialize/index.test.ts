@@ -1,5 +1,6 @@
 import { createAnalyticsClient as createAnalyticsClientDefault } from '@cli/analytics';
 import { validateStorybookReactNativeVersion as validateStorybookReactNativeVersionDefault } from '@cli/react-native/validateStorybookVersion';
+import { TaskFailure } from '@cli/setExitCode';
 import TestLogger from '@cli/testLogger';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -323,15 +324,26 @@ describe('applyInitializeOutput', () => {
       expect(ctx.isReactNativeApp).toBe(expected);
     }
   );
-  it('throws an error when TurboSnap is enabled for a React Native app', async () => {
+  it('fails as a user error when TurboSnap is enabled for a React Native app', async () => {
     const ctx = buildContext({ turboSnap: {} });
 
-    await expect(
-      applyInitializeOutput(ctx, {
-        ...output,
-        announcedBuild: { ...announcedBuild, features: makeFeatures({ isReactNativeApp: true }) },
-      })
-    ).rejects.toThrow(/TurboSnap is not supported for Storybook React Native projects./);
+    const failure = applyInitializeOutput(ctx, {
+      ...output,
+      announcedBuild: { ...announcedBuild, features: makeFeatures({ isReactNativeApp: true }) },
+    });
+
+    // A user error stays out of Sentry; 255 is the exit code this failure has always had. The
+    // error keeps the fix, since Node API callers such as the Visual Tests addon show it.
+    await expect(failure).rejects.toBeInstanceOf(TaskFailure);
+    await expect(failure).rejects.toMatchObject({
+      exitCode: 255,
+      userError: true,
+      message: expect.stringMatching(/Remove the .*--only-changed.* flag/),
+    });
+    // No fatal-error block prints for a user error, so the task logs the fix at error level.
+    expect(ctx.log.error).toHaveBeenCalledWith(
+      expect.stringMatching(/Remove the .*--only-changed.* flag/)
+    );
   });
 
   describe('Storybook React Native version validation', () => {

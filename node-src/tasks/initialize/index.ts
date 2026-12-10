@@ -1,6 +1,7 @@
 import { createAnalyticsClient } from '@cli/analytics';
 import { trySetComponentOwnersIfPresent } from '@cli/componentowners';
 import { validateStorybookReactNativeVersion } from '@cli/react-native/validateStorybookVersion';
+import { exitCodes, TaskFailure } from '@cli/setExitCode';
 
 import { AnnouncedBuild, Context, Deps, RuntimeMetadata, TaskResult } from '../../types';
 import turboSnapNotAvailableForReactNative from '../../ui/messages/errors/turboSnapNotAvailableForReactNative';
@@ -84,7 +85,15 @@ export const applyInitializeOutput = async (ctx: Context, output: InitializeOutp
   }
 
   if (ctx.turboSnap && ctx.isReactNativeApp) {
-    throw new Error(turboSnapNotAvailableForReactNative());
+    const message = turboSnapNotAvailableForReactNative();
+    // A user error prints no fatal-error block, and the interactive renderer shows only the failed
+    // step's title, so log the fix at error level, which every log level but silent shows. The
+    // failed step leaves it out (see renderInitialize), and the error keeps it for Node API callers.
+    ctx.log.error(message);
+    throw new TaskFailure(message, {
+      exitCode: exitCodes.UNKNOWN_ERROR,
+      userError: true,
+    });
   }
 
   if (!ctx.isOnboarding && (!ctx.git.parentCommits || ctx.git.parentCommits.length === 0)) {
