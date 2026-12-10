@@ -206,11 +206,12 @@ async function runTurboSnapV2(
   buildId: string
 ): Promise<HashBasedTurboSnap | undefined> {
   // Set the default log level for v2 so errors don't show up in the interactive flow when the user
-  // didn't request TurboSnap.
-  const turboSnapRequested = !!ctx.turboSnap;
+  // didn't request TurboSnap. TurboSnap that is on only by default still asks the index to apply it.
+  const turboSnapOn = !!ctx.turboSnap;
+  const turboSnapRequested = turboSnapOn && !ctx.turboSnap?.byDefault;
   const failureLogLevel = turboSnapRequested ? 'error' : 'debug';
 
-  if (!turboSnapRequested) {
+  if (!turboSnapOn) {
     ctx.log.debug(
       'Running TurboSnap 2.0 to populate file hashes for future TurboSnap builds. This will not affect what stories are captured.'
     );
@@ -223,6 +224,7 @@ async function runTurboSnapV2(
       scope.setTag('turbosnap', 'v2');
       // Without this, a refusal from a silent build and one from an opted-in build look the same.
       scope.setTag('turbosnap_requested', turboSnapRequested ? 'true' : 'false');
+      scope.setTag('turbosnap_by_default', ctx.turboSnap?.byDefault ? 'true' : 'false');
       // A prebuilt Storybook may run where nothing is installed, so add a tag so we can filter in Sentry.
       scope.setTag('storybook_build_dir', ctx.options.storybookBuildDir ? 'true' : 'false');
       // Add context fields to help us figure out why we're unable to detect Storybook paths.
@@ -239,7 +241,7 @@ async function runTurboSnapV2(
       const result = await traceChangedFilesV2({
         log: ctx.log,
         failureLogLevel,
-        onlyChanged: turboSnapRequested,
+        onlyChanged: turboSnapOn,
         graphqlClient: ctx.client,
         buildId,
         stats,
