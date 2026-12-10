@@ -239,7 +239,7 @@ export function printFixCommands(checks: Check[], applyCommand: (id: string) => 
 }
 
 /**
- * What to print when there's no terminal to confirm fixes: the command that applies the ones that
+ * What to print when doctor can't ask to confirm fixes: the command that applies the ones that
  * ask no question, and each question, or choice --yes never picks, with the command that applies it.
  *
  * @param checks The project's checks.
@@ -265,7 +265,7 @@ export function skippedFixesMessage(
       .map((choice) => item(`${choice.label}?`, choice.fix, choice.warning)),
   ]);
   return [
-    "Didn't apply fixes: there's no terminal to confirm them (CI or piped input).",
+    "Didn't apply fixes: doctor can't ask to confirm them (no terminal, CI, --ci, --debug or --no-interactive).",
     ...(checks.some((c) => c.fix && !c.fix.question)
       ? [`Run ${color.cta(rerun)} to apply the ones that ask no question.`]
       : []),

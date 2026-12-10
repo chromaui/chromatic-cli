@@ -27,7 +27,7 @@ export const createDoctorCommand = () =>
     subcommand('doctor', 'Check your Chromatic setup without starting a Chromatic build.')
       .usage('[--fix] [--apply <id>] [options]')
       .description(
-        "Checks your Chromatic setup without starting a Chromatic build: that the config loads, that each option's value matches what's on disk and in git, and the git history and token around it. Run it from a project to check that project. From anywhere else in a monorepo, it asks which project with Chromatic set up to check. Without a terminal (in CI), pass --project instead: doctor lists the projects and exits 2 without checking any. In a folder with no Storybook, no Vitest, Playwright or Cypress config and no Chromatic setup, it points to the folder above where they run, or else to init, and exits 2."
+        "Checks your Chromatic setup without starting a Chromatic build: that the config loads, that each option's value matches what's on disk and in git, and the git history and token around it. Run it from a project to check that project. From anywhere else in a monorepo, it asks which project with Chromatic set up to check. Without a terminal (in CI), pass --project instead: doctor lists the projects and exits 2 without checking any. With --ci, --debug or --no-interactive, doctor asks no questions, as without a terminal. In a folder with no Storybook, no Vitest, Playwright or Cypress config and no Chromatic setup, it points to the folder above where they run, or else to init, and exits 2."
       )
       .option('--project <dir>', 'Check only this project.')
       .option(
@@ -46,7 +46,7 @@ export const createDoctorCommand = () =>
       )
       .option(
         '--build-storybook',
-        'With TurboSnap on and no stats file, build Storybook into a temporary folder without asking, to show what preview imports. In a terminal, doctor asks first, unless --yes or --apply is set.'
+        'With TurboSnap on and no stats file, build Storybook into a temporary folder without asking, to show what preview imports. Without it, doctor asks first when it can ask questions, unless --yes or --apply is set.'
       )
       .addHelpText(
         'after',
