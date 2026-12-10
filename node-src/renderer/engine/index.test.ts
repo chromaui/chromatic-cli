@@ -330,6 +330,30 @@ describe('runTask', () => {
       expect(onTaskProgress).not.toHaveBeenCalled();
     });
 
+    it('names the reported title in error messages when the task then fails', async () => {
+      const ctx = fakeContext();
+      const { renderer } = recordingRenderer();
+
+      await expect(
+        runTask(
+          ctx,
+          {
+            name: 'gitInfo',
+            title: 'Retrieving git information',
+            transitions,
+            extractInput: () => ({}),
+            run: async (deps) => {
+              deps.report({ title: 'Skipping build' });
+              throw new Error('boom');
+            },
+          },
+          renderer
+        )
+      ).rejects.toThrow('boom');
+
+      expect(getTaskTitle(ctx)).toBe('Skipping build');
+    });
+
     it('fans a numeric update out to both renderer.update and the public onTaskProgress hook', async () => {
       const onTaskProgress = vi.fn();
       const ctx = fakeContext({ options: { experimental_onTaskProgress: onTaskProgress } as any });
