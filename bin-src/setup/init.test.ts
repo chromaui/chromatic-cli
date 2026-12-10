@@ -383,6 +383,7 @@ describe('init in a monorepo', () => {
     vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
 
     await main(['--yes', '--dry-run', '--skip-install', '--framework', 'storybook']);
+    expect(changedFiles()).toBe('');
 
     const logged = vi.mocked(clack.log.info).mock.calls.map(([text]) => String(text));
     expect(logged.some((line) => line.startsWith('Package manager: npm'))).toBe(true);
