@@ -192,6 +192,7 @@ describe('traceChangedFiles', () => {
           bail_path: 'findChangedDependencies',
           ...(expectedKey && { bail_detail: expectedKey }),
           ...(expectedFailureKind && { baseline_failure_kind: expectedFailureKind }),
+          turbosnap_by_default: 'false',
         },
         ...(expectFingerprint && { fingerprint: [expectedKey] }),
       });
