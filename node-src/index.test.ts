@@ -67,7 +67,8 @@ vi.mock('jsonfile', async (importOriginal) => {
 
 vi.mock('node-ask');
 
-vi.mock('node-fetch', () => ({
+vi.mock('node-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node-fetch')>()),
   default: vi.fn(async (url, { body } = {}) => ({
     ok: true,
     // TODO: refactor this function
