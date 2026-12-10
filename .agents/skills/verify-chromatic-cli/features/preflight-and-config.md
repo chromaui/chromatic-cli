@@ -14,7 +14,7 @@ Before the main `chromatic` command touches the network, it resolves flags, env 
 - `diag-files` writes `--diagnostics-file` and `--log-file` with tokens redacted.
 - `pre-tty` renders the same preflight error in an interactive terminal.
 - `pre-help` shows help instead of running for `-h` or `--help` anywhere before `--` (exit `0`), before any package.json, config or token check.
-- `pre-dependent` rejects an option that needs another, such as `--untraced` without `--only-changed` (exit `254`).
+- `pre-dependent` rejects an option that needs another, such as `--trace-changed` without `--only-changed` (exit `254`). `--untraced` and `--externals` don't need `--only-changed`.
 
 ## How to get to it (user POV)
 
@@ -34,7 +34,7 @@ Preconditions:
 - **No token.** Run `$S run pre-no-token --cwd "$FIXTURE" -- --skip-update-check`. Exit code `254`. Output contains `✖ Missing project token` and `CHROMATIC_PROJECT_TOKEN`.
 - **Incompatible flags.** Run `$S run pre-incompatible --cwd "$FIXTURE" -- -t x --build-script-name foo --build-command bar --skip-update-check`. Exit code `254`. Output contains `✖ Incompatible options: --build-script-name, --build-command`. Repeat with `-t x --junit-report --exit-once-uploaded` (label `pre-incompatible-junit`) for `✖ Incompatible options: --junit-report, --exit-once-uploaded`.
 - **Help.** Run `$S run pre-help --cwd "$WORK/empty" -- -t x --only-changed -h`. Exit code `0`. stdout has `Usage` and `$ chromatic --project-token <token>`, and no `No package.json found`: help runs before every check. A `-h` after `--` is an argument, not a help request.
-- **Dependent option.** Run `$S run pre-dependent --cwd "$FIXTURE" -- -t x --untraced foo --skip-update-check`. Exit code `254`. Output contains `✖ Invalid --untraced` and `This option can only be used in conjunction with --only-changed`.
+- **Dependent option.** Run `$S run pre-dependent --cwd "$FIXTURE" -- -t x --trace-changed --skip-update-check`. Exit code `254`. Output contains `✖ Invalid --trace-changed` and `This option can only be used in conjunction with --only-changed`.
 - **Config loaded.** Write `{"onlyChanged":true,"buildScriptName":"build-storybook"}` to `$FIXTURE/chromatic.config.json`. Run `$S run cfg-loaded --cwd "$FIXTURE" -- -t x --skip-update-check --storybook-build-dir /nonexistent --diagnostics-file "$EVIDENCE/cfg-loaded/d.json"`. `jq -c '.configuration' "$EVIDENCE/cfg-loaded/d.json"` is `{"configFile":"chromatic.config.json","onlyChanged":true,"buildScriptName":"build-storybook"}`. `.options.onlyChanged` is `true`. The run continues into `Authenticating with Chromatic`, so its exit depends on the backend, not on the config. Do not assert on it.
 - **Invalid config.** Write `{"projectToken": 1, "nope": true}` to `$FIXTURE/bad.json`. Run `$S run cfg-invalid --cwd "$FIXTURE" -- -c bad.json --skip-update-check`. Exit code `254`. Output contains `✖ Configuration file bad.json was invalid`, `Unrecognized key(s) in object: 'nope'`, and `projectToken: Expected string, received number`.
 - **Unparseable config.** Write `{bad` to `$FIXTURE/broken.json`. Run `$S run cfg-unparseable --cwd "$FIXTURE" -- -c broken.json --skip-update-check`. Exit code `254`. Output contains `✖ Configuration file broken.json could not be parsed, is it valid JSON?`.

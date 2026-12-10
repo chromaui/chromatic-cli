@@ -78,7 +78,7 @@ function externalsFix(
   inGraph: Set<string>,
   gitRoot: string
 ): Fix | undefined {
-  // A build rejects externals without onlyChanged, so offer it once TurboSnap is on.
+  // externals only change what TurboSnap captures, so offer it once TurboSnap is on.
   if (!input.options.onlyChanged) return undefined;
   const fixFor = (files: string[]) =>
     configFix(

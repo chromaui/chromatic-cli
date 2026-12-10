@@ -285,14 +285,6 @@ export const getPartialOptions = (ctx: InitialContext): Partial<Options> => {
     throw new Error(invalidSingularOptions(['--only-story-files', '--only-story-names']));
   }
 
-  if (partialOptions.untraced && !partialOptions.onlyChanged) {
-    throw new Error(dependentOption('--untraced', '--only-changed'));
-  }
-
-  if (partialOptions.externals && !partialOptions.onlyChanged) {
-    throw new Error(dependentOption('--externals', '--only-changed'));
-  }
-
   if (partialOptions.traceChanged && !partialOptions.onlyChanged) {
     throw new Error(dependentOption('--trace-changed', '--only-changed'));
   }

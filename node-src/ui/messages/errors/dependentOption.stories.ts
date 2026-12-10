@@ -4,4 +4,4 @@ export default {
   title: 'CLI/Messages/Errors',
 };
 
-export const DependentOption = () => dependentOption('--untraced', '--only-changed');
+export const DependentOption = () => dependentOption('--trace-changed', '--only-changed');
