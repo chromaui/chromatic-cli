@@ -461,6 +461,7 @@ export async function gatherGitInfo(
       const sentryEventId = captureBailException(err, {
         bailSubreason,
         bailPath: 'gitInfo.invalidChangedFiles',
+        byDefault: turboSnap.byDefault,
       });
       turboSnap.bailReason = { invalidChangedFiles: true, bailSubreason, sentryEventId };
       git.changedFiles = undefined;

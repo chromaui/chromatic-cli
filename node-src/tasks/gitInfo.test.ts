@@ -540,7 +540,11 @@ describe('invalidChangedFiles bail detail', () => {
     expect(Sentry.captureException).toHaveBeenCalledWith(
       err,
       expect.objectContaining({
-        tags: { bail_path: 'gitInfo.invalidChangedFiles', bail_detail: subreason },
+        tags: {
+          bail_path: 'gitInfo.invalidChangedFiles',
+          bail_detail: subreason,
+          turbosnap_by_default: 'false',
+        },
         fingerprint: [subreason],
       })
     );
@@ -550,7 +554,10 @@ describe('invalidChangedFiles bail detail', () => {
     const err = new Error('something else');
     getChangedFilesWithReplacement.mockRejectedValueOnce(err);
 
-    const result = await gatherGitInfo(buildDeps(), buildInput({ onlyChanged: true }));
+    const result = await gatherGitInfo(
+      buildDeps(),
+      buildInput({ onlyChanged: true, turboSnapByDefault: true })
+    );
     expectKind(result, 'continue');
 
     expect(result.output.turboSnap?.bailReason).toEqual({
@@ -560,7 +567,7 @@ describe('invalidChangedFiles bail detail', () => {
     expect(Sentry.captureException).toHaveBeenCalledWith(
       err,
       expect.objectContaining({
-        tags: { bail_path: 'gitInfo.invalidChangedFiles' },
+        tags: { bail_path: 'gitInfo.invalidChangedFiles', turbosnap_by_default: 'true' },
       })
     );
     const captureContext = vi.mocked(Sentry.captureException).mock.calls.at(-1)?.[1] as any;
