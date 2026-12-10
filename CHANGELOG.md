@@ -1,3 +1,30 @@
+# v18.19.1 (Thu Dec 10 2026)
+
+### Release Notes
+
+#### Fix the custom DNS resolver on supported Node versions ([#1863](https://github.com/chromaui/chromatic-cli/pull/1863))
+
+**Builds no longer fail with "Invalid IP address: undefined" when the CLI uses its own DNS resolver.** On Node 22 and later, requests failed this way when you set `CHROMATIC_DNS_SERVERS`, or when your CI's DNS lookup failed and the CLI switched to its own resolver. Those builds now reach Chromatic. No action is needed.
+
+
+<!-- This is an auto-generated comment: release notes by coderabbit.ai -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+---
+
+#### 🐛 Bug Fix
+
+- Fix the custom DNS resolver on supported Node versions [#1863](https://github.com/chromaui/chromatic-cli/pull/1863) ([@codykaup](https://github.com/codykaup))
+- Ask doctor no questions under --debug [#1862](https://github.com/chromaui/chromatic-cli/pull/1862) ([@codykaup](https://github.com/codykaup))
+- Keep invalid project ID auth failures out of Sentry [#1838](https://github.com/chromaui/chromatic-cli/pull/1838) ([@codykaup](https://github.com/codykaup))
+
+#### Authors: 1
+
+- Cody Kaup ([@codykaup](https://github.com/codykaup))
+
+---
+
 # v18.19.0 (Thu Dec 10 2026)
 
 ### Release Notes
