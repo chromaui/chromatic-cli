@@ -515,7 +515,6 @@ export async function findMergeBase(deps: GitDeps, headReference: string, baseRe
         'git',
         'name-rev',
         '--name-only',
-        '--no-relative',
         '--exclude=tags/*',
         sha,
       ]);
