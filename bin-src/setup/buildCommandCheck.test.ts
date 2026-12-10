@@ -23,7 +23,7 @@ function project(config: Record<string, unknown>, scripts: Record<string, string
 
 // The finding about the build command, if any; a command that takes the argument passes.
 async function buildCommandCheck(argv: string[] = []) {
-  const checks = await collectChecks(root, argv);
+  const checks = await collectChecks(root, ['--skip-update-check', ...argv]);
   return checks.find((check) => check.title.includes('build command') && check.status !== 'pass');
 }
 
@@ -33,7 +33,7 @@ function write(config: Record<string, unknown>, scripts: Record<string, string>)
 }
 
 async function titles() {
-  const checks = await collectChecks(root);
+  const checks = await collectChecks(root, ['--skip-update-check']);
   return checks.map((check) => check.title);
 }
 
@@ -114,7 +114,7 @@ describe('build command check', () => {
     project({ buildCommand: 'npm run build-storybook', outputDir: 'out', onlyChanged: true });
     const check = await buildCommandCheck();
     expect(check?.status).toBe('fail');
-    expect(check?.detail).toContain('Storybook writes no stats file and the build fails.');
+    expect(check?.detail).toContain('unless it comes after --, so the build fails.');
   });
 
   it.each([
@@ -162,6 +162,9 @@ describe('build command check', () => {
     expect(await buildCommandCheck(['--branch-name', 'release/1'])).toMatchObject({
       status: 'fail',
     });
+    // As in a build, --branch-name HEAD means the checkout's branch.
+    execFileSync('git', ['checkout', '-qb', 'release/1'], { cwd: root });
+    expect(await buildCommandCheck(['--branch-name', 'HEAD'])).toMatchObject({ status: 'fail' });
     expect(await buildCommandCheck(['--only-changed', '*'])).toMatchObject({ status: 'fail' });
     expect(await buildCommandCheck(['--only-changed', '--no-only-changed', '*'])).toBeUndefined();
   });
@@ -204,10 +207,10 @@ describe('build command check', () => {
         chromatic: 'chromatic --build-command "storybook build" -o out',
       }
     );
-    const checks = await collectChecks(root);
+    const checks = await collectChecks(root, ['--skip-update-check']);
     expect(checks.find((check) => check.title.includes('"chromatic" script'))).toMatchObject({
       status: 'fail',
-      title: 'The "chromatic" script\'s options don\'t work with the config file',
+      title: 'The "chromatic" script\'s options don\'t work',
       detail: expect.stringContaining('--build-script-name'),
     });
   });
@@ -255,7 +258,7 @@ describe('build command check', () => {
     ["chromatic --build-command 'storybook build; node post.js' -o out", 'it quotes &&'],
   ])("says it can't check the build %s runs", async (script, reason) => {
     project({ buildCommand: 'storybook build', outputDir: 'out' }, { chromatic: script });
-    const checks = await collectChecks(root);
+    const checks = await collectChecks(root, ['--skip-update-check']);
     expect(checks.find((check) => check.title.startsWith("Doctor can't check"))).toMatchObject({
       status: 'warn',
       title: 'Doctor can\'t check the build command in the "chromatic" script',
@@ -264,6 +267,19 @@ describe('build command check', () => {
     expect(checks.map((check) => check.title)).not.toContain(
       'The build command takes --stats-json'
     );
+  });
+
+  it("reports a script the CLI can't parse and keeps checking", async () => {
+    project(
+      { buildCommand: 'npx turbo run sb', outputDir: 'out' },
+      { chromatic: 'chromatic --no-only-changed --no-only-changed' }
+    );
+    const checks = await collectChecks(root, ['--skip-update-check']);
+    expect(checks.find((check) => check.title.endsWith("options don't work"))).toMatchObject({
+      status: 'fail',
+      detail: expect.stringContaining('can only be set once'),
+    });
+    expect(checks.length).toBeGreaterThan(1);
   });
 
   it('reads a quote inside the other kind as text', async () => {

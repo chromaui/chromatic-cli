@@ -10,7 +10,7 @@ import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import type { Flags, Options } from '../../node-src/types';
 import type { Check, Fix } from './checks';
 import { matchesBranch } from './checks';
-import { chromaticArguments as chromaticArguments, chromaticScript } from './chromaticScript';
+import { chromaticArguments, chromaticScript } from './chromaticScript';
 import { configFix, DoctorInput, silentLog } from './doctorInput';
 
 // A package runner in front of the tool it runs: `npx -y`, `pnpm --filter ui exec`, `yarn dlx`,
@@ -89,12 +89,13 @@ function buildOptions(input: DoctorInput) {
     return { options: input.options, scriptFlags: {} as Partial<Flags>, readable: true };
   }
   const argv = parseArgsStringToArgv(args);
-  const scriptFlags = parseArguments(argv).flags;
-  const unreadable = unreadableReason(input, args, scriptFlags);
-  if (unreadable) return { unreadable, scriptName };
-  // A backslash escapes in a shell, which string-argv doesn't do, so the command may be misread.
-  const readable = !args.includes('\\');
+  // A build stops on the same errors, such as --no-only-changed given twice.
   try {
+    const scriptFlags = parseArguments(argv).flags;
+    const unreadable = unreadableReason(input, args, scriptFlags);
+    if (unreadable) return { unreadable, scriptName };
+    // A backslash escapes in a shell, which string-argv doesn't do, so the command may be misread.
+    const readable = !args.includes('\\');
     // getPartialOptions reads only these fields of a build's context.
     const options = getPartialOptions({
       argv,
@@ -179,7 +180,7 @@ function unreadableReason(input: DoctorInput, args: string, scriptFlags: Partial
  */
 function scriptProblem(build: ReturnType<typeof buildOptions>): Check | undefined {
   if (build.error !== undefined) {
-    const title = `The "${build.scriptName}" script's options don't work with the config file`;
+    const title = `The "${build.scriptName}" script's options don't work`;
     return { group: 'Values', status: 'fail', title, detail: build.error };
   }
   if (build.unreadable !== undefined) {
@@ -217,8 +218,10 @@ function getsNoStatsFlag(input: DoctorInput, options: Partial<Options>, command:
 function turboSnapOff(input: DoctorInput, options: Partial<Options>) {
   const value = resolveOnlyChanged(options);
   if (value === false) return true;
-  // The branch a build reads: --branch-name, then CHROMATIC_BRANCH, then the checkout's.
-  const branch = options.branchName || process.env.CHROMATIC_BRANCH || input.branch;
+  // The branch a build reads: --branch-name unless it's HEAD, then CHROMATIC_BRANCH, then the
+  // checkout's.
+  const branchName = options.branchName !== 'HEAD' && options.branchName;
+  const branch = branchName || process.env.CHROMATIC_BRANCH || input.branch;
   if (!branch) return false;
   if (typeof value === 'string' && !matchesBranch(branch, value)) return true;
   return !!options.noOnlyChanged && matchesBranch(branch, options.noOnlyChanged);
@@ -237,7 +240,7 @@ const TAKES_STATS_FLAG: Check = {
   inPlace: ['buildCommand.addSeparator'],
 };
 
-const NPM = 'npm keeps it as its own setting instead of passing it to the script';
+const NPM = "npm doesn't pass it on to the script unless it comes after --";
 const UNKNOWN = "Doctor can't tell whether the command passes it on to Storybook.";
 
 /**
@@ -258,10 +261,10 @@ function reason(kind: Exclude<Kind, 'forwards'>, requested: boolean) {
   }
   if (kind === 'npm') {
     return requested
-      ? { fails: true, text: `${NPM}, so Storybook writes no stats file and the build fails.` }
+      ? { fails: true, text: `${NPM}, so the build fails.` }
       : {
           fails: false,
-          text: `${NPM}. Storybook writes no stats file, so every build captures every story.`,
+          text: `${NPM}. npm 12 and later reject it, so the build fails. Earlier versions drop it, so Storybook writes no stats file and every build captures every story.`,
         };
   }
   return {
@@ -281,6 +284,8 @@ function reason(kind: Exclude<Kind, 'forwards'>, requested: boolean) {
  * @returns One check, or none when there's no build command or it gets no stats flag.
  */
 export function buildCommandChecks(input: DoctorInput): Check[] {
+  // A React Native build runs the app's own build, never the build command.
+  if (input.reactNative) return [];
   const build = buildOptions(input);
   const problem = scriptProblem(build);
   if (problem) return [problem];
