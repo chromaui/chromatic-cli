@@ -664,6 +664,7 @@ it('exits 201 when the index returns no app for a passed build report', async ()
   ]);
 
   expect(ctx.exitCode).toBe(201); // FETCH_ERROR
+  expect(ctx.testLogger.errors[0]).toContain('Failed to generate build report');
 });
 
 it('keeps the build result when a later index request fails with an HTTP error status', async () => {
