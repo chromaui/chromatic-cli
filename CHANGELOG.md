@@ -1,3 +1,39 @@
+# v18.19.0 (Thu Dec 10 2026)
+
+### Release Notes
+
+#### Switch CLI parsing to commander and warn on mistyped input ([#1825](https://github.com/chromaui/chromatic-cli/pull/1825))
+
+`chromatic help` and `chromatic help <command>` now show help instead of starting a build. The help lists every command and groups the options by task.
+
+Mistyped flags are no longer ignored silently. The CLI prints a warning with a suggestion. A mistyped command such as `chromatic doctr` now stops with exit 254 and a suggestion instead of starting a build. In the next major version, unknown flags and commands will fail with exit 254. `chromatic init help` and `chromatic doctor help` now show that command's help instead of running it, and other extra words after a command that takes none print a warning.
+
+#### Keep a package.json that isn't valid JSON out of Sentry ([#1851](https://github.com/chromaui/chromatic-cli/pull/1851))
+
+When your `package.json` isn't valid JSON, such as after a trailing comma, the error now ends with the file's path so you know which one to fix. The exit code is still 255.
+
+---
+
+#### 🚀 Enhancement
+
+- Switch CLI parsing to commander and warn on mistyped input [#1825](https://github.com/chromaui/chromatic-cli/pull/1825) ([@codykaup](https://github.com/codykaup))
+
+#### 🐛 Bug Fix
+
+- Check React Native Storybook as an RN build reads it [#1797](https://github.com/chromaui/chromatic-cli/pull/1797) ([@jmhobbs](https://github.com/jmhobbs))
+- Detect React Native Storybook in doctor and init [#1796](https://github.com/chromaui/chromatic-cli/pull/1796) ([@jmhobbs](https://github.com/jmhobbs))
+- Keep proxy credentials out of https-proxy-agent's DEBUG output [#1847](https://github.com/chromaui/chromatic-cli/pull/1847) ([@codykaup](https://github.com/codykaup))
+- Add an authenticated proxy recipe to verify-chromatic-cli [#1846](https://github.com/chromaui/chromatic-cli/pull/1846) ([@codykaup](https://github.com/codykaup))
+- Keep a package.json that isn't valid JSON out of Sentry [#1851](https://github.com/chromaui/chromatic-cli/pull/1851) ([@codykaup](https://github.com/codykaup))
+- Run the react-vitest e2e fixture in Playwright's Docker image [#1849](https://github.com/chromaui/chromatic-cli/pull/1849) ([@codykaup](https://github.com/codykaup))
+
+#### Authors: 2
+
+- Cody Kaup ([@codykaup](https://github.com/codykaup))
+- John Hobbs ([@jmhobbs](https://github.com/jmhobbs))
+
+---
+
 # v18.18.1 (Wed Dec 09 2026)
 
 ### Release Notes
