@@ -4,8 +4,8 @@ import pkg from '../../package.json';
 import { Flags } from '../types';
 import {
   collect,
-  exactName,
   matchAnySpelling,
+  negationName,
   parseCommand,
   takeValueAfterNegation,
 } from './parseCommand';
@@ -266,10 +266,10 @@ export function addMainOptions(command: Command, { hidden = false } = {}) {
 export function parseMainCommand(command: Command, argv: string[]) {
   const end = argv.includes('--') ? argv.indexOf('--') : argv.length;
   // The bare flag and a branch form are different options to commander, so count them together,
-  // in each spelling commander accepts, such as --no-onlyChanged.
+  // in each spelling commander accepts, such as --no-onlyChanged or --no-ONLY-CHANGED.
   const offFlags = argv
     .slice(0, end)
-    .filter((argument) => exactName(argument.split('=')[0]) === OFF);
+    .filter((argument) => negationName(argument.split('=')[0]) === OFF);
   if (offFlags.length > 1) throw new Error(`The flag ${OFF} can only be set once.`);
   const parsed = parseCommand(command, argv);
   const { onlyChangedOff, ...flags } = parsed.flags;

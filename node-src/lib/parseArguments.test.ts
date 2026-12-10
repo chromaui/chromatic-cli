@@ -227,6 +227,7 @@ describe('parseArguments', () => {
     [['--no-only-changed=main', '--no-only-changed', 'dev']],
     [['--no-onlyChanged=main', '--no-onlyChanged=dev']],
     [['--no-onlyChanged=main', '--no-only-changed']],
+    [['--no-ONLY-CHANGED', '--no-only-changed=main']],
   ])('lets a single-value flag be set only once: %j', (argv) => {
     expect(() => parseArguments(argv)).toThrow(/^The flag --[A-Za-z-]+ can only be set once\.$/);
     // The option that holds --no-only-changed's branch is internal; errors never name it.
@@ -267,6 +268,7 @@ describe('doctor', () => {
     [['--no-only-changed', 'help'], 'help', undefined],
     [['--no-only-changed='], '', undefined],
     [['--no-only-changed', 'main', '--fix'], 'main', undefined],
+    [['--no-ONLY-CHANGED', 'main'], 'main', undefined],
     [['--project', '--no-only-changed=main', 'dir'], 'main', ''],
     [['--project', '--no-only-changed', 'main', 'dir'], 'main', ''],
     [['--only-changed-off=main'], undefined, undefined],
