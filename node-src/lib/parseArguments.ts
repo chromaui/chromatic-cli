@@ -256,7 +256,9 @@ export function addMainOptions(command: Command, { hidden = false } = {}) {
  * Parses arguments with a command that has the main command's options, as a build and doctor read
  * them. `--no-only-changed <branch>` and `--no-only-changed=<branch>` keep TurboSnap off only on
  * matching branches, and the empty `--no-only-changed=` turns it off like the bare flag; each
- * reaches `flags.noOnlyChanged`. Only arguments before `--` are flags.
+ * reaches `flags.noOnlyChanged`. `true` and `false` aren't branches: `--no-only-changed=true` turns
+ * TurboSnap off like the bare flag, and `=false` turns it on like `--only-changed=true`. Only
+ * arguments before `--` are flags.
  *
  * @param command The command whose options are declared.
  * @param argv The arguments.
@@ -273,6 +275,16 @@ export function parseMainCommand(command: Command, argv: string[]) {
   if (offFlags.length > 1) throw new Error(`The flag ${OFF} can only be set once.`);
   const parsed = parseCommand(command, argv);
   const { onlyChangedOff, ...flags } = parsed.flags;
+  if (onlyChangedOff === 'true' || onlyChangedOff === 'false') {
+    // As the bare flag is, these are --only-changed set a second time.
+    if (flags.onlyChanged !== undefined) {
+      throw new Error('The flag --only-changed can only be set once.');
+    }
+    return {
+      ...parsed,
+      flags: { ...flags, onlyChanged: onlyChangedOff === 'true' ? false : 'true' },
+    };
+  }
   return {
     ...parsed,
     flags: onlyChangedOff === undefined ? flags : { ...flags, noOnlyChanged: onlyChangedOff },

@@ -130,6 +130,9 @@ describe('getOptions', () => {
     [['--no-only-changed', '--debug'], { onlyChanged: false, noOnlyChanged: undefined }],
     [['--no-only-changed='], { onlyChanged: false, noOnlyChanged: undefined }],
     [['--only-changed=false'], { onlyChanged: false, noOnlyChanged: undefined }],
+    [['--no-only-changed=true'], { onlyChanged: false, noOnlyChanged: undefined }],
+    [['--no-only-changed', 'true'], { onlyChanged: false, noOnlyChanged: undefined }],
+    [['--no-only-changed=false'], { onlyChanged: true, noOnlyChanged: undefined }],
     [['--no-only-changed=release/**'], { onlyChanged: undefined, noOnlyChanged: 'release/**' }],
     [['--no-only-changed', 'release/**'], { onlyChanged: undefined, noOnlyChanged: 'release/**' }],
     [
