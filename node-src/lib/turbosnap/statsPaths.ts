@@ -82,16 +82,20 @@ export const getStatsProjectRoot = (ctx: Pick<Context, 'storybook'>): AbsolutePa
  * The root is always the module's own name, never the first entry of `module.modules`: only the own
  * name is guaranteed to spell the file the record stands for. `storybook-builder-rsbuild` 3.3.0/3.3.1
  * fills `modules` with the record's require-contexts instead of its concatenated files, so reading the
- * root from there yields a glob — which has no file on disk and would promote the whole record to a
- * story importer. webpack and rspack both carry the real (absolute) source path in `nameForCondition`,
- * so it is preferred over `name`. The concatenation suffix is stripped from every name and duplicates
- * are dropped, so the root never duplicates a member that spells the same file without it.
+ * root from there yields a glob, which has no file on disk; when story detection still treated any
+ * off-disk importer as a story importer, that promoted the whole record to one. webpack and rspack
+ * both carry the real (absolute) source path in `nameForCondition`, so it is preferred over `name`.
+ * The concatenation suffix is stripped from every name and duplicates are dropped, so the root never
+ * duplicates a member that spells the same file without it. Empty names are dropped too, so a record
+ * whose own name is empty reads its first member as the root.
  *
  * @param module The stats module to read the file names of.
  *
  * @returns The source file names, root first, with empty entries and duplicates dropped.
  */
-export function moduleFileNames(module: Module): string[] {
+export function moduleFileNames(
+  module: Pick<Module, 'name' | 'nameForCondition' | 'modules'>
+): string[] {
   const root = module.nameForCondition ?? module.name;
   const names = [
     root,

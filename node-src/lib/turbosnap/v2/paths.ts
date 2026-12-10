@@ -59,10 +59,9 @@ export function moduleKeys(stats: Stats, roots: StatsRoots): ModuleKeyOf {
   const byName = new Map<string, FilePath>();
   for (const module of stats.modules) {
     for (const named of [module, ...(module.modules ?? [])]) {
-      const file = named.nameForCondition ?? named.name;
-      if (named.name && file) {
-        byName.set(named.name, canonicalName(stripConcatenatedModuleSuffix(file), roots));
-      }
+      // The node's own root rule (see `canonicalFileNames`), so the two keys agree by construction.
+      const [file] = moduleFileNames(named);
+      if (named.name && file) byName.set(named.name, canonicalName(file, roots));
     }
   }
   return (statsName) => byName.get(statsName) ?? canonicalName(statsName, roots);
@@ -252,8 +251,10 @@ const FOLDABLE_NUL_PREFIXES = [`${NULL_BYTE}./`, `${NULL_BYTE}../`];
 // delimits the same mode markers with pipes (`./src|lazy|`). A context name is a glob expression
 // rather than a file path, so neither its `?` nor its `!` is folded.
 const CONTEXT_MODES = ['sync', 'eager', 'weak', 'async-weak', 'lazy', 'lazy-once'];
-// Story detection only reads lazy contexts, and only the plain lazy mode: lazy-once resolves its
-// group once up front rather than per story.
+// Story detection recognizes a story importer by any context mode (Storybook 6 imports stories
+// through a sync context), but only a lazy context's glob decides whether swept `node_modules` files
+// are filtered out, and only the plain lazy mode: lazy-once resolves its group once up front rather
+// than per story.
 const LAZY_MODES = CONTEXT_MODES.filter((mode) => mode === 'lazy');
 
 // The leading space anchors the space form to webpack's spelling: without it a path segment that
@@ -265,6 +266,37 @@ const LAZY_PATTERN = ` (?:${LAZY_MODES.join('|')}) |\\|(?:${LAZY_MODES.join('|')
 const CONTEXT_MARKER = new RegExp(CONTEXT_PATTERN);
 // eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates the hardcoded mode lists above
 export const LAZY_CONTEXT_MARKER = new RegExp(LAZY_PATTERN);
+
+// The context descriptors that can come before a literal `!=!` in a context name: rspack's pipe form
+// followed by the slash that opens its regex (`./src|lazy|/^\.\/.*$/|include: …`), and webpack's
+// space form followed by its `chunkName:` field, which webpack doesn't percent-encode.
+// eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates the hardcoded mode list above
+const CONTEXT_DESCRIPTOR = new RegExp(
+  `\\|(?:${CONTEXT_MODES.join('|')})\\|/| (?:${CONTEXT_MODES.join('|')}) .* chunkName: `
+);
+
+/**
+ * Whether a stats module name is a require-context: the glob module a builder generates for
+ * `require.context` or `import.meta.webpackContext`, marked by its mode (see `CONTEXT_MODES`).
+ *
+ * A match resource (`alias!=!request`) is not a context, even when a file name the user picked
+ * holds a mode word (`./missing sync alias.js!=!./annotation.js`,
+ * `./missing.js!=!./preview sync annotation.js`). A context name can still hold a literal `!=!`:
+ * rspack keeps it in the include regex of a stories glob such as `*@(.stories|!=!unused).tsx`, after
+ * its `|mode|/` descriptor, and webpack keeps it in a custom `chunkName:` (it percent-encodes only
+ * the regexes). So a name with `!=!` is a context only when one of those descriptors comes before
+ * the first `!=!`.
+ *
+ * @param moduleName The raw module name from the stats.
+ *
+ * @returns Whether the name carries a require-context mode marker.
+ */
+export function isContextName(moduleName: string): boolean {
+  const matchResource = moduleName.indexOf('!=!');
+  return matchResource === -1
+    ? CONTEXT_MARKER.test(moduleName)
+    : CONTEXT_DESCRIPTOR.test(moduleName.slice(0, matchResource));
+}
 
 /**
  * Whether a file path names a synthetic module whose contents do not exist as a file on disk.
@@ -347,8 +379,11 @@ function prefixInProjectPath(relativePath: FilePath): FilePath {
  * include regex can hold `!` and `?` (`(?!.*node_modules)`), so it passes through unchanged.
  *
  * Every stats id is folded exactly once, where it enters the graph (see `canonicalFileNames`,
- * `canonicalImporters` and the on-disk locator in statsGraph). The shared normalizers never
- * fold: they also key real disk paths, where a `?` or `!` is part of the filename.
+ * `moduleKeys` and the on-disk locator in statsGraph). `canonicalImporters` reaches the fold only
+ * through `moduleKeys`' fallback for a name no module has. The locator folds reason names on
+ * purpose: it keeps the file after a match resource's `!=!` hashed, even though no node is keyed
+ * by it. The shared normalizers never fold: they also key real disk paths, where a `?` or `!` is
+ * part of the filename.
  *
  * @param statsPath The module name from the stats file.
  *
@@ -356,7 +391,7 @@ function prefixInProjectPath(relativePath: FilePath): FilePath {
  */
 export function foldStatsId(statsPath: FilePath): FilePath {
   // The whole id is checked first: a bare data URL can carry a `!` in its payload.
-  if (isSyntheticFile(statsPath) || CONTEXT_MARKER.test(statsPath)) {
+  if (isSyntheticFile(statsPath) || isContextName(statsPath)) {
     return statsPath;
   }
 
