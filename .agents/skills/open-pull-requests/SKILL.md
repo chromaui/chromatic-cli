@@ -29,7 +29,7 @@ Without a note, customers see only a list of PR titles and can't tell what matte
 - **Keep it public-safe.** Follow "This repository is public" in `AGENTS.md`, and leave out implementation detail customers don't need.
 - **`skip-release` PRs need one too.** Auto collects the notes of every PR merged since the last release, so a `skip-release` PR's note ships with the next release.
 - **Bot commits drop the note.** Auto drops the section when any commit on the PR is by a bot on auto's list, such as Dependabot. Put the note on a PR with only human commits, as #1779 did for the dotenv 18 bump in #1767.
-- **Auto finds the section by its heading.** The heading line must be exactly `## Release Notes`, with no emoji or other text. Auto copies everything after it up to the next `#` or `##` heading, so make it the last section of the body and put no headings inside it. Auto reads the PR body when the release runs, so an edit after merge still ships if the release hasn't gone out.
+- **Auto finds the section by its heading.** The heading line must be exactly `## Release Notes`, with no emoji or other text. Auto copies everything after it up to the next `#` or `##` heading or the first HTML comment (`scripts/endReleaseNotesAtComment.cjs` cuts there so review bots' summary blocks stay out), so make it the last section of the body and put no headings or HTML comments inside it. Auto reads the PR body when the release runs, so an edit after merge still ships if the release hasn't gone out.
 
 Example, from #1779:
 
