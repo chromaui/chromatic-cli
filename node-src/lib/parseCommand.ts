@@ -102,7 +102,7 @@ export const declaredFlags = (command: Command) =>
  *
  * @returns The option, or `help` for the command's help flag.
  */
-export const exactName = (flag: string) =>
+const exactName = (flag: string) =>
   flag.startsWith('--')
     ? `--${flag.slice(2).replaceAll(/([\da-z])([A-Z])/g, (_, a, b) => `${a}-${b.toLowerCase()}`)}`
     : flag;
@@ -115,6 +115,17 @@ const looseName = (flag: string) =>
         .replaceAll('_', '-')
         .toLowerCase()}`
     : flag;
+
+/**
+ * The name a flag has as findOption reads it: a `--no-` flag in any case or with underscores after
+ * `--no-`, such as --no-ONLY-CHANGED, and any other flag by its exact name.
+ *
+ * @param flag The flag, without any `=value`.
+ *
+ * @returns The flag's name.
+ */
+export const negationName = (flag: string) =>
+  flag.startsWith('--no-') ? `--no-${looseName(`--${flag.slice(5)}`).slice(2)}` : exactName(flag);
 
 // Whether meow read the option in any case or with underscores: one with a single value and no
 // default, or one in `anySpelling`.
@@ -264,7 +275,7 @@ export function adaptArgv(command: Command, argv: string[]) {
     }
 
     // A value after a --no- flag that takes one, as in --no-only-changed <branch>.
-    const routed = long && command.options.find((o) => afterNegation.get(o) === exactName(flag));
+    const routed = long && command.options.find((o) => afterNegation.get(o) === negationName(flag));
     if (routed) {
       const next = rest[index + 1];
       const routedValue =
