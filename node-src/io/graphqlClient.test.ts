@@ -29,6 +29,7 @@ describe('runQuery', () => {
     for (const code of [
       'ECONNRESET',
       'ETIMEDOUT',
+      'ETIMEOUT',
       'ENOTFOUND',
       'EAI_AGAIN',
       'EHOSTUNREACH',
