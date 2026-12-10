@@ -1,5 +1,6 @@
 import { createAnalyticsClient as createAnalyticsClientDefault } from '@cli/analytics';
 import { validateStorybookReactNativeVersion as validateStorybookReactNativeVersionDefault } from '@cli/react-native/validateStorybookVersion';
+import { TaskFailure } from '@cli/setExitCode';
 import TestLogger from '@cli/testLogger';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -333,6 +334,7 @@ describe('applyInitializeOutput', () => {
 
     // A user error stays out of Sentry; 255 is the exit code this failure has always had. The
     // error keeps the fix, since Node API callers such as the Visual Tests addon show it.
+    await expect(failure).rejects.toBeInstanceOf(TaskFailure);
     await expect(failure).rejects.toMatchObject({
       exitCode: 255,
       userError: true,
