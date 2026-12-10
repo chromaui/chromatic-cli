@@ -7,6 +7,8 @@ export interface TokenLookup {
   status: 'valid' | 'invalid' | 'unknown';
   /** The token's project, as Project:<id>, when Chromatic tells. */
   projectId?: string;
+  /** Whether Chromatic builds the token's project as a React Native app, when Chromatic tells. */
+  isReactNativeApp?: boolean;
 }
 
 // A Mongo ObjectId, with or without the Project: prefix, as the index and the addon accept it.
@@ -64,12 +66,36 @@ async function readProjectId(index: Index, appToken: string) {
   }
 }
 
+/**
+ * Asks the index whether it builds its project as a React Native app, the way a build asks before
+ * it starts. A web project's answer is null.
+ *
+ * @param index The index, and the signal that ends the lookup.
+ * @param appToken The session token.
+ *
+ * @returns The answer, or undefined when the index refuses the query or can't be reached.
+ */
+async function readIsReactNativeApp(index: Index, appToken: string) {
+  try {
+    const { data } = await query(
+      index,
+      { query: '{ app { features { isReactNativeApp } } }' },
+      appToken
+    );
+    // As in the build, features without isReactNativeApp, or null, is a web project.
+    return data?.app?.features ? data.app.features.isReactNativeApp === true : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // One lookup per token and index in a run: init's token step, then doctor's checks and rechecks.
 const lookups = new Map<string, Promise<TokenLookup>>();
 
 /**
- * Checks a project token with Chromatic and asks which project it's for. When the index doesn't let
- * a project token read its project's ID, the token is still checked. A run asks once per token.
+ * Checks a project token with Chromatic and asks which project it's for and whether it builds it as
+ * React Native. When the index doesn't let a project token read its project's ID, the token is
+ * still checked. A run asks once per token.
  *
  * @param token The project token.
  *
@@ -96,7 +122,12 @@ async function askIndex(url: string, token: string): Promise<TokenLookup> {
       variables: { projectToken: token },
     });
     if (data?.appToken) {
-      return { status: 'valid', projectId: await readProjectId(index, data.appToken) };
+      // Asked apart, so an index that refuses one still answers the other.
+      const [projectId, isReactNativeApp] = await Promise.all([
+        readProjectId(index, data.appToken),
+        readIsReactNativeApp(index, data.appToken),
+      ]);
+      return { status: 'valid', projectId, isReactNativeApp };
     }
     return { status: errors?.[0]?.message?.includes('No app with code') ? 'invalid' : 'unknown' };
   } catch {

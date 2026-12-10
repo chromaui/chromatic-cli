@@ -311,6 +311,11 @@ function statsFileFor(input: DoctorInput) {
   return path.join(path.resolve(input.cwd, folder), 'preview-stats.json');
 }
 
+// TurboSnap doesn't apply to Playwright, Cypress or React Native, and Vitest's Storybook ships in a
+// package.
+const turboSnapReads = ({ options, reactNative }: DoctorInput) =>
+  !options.playwright && !options.cypress && !options.vitest && !reactNative;
+
 /**
  * Shows what the Storybook preview pulls in, from an existing stats file: with TurboSnap, a change
  * to any of those files recaptures every story. The preview checks are read-only, with no fix: they
@@ -329,8 +334,7 @@ export async function previewReachChecks(
   builtStatsFile?: string
 ): Promise<Check[]> {
   const { gitRoot, options } = input;
-  // TurboSnap doesn't apply to Playwright or Cypress, and Vitest's Storybook ships in a package.
-  if (!gitRoot || options.playwright || options.cypress || options.vitest) return [];
+  if (!gitRoot || !turboSnapReads(input)) return [];
   const statsFile = builtStatsFile ?? statsFileFor(input);
   const relative = relativeOrDot(input.cwd, statsFile);
   const shown = relative.startsWith('..') ? statsFile : relative;

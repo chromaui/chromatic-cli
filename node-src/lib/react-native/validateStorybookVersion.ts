@@ -50,7 +50,7 @@ export async function validateStorybookReactNativeVersion(
  * @returns The installed version of `@storybook/react-native`, or `undefined` if it could not be
  * determined.
  */
-async function getInstalledStorybookReactNativeVersion(
+export async function getInstalledStorybookReactNativeVersion(
   ctx: Pick<Context, 'log'>
 ): Promise<string | undefined> {
   const workingDirectory = process.cwd();
