@@ -16,7 +16,6 @@ interface InitializeInput {
 }
 
 interface InitializeOutput {
-  environment: Record<string, string>;
   runtimeMetadata: RuntimeMetadata;
   announcedBuild: AnnouncedBuild;
 }
@@ -27,7 +26,7 @@ interface InitializeOutput {
  * @param deps Narrow set of cross-cutting dependencies the task needs.
  * @param input Per-pipeline-run input extracted from Context at the seam.
  *
- * @returns A TaskResult conveying the produced announced build, environment, and runtime metadata.
+ * @returns A TaskResult conveying the produced announced build and runtime metadata.
  */
 export async function initialize(
   deps: InitializeDeps,
@@ -50,7 +49,7 @@ export async function initialize(
       'git.rootPath unexpectedly undefined. Should have been set in the gitInfo task upstream.'
     );
   }
-  return { kind: 'continue', output: { environment, runtimeMetadata, announcedBuild } };
+  return { kind: 'continue', output: { runtimeMetadata, announcedBuild } };
 }
 
 export const extractInitializeInput = (ctx: Context): InitializeInput => {
@@ -66,7 +65,6 @@ export const extractInitializeInput = (ctx: Context): InitializeInput => {
 
 // eslint-disable-next-line complexity
 export const applyInitializeOutput = async (ctx: Context, output: InitializeOutput) => {
-  ctx.environment = output.environment; // deprecated, but still populating it for now. Will remove in a major.
   ctx.runtimeMetadata = output.runtimeMetadata;
   ctx.announcedBuild = output.announcedBuild;
   // possibly set from LastBuildQuery in gatherGitInfo
