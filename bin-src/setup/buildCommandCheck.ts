@@ -108,10 +108,11 @@ function buildOptions(input: DoctorInput) {
   const { flags: scriptFlags, refused } = readScriptFlags(argv);
   if (refused !== undefined) {
     // The shell fills in a variable or escape, such as $CI or tr\ue, that doctor reads as
-    // written. The build surely refuses the flags only when it still does with those words set
-    // aside, as for --no-such-flag --branch-name $BRANCH.
+    // written. The build surely refuses the flags only when it still does, for the same reason,
+    // with those words set aside, as for --no-such-flag --branch-name $BRANCH. A value such as
+    // --log-level $LEVEL is named in the reason, so its placeholder doesn't count.
     const written = argv.map((argument) => (/[$\\]/.test(argument) ? 'x' : argument));
-    return { refused, variables: readScriptFlags(written).refused === undefined, scriptName };
+    return { refused, variables: readScriptFlags(written).refused !== refused, scriptName };
   }
   const unreadable = unreadableReason(input, args, scriptFlags);
   if (unreadable) return { unreadable, scriptName };

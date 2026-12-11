@@ -166,6 +166,7 @@ describe('build command check', () => {
   it.each([
     ['chromatic --ci=$CI', 'warn'],
     [String.raw`chromatic --ci=tr\ue`, 'warn'],
+    ['chromatic --log-level $LEVEL', 'warn'],
     // A variable elsewhere doesn't hide a flag the build refuses whatever the shell fills in.
     ['chromatic --no-such-flag --branch-name $BRANCH', 'fail'],
     ['chromatic --ci=yes --branch-name $BRANCH', 'fail'],
