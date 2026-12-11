@@ -4,9 +4,7 @@ import bailFile from '../../../ui/messages/warnings/bailFile';
 import { checkStorybookBaseDirectory } from '../../checkStorybookBaseDirectory';
 import { getE2EPackage } from '../e2ePackage';
 import { TraceChangedFilesResult, TurboSnapV1Input } from '../types';
-import { captureBailException } from './captureBailException';
 import { classifyChangedPackageFilesDetail } from './classifyBailDetail';
-import { classifyTagsFromError } from './classifyBailRootCause';
 import { LockFileUnresolvedError } from './errors';
 import { findChangedDependencies } from './findChangedDependencies';
 import { findChangedPackageFiles } from './findChangedPackageFiles';
@@ -87,17 +85,6 @@ export async function traceChangedFiles(
 
       const changedPackageFiles = await findChangedPackageFiles(ctx, packageMetadataChanges);
       if (changedPackageFiles.length > 0) {
-        // Capture original error from findChangedDependencies at the actual bail site. There could
-        // be times when findChangedDependencies fails but our fallback works. In those cases, we
-        // don't want to capture an error since we were able to recover and didn't bail.
-        if (pendingPatch && pendingError) {
-          pendingPatch.sentryEventId = captureBailException(pendingError, {
-            bailSubreason: pendingPatch.bailSubreason,
-            bailPath: 'findChangedDependencies',
-            additionalTags: await classifyTagsFromError(ctx, pendingError),
-          });
-        }
-
         const turboSnap: TurboSnap = {
           ...ctx.turboSnap,
           bailReason: { changedPackageFiles, ...pendingPatch },

@@ -23,7 +23,6 @@ import {
 import { getHasRouter } from '../lib/getHasRouter';
 import matchesBranch from '../lib/matchesBranch';
 import { exitCodes, setExitCode } from '../lib/setExitCode';
-import { captureBailException } from '../lib/turbosnap/v1/captureBailException';
 import { classifyInvalidChangedFilesDetail } from '../lib/turbosnap/v1/classifyBailDetail';
 import { isPackageMetadataFile, matchesFile } from '../lib/utilities';
 import {
@@ -430,11 +429,7 @@ export async function gatherGitInfo(
       }
     } catch (err) {
       const { bailSubreason } = classifyInvalidChangedFilesDetail(err);
-      const sentryEventId = captureBailException(err, {
-        bailSubreason,
-        bailPath: 'gitInfo.invalidChangedFiles',
-      });
-      turboSnap.bailReason = { invalidChangedFiles: true, bailSubreason, sentryEventId };
+      turboSnap.bailReason = { invalidChangedFiles: true, bailSubreason };
       git.changedFiles = undefined;
       git.replacementBuildIds = undefined;
       log.warn(invalidChangedFiles());

@@ -9,7 +9,6 @@ import { Module } from '../../../types';
 import { exitCodes } from '../../setExitCode';
 import TestLogger from '../../testLogger';
 import { traceChangedFiles as traceChangedFilesV1 } from '.';
-import { classifyTagsFromError as classifyTagsFromErrorDep } from './classifyBailRootCause';
 import {
   BaselineCheckoutFailedError,
   LockFileParseFailedError,
@@ -33,12 +32,10 @@ vi.mock('./findChangedDependencies', async (importOriginal) => {
 });
 vi.mock('./findChangedPackageFiles');
 vi.mock('./getDependentStoryFiles');
-vi.mock('./classifyBailRootCause');
 
 const getDependentStoryFiles = vi.mocked(getDependentStoryFilesDep);
 const findChangedPackageFiles = vi.mocked(findChangedPackageFilesDep);
 const findChangedDependencies = vi.mocked(findChangedDependenciesDep);
-const classifyTagsFromError = vi.mocked(classifyTagsFromErrorDep);
 const accessMock = vi.mocked(access);
 const captureException = vi.mocked(Sentry.captureException);
 
@@ -107,10 +104,7 @@ describe('traceChangedFiles', () => {
         bailSubreason: 'lockfileSizeExceeded',
         lockfileKind: 'pnpm-lock.yaml',
         lockfileSizeBytes: 12_000_000,
-        sentryEventId: 'sentry-event-id',
       },
-      expectedKey: 'lockfileSizeExceeded',
-      expectFingerprint: true,
     },
     {
       name: 'lockfileParseFailed',
@@ -121,10 +115,7 @@ describe('traceChangedFiles', () => {
         changedPackageFiles: ['./package.json'],
         bailSubreason: 'lockfileParseFailed',
         lockfileKind: 'yarn.lock',
-        sentryEventId: 'sentry-event-id',
       },
-      expectedKey: 'lockfileParseFailed',
-      expectFingerprint: true,
     },
     {
       name: 'baselineCheckoutFailed',
@@ -132,40 +123,21 @@ describe('traceChangedFiles', () => {
       expectedBailReason: {
         changedPackageFiles: ['./package.json'],
         bailSubreason: 'baselineCheckoutFailed',
-        sentryEventId: 'sentry-event-id',
       },
-      expectedKey: 'baselineCheckoutFailed',
-      expectedFailureKind: 'baselineManifestMoved',
-      expectFingerprint: true,
     },
     {
       name: 'unknown',
       error: new Error('something else'),
       expectedBailReason: {
         changedPackageFiles: ['./package.json'],
-        sentryEventId: 'sentry-event-id',
       },
-      expectedKey: undefined,
-      expectFingerprint: false,
     },
   ];
 
-  for (const {
-    name,
-    error,
-    expectedBailReason,
-    expectedKey,
-    expectedFailureKind,
-    expectFingerprint,
-  } of findChangedDependenciesFailureCases) {
-    it(`bails on package.json changes and tags bailReason as ${name}`, async () => {
+  for (const { name, error, expectedBailReason } of findChangedDependenciesFailureCases) {
+    it(`bails on package.json changes and sets bailReason for ${name}`, async () => {
       findChangedDependencies.mockRejectedValue(error);
       findChangedPackageFiles.mockResolvedValue(['./package.json']);
-      classifyTagsFromError.mockImplementation(async (_deps, err) =>
-        err instanceof BaselineCheckoutFailedError
-          ? { baseline_failure_kind: 'baselineManifestMoved' }
-          : undefined
-      );
 
       const packageMetadataChanges = [{ changedFiles: ['./package.json'], commit: 'abcdef' }];
       const ctx = {
@@ -180,21 +152,9 @@ describe('traceChangedFiles', () => {
       } as any;
       const result = await traceChangedFiles(ctx);
 
-      expect(result).toMatchObject({
-        status: 'bailed',
-        turboSnap: {
-          bailReason: expectedBailReason,
-        },
-      });
-      expect(captureException).toHaveBeenCalledTimes(1);
-      expect(captureException).toHaveBeenCalledWith(error, {
-        tags: {
-          bail_path: 'findChangedDependencies',
-          ...(expectedKey && { bail_detail: expectedKey }),
-          ...(expectedFailureKind && { baseline_failure_kind: expectedFailureKind }),
-        },
-        ...(expectFingerprint && { fingerprint: [expectedKey] }),
-      });
+      expect(result.status).toBe('bailed');
+      expect(result.status === 'bailed' && result.turboSnap.bailReason).toEqual(expectedBailReason);
+      expect(captureException).not.toHaveBeenCalled();
     });
   }
 

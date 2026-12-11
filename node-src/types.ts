@@ -677,7 +677,6 @@ export type ChangedPackageFilesBailReason = TurboSnapBailReasonBase & {
   bailSubreason?: TurboSnapChangedPackageFilesSubreason;
   lockfileKind?: string;
   lockfileSizeBytes?: number;
-  sentryEventId?: string;
 };
 
 // All additional fields allowed for the `invalidChangedFiles` bail reason
@@ -685,7 +684,6 @@ export type InvalidChangedFilesBailReason = TurboSnapBailReasonBase & {
   changedPackageFiles?: never;
   invalidChangedFiles: true;
   bailSubreason?: TurboSnapInvalidChangedFilesSubreason;
-  sentryEventId?: string;
 };
 
 type TurboSnapBailReason =
