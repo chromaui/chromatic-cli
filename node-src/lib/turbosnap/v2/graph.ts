@@ -42,6 +42,10 @@ export interface TurboSnapFile {
  * @param rollUpPath The path each file is rolled up under; see `buildRollUpPath`.
  *
  * @returns The rolled-up hash.
+ *
+ * @internal Exported only as the reference definition of a story roll-up: storyHashes.test.ts checks
+ * that `hashStorySubtrees` matches it byte for byte. The Storybook-wide roll-ups name installed
+ * packages by identity instead; see `rollUpStorybookWideFiles`.
  */
 export function rollUpFileHashes(
   hashes: Map<FilePath, FileHash>,
