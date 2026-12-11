@@ -4,10 +4,12 @@ import { getCliCommand } from '@antfu/ni';
 import * as Sentry from '@sentry/node';
 import chalk from 'chalk';
 import { execa, ExecaError } from 'execa';
+import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { execGitCommand } from './git/execGit';
 import GraphQLClient from './io/graphqlClient';
 import { installDependencies } from './lib/installDependencies';
 import * as log from './lib/log';
@@ -157,6 +159,31 @@ describe('filterErrorEvent', () => {
 
     expect(filterErrorEvent(event, { originalException: outage })).toBeNull();
     expect(filterErrorEvent(event, { originalException: wrapped })).toBeNull();
+  });
+
+  it('drops a git command that fails because git is not installed and keeps other git failures', async () => {
+    const event = { exception: { values: [{ value: 'git failed' }] } } as Sentry.ErrorEvent;
+    const deps = { log: log.createLogger({}), options: {} };
+    const environment = { LANG: 'C', LC_ALL: 'C' };
+    const notInstalled = await execGitCommand(deps, ['git', '--version'], {
+      env: { ...environment, PATH: '' },
+    }).catch((error: unknown) => error);
+    const directory = await mkdtemp(path.join(tmpdir(), 'not-a-repo-'));
+    onTestFinished(() => rm(directory, { recursive: true }));
+    const notARepo = await execGitCommand(deps, ['git', 'rev-parse', '--show-toplevel'], {
+      cwd: directory,
+      env: { ...environment, GIT_CEILING_DIRECTORIES: path.dirname(directory) },
+    }).catch((error: unknown) => error);
+    // Fails the spawn with ENOENT too, though git is installed.
+    const missingCwd = await execGitCommand(deps, ['git', '--version'], {
+      cwd: path.join(directory, 'missing'),
+    }).catch((error: unknown) => error);
+
+    // Users see `Error:` in the printed stack trace, as before.
+    expect(notInstalled).toHaveProperty('name', 'Error');
+    expect(filterErrorEvent(event, { originalException: notInstalled })).toBeNull();
+    expect(filterErrorEvent(event, { originalException: notARepo })).toBe(event);
+    expect(filterErrorEvent(event, { originalException: missingCwd })).toBe(event);
   });
 
   it('groups a git command killed by a signal with one whose shell exited 137', async () => {
