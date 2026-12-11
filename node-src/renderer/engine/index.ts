@@ -2,7 +2,7 @@
 // it just projects Context into Deps — so when Listr is deleted it should move here. Leaving it
 // alone for now to avoid a noisy diff.
 import { setExitCode, TaskFailure } from '@cli/setExitCode';
-import { buildDeps } from '@cli/tasks';
+import { buildDeps, setTaskTitle } from '@cli/tasks';
 
 import { Context, Deps, Task, TaskFunction, TaskName, TaskReporter, TaskResult } from '../../types';
 
@@ -54,7 +54,8 @@ export interface TaskConfig<TInput, TOutput, TPartial = never> {
 /**
  * Run a single task to completion, driving the supplied `TaskRenderer` through its lifecycle.
  *
- * @param ctx The CLI context (mutated: task, startedAt, title, skip).
+ * @param ctx The CLI context (mutated: task, startedAt, skip). Also records the task's title for error
+ *   messages.
  * @param config The task configuration.
  * @param renderer The presentation adapter.
  *
@@ -72,7 +73,7 @@ export async function runTask<TInput, TOutput, TPartial = never>(
   }
 
   ctx.task = config.name;
-  ctx.title = config.title;
+  setTaskTitle(ctx, config.title);
   ctx.startedAt = Number.isInteger(ctx.now) ? ctx.now : Date.now();
   ctx.options.experimental_abortSignal?.throwIfAborted();
   ctx.options.experimental_onTaskStart?.({ ...ctx });
@@ -82,7 +83,7 @@ export async function runTask<TInput, TOutput, TPartial = never>(
 
   try {
     const input = config.extractInput(ctx);
-    const deps = { ...buildDeps(ctx), report: makeReporter(ctx, renderer) };
+    const deps = { ...buildDeps(ctx), report: makeReporter(ctx, renderer, config.title) };
     const result = await config.run(deps, input);
     await applyResult(ctx, config, result, renderer);
   } catch (error) {
@@ -101,18 +102,23 @@ export async function runTask<TInput, TOutput, TPartial = never>(
  * renderer's `update` hook. These updates are also fanned out to `experimental_onTaskProgress`
  * (this callback only accepts numeric progress, not textual updates).
  *
- * @param ctx The CLI context (its `title` is updated when a textual update arrives).
+ * @param ctx The CLI context.
  * @param renderer The active renderer for the running task.
+ * @param initialTitle The title each update shows until one arrives with a title of its own.
  *
  * @returns A `TaskReporter` closed over the current task's renderer.
  */
-function makeReporter(ctx: Context, renderer: TaskRenderer): TaskReporter {
+function makeReporter(ctx: Context, renderer: TaskRenderer, initialTitle: string): TaskReporter {
+  let title = initialTitle;
   return (update) => {
-    if (update.title !== undefined) ctx.title = update.title;
+    if (update.title !== undefined) {
+      title = update.title;
+      setTaskTitle(ctx, title);
+    }
     if (update.build !== undefined) ctx.build = update.build;
 
     renderer.update({
-      title: ctx.title,
+      title,
       output: update.output,
       progress: update.progress,
     });
@@ -127,7 +133,7 @@ function makeReporter(ctx: Context, renderer: TaskRenderer): TaskReporter {
  * Maps task results to context mutations and UI state objects, as well as calling the underlying renderer to
  * drive the UI.
  *
- * @param ctx The CLI context (mutated: title, skip).
+ * @param ctx The CLI context (mutated: skip). Also records the task's title for error messages.
  * @param config The task configuration supplying transitions and apply hooks.
  * @param result The result of the called task.
  * @param renderer The renderer to drive.
@@ -143,7 +149,7 @@ async function applyResult<TInput, TOutput, TPartial>(
     case 'continue': {
       await config.applyOutput?.(ctx, result.output);
       const success = config.transitions.success(ctx, result.output);
-      ctx.title = success.title;
+      setTaskTitle(ctx, success.title);
       renderer.succeed(success);
       return;
     }
@@ -154,7 +160,7 @@ async function applyResult<TInput, TOutput, TPartial>(
       // is provided, since from the user's perspective the task didn't fail.
       const partial =
         config.transitions.partial?.(ctx, result.output) ?? config.transitions.success(ctx);
-      ctx.title = partial.title;
+      setTaskTitle(ctx, partial.title);
       renderer.succeed(partial);
       ctx.skip = true;
       return;
@@ -174,7 +180,7 @@ async function applyResult<TInput, TOutput, TPartial>(
         ...config.transitions.pending(ctx),
         output: result.reason,
       };
-      ctx.title = skipped.title;
+      setTaskTitle(ctx, skipped.title);
       renderer.succeed(skipped);
       return;
     }
@@ -187,7 +193,7 @@ async function applyResult<TInput, TOutput, TPartial>(
  * Derive the `Task` state for a failure. Prefers an explicit `failure` transition from
  * `ui/tasks/*`; otherwise builds a fallback from the pending title.
  *
- * @param ctx The CLI context (its current `title` provides the fallback headline).
+ * @param ctx The CLI context.
  * @param config The task configuration, used for an explicit `failure` transition.
  * @param error The thrown error whose message becomes the failure body.
  * @param pendingTitle The title of the pending task.

@@ -425,7 +425,6 @@ afterEach(() => {
 const getContext = (argv: string[]): Context & { testLogger: TestLogger } => {
   const testLogger = new TestLogger();
   return {
-    title: '',
     env: getEnvironment(),
     log: testLogger,
     testLogger,
@@ -565,6 +564,7 @@ it('reports each distinct GraphQL error when the index returns several', async (
 
   expect(ctx.exitCode).toBe(202); // GRAPHQL_ERROR
   const [message] = ctx.testLogger.errors;
+  expect(message).toContain('Failed to initialize build');
   expect(message.match(/INTERNAL_SERVER_ERROR: First problem/g)).toHaveLength(1);
   expect(message).toContain('GRAPHQL_VALIDATION_FAILED: Other problem');
 });
@@ -664,6 +664,7 @@ it('exits 201 when the index returns no app for a passed build report', async ()
   ]);
 
   expect(ctx.exitCode).toBe(201); // FETCH_ERROR
+  expect(ctx.testLogger.errors[0]).toContain('Failed to generate build report');
 });
 
 it('keeps the build result when a later index request fails with an HTTP error status', async () => {
