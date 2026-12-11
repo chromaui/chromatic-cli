@@ -1,6 +1,7 @@
 import { AnalyticsEvent } from '@cli/analytics/events';
 import * as Sentry from '@sentry/node';
 import { execa as execaDefault, parseCommandString } from 'execa';
+import { readFileSync } from 'fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { exitCodes, TaskFailure } from '../../lib/setExitCode';
@@ -56,19 +57,52 @@ describe('buildStorybook', () => {
     expect(deps.log.debug).toHaveBeenCalledWith('Running build command:', input.buildCommand);
   });
 
-  it('fails when build times out', async () => {
+  it.each([
+    ['a Storybook build', {}, 'storybook_build_failed'],
+    ['an E2E build', { playwright: true }, 'e2e_build_failed'],
+  ])('fails with exit code 106 when %s times out', async (_, options, errorCategory) => {
     const deps = {
-      options: { buildScriptName: '' },
-      env: { STORYBOOK_BUILD_TIMEOUT: 0 },
+      options: { buildScriptName: '', storybookLogFile: 'build-storybook.log', ...options },
+      env: { STORYBOOK_BUILD_TIMEOUT: 20 },
       log: new TestLogger(),
+      analytics: { trackEvent: vi.fn() },
     } as any;
     const input = { ...baseInput, buildCommand: 'npm run build:storybook --script-args' };
 
-    execa.mockReturnValue(new Promise((resolve) => setTimeout(resolve, 100)) as any);
-    await expect(buildStorybook(deps, input)).rejects.toThrow('Command failed');
-    expect(deps.log.error).toHaveBeenCalledWith(
-      expect.stringContaining('Command timed out after 0ms')
+    execa.mockReturnValue(new Promise((resolve) => setTimeout(resolve, 200)) as any);
+    await expect(buildStorybook(deps, input)).rejects.toMatchObject({
+      name: 'TaskFailure',
+      message: 'Command timed out: npm run build:storybook --script-args',
+      exitCode: 106,
+      userError: true,
+    });
+    const [message] = deps.log.error.mock.calls[0];
+    expect(message).toContain('The build command timed out after 20ms:');
+    expect(message).toContain(input.buildCommand);
+    expect(message).toContain(
+      'To allow more time, set STORYBOOK_BUILD_TIMEOUT to a higher number of milliseconds.'
     );
+    expect(message).toContain('mock log content');
+    expect(deps.analytics.trackEvent).toHaveBeenCalledWith(
+      AnalyticsEvent.CLI_STORYBOOK_BUILD_FAILED,
+      expect.objectContaining({ errorCategory })
+    );
+  });
+
+  it('still exits 106 when the build log cannot be read', async () => {
+    const deps = {
+      options: { buildScriptName: '', storybookLogFile: 'build-storybook.log', playwright: true },
+      env: { STORYBOOK_BUILD_TIMEOUT: 20 },
+      log: new TestLogger(),
+    } as any;
+    const input = { ...baseInput, buildCommand: 'npm run build:storybook' };
+
+    vi.mocked(readFileSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('ENOENT: no such file or directory'), { code: 'ENOENT' });
+    });
+    execa.mockReturnValue(new Promise((resolve) => setTimeout(resolve, 200)) as any);
+    await expect(buildStorybook(deps, input)).rejects.toMatchObject({ exitCode: 106 });
+    expect(deps.log.error).toHaveBeenCalledWith(expect.stringContaining('timed out after 20ms'));
   });
 
   it('throws a TaskFailure carrying the NPM_BUILD_STORYBOOK_FAILED exit code', async () => {
@@ -286,20 +320,28 @@ describe('buildStorybook analytics', () => {
     );
   });
 
-  it('tracks aborted when build is cancelled via abort signal', async () => {
+  it.each([
+    ['the build rejects', () => execa.mockRejectedValueOnce(new Error('aborted'))],
+    [
+      'the timeout fires before the build stops',
+      () => execa.mockReturnValueOnce(new Promise((resolve) => setTimeout(resolve, 100)) as any),
+    ],
+  ])('tracks aborted when build is cancelled via abort signal and %s', async (_, mockBuild) => {
     const controller = new AbortController();
-    controller.abort();
+    const reason = new Error('cancelled by the caller');
+    controller.abort(reason);
     const deps = makeAnalyticsDeps({
       options: { experimental_abortSignal: controller.signal, buildScriptName: '' },
     });
-    execa.mockRejectedValueOnce(new Error('aborted'));
+    mockBuild();
 
-    await expect(buildStorybook(deps, makeAnalyticsInput())).rejects.toThrow();
+    await expect(buildStorybook(deps, makeAnalyticsInput())).rejects.toBe(reason);
 
     expect(deps.analytics.trackEvent).toHaveBeenCalledWith(
       AnalyticsEvent.CLI_STORYBOOK_BUILD_FAILED,
       expect.objectContaining({ errorCategory: 'aborted' })
     );
+    expect(deps.log.error).not.toHaveBeenCalledWith(expect.stringContaining('timed out'));
   });
 
   it('sanitizes the stack trace before sending', async () => {
