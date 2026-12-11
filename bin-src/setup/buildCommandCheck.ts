@@ -7,6 +7,7 @@ import getEnvironment from '../../node-src/lib/getEnvironment';
 import { getPartialOptions } from '../../node-src/lib/getOptions';
 import parseArguments from '../../node-src/lib/parseArguments';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
+import { getStatsFlag, isStatsFlagSupported } from '../../node-src/tasks/build/setBuildCommand';
 import type { Flags, Options } from '../../node-src/types';
 import type { Check, Fix } from './checks';
 import { matchesBranch } from './checks';
@@ -223,15 +224,15 @@ function scriptProblem(build: ReturnType<typeof buildOptions>): Check | undefine
   }
   if (build.unreadable !== undefined) {
     const title = `Doctor can't check the build command in the "${build.scriptName}" script`;
-    const detail = `Chromatic adds --stats-json=<output dir> to it for TurboSnap, but ${build.unreadable}.`;
+    const detail = `Chromatic adds --stats-json=<output dir> (--webpack-stats-json before Storybook 8.5) to it for TurboSnap, but ${build.unreadable}.`;
     return { group: 'Values', status: 'warn', title, detail };
   }
   return undefined;
 }
 
 /**
- * Whether doctor leaves the command alone: this build uploads a prebuilt Storybook, TurboSnap is off,
- * or the command already passes a stats flag, which is the user's and isn't checked.
+ * Whether doctor leaves the command alone: this build uploads a prebuilt Storybook, its Storybook is
+ * before 6.2, so it adds no flag, TurboSnap is off, or the command already passes a stats flag.
  *
  * @param input What loadDoctorInput read.
  * @param options The build's options.
@@ -241,6 +242,7 @@ function scriptProblem(build: ReturnType<typeof buildOptions>): Check | undefine
  */
 function getsNoStatsFlag(input: DoctorInput, options: Partial<Options>, command: string) {
   if (options.storybookBuildDir) return true;
+  if (!isStatsFlagSupported({ version: input.storybookVersion })) return true;
   return turboSnapOff(input, options) || STATS_FLAG.test(command);
 }
 
@@ -265,18 +267,8 @@ function turboSnapOff(input: DoctorInput, options: Partial<Options>) {
   return !!options.noOnlyChanged && matchesBranch(branch, options.noOnlyChanged);
 }
 
-const TITLES = {
-  npm: "The build command doesn't take --stats-json",
-  turbo: "The build command doesn't take --stats-json",
-  unknown: 'The build command may not take --stats-json',
-};
-
-const TAKES_STATS_FLAG: Check = {
-  group: 'Values',
-  status: 'pass',
-  title: 'The build command takes --stats-json',
-  inPlace: ['buildCommand.addSeparator'],
-};
+const NOT = "doesn't take";
+const TAKES = { forwards: 'takes', npm: NOT, turbo: NOT, unknown: 'may not take' };
 
 const NPM = "npm doesn't pass it on to the script unless it comes after --";
 const UNKNOWN = "Doctor can't tell whether the command passes it on to Storybook.";
@@ -315,8 +307,8 @@ function reason(kind: Exclude<Kind, 'forwards'>, requested: boolean) {
 }
 
 /**
- * Warns when a custom build command won't take the --stats-json argument Chromatic adds to it
- * whenever TurboSnap is on, as it is by default. Reads the command's text only.
+ * Warns when a custom build command won't take the stats flag Chromatic adds to it whenever
+ * TurboSnap is on, as it is by default, as setBuildCommand picks it. Reads the command's text only.
  *
  * @param input What loadDoctorInput read.
  *
@@ -332,9 +324,13 @@ export function buildCommandChecks(input: DoctorInput): Check[] {
   const { options, scriptFlags } = build;
   const command = options.buildCommand;
   if (!command || getsNoStatsFlag(input, options, command)) return [];
+  const flag = getStatsFlag({ version: input.storybookVersion });
   const scripts = packageScripts(input);
   const { kind, script } = classify(command, build.readable, scripts, 0);
-  if (kind === 'forwards') return [TAKES_STATS_FLAG];
+  const title = `The build command ${TAKES[kind]} ${flag}`;
+  if (kind === 'forwards') {
+    return [{ group: 'Values', status: 'pass', title, inPlace: ['buildCommand.addSeparator'] }];
+  }
 
   const { keepsOn, fromScript, where } = fixContext(options, scriptFlags, build.scriptName);
   const { fails, text } = reason(kind, options.onlyChanged !== undefined);
@@ -343,11 +339,25 @@ export function buildCommandChecks(input: DoctorInput): Check[] {
     {
       group: 'Values',
       status: fails ? 'fail' : 'warn',
-      title: TITLES[kind],
-      detail: `For TurboSnap, Chromatic adds --stats-json=<output dir> to the end of your build command. ${text} ${advice(kind, fromScript, keepsOn, location)}\nCommand: ${command}${runs}`,
+      title,
+      detail: `For TurboSnap, Chromatic adds ${flag}=<output dir> to the end of your build command. ${text} ${advice(kind, fromScript, keepsOn, location)}\nCommand: ${command}${runs}`,
       fix: buildCommandFix(input, location ? 'unknown' : kind, command, !fromScript && !keepsOn),
     },
   ];
+}
+
+/**
+ * The options of the chromatic script's build when its build command gets a stats flag.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns The options, or undefined when the check has nothing to check.
+ */
+export function statsFlagOptions(input: DoctorInput) {
+  const { options } = buildOptions(input);
+  const command = options?.buildCommand;
+  if (input.reactNative || !command || getsNoStatsFlag(input, options, command)) return undefined;
+  return options;
 }
 
 const packageScripts = (input: DoctorInput): Record<string, string> =>

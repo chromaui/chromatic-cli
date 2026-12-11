@@ -68,6 +68,11 @@ export interface DoctorInput {
   reactNativeVersion?: string;
   /** The Storybook config directory a build would read, resolved by the build's own code. */
   storybookConfigDirectory: string;
+  /**
+   * The Storybook version the build the chromatic script runs finds, which decides its stats flag.
+   * Looked up after loading, and only when the build command check needs it.
+   */
+  storybookVersion?: string;
   /** Why storybookBuildDir isn't a usable Storybook build, from the build's own validation. */
   buildDirectoryError?: string;
   /**

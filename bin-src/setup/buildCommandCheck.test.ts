@@ -10,7 +10,19 @@ import { collectChecks, main } from '../doctor';
 let root: string;
 const previous = process.cwd();
 
-function project(config: Record<string, unknown>, scripts: Record<string, string> = {}) {
+// Installs a package as a build resolves it, from the Storybook config directory.
+function install(name: string, version: string, folder = root) {
+  const directory = path.join(folder, 'node_modules', name);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ name, version }));
+}
+
+function project(
+  config: Record<string, unknown>,
+  scripts: Record<string, string> = {},
+  storybook: [string, string] | null = ['storybook', '9.1.0']
+) {
+  if (storybook) install(...storybook);
   mkdirSync(path.join(root, '.storybook'));
   writeFileSync(path.join(root, '.storybook', 'main.ts'), 'export default {}\n');
   writeFileSync(
@@ -108,6 +120,75 @@ describe('build command check', () => {
       'buildCommand.addSeparator',
       'onlyChanged.disable',
     ]);
+  });
+
+  describe('the stats flag it names', () => {
+    const config = { buildCommand: 'npm run build-storybook', outputDir: 'out' };
+
+    // A build adds --webpack-stats-json before Storybook 8.5, and when it finds no Storybook.
+    it.each([
+      ['@storybook/react', '6.2.0', '--webpack-stats-json'],
+      ['storybook', '8.4.7', '--webpack-stats-json'],
+      ['storybook', '8.5.0', '--stats-json'],
+      [undefined, undefined, '--webpack-stats-json'],
+    ])('is the one a build adds for %s %s: %s', async (name, version, flag) => {
+      project(config, {}, name && version ? [name, version] : null);
+      const check = await buildCommandCheck();
+      expect(check?.title).toBe(`The build command doesn't take ${flag}`);
+      expect(check?.detail).toContain(`Chromatic adds ${flag}=<output dir> to the end`);
+
+      write({ ...config, buildCommand: 'npm run build-storybook --' }, {});
+      expect(await titles()).toContain(`The build command takes ${flag}`);
+    });
+
+    it('is none before Storybook 6.2, which still reports the script', async () => {
+      project(config, {}, ['@storybook/react', '6.1.21']);
+      expect(await titles()).not.toContainEqual(expect.stringContaining('build command'));
+      // The script's own problems don't depend on the version.
+      write(config, { chromatic: 'chromatic --no-only-changed --no-only-changed' });
+      const checks = await collectChecks(root, ['--skip-update-check']);
+      expect(checks).toContainEqual(
+        expect.objectContaining({
+          status: 'fail',
+          title: expect.stringContaining('"chromatic" script'),
+          detail: expect.stringContaining('can only be set once'),
+        })
+      );
+      write(config, { chromatic: 'chromatic --config-file alternate.json' });
+      expect(await titles()).toContain(
+        'Doctor can\'t check the build command in the "chromatic" script'
+      );
+    });
+
+    it('is for the Storybook the chromatic script builds', async () => {
+      // The root has a newer Storybook than the package the script builds.
+      const ui = path.join(root, 'packages', 'ui');
+      mkdirSync(path.join(ui, '.storybook'), { recursive: true });
+      writeFileSync(path.join(ui, '.storybook', 'main.ts'), 'export default {}\n');
+      install('storybook', '8.4.7', ui);
+      project(config, { chromatic: 'chromatic --storybook-base-dir packages/ui' });
+      expect(await buildCommandCheck()).toMatchObject({
+        title: "The build command doesn't take --webpack-stats-json",
+      });
+      install('storybook', '6.1.21', ui);
+      expect(await buildCommandCheck()).toBeUndefined();
+    });
+
+    it("is for a Yarn Plug'n'Play project's Storybook on doctor's first run", async () => {
+      // Storybook resolves only once doctor loads this .pnp.cjs, which it may do only once allowed.
+      project(config, {}, null);
+      const setup = `const fs = require('fs'); const dir = __dirname + '/node_modules/storybook';
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(dir + '/package.json', '{"name":"storybook","version":"9.1.0"}');`;
+      writeFileSync(path.join(root, '.pnp.cjs'), `module.exports = { setup() { ${setup} } };\n`);
+      // A fresh module graph, where nothing has allowed the runtime yet.
+      vi.resetModules();
+      const doctor = await import('../doctor');
+      const checks = await doctor.collectChecks(root, ['--skip-update-check']);
+      expect(checks.map((check) => check.title)).toContain(
+        "The build command doesn't take --stats-json"
+      );
+    });
   });
 
   // A runner passes the argument on to the script, so the script's own text decides.
@@ -306,6 +387,9 @@ describe('build command check', () => {
       title: 'Doctor can\'t check the build command in the "chromatic" script',
       detail: expect.stringContaining(reason),
     });
+    expect(checks.find((check) => check.title.startsWith("Doctor can't check"))?.detail).toContain(
+      'Chromatic adds --stats-json=<output dir> (--webpack-stats-json before Storybook 8.5) to it'
+    );
     expect(checks.map((check) => check.title)).not.toContain(
       'The build command takes --stats-json'
     );
