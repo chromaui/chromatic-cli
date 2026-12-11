@@ -61,9 +61,6 @@ export interface Flags {
   storybookLogFile?: string;
   traceChanged?: string;
   uploadMetadata?: boolean;
-
-  // Deprecated options
-  preserveMissing?: boolean;
 }
 
 export interface Options extends Omit<Configuration, 'gitTimeout'> {
@@ -117,7 +114,6 @@ export interface Options extends Omit<Configuration, 'gitTimeout'> {
   exitOnceUploaded: boolean | string;
   isLocalBuild: boolean;
   ignoreLastBuildOnBranch: Flags['ignoreLastBuildOnBranch'];
-  preserveMissingSpecs: boolean;
   originalArgv: string[];
 
   buildScriptName: Flags['buildScriptName'];
