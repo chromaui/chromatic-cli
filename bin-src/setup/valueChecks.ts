@@ -84,6 +84,59 @@ function hasStatsFile(input: DoctorInput) {
 export const needsOnlyChanged = ({ options }: DoctorInput) =>
   !!(options.externals || options.untraced || options.traceChanged);
 
+/**
+ * The check for a package script whose --only-changed wins over "onlyChanged": false, so TurboSnap
+ * stays on. Doctor's own flags win over the script.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns The check, or undefined when no script turns TurboSnap back on.
+ */
+function onScriptCheck(input: DoctorInput): Check | undefined {
+  const { options, flagKeys } = input;
+  if (
+    options.onlyChanged !== false ||
+    flagKeys.has('onlyChanged') ||
+    flagKeys.has('noOnlyChanged')
+  ) {
+    return undefined;
+  }
+  const script = onlyChangedScript(input);
+  if (!script) return undefined;
+  return {
+    group: 'Values',
+    status: 'warn',
+    title: `The "${script}" script turns TurboSnap on`,
+    detail: `It passes --only-changed, which wins over "onlyChanged": false in the config file. Replace it with --no-only-changed to turn TurboSnap off.`,
+    // The config file already says false, so onlyChanged.disable isn't in place.
+    inPlace: ['onlyChanged.setBoolean'],
+  };
+}
+
+/**
+ * The check for TurboSnap that "onlyChanged": false turns off, or that a package script's
+ * --no-only-changed turns off when the config file and flags don't say.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns The check, or undefined when TurboSnap isn't turned off either way.
+ */
+function offCheck(input: DoctorInput): Check | undefined {
+  const { onlyChanged, vitest } = input.options;
+  const script = onlyChanged === undefined ? onlyChangedOffScript(input) : undefined;
+  if (onlyChanged !== false && !script) return undefined;
+  return {
+    group: 'Values',
+    status: 'warn',
+    title: script ? `The "${script}" script turns TurboSnap off` : 'TurboSnap is off',
+    // Leave an explicit false alone; that's a choice, not a gap.
+    ...(onlyChanged === false && {
+      inPlace: ['onlyChanged.setBoolean', 'onlyChanged.disable'],
+    }),
+    detail: `${script ? 'It passes --no-only-changed' : '"onlyChanged" is false'}, so every build captures every ${vitest ? 'test' : 'story'}.`,
+  };
+}
+
 // eslint-disable-next-line complexity -- prototype; split into smaller steps if this ships
 function onlyChangedChecks(input: DoctorInput): Check[] {
   const { onlyChanged, playwright, cypress } = input.options;
@@ -124,22 +177,8 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
       },
     ];
   }
-  // The config file and flags don't say; a script may still turn it off.
-  const script = onlyChanged === undefined ? onlyChangedOffScript(input) : undefined;
-  if (onlyChanged === false || script) {
-    return [
-      {
-        group: 'Values',
-        status: 'warn',
-        title: script ? `The "${script}" script turns TurboSnap off` : 'TurboSnap is off',
-        // Leave an explicit false alone; that's a choice, not a gap.
-        ...(onlyChanged === false && {
-          inPlace: ['onlyChanged.setBoolean', 'onlyChanged.disable'],
-        }),
-        detail: `${script ? 'It passes --no-only-changed' : '"onlyChanged" is false'}, so every build captures every ${input.options.vitest ? 'test' : 'story'}.`,
-      },
-    ];
-  }
+  const explicit = onScriptCheck(input) ?? offCheck(input);
+  if (explicit) return [explicit];
   if (typeof onlyChanged === 'string') {
     const trimmed = onlyChanged.trim().replace(/,$/, '');
     if (['true', 'false'].includes(trimmed)) {

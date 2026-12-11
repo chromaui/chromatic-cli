@@ -494,6 +494,38 @@ describe('TurboSnap on by default', () => {
       await turboSnapCheck(['--no-only-changed=!HEAD', '--branch-name', 'HEAD'])
     ).toMatchObject({ title: 'TurboSnap is off on this branch' });
   });
+
+  it('names a package script that turns it on over "onlyChanged": false', async () => {
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ name: 'root', scripts: { chromatic: 'chromatic --only-changed' } })
+    );
+    writeFileSync(path.join(root, 'chromatic.config.json'), '{ "onlyChanged": false }\n');
+    commit();
+
+    expect(await turboSnapCheck()).toMatchObject({
+      status: 'warn',
+      title: 'The "chromatic" script turns TurboSnap on',
+      detail: expect.stringContaining('Replace it with --no-only-changed'),
+    });
+    // Doctor's own flags win over the script's.
+    expect(await turboSnapCheck(['--no-only-changed'])).toMatchObject({
+      title: 'TurboSnap is off',
+    });
+
+    // The config file already says false, so the fix can't turn TurboSnap off; it isn't in place.
+    process.chdir(root);
+    const info = vi.spyOn(clack.log, 'info');
+    await expect(
+      main(['--skip-update-check', '--apply', 'onlyChanged.disable'])
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining("doesn't offer onlyChanged.disable"),
+    });
+    expect(info.mock.calls.map(([message]) => String(message))).not.toContainEqual(
+      expect.stringContaining('Already in place')
+    );
+  });
 });
 
 async function findCheck(title: string) {
