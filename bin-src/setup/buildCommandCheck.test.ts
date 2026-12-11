@@ -163,12 +163,17 @@ describe('build command check', () => {
   });
 
   // The shell fills in $CI, which doctor reads as written, so doctor can't tell.
-  it('warns instead of failing when the refused flags use a shell variable', async () => {
-    project({}, { chromatic: 'chromatic --ci=$CI' });
+  it.each([
+    ['chromatic --ci=$CI', 'warn'],
+    [String.raw`chromatic --ci=tr\ue`, 'warn'],
+    // A variable elsewhere doesn't hide a flag the build refuses whatever the shell fills in.
+    ['chromatic --no-such-flag --branch-name $BRANCH', 'fail'],
+    ['chromatic --ci=yes --branch-name $BRANCH', 'fail'],
+  ])('reads shell variables and escapes in %s as unknown', async (script, status) => {
+    project({}, { chromatic: script });
     const checks = await collectChecks(root);
     expect(checks.find((check) => check.title.includes("script's flags"))).toMatchObject({
-      status: 'warn',
-      title: 'Doctor can\'t tell whether the "chromatic" script\'s flags stop the build',
+      status,
     });
   });
 

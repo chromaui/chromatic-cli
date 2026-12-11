@@ -106,8 +106,13 @@ function buildOptions(input: DoctorInput) {
   const argv = parseArgsStringToArgv(args);
   // A build stops on the same errors, such as --no-only-changed given twice.
   const { flags: scriptFlags, refused } = readScriptFlags(argv);
-  // The shell fills in a variable, such as $CI, which doctor reads as written.
-  if (refused !== undefined) return { refused, variables: args.includes('$'), scriptName };
+  if (refused !== undefined) {
+    // The shell fills in a variable or escape, such as $CI or tr\ue, that doctor reads as
+    // written. The build surely refuses the flags only when it still does with those words set
+    // aside, as for --no-such-flag --branch-name $BRANCH.
+    const written = argv.map((argument) => (/[$\\]/.test(argument) ? 'x' : argument));
+    return { refused, variables: readScriptFlags(written).refused === undefined, scriptName };
+  }
   const unreadable = unreadableReason(input, args, scriptFlags);
   if (unreadable) return { unreadable, scriptName };
   // A backslash escapes in a shell, which string-argv doesn't do, so the command may be misread.
@@ -198,7 +203,7 @@ function unreadableReason(input: DoctorInput, args: string, scriptFlags: Partial
 function scriptProblem(build: ReturnType<typeof buildOptions>): Check | undefined {
   if (build.refused !== undefined && build.variables) {
     const title = `Doctor can't tell whether the "${build.scriptName}" script's flags stop the build`;
-    const detail = `Read as written, ${build.refused}. The shell may fill in its variables differently.`;
+    const detail = `Read as written, ${build.refused}. The shell may fill in its variables or escapes differently.`;
     return { group: 'Values', status: 'warn', title, detail };
   }
   if (build.refused !== undefined) {
