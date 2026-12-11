@@ -35,6 +35,7 @@ import {
   hasPreviousCommit,
   trackedFiles,
 } from './git';
+import { MissingReferenceError } from './revisions';
 
 vi.mock('./execGit');
 vi.mock('fs/promises', () => ({ mkdir: vi.fn(), readFile: vi.fn(), stat: vi.fn() }));
@@ -416,7 +417,9 @@ describe('with values from outside the CLI', () => {
       'Invalid revision'
     );
     // git reads it as one ref it can't resolve, so there is no merge base.
-    expect(await findMergeBase(ctx, `main;touch ${marker};#`, 'HEAD')).toBeUndefined();
+    await expect(findMergeBase(ctx, `main;touch ${marker};#`, 'HEAD')).rejects.toThrow(
+      MissingReferenceError
+    );
     expect(existsSync(marker)).toBe(false);
   });
 });
@@ -427,14 +430,15 @@ describe('findMergeBase', () => {
     expect(await findMergeBase(ctx, 'feature', 'main')).toBeUndefined();
   });
 
-  it('finds no merge base when git cannot resolve a ref', async () => {
+  it('names the ref git cannot resolve', async () => {
     execGitCommand.mockRejectedValue(
       Object.assign(new Error('Command failed'), {
         exitCode: 128,
-        stderr: 'fatal: Not a valid object name feature',
+        // git warns about the other ref first when it names both a branch and a tag.
+        stderr: "warning: refname 'main' is ambiguous.\nfatal: Not a valid object name feature",
       })
     );
-    expect(await findMergeBase(ctx, 'feature', 'main')).toBeUndefined();
+    await expect(findMergeBase(ctx, 'feature', 'main')).rejects.toMatchObject({ ref: 'feature' });
   });
 
   it('rethrows any other git failure, even when a ref holds the diagnostic', async () => {
