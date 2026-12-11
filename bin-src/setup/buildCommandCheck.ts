@@ -36,6 +36,11 @@ const STATS_FLAG = /--(?:webpack-)?stats-json\b/;
 // The package script a runner starts, with no options that pick another workspace first.
 const PACKAGE_SCRIPT =
   /^(?:npm\s+(?:run|run-script)|(?:yarn|pnpm)(?:\s+run)?|bun\s+run)\s+(?!(?:exec|dlx)\s)([^\s-]\S*)/;
+// What a package script, which runs in a shell, sets before its command: variables
+// (`NODE_OPTIONS=…`) and an env wrapper (`cross-env X=1`, `dotenv -e .env --`), which pass the
+// command's arguments on.
+const ENV_PREFIX =
+  /^(?:\w+=\S*\s+)*(?:(?:cross-env|dotenv|env-cmd|env)(?:\s+(?:--|\w+=\S*|-\S+(?:\s+[^\s=-]\S*)?))*\s+)?/;
 type Kind = 'forwards' | 'npm' | 'turbo' | 'unknown';
 
 /**
@@ -78,7 +83,7 @@ function classify(
   const name = kind === 'forwards' ? PACKAGE_SCRIPT.exec(text)?.[1] : undefined;
   if (!name || !Object.hasOwn(scripts, name)) return { kind };
   if (depth >= 3) return { kind: 'unknown', script: name };
-  const inner = classify(scripts[name], true, scripts, depth + 1);
+  const inner = classify(scripts[name].trim().replace(ENV_PREFIX, ''), true, scripts, depth + 1);
   return { kind: inner.kind, script: inner.script ?? name };
 }
 

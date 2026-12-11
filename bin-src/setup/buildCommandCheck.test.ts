@@ -114,6 +114,12 @@ describe('build command check', () => {
   it.each([
     ['npm run build-storybook --', 'turbo run sb', 'fail', "The build command doesn't take"],
     ['yarn build-storybook', 'turbo run sb', 'fail', "The build command doesn't take"],
+    [
+      'yarn build-storybook',
+      'cross-env NODE_ENV=production turbo run sb',
+      'fail',
+      "The build command doesn't take",
+    ],
     ['pnpm run build-storybook', 'npm run real', 'fail', "The build command doesn't take"],
     ['bun run build-storybook', 'node build.js', 'warn', 'The build command may not take'],
     ['yarn build-storybook', 'yarn build-storybook', 'warn', 'The build command may not take'],
@@ -126,10 +132,15 @@ describe('build command check', () => {
     expect(check?.fix?.id).toBe('onlyChanged.disable');
   });
 
-  it('passes a runner whose script takes the argument', async () => {
+  it.each([
+    'storybook build',
+    'NODE_OPTIONS=--max-old-space-size=4096 storybook build',
+    'cross-env NODE_ENV=production storybook build',
+    'dotenv -e .env -- storybook build',
+  ])('passes a runner whose script runs %s', async (script) => {
     project(
       { buildCommand: 'npm run build-storybook --', outputDir: 'out' },
-      { 'build-storybook': 'storybook build' }
+      { 'build-storybook': script }
     );
     expect(await buildCommandCheck()).toBeUndefined();
   });
