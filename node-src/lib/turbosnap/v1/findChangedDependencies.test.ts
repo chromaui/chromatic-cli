@@ -1152,8 +1152,8 @@ describe('findChangedDependencies with stats', () => {
         });
       });
 
-      // A bail reaches Sentry with the same error and pathspec as before added workspaces were
-      // handled. Every pair fails, so any manifest may be the one reported.
+      // The bail keeps the same error and pathspec as before added workspaces were handled. Every
+      // pair fails, so any manifest may be the one named.
       await expect(
         findChangedDependencies(getStatsContext(), stats(...uiModules))
       ).rejects.toMatchObject({

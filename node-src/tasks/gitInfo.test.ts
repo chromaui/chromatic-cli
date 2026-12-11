@@ -439,43 +439,23 @@ describe('invalidChangedFiles bail detail', () => {
     const result = await gatherGitInfo(buildDeps(), buildInput({ onlyChanged: true }));
     expectKind(result, 'continue');
 
-    expect(result.output.turboSnap?.bailReason).toMatchObject({
+    expect(result.output.turboSnap?.bailReason).toEqual({
       invalidChangedFiles: true,
       bailSubreason: subreason,
-      sentryEventId: 'fake-sentry-id',
     });
     expect(result.output.git.changedFiles).toBeUndefined();
     expect(result.output.git.replacementBuildIds).toBeUndefined();
-
-    expect(Sentry.captureException).toHaveBeenCalledWith(
-      err,
-      expect.objectContaining({
-        tags: { bail_path: 'gitInfo.invalidChangedFiles', bail_detail: subreason },
-        fingerprint: [subreason],
-      })
-    );
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
-  it('leaves bailSubreason undefined and omits fingerprint for a generic error', async () => {
-    const err = new Error('something else');
-    getChangedFilesWithReplacement.mockRejectedValueOnce(err);
+  it('leaves bailSubreason undefined for a generic error', async () => {
+    getChangedFilesWithReplacement.mockRejectedValueOnce(new Error('something else'));
 
     const result = await gatherGitInfo(buildDeps(), buildInput({ onlyChanged: true }));
     expectKind(result, 'continue');
 
-    expect(result.output.turboSnap?.bailReason).toEqual({
-      invalidChangedFiles: true,
-      sentryEventId: 'fake-sentry-id',
-    });
-    expect(Sentry.captureException).toHaveBeenCalledWith(
-      err,
-      expect.objectContaining({
-        tags: { bail_path: 'gitInfo.invalidChangedFiles' },
-      })
-    );
-    const captureContext = vi.mocked(Sentry.captureException).mock.calls.at(-1)?.[1] as any;
-    expect(captureContext.tags).not.toHaveProperty('bail_detail');
-    expect(captureContext).not.toHaveProperty('fingerprint');
+    expect(result.output.turboSnap?.bailReason).toEqual({ invalidChangedFiles: true });
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 });
 
