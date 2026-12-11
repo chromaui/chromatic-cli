@@ -1,5 +1,45 @@
 import { Command, CommanderError, Option } from 'commander';
 
+import { exitCodes } from './setExitCode';
+
+/**
+ * Arguments a command can't run with, such as an unknown flag or a value that isn't one of a
+ * flag's choices. The CLI prints the message and exits with `exitCode` before anything runs.
+ */
+export class ArgumentError extends Error {
+  readonly exitCode = exitCodes.INVALID_OPTIONS;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'ArgumentError';
+  }
+}
+
+/**
+ * commander's error for an unknown command or flag, with its "Did you mean …?" when it has one.
+ *
+ * @param word An unknown command, such as `trce`, or flag, such as `--onlychanged`. A flag's value
+ * is left out, since a mistyped flag can carry a secret, as in --projet-token=….
+ * @param candidates The commands, or the flags.
+ *
+ * @returns The message, without commander's `error: ` prefix.
+ */
+export function unknownError(word: string, candidates: string[]) {
+  const probe = new Command()
+    .exitOverride()
+    .configureOutput({ writeOut: () => undefined, writeErr: () => undefined });
+  for (const candidate of candidates) {
+    if (word.startsWith('-')) probe.option(candidate);
+    else probe.command(candidate);
+  }
+  try {
+    probe.parse([word], { from: 'user' });
+  } catch (err) {
+    if (err instanceof CommanderError) return err.message.replace(/^error: /, '');
+  }
+  return `unknown ${word.startsWith('-') ? 'option' : 'command'} '${word}'`;
+}
+
 /**
  * Collects every value of a flag that can be set more than once into an array. Declare a
  * repeatable option with `.argParser(collect)`; `parseCommand` then fills it with `[]` when unset.
@@ -86,7 +126,7 @@ function readLikeMeow(command: Command) {
  *
  * @returns The flags, such as `--only-changed`.
  */
-export const declaredFlags = (command: Command) =>
+const declaredFlags = (command: Command) =>
   command.options
     .filter((o) => o.long && !added.has(o) && !routedOnly(o))
     .map((o) => o.long as string);
@@ -164,21 +204,24 @@ function findOption(command: Command, flag: string) {
  *
  * - `--<boolean>=true|false` becomes `--x` or `--no-x`.
  * - `-t=value` becomes `-t value`, and `-ab` becomes `-a -b` when `-a` takes no value.
- * - A flag that takes a value reads `''` when no value follows it, or another known flag does.
+ * - A flag that takes a value reads `''` when another known flag follows it. When it's the last
+ *   argument, a flag that requires a value is reported in `missing`, and one whose value is
+ *   optional reads `''`.
  * - A repeatable flag with no value adds nothing.
  * - A flag that takes one value can only be set once: `repeated` says which was set again, and
  *   help still wins over it.
  * - An unknown flag is taken out, with the word after it, if any, and reported by name only: its
  *   value, inline or attached, can be a secret.
- * - A boolean flag with a value other than true or false, as in --dry-run=yes, reads as false, as
- *   meow read it, and is reported in `notBoolean`.
+ * - A boolean flag with a value other than true or false, as in --dry-run=yes, is reported in
+ *   `notBoolean`.
  * - The help flag is taken out, and reported in `help`.
  *
  * @param command The command whose options are declared.
  * @param argv The arguments.
  *
  * @returns The arguments for commander, the unknown flags' names, the boolean flags given another
- * value, whether help was asked for, and the error for a flag set more than once.
+ * value, the flags missing their value, whether help was asked for, and the error for a flag set
+ * more than once.
  */
 // eslint-disable-next-line complexity, max-statements -- one pass over the arguments, case by case
 export function adaptArgv(command: Command, argv: string[]) {
@@ -188,6 +231,7 @@ export function adaptArgv(command: Command, argv: string[]) {
   const args: string[] = [];
   const unknown: string[] = [];
   const notBoolean: string[] = [];
+  const missing: Option[] = [];
   let help = false;
   const positive = (option: Option) =>
     option.negate ? command.options.find((o) => o.long === `--${option.long?.slice(5)}`) : option;
@@ -331,11 +375,7 @@ export function adaptArgv(command: Command, argv: string[]) {
       if (literal === undefined) args.push(long ? `${option.long}` : flag);
       else if (literal === 'true' && !option.negate) args.push(`${option.long}`);
       else if (literal === 'false' && !option.negate) args.push(`--no-${option.long?.slice(2)}`);
-      else {
-        // meow read any other value, as in --dry-run=yes, as false.
-        args.push(`--no-${option.long?.slice(2)}`);
-        notBoolean.push(option.long ?? flag);
-      }
+      else notBoolean.push(option.long ?? flag);
       continue;
     }
     // meow dropped a repeatable flag's empty value at the very end of argv, as in a trailing
@@ -346,15 +386,24 @@ export function adaptArgv(command: Command, argv: string[]) {
     }
     const spelling = isRepeatable(option) ? undefined : setOnce(option, flag);
     let optionValue = inline;
-    // A required value can start with a dash, as in --log-prefix -x, unless it's a known flag.
+    // A required value can start with one dash, as in --log-prefix -x, unless it's a known flag.
+    // A long flag is never a value, so a mistyped one after a flag whose variable is unset, as in
+    // --branch-name --dryrun, is refused rather than read as the branch.
     if (optionValue === undefined && !groupRest && index + 1 < rest.length) {
       const next = rest[index + 1];
-      if (option.required ? !isKnownFlag(next) : !looksLikeFlag(next)) {
+      const isValue = option.required
+        ? !next.startsWith('--') && !isKnownFlag(next)
+        : !looksLikeFlag(next);
+      if (isValue) {
         optionValue = next;
         index++;
       }
     }
     if (optionValue !== undefined) args.push(`${option.long}=${optionValue}`);
+    // Such as `--branch-name $BRANCH` with $BRANCH unset. The project token is exempt: CI on
+    // Dependabot and fork PRs runs `--skip <branch> --project-token $SECRET` with an empty secret,
+    // which skips without a token, and a build without one already stops with its own error.
+    else if (option.required && last && option.long !== '--project-token') missing.push(option);
     // A bare flag with a default, as in trace --stats-file, keeps the default, as meow read it.
     else if (!isRepeatable(option) && option.defaultValue === undefined) {
       args.push(`${option.long}=`);
@@ -374,6 +423,7 @@ export function adaptArgv(command: Command, argv: string[]) {
     args: [...args.filter((_, at) => !dropped.has(at)), ...argv.slice(end)],
     unknown,
     notBoolean,
+    missing,
     help,
     repeated,
   };
@@ -381,17 +431,29 @@ export function adaptArgv(command: Command, argv: string[]) {
 
 /**
  * Parses arguments with a commander command, reading them the way meow did (see `adaptArgv`).
- * Prints nothing and ignores help flags: errors are thrown, and the CLI's program shows help.
+ * Prints nothing and ignores help flags: the CLI's program shows help.
  *
  * @param command The command whose options are declared.
  * @param argv The arguments.
  *
- * @returns The flags by camelCase name, the words, and the flags it ignored: unknown ones, and
- * boolean ones given a value other than true or false.
+ * @returns The flags by camelCase name, and the words.
+ *
+ * @throws {ArgumentError} For the first argument the command can't run with: an unknown flag, a
+ * boolean flag given a value other than true or false, a flag that requires a value as the last
+ * argument, a flag that takes one value set more than once, or a value that isn't one of a flag's
+ * choices.
  */
 export function parseCommand(command: Command, argv: string[]) {
-  const { args, unknown, notBoolean, repeated } = adaptArgv(command, argv);
-  if (repeated) throw new Error(repeated);
+  const { args, unknown, notBoolean, missing, repeated } = adaptArgv(command, argv);
+  if (unknown.length > 0) {
+    throw new ArgumentError(unknownError(unknown[0], [...declaredFlags(command), '--help']));
+  }
+  // The value is left out like an unknown flag's, since it can be a secret.
+  if (notBoolean.length > 0) {
+    throw new ArgumentError(`option '${notBoolean[0]}' takes only true or false`);
+  }
+  if (missing.length > 0) throw new ArgumentError(`option '${missing[0].flags}' argument missing`);
+  if (repeated) throw new ArgumentError(repeated);
   try {
     command
       .helpOption(false)
@@ -400,7 +462,9 @@ export function parseCommand(command: Command, argv: string[]) {
       .parse(args, { from: 'user' });
   } catch (err) {
     // Such as a value that isn't one of the choices. The CLI prints it after its own prefix.
-    if (err instanceof CommanderError) throw new Error(err.message.replace(/^error: /, ''));
+    if (err instanceof CommanderError) {
+      throw new ArgumentError(err.message.replace(/^error: /, ''));
+    }
     throw err;
   }
   const flags: Record<string, any> = { ...command.opts() };
@@ -410,5 +474,5 @@ export function parseCommand(command: Command, argv: string[]) {
       flags[option.attributeName()] = values.map((value) => (value === NEGATED ? false : value));
     }
   }
-  return { flags, input: command.args, unknown: [...unknown, ...notBoolean] };
+  return { flags, input: command.args };
 }

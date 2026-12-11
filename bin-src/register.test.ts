@@ -65,6 +65,12 @@ describe('register', () => {
     expect(output).toBe('Error: No package.json found');
   });
 
+  it('exits 254 when a command refuses its arguments', async () => {
+    const { ArgumentError } = await import('../node-src/lib/parseCommand');
+    const output = await runSubcommand(new ArgumentError("unknown option '--bogus'"), 254);
+    expect(output).toBe("Error: unknown option '--bogus'");
+  });
+
   it.each([
     [['--only-changed', '-h'], 'Usage: chromatic [command] [options]'],
     [['--help', '--dry-run'], 'Usage: chromatic [command] [options]'],
@@ -255,80 +261,35 @@ describe('register', () => {
   });
 
   it.each([
-    [['doctr'], 'Did you mean chromatic doctor?'],
-    [['int'], 'Did you mean chromatic init?'],
-    [['inti'], 'Did you mean chromatic init?'],
-    [['trce', '--only-changed'], 'Did you mean chromatic trace?'],
-  ])('stops with 254 before running anything for the mistyped command %j', async (args, hint) => {
+    [['doctr'], "unknown command 'doctr'\n(Did you mean doctor?)"],
+    [['int'], "unknown command 'int'\n(Did you mean init?)"],
+    [['trce', '--only-changed'], "unknown command 'trce'\n(Did you mean trace?)"],
+    [['docs'], "unknown command 'docs'\n(Did you mean doctor?)"],
+    [['in'], "unknown command 'in'\n(Did you mean init?)"],
+    [['foo', '--dry-run'], "unknown command: the first argument isn't a chromatic command"],
+    // A script can pass a project token, old-style ones too, as its first argument.
+    [['chpt_secret', '--dry-run'], "unknown command: the first argument isn't"],
+    [['a1b2c3chpt_secret', '--dry-run'], "unknown command: the first argument isn't"],
+    [['doctor', 'foo'], "too many arguments for 'doctor'. Expected 0 arguments but got 1."],
+    [
+      ['init', 'chpt_secret', 'x', '--dry-run'],
+      "too many arguments for 'init'. Expected 0 arguments but got 2.",
+    ],
+    [
+      ['doctor', '--project', 'a', '--project', 'b', 'foo'],
+      "too many arguments for 'doctor'. Expected 0 arguments but got 1.",
+    ],
+  ])('stops with 254 before running anything for %j', async (args, message) => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     process.argv = ['node', 'chromatic', ...args];
     await import('./register');
     await vi.waitFor(() => expect(process.exitCode).toBe(254));
-    expect(error.mock.calls.flat().join('\n')).toContain(hint);
-    expect(mainMain).not.toHaveBeenCalled();
-    expect(traceMain).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [['foo', '--dry-run'], mainMain, ['foo', '--dry-run'], "The first argument isn't a chromatic"],
-    [['docs'], mainMain, ['docs'], 'build runs. Did you mean chromatic doctor?'],
-    [['true'], mainMain, ['true'], '"true" isn\'t a chromatic command'],
-    [['in'], mainMain, ['in'], '"in" isn\'t a chromatic command'],
-    [
-      ['--onlychanged', '--dry-run'],
-      mainMain,
-      ['--onlychanged', '--dry-run'],
-      'Unknown flag --onlychanged is ignored. Did you mean --only-changed?',
-    ],
-    [
-      ['-T=chpt_secret', '--dry-run'],
-      mainMain,
-      ['-T=chpt_secret', '--dry-run'],
-      'Unknown flag -T is',
-    ],
-    [['-Tabc'], mainMain, ['-Tabc'], 'Unknown flag -T is ignored.\n  Unknown'],
-    [['chpt_secret', '--dry-run'], mainMain, ['chpt_secret', '--dry-run'], 'The first argument'],
-    // An old-style project token has no prefix to recognize it by.
-    [['a1b2c3chpt_secret', '--dry-run'], mainMain, ['a1b2c3chpt_secret', '--dry-run'], 'The first'],
-    [
-      ['--dry-run=yes'],
-      mainMain,
-      ['--dry-run=yes'],
-      '⚠ --dry-run takes only true or false, so its value is read as false.\n  Other values',
-    ],
-    [
-      ['--projet-token=chpt_secret'],
-      mainMain,
-      ['--projet-token=chpt_secret'],
-      'Unknown flag --projet-token is ignored. Did you mean --project-token?',
-    ],
-    [
-      ['trace', '--bogus', 'src/a.ts'],
-      traceMain,
-      ['--bogus', 'src/a.ts'],
-      'Run chromatic trace --help to see every option.',
-    ],
-    [
-      ['doctor', 'foo'],
-      doctorMain,
-      ['foo'],
-      '⚠ chromatic doctor takes no arguments, so the extra argument is ignored.',
-    ],
-    [
-      ['init', 'chpt_secret', 'x', '--dry-run'],
-      initMain,
-      ['chpt_secret', 'x', '--dry-run'],
-      'chromatic init takes no arguments, so 2 extra arguments are ignored.',
-    ],
-  ])('warns about %j, then runs the command as before', async (args, command, expected, text) => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    command.mockResolvedValue(undefined);
-    process.argv = ['node', 'chromatic', ...args];
-    await import('./register');
-    await vi.waitFor(() => expect(command).toHaveBeenCalledWith(expected));
-    const warning = warn.mock.calls.flat().join('\n');
-    expect(warning).toContain(text);
-    expect(warning).not.toContain('chpt_secret');
+    const output = error.mock.calls.flat().join('\n');
+    expect(output).toContain(`Error: ${message}`);
+    expect(output).not.toContain('chpt_secret');
+    for (const command of [mainMain, traceMain, doctorMain, initMain]) {
+      expect(command).not.toHaveBeenCalled();
+    }
   });
 
   it.each([
@@ -342,13 +303,16 @@ describe('register', () => {
     [['doctor', '--', 'help']],
     // trace takes file names, and `help` can be one.
     [['trace', 'help']],
-  ])('runs %j without a warning', async (args) => {
+  ])('runs %j without a warning or error', async (args) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const command = { doctor: doctorMain, trace: traceMain }[args[0]] ?? mainMain;
     command.mockResolvedValue(undefined);
     process.argv = ['node', 'chromatic', ...args];
     await import('./register');
     await vi.waitFor(() => expect(command).toHaveBeenCalled());
     expect(warn).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    expect(process.exitCode).toBeUndefined();
   });
 });

@@ -2,7 +2,19 @@ import { describe, expect, it } from 'vitest';
 
 import { createDoctorCommand, createTraceCommand } from '../../bin-src/commands';
 import parseArguments, { parseMainCommand } from './parseArguments';
-import { adaptArgv, declaredFlags, parseCommand } from './parseCommand';
+import { adaptArgv, ArgumentError, parseCommand } from './parseCommand';
+
+// Parses, expecting the arguments to be refused with exit 254 before anything runs.
+const refusal = (parse: () => unknown) => {
+  try {
+    parse();
+  } catch (err) {
+    expect(err).toBeInstanceOf(ArgumentError);
+    expect((err as ArgumentError).exitCode).toBe(254);
+    return (err as Error).message;
+  }
+  throw new Error('Expected the arguments to be refused');
+};
 
 // What every parse returns for flags that aren't set.
 const DEFAULTS = {
@@ -28,8 +40,6 @@ describe('parseArguments', () => {
     [['-t=chpt_a'], { projectToken: ['chpt_a'] }],
     [['--projectToken', 'chpt_a'], { projectToken: ['chpt_a'] }],
     [['-t', 'a', '--project-token', 'b', '-t', 'c'], { projectToken: ['a', 'b', 'c'] }],
-    [['-t'], {}],
-    [['-t', '--dry-run'], { dryRun: true }],
 
     // TurboSnap: a bare optional value reads as '', which getOptions takes as "on".
     [['--only-changed'], { onlyChanged: '' }],
@@ -47,7 +57,6 @@ describe('parseArguments', () => {
       { untraced: ['src/**/*.css', '{a,b}/*.ts'] },
     ],
     [['--untraced', 'a,b'], { untraced: ['a,b'] }],
-    [['--untraced=a', '--untraced'], { untraced: ['a'] }],
     [
       ['--externals', '*.scss', '--externals', '{a,b}/*.ts', '--only-changed'],
       { externals: ['*.scss', '{a,b}/*.ts'], onlyChanged: '' },
@@ -77,8 +86,6 @@ describe('parseArguments', () => {
     ],
     [['--force-rebuild'], { forceRebuild: '' }],
     [['--branch-name', 'owner:branch'], { branchName: 'owner:branch' }],
-    [['--branch-name'], { branchName: '' }],
-    [['--branch-name', '--dry-run'], { branchName: '', dryRun: true }],
     [['--repository-slug', 'owner/repo'], { repositorySlug: 'owner/repo' }],
     [['--patch-build', 'head...base'], { patchBuild: 'head...base' }],
     [['--ignore-last-build-on-branch', 'feature/*'], { ignoreLastBuildOnBranch: 'feature/*' }],
@@ -86,10 +93,10 @@ describe('parseArguments', () => {
     [['--only-story-names', 'Path/To/Story'], { onlyStoryNames: ['Path/To/Story'] }],
 
     // Building Storybook.
-    [['-b'], { buildScriptName: '' }],
     [['-b', 'build:sb'], { buildScriptName: 'build:sb' }],
     [['-b', '-t', 'x'], { buildScriptName: '', projectToken: ['x'] }],
-    [['-bt', 'x'], { buildScriptName: '', projectToken: ['x'] }],
+    // -b requires a value, so it takes the rest of its group, as -t does.
+    [['-bt', 'x'], { buildScriptName: 't' }],
     [['--build-script-name', 'build:sb'], { buildScriptName: 'build:sb' }],
     [['--build_script_name', 'build:sb'], { buildScriptName: 'build:sb' }],
     [
@@ -122,6 +129,8 @@ describe('parseArguments', () => {
     [['--log-prefix', ''], { logPrefix: '' }],
     [['--log-prefix', '[sb]'], { logPrefix: '[sb]' }],
     [['--log-prefix', '--dry-run'], { logPrefix: '', dryRun: true }],
+    [['--log-prefix', '-x'], { logPrefix: '-x' }],
+    [['--log-prefix=--x'], { logPrefix: '--x' }],
 
     // Booleans, negated, with =true|false, repeated, and in other spellings.
     [['--upload-metadata'], { uploadMetadata: true }],
@@ -141,11 +150,6 @@ describe('parseArguments', () => {
     [['--dry-run=false'], { dryRun: false }],
     [['--dry-run', 'false'], { dryRun: false }],
     [['--interactive', 'false', '--ci', 'true'], { interactive: false, ci: true }],
-    // Any other value reads as false, in the order given.
-    [['--dry-run', '--dry-run=yes'], { dryRun: false }],
-    [['--dry-run=yes', '--dry-run'], { dryRun: true }],
-    [['--interactive=yes'], { interactive: false }],
-    [['--ci=1'], { ci: false }],
     [['--zip', 'main'], { zip: true }],
     [['--debug=true'], { debug: true }],
     [['--dry-run', '--dry-run'], { dryRun: true }],
@@ -175,32 +179,79 @@ describe('parseArguments', () => {
     expect(parseArguments(argv).flags).toEqual({ ...DEFAULTS, ...flags });
   });
 
-  // Unknown flags and words are ignored: the flags the CLI reads are the same as without them.
-  it.each<[string[], Record<string, unknown>]>([
-    [['pos'], {}],
-    [['help'], {}],
-    [['trce', '--dry-run'], { dryRun: true }],
-    [['--onlychanged'], {}],
-    [['--only-chaged', '--untraced-files', 'src/**', '--exit-zero-on-change'], {}],
-    [['--foo', 'bar', '--dry-run'], { dryRun: true }],
-    [['-z', '--dry-run'], { dryRun: true }],
-    [['--no-untraced=false'], {}],
-    [['--no-log-level=silent'], {}],
-    [['--no-dry-run=false', '--no-branch-name=x'], {}],
-    [['--no-externals=true', '--externals', 'a'], { externals: ['a'] }],
-    [['-zc', 'cfg.json'], { configFile: 'cfg.json' }],
-    [['-zyt=chpt_x', '--dry-run'], { projectToken: ['chpt_x'], dryRun: true }],
+  // A flag that requires a value: last with no value is refused; followed by another flag, it reads
+  // empty and the other flag still counts; '' reads empty; a value reads as given. A repeatable
+  // flag's empty value adds nothing at the end, as before. The CLI has no number flags.
+  it.each<[string, string[], string[] | Record<string, unknown>]>([
+    ['a string', ['--dry-run', '--branch-name'], ['--branch-name <branch>']],
+    ['a string', ['--branch-name', '--dry-run'], { branchName: '', dryRun: true }],
+    ['a string', ['--branch-name', ''], { branchName: '' }],
+    ['a string', ['--branch-name', 'main'], { branchName: 'main' }],
+    ['a string', ['--dry-run', '--build-script-name'], ['-b, --build-script-name <name>']],
+    ['a string', ['-b'], ['-b, --build-script-name <name>']],
+    ['a string', ['--build-script-name', '--dry-run'], { buildScriptName: '', dryRun: true }],
+    ['a string', ['--build-script-name', ''], { buildScriptName: '' }],
+    ['a string', ['--config-file'], ['-c, --config-file <path>']],
+    ['a string', ['--log-level'], ['--log-level <level>']],
+    ['an array', ['--only-story-files'], ['--only-story-files <filepath>']],
+    ['an array', ['--untraced=a', '--untraced'], ['--untraced <filepath>']],
+    // The token reads as unset, so --skip still skips when the CI secret is empty.
+    ['an array', ['-t'], {}],
+    ['an array', ['--skip', 'dependabot/**', '--project-token'], { skip: 'dependabot/**' }],
+    ['an array', ['-t', '--dry-run'], { dryRun: true }],
+    ['an array', ['--only-story-files', '--dry-run'], { dryRun: true }],
+    ['an array', ['--only-story-files', ''], { onlyStoryFiles: [''] }],
+    ['an array', ['--only-story-files', 'a.tsx'], { onlyStoryFiles: ['a.tsx'] }],
+    ['an array', ['--project-token='], {}],
+    // An optional value isn't missing: the bare flag means on.
+    ['an optional value', ['--dry-run', '--only-changed'], { dryRun: true, onlyChanged: '' }],
+    ['an optional value', ['--skip'], { skip: '' }],
+    // After --, nothing is a flag.
+    ['a string', ['--branch-name', '--', 'x'], { branchName: '' }],
+  ])('reads %s flag in %j', (_, argv, expected) => {
+    if (Array.isArray(expected)) {
+      expect(refusal(() => parseArguments(argv))).toBe(`option '${expected[0]}' argument missing`);
+    } else {
+      expect(parseArguments(argv).flags).toMatchObject({ ...DEFAULTS, ...expected });
+    }
+  });
+
+  // Unknown flags and true/false flags given another value are refused, naming only the flag:
+  // the value, inline or attached, can be a secret.
+  it.each<[string[], string]>([
+    [['--onlychanged'], "unknown option '--onlychanged'\n(Did you mean --only-changed?)"],
+    [['--only-chaged', '--untraced', 'src/**'], "unknown option '--only-chaged'"],
+    [['--foo', 'bar', '--dry-run'], "unknown option '--foo'"],
+    // A long flag after one that requires a value isn't its value, as when the variable is unset.
+    [['--branch-name', '--no-such-flag'], "unknown option '--no-such-flag'"],
+    [['--build-script-name', '--dryrun'], "unknown option '--dryrun'\n(Did you mean --dry-run?)"],
+    [['-z', '--dry-run'], "unknown option '-z'"],
+    [['--dry-run', '-z'], "unknown option '-z'"],
+    [['--no-untraced=false'], "unknown option '--no-untraced'"],
+    [['--no-log-level=silent'], "unknown option '--no-log-level'"],
+    [['--no-dry-run=false'], "unknown option '--no-dry-run'"],
+    [['-zc', 'cfg.json'], "unknown option '-z'"],
+    [['-zyt=chpt_secret', '--dry-run'], "unknown option '-z'"],
+    [['-Tchpt_secret'], "unknown option '-T'"],
+    [['--projet-token=chpt_secret'], "unknown option '--projet-token'"],
     // Other spellings match only flags that can't be repeated, as in --DRY-RUN.
-    [['--project_token', 'x'], {}],
-    [['--PROJECT-TOKEN', 'x'], {}],
-    [['--project-Token', 'x'], {}],
-    [['--storybook_build_dir', 'd', '--only_story_files', 'x'], {}],
-    [['--NO-FILE-HASHING', '--FILE-HASHING=false'], {}],
-    [['--noFileHashing', '--NO_FILE_HASHING'], {}],
-    [['--project-token='], {}],
-    [['-t=', '--dry-run'], { dryRun: true }],
-  ])('ignores the unknown in %j', (argv, flags) => {
-    expect(parseArguments(argv).flags).toMatchObject({ ...DEFAULTS, ...flags });
+    [['--project_token', 'chpt_secret'], "unknown option '--project_token'"],
+    [['--PROJECT-TOKEN', 'chpt_secret'], "unknown option '--PROJECT-TOKEN'"],
+    [['--NO-FILE-HASHING'], "unknown option '--NO-FILE-HASHING'"],
+    [['--noFileHashing'], "unknown option '--noFileHashing'"],
+    // The option that holds --no-only-changed's branch can't be passed by its own name.
+    [['--only-changed-off=main'], "unknown option '--only-changed-off'"],
+    // Nor is it suggested.
+    [['--only-changed-of'], "unknown option '--only-changed-of'\n(Did you mean --only-changed?)"],
+    [['--dry-run=yes'], "option '--dry-run' takes only true or false"],
+    [['--dry-run', '--dry-run=yes'], "option '--dry-run' takes only true or false"],
+    [['--interactive=yes'], "option '--interactive' takes only true or false"],
+    [['--ci=1'], "option '--ci' takes only true or false"],
+    [['--DRY-RUN=chpt_secret'], "option '--dry-run' takes only true or false"],
+  ])('refuses %j', (argv, message) => {
+    const refused = refusal(() => parseArguments(argv));
+    expect(refused.startsWith(message)).toBe(true);
+    expect(refused).not.toContain('chpt_secret');
   });
 
   // meow read each letter as a flag of its own, so these differ from main on purpose.
@@ -219,7 +270,6 @@ describe('parseArguments', () => {
     [['--log-prefix', 'a', '--log-prefix', 'b']],
     [['--build-script-name', 'a', '-b', 'b']],
     [['--branch-name', 'foo', '--no-branch-name']],
-    [['-Tchpt_secret']],
     [['--no-only-changed', '--no-only-changed=main']],
     [['--no-only-changed=main', '--no-only-changed', 'dev']],
     [['--no-onlyChanged=main', '--no-onlyChanged=dev']],
@@ -228,7 +278,9 @@ describe('parseArguments', () => {
     [['--only-changed', '--no-only-changed=true']],
     [['--no-only-changed=false', '--only-changed=main']],
   ])('lets a single-value flag be set only once: %j', (argv) => {
-    expect(() => parseArguments(argv)).toThrow(/^The flag --[A-Za-z-]+ can only be set once\.$/);
+    expect(refusal(() => parseArguments(argv))).toMatch(
+      /^The flag --[A-Za-z-]+ can only be set once\.$/
+    );
     // The option that holds --no-only-changed's branch is internal; errors never name it.
     expect(() => parseArguments(argv)).not.toThrow(/only-changed-off/);
   });
@@ -241,12 +293,12 @@ describe('parseArguments', () => {
 
   it.each([
     [['--log-level', 'loud']],
-    [['--log-level']],
+    [['--log-level=nope']],
     [['--no-log-level']],
     [['--no-LOG-LEVEL']],
     [['--log-prefix', '--no-log-level']],
   ])('rejects a --log-level that is not one of the levels: %j', (argv) => {
-    expect(() => parseArguments(argv)).toThrow(/silent.*error.*warn.*info.*debug/);
+    expect(refusal(() => parseArguments(argv))).toMatch(/silent.*error.*warn.*info.*debug/);
   });
 });
 
@@ -270,14 +322,9 @@ describe('doctor', () => {
     [['--no-ONLY-CHANGED', 'main'], 'main', undefined],
     [['--project', '--no-only-changed=main', 'dir'], 'main', ''],
     [['--project', '--no-only-changed', 'main', 'dir'], 'main', ''],
-    [['--only-changed-off=main'], undefined, undefined],
   ])('reads %j with the branch for --no-only-changed', (argv, branch, project) => {
     const command = createDoctorCommand();
-    expect(declaredFlags(command)).not.toContain('--only-changed-off');
-    expect(adaptArgv(command, argv)).toMatchObject({
-      help: false,
-      unknown: branch === undefined ? ['--only-changed-off'] : [],
-    });
+    expect(adaptArgv(command, argv)).toMatchObject({ help: false, unknown: [] });
     const { flags, input } = parseMainCommand(createDoctorCommand(), argv);
     expect([flags.noOnlyChanged, flags.project, flags.onlyChangedOff]).toEqual([
       branch,
@@ -294,9 +341,6 @@ describe('doctor', () => {
     [['--buildStorybook'], { buildStorybook: true, apply: [] }],
     [['--no-build-storybook'], { buildStorybook: false, apply: [] }],
     [['--build-storybook=false'], { buildStorybook: false, apply: [] }],
-    [['--build-storybook=yes'], { buildStorybook: false, apply: [] }],
-    // doctor's own flags that take no value match only by their own name, as in meow.
-    [['--BUILD-STORYBOOK', '--build_storybook', '--YES', '--Fix'], { apply: [] }],
     [['--PROJECT', 'ui'], { project: 'ui', apply: [] }],
     [
       ['--project', 'ui', '--fix', '-y', '--apply', 'a.fix', '--apply=b.fix', '--build-storybook'],
@@ -311,15 +355,35 @@ describe('doctor', () => {
       ...flags,
     });
   });
+
+  // doctor's own flags that take no value match only by their own name, as in meow.
+  it.each([
+    [['--build-storybook=yes'], "option '--build-storybook' takes only true or false"],
+    [['--BUILD-STORYBOOK'], "unknown option '--BUILD-STORYBOOK'"],
+    [['--Fix'], "unknown option '--Fix'\n(Did you mean --fix?)"],
+    [['--project'], "option '--project <dir>' argument missing"],
+  ])('refuses %j', (argv, message) => {
+    expect(refusal(() => parseMainCommand(createDoctorCommand(), argv))).toBe(message);
+  });
 });
 
 describe('trace', () => {
-  // A bare flag with a default keeps it, as meow read it; it doesn't read as empty.
   it.each<[string[], Record<string, unknown>]>([
-    [['--stats-file'], { statsFile: 'storybook-static/preview-stats.json' }],
     [['--stats-file', 'x.json'], { statsFile: 'x.json' }],
+    // A bare flag with a default keeps it when another flag follows, as meow read it.
+    [
+      ['--stats-file', '--mode', 'compact'],
+      { statsFile: 'storybook-static/preview-stats.json', mode: 'compact' },
+    ],
     [['--stats-file='], { statsFile: '' }],
   ])('reads %j', (argv, flags) => {
     expect(parseCommand(createTraceCommand(), argv).flags).toMatchObject(flags);
+  });
+
+  // A flag with a default is still missing its value at the end; it doesn't fall back.
+  it('refuses a bare --stats-file at the end', () => {
+    expect(refusal(() => parseCommand(createTraceCommand(), ['--stats-file']))).toBe(
+      "option '-s, --stats-file <filepath>' argument missing"
+    );
   });
 });
