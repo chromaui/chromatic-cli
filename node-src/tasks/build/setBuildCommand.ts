@@ -17,7 +17,7 @@ interface SetBuildCommandInput {
   turboSnap?: Context['turboSnap'];
 }
 
-export const isStatsFlagSupported = (storybook?: Context['storybook']) => {
+export const isStatsFlagSupported = (storybook?: { version?: string }) => {
   return storybook?.version
     ? semver.gte(semver.coerce(storybook.version) || '0.0.0', '6.2.0')
     : true;

@@ -2,8 +2,12 @@ import path from 'node:path';
 
 import * as clack from '@clack/prompts';
 
+import getEnvironment from '../node-src/lib/getEnvironment';
+import getStorybookInfo from '../node-src/lib/getStorybookInfo';
+import { getStorybookProjectRoot } from '../node-src/lib/getStorybookProjectRoot';
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
 import { parseMainCommand } from '../node-src/lib/parseArguments';
+import type { StorybookInfoDeps } from '../node-src/tasks/storybookInfo';
 import { Flags } from '../node-src/types';
 import pkg from '../package.json';
 import { createDoctorCommand } from './commands';
@@ -15,10 +19,11 @@ import {
   skippedFixesMessage,
   unlockedFixesMessage,
 } from './setup/apply';
+import { statsFlagOptions } from './setup/buildCommandCheck';
 import { Check, runChecks } from './setup/checks';
 import { readCliVersions } from './setup/cliVersion';
 import { describeProject } from './setup/detect';
-import { loadDoctorInput } from './setup/doctorInput';
+import { DoctorInput, loadDoctorInput, silentLog } from './setup/doctorInput';
 import { chooseTargets, hasProject, noProject, projectRequired } from './setup/doctorTargets';
 import { previewReachChecks } from './setup/previewReach';
 import { lookUpToken } from './setup/projectId';
@@ -96,6 +101,9 @@ export async function collectChecks(
     // Like a build, read a Yarn Plug'n'Play project's packages through its runtime.
     allowPnpRuntime();
     doctorInput.cliVersions = await readCliVersions(doctorInput);
+    if (!configError && !optionsError) {
+      doctorInput.storybookVersion = await buildStorybookVersion(doctorInput);
+    }
     const checks = runChecks(doctorInput, configError, optionsError);
     if (configError || optionsError) return checks;
     return [...checks, ...(await previewReachChecks(doctorInput, builtStatsFile))];
@@ -103,6 +111,30 @@ export async function collectChecks(
     process.chdir(previous);
   }
 }
+/**
+ * The Storybook version the chromatic script's build finds, by the build's own lookup with its
+ * options, when the build command check needs it. Call it once a Yarn Plug'n'Play runtime may load,
+ * as in a build.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns The version, or undefined when the check doesn't need it or the build finds none.
+ */
+async function buildStorybookVersion(input: DoctorInput) {
+  const options = statsFlagOptions(input);
+  if (!options) return undefined;
+  const deps = {
+    log: silentLog(),
+    options,
+    packageJson: input.packageJson ?? {},
+    env: getEnvironment(),
+  };
+  const { storybookBaseDir } = options;
+  const projectRoot = getStorybookProjectRoot({ storybookBaseDir, gitRootPath: input.gitRoot });
+  const storybook = await getStorybookInfo(deps as unknown as StorybookInfoDeps, projectRoot);
+  return storybook.version;
+}
+
 /**
  * The main entrypoint for `chromatic doctor`.
  *
