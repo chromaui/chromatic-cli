@@ -11,6 +11,17 @@ export function assertNotOption(revision: string) {
   }
 }
 
+/** Git can't resolve a ref from outside the CLI, such as a branch that only exists on a remote. */
+export class MissingReferenceError extends Error {
+  readonly ref: string;
+
+  constructor(reference: string) {
+    super(`Git can't find '${reference}'`);
+    this.name = 'MissingReferenceError';
+    this.ref = reference;
+  }
+}
+
 /**
  * Whether a value is a commit SHA, full or abbreviated. Commits read back from the index are only
  * passed to git when they are.

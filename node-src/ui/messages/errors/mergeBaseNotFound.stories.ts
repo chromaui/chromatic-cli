@@ -6,3 +6,6 @@ export default {
 
 export const MergeBaseNotFound = () =>
   mergeBaseNotFound({ patchBaseRef: 'main', patchHeadRef: 'feature' });
+
+export const MergeBaseNotFoundMissingReference = () =>
+  mergeBaseNotFound({ patchBaseRef: 'main', patchHeadRef: 'feature', missingRef: 'main' });
