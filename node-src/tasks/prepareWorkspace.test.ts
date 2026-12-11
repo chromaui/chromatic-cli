@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import * as git from '../git/git';
+import { MissingReferenceError } from '../git/revisions';
 import { installDependencies as unmockedInstallDependencies } from '../lib/installDependencies';
 import { TaskFailure } from '../lib/setExitCode';
 import TestLogger from '../lib/testLogger';
@@ -78,6 +79,21 @@ describe('runPrepareWorkspace', () => {
     expect(error.message).toBe('Could not find a merge base');
     expect(error.exitCode).toBe(103);
     expect(error.userError).toBe(true);
+  });
+
+  it('names the ref git cannot find', async () => {
+    isClean.mockResolvedValue(true);
+    isUpToDate.mockResolvedValue(true);
+    findMergeBase.mockRejectedValue(new MissingReferenceError('head'));
+    const deps = makeDeps();
+    const logError = vi.spyOn(log, 'error');
+
+    const error = await catchError(runPrepareWorkspace(deps, input));
+
+    expect(error).toBeInstanceOf(TaskFailure);
+    expect(error.exitCode).toBe(103);
+    expect(error.userError).toBe(true);
+    expect(logError.mock.calls.at(-1)?.[0]).toMatch(/Git can't find \S*head\b/);
   });
 
   it("fails when dependencies can't be installed", async () => {

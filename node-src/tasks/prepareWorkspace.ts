@@ -1,4 +1,5 @@
 import { checkout, findMergeBase, getUpdateMessage, isClean, isUpToDate } from '../git/git';
+import { MissingReferenceError } from '../git/revisions';
 import { installDependencies } from '../lib/installDependencies';
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
 import { Context, Deps, TaskFunction } from '../types';
@@ -53,9 +54,14 @@ export const runPrepareWorkspace: TaskFunction<
   });
 
   // Get the merge base commit hash.
-  const mergeBase = await findMergeBase(deps, patchHeadRef, patchBaseRef);
+  let missingReference: string | undefined;
+  const mergeBase = await findMergeBase(deps, patchHeadRef, patchBaseRef).catch((err) => {
+    if (!(err instanceof MissingReferenceError)) throw err;
+    missingReference = err.ref;
+    return undefined;
+  });
   if (!mergeBase) {
-    deps.log.error(mergeBaseNotFound(deps.options));
+    deps.log.error(mergeBaseNotFound({ ...deps.options, missingRef: missingReference }));
     throw new TaskFailure('Could not find a merge base', {
       exitCode: exitCodes.GIT_NO_MERGE_BASE,
       userError: true,

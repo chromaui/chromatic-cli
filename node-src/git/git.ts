@@ -25,7 +25,7 @@ import {
   getGitTimeout,
   GitDeps,
 } from './execGit';
-import { assertNotOption, isCommitSha } from './revisions';
+import { assertNotOption, isCommitSha, MissingReferenceError } from './revisions';
 import { resolveSymlinkAtReference } from './treeAtReference';
 
 const newline = /\r\n|\r|\n/; // Git may return \n even on Windows, so we can't use EOL
@@ -496,13 +496,25 @@ export async function findMergeBase(deps: GitDeps, headReference: string, baseRe
   // Both come from `--patch-build`.
   assertNotOption(headReference);
   assertNotOption(baseReference);
-  const result = await execGitCommand(deps, [
-    'git',
-    'merge-base',
-    '--all',
-    headReference,
-    baseReference,
-  ]);
+  let result: string;
+  try {
+    result = await execGitCommand(deps, [
+      'git',
+      'merge-base',
+      '--all',
+      headReference,
+      baseReference,
+    ]);
+  } catch (error) {
+    // git exits 1 when the refs share no history, and 128 with this diagnostic when a branch name
+    // doesn't exist, such as a base branch that CI only fetched as `origin/<branch>`. Both are the
+    // user's to fix. Read stderr, not the message, which also holds the refs themselves.
+    if (error.exitCode === 1) return undefined;
+    const missingReference =
+      error.exitCode === 128 && error.stderr?.match(/^fatal: Not a valid object name (.+)/m)?.[1];
+    if (missingReference) throw new MissingReferenceError(missingReference);
+    throw error;
+  }
   const mergeBases = result.split(newline).filter((line) => line && !line.startsWith('warning: '));
   if (mergeBases.length === 0) return undefined;
   if (mergeBases.length === 1) return mergeBases[0];
