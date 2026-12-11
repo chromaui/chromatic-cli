@@ -1,5 +1,4 @@
 import chalk from 'chalk';
-import { dedent } from 'ts-dedent';
 
 import { HashBasedTurboSnap } from '../../../types';
 import { info, warning } from '../../components/icons';
@@ -28,9 +27,17 @@ export function hashBasedBailReason(bailReason: HashBasedTurboSnap['bailReason']
   }
 }
 
-export default ({ hashBasedTurboSnap }: { hashBasedTurboSnap: HashBasedTurboSnap }) =>
-  dedent(chalk`
-    ${warning} {bold TurboSnap 2.0 disabled}
-    A full build is required because ${hashBasedBailReason(hashBasedTurboSnap.bailReason)}.
-    ${info} Read more at ${link(docsUrl)}
-  `);
+export default ({ hashBasedTurboSnap }: { hashBasedTurboSnap: HashBasedTurboSnap }) => {
+  const { bailReason, outdatedViteBuilder } = hashBasedTurboSnap;
+  return [
+    chalk`${warning} {bold TurboSnap 2.0 disabled}`,
+    `A full build is required because ${hashBasedBailReason(bailReason)}.`,
+    ...(outdatedViteBuilder
+      ? [
+          chalk`This project's {bold @storybook/builder-vite} ${outdatedViteBuilder} leaves Vite's virtual modules out of preview-stats.json, so TurboSnap can't trace changes through them and treats the files behind them as affecting every story.`,
+          chalk`Upgrade Storybook to {bold 10.6.8} or later, or to {bold 11.0.0} or later from an 11.0 prerelease, so TurboSnap can trace them.`,
+        ]
+      : []),
+    `${info} Read more at ${link(docsUrl)}`,
+  ].join('\n');
+};

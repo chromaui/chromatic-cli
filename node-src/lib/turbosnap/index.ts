@@ -10,6 +10,7 @@ import { relativeTo } from '../getStorybookProjectRoot';
 import { matchesFile } from '../utilities';
 import { getE2EPackage } from './e2ePackage';
 import { isHashCollectionDisabled } from './isHashCollectionDisabled';
+import { findOutdatedViteBuilder } from './outdatedViteBuilder';
 import { isTurboSnapV1Enabled, shouldTraceWithV1 } from './shouldTraceWithV1';
 import { storybookConfigFileKind } from './storybookConfigFiles';
 import {
@@ -256,7 +257,13 @@ async function runTurboSnapV2(
         externals: ctx.options.externals ?? [],
         projectFiles,
       });
-      return result.status === 'fallback' ? result.hashBased : undefined;
+      const hashBased = result.status === 'fallback' ? result.hashBased : undefined;
+      // An old builder-vite drops virtual modules from the stats, which shows up as this bail.
+      if (hashBased?.bailReason === 'NO_ANCESTOR_CONFIGURATION_MATCH') {
+        const outdatedViteBuilder = findOutdatedViteBuilder(ctx, stats);
+        if (outdatedViteBuilder) return { ...hashBased, outdatedViteBuilder };
+      }
+      return hashBased;
     });
   } catch (error) {
     // An error that escaped v2's own handling is the same kind of failure, so it takes the same

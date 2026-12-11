@@ -507,4 +507,123 @@ describe('traceChangedFiles', () => {
       expect(debugWarnings).toHaveLength(1);
     });
   });
+
+  // builder-vite before 10.6.8 drops Vite's `\0` modules from the stats, which makes v2 bail on a
+  // configuration mismatch. The installs are pnpm-shaped: builder-vite resolves only from the
+  // framework's own directory, not from the config directory.
+  describe('when v2 bails on a changed configuration', () => {
+    let rootPath: string;
+    let configDirectory: string;
+    const viteStats = {
+      modules: [{ id: 1, name: '/virtual:/@storybook/builder-vite/storybook-stories.js' }],
+    };
+    const webpackStats = { modules: [{ id: 1, name: './storybook-stories.js' }] };
+
+    beforeEach(async () => {
+      rootPath = await mkdtemp(path.join(tmpdir(), 'chromatic-vite-builder-'));
+      configDirectory = path.join(rootPath, 'packages/ui/.storybook');
+      await mkdir(configDirectory, { recursive: true });
+    });
+    afterEach(async () => {
+      await rm(rootPath, { recursive: true, force: true });
+    });
+
+    async function installFramework(builderVersion: string) {
+      const store = path.join(rootPath, 'node_modules/.pnpm/react-vite/node_modules/@storybook');
+      for (const [name, version] of [
+        ['react-vite', '10.6.9'],
+        ['builder-vite', builderVersion],
+      ]) {
+        await mkdir(path.join(store, name), { recursive: true });
+        await writeFile(
+          path.join(store, name, 'package.json'),
+          JSON.stringify({ name: `@storybook/${name}`, version })
+        );
+      }
+      const link = path.join(rootPath, 'packages/ui/node_modules/@storybook/react-vite');
+      await mkdir(path.dirname(link), { recursive: true });
+      await symlink(path.join(store, 'react-vite'), link, 'dir');
+    }
+
+    async function bail(
+      stats: object,
+      bailReason = 'NO_ANCESTOR_CONFIGURATION_MATCH',
+      {
+        builder = '@storybook/react-vite',
+        sourceDirectory = path.join(rootPath, 'storybook-static'),
+      } = {}
+    ) {
+      vi.mocked(readStatsFile).mockResolvedValue(stats as any);
+      vi.mocked(traceChangedFilesV2).mockResolvedValue({
+        status: 'fallback',
+        hashBased: { bailed: true, bailReason },
+      });
+      const input = makeInput();
+      const result = await traceChangedFiles({
+        ...input,
+        options: {},
+        sourceDir: sourceDirectory,
+        storybook: { ...input.storybook, configDir: configDirectory, builder: { name: builder } },
+      });
+      return result.outcome;
+    }
+
+    it.each([
+      ['9.1.21', '9.1.21'],
+      ['10.6.7', '10.6.7'],
+      ['10.6.8', undefined],
+      ['11.0.0-alpha.8', '11.0.0-alpha.8'],
+      ['11.0.0-alpha.9', undefined],
+      ['11.0.3', undefined],
+    ])('names builder-vite %s as outdated: %s', async (builderVersion, outdated) => {
+      await installFramework(builderVersion);
+
+      expect(await bail(viteStats)).toStrictEqual({
+        mechanism: 'v2',
+        bailed: true,
+        bailReason: 'NO_ANCESTOR_CONFIGURATION_MATCH',
+        ...(outdated && { outdatedViteBuilder: outdated }),
+      });
+    });
+
+    it('names no builder when the stats are not from builder-vite', async () => {
+      await installFramework('10.6.7');
+
+      expect(await bail(webpackStats)).not.toHaveProperty('outdatedViteBuilder');
+    });
+
+    it('names no builder for a bail the old builder cannot cause', async () => {
+      await installFramework('10.6.7');
+
+      expect(await bail(viteStats, 'NO_ANCESTORS')).not.toHaveProperty('outdatedViteBuilder');
+    });
+
+    // A prebuilt Storybook's project.json names the builder in place of the framework, and a newer
+    // builder-vite hoisted elsewhere in the repository must not stand in for the framework's own.
+    it("names the framework's builder-vite for a prebuilt Storybook", async () => {
+      await installFramework('10.6.7');
+      const hoisted = path.join(rootPath, 'node_modules/@storybook/builder-vite');
+      await mkdir(hoisted, { recursive: true });
+      await writeFile(
+        path.join(hoisted, 'package.json'),
+        JSON.stringify({ name: '@storybook/builder-vite', version: '10.6.9' })
+      );
+      const sourceDirectory = path.join(rootPath, 'packages/ui/storybook-static');
+      await mkdir(sourceDirectory, { recursive: true });
+      await writeFile(
+        path.join(sourceDirectory, 'project.json'),
+        JSON.stringify({
+          builder: '@storybook/builder-vite',
+          framework: { name: '@storybook/react-vite' },
+        })
+      );
+
+      const outcome = await bail(viteStats, undefined, {
+        builder: '@storybook/builder-vite',
+        sourceDirectory,
+      });
+
+      expect(outcome).toHaveProperty('outdatedViteBuilder', '10.6.7');
+    });
+  });
 });
