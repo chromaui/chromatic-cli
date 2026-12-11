@@ -400,11 +400,15 @@ it('records nothing from an envelope the sink rejects', async () => {
 });
 
 it('keeps every secret input, CLI token flag and proxy password out of what the helper writes', () => {
-  // The Action's secret inputs, read from action.yml so a new one is covered too.
+  // The Action's secret inputs, read from action.yml so a new one is covered too, plus the
+  // removed `token` input (a GitHub token), which workflows may still pass.
   const actionYml = readFileSync(new URL('../../../../action.yml', import.meta.url), 'utf8');
-  const secretInputs = [...actionYml.matchAll(/^  (\w+):/gm)]
-    .map(([, name]) => name)
-    .filter((name) => /token/i.test(name));
+  const secretInputs = [
+    ...[...actionYml.matchAll(/^  (\w+):/gm)]
+      .map(([, name]) => name)
+      .filter((name) => /token/i.test(name)),
+    'token',
+  ];
   expect(secretInputs).toEqual(expect.arrayContaining(['projectToken', 'token']));
   const fakes = secretInputs.map((name) => `fake-${name}-secret`);
   // Node takes everything up to the last @ as the password, and perl must match it literally.
