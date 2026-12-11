@@ -195,7 +195,9 @@ describe('parseArguments', () => {
     ['a string', ['--log-level'], ['--log-level <level>']],
     ['an array', ['--only-story-files'], ['--only-story-files <filepath>']],
     ['an array', ['--untraced=a', '--untraced'], ['--untraced <filepath>']],
-    ['an array', ['-t'], ['-t, --project-token <token>']],
+    // The token reads as unset, so --skip still skips when the CI secret is empty.
+    ['an array', ['-t'], {}],
+    ['an array', ['--skip', 'dependabot/**', '--project-token'], { skip: 'dependabot/**' }],
     ['an array', ['-t', '--dry-run'], { dryRun: true }],
     ['an array', ['--only-story-files', '--dry-run'], { dryRun: true }],
     ['an array', ['--only-story-files', ''], { onlyStoryFiles: [''] }],

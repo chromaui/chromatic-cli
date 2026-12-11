@@ -400,8 +400,10 @@ export function adaptArgv(command: Command, argv: string[]) {
       }
     }
     if (optionValue !== undefined) args.push(`${option.long}=${optionValue}`);
-    // Such as `--branch-name $BRANCH` with $BRANCH unset.
-    else if (option.required && last) missing.push(option);
+    // Such as `--branch-name $BRANCH` with $BRANCH unset. The project token is exempt: CI on
+    // Dependabot and fork PRs runs `--skip <branch> --project-token $SECRET` with an empty secret,
+    // which skips without a token, and a build without one already stops with its own error.
+    else if (option.required && last && option.long !== '--project-token') missing.push(option);
     // A bare flag with a default, as in trace --stats-file, keeps the default, as meow read it.
     else if (!isRepeatable(option) && option.defaultValue === undefined) {
       args.push(`${option.long}=`);
