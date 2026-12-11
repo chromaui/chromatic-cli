@@ -110,6 +110,30 @@ describe('build command check', () => {
     ]);
   });
 
+  // A runner passes the argument on to the script, so the script's own text decides.
+  it.each([
+    ['npm run build-storybook --', 'turbo run sb', 'fail', "The build command doesn't take"],
+    ['yarn build-storybook', 'turbo run sb', 'fail', "The build command doesn't take"],
+    ['pnpm run build-storybook', 'npm run real', 'fail', "The build command doesn't take"],
+    ['bun run build-storybook', 'node build.js', 'warn', 'The build command may not take'],
+    ['yarn build-storybook', 'yarn build-storybook', 'warn', 'The build command may not take'],
+  ])('follows %s into a script that runs %s', async (buildCommand, script, status, title) => {
+    project({ buildCommand, outputDir: 'out' }, { 'build-storybook': script });
+    const check = await buildCommandCheck();
+    expect(check).toMatchObject({ status, title: expect.stringContaining(title) });
+    expect(check?.detail).toContain(`The "build-storybook" script: ${script}`);
+    // -- at the end of the build command doesn't reach the script, so only TurboSnap off is offered.
+    expect(check?.fix?.id).toBe('onlyChanged.disable');
+  });
+
+  it('passes a runner whose script takes the argument', async () => {
+    project(
+      { buildCommand: 'npm run build-storybook --', outputDir: 'out' },
+      { 'build-storybook': 'storybook build' }
+    );
+    expect(await buildCommandCheck()).toBeUndefined();
+  });
+
   it('fails npm run without -- when the user turned TurboSnap on', async () => {
     project({ buildCommand: 'npm run build-storybook', outputDir: 'out', onlyChanged: true });
     const check = await buildCommandCheck();
@@ -244,6 +268,13 @@ describe('build command check', () => {
       { chromatic: 'chromatic --exit-zero-on-changes' }
     );
     expect(await buildCommandCheck(['-d', 'storybook-static'])).toBeUndefined();
+  });
+
+  it("doesn't say it can't check a script that turns TurboSnap off", async () => {
+    project({}, { chromatic: 'chromatic --config-file other.json --no-only-changed' });
+    expect(await titles()).not.toContain(
+      'Doctor can\'t check the build command in the "chromatic" script'
+    );
   });
 
   it('ignores a prebuilt upload in another script', async () => {

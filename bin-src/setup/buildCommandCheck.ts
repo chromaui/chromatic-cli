@@ -33,26 +33,53 @@ const FORWARDS = [
 const SHELL_SYNTAX = /&&|\|\||[;|<>`$]/;
 const SEPARATOR = /(?:^|\s)--(?=\s|$)/;
 const STATS_FLAG = /--(?:webpack-)?stats-json\b/;
+// The package script a runner starts, with no options that pick another workspace first.
+const PACKAGE_SCRIPT =
+  /^(?:npm\s+(?:run|run-script)|(?:yarn|pnpm)(?:\s+run)?|bun\s+run)\s+(?!(?:exec|dlx)\s)([^\s-]\S*)/;
 type Kind = 'forwards' | 'npm' | 'turbo' | 'unknown';
 
 /**
  * What a build command does with an argument Chromatic adds to its end, from its text alone.
  *
- * @param command The build command.
- * @param readable False when doctor may have misread it, which makes it unknown.
+ * @param text The build command, trimmed.
  *
- * @returns forwards when it reaches Storybook, npm or turbo when that tool keeps or rejects it
- * without a trailing --, and unknown when doctor can't tell.
+ * @returns forwards when it passes the argument on, npm or turbo when that tool keeps or rejects
+ * it without a trailing --, and unknown when doctor can't tell.
  */
-function classify(command: string, readable: boolean): Kind {
-  const text = command.trim();
-  if (!readable || SHELL_SYNTAX.test(text)) return 'unknown';
+function textKind(text: string): Kind {
   if (NPM_RUN.test(text)) return SEPARATOR.test(text) ? 'forwards' : 'npm';
   const tool = text.replace(RUNNER, '');
   if (TURBO.test(tool)) return SEPARATOR.test(tool) ? 'forwards' : 'turbo';
   const beforeSeparator = tool.split(SEPARATOR)[0];
   if (TURBO_WORD.test(beforeSeparator)) return 'unknown';
   return FORWARDS.some((pattern) => pattern.test(tool)) ? 'forwards' : 'unknown';
+}
+
+/**
+ * What a build command does with an argument Chromatic adds to its end. A runner that passes it
+ * on to a package script in the same package.json hands it to that script, so its text decides.
+ *
+ * @param command The build command.
+ * @param readable False when doctor may have misread it, which makes it unknown.
+ * @param scripts The project's package scripts.
+ * @param depth How many scripts doctor has followed, so a script that runs itself stops.
+ *
+ * @returns What textKind returns, for the last script doctor followed, with that script's name.
+ */
+function classify(
+  command: string,
+  readable: boolean,
+  scripts: Record<string, string>,
+  depth: number
+): { kind: Kind; script?: string } {
+  const text = command.trim();
+  if (!readable || SHELL_SYNTAX.test(text)) return { kind: 'unknown' };
+  const kind = textKind(text);
+  const name = kind === 'forwards' ? PACKAGE_SCRIPT.exec(text)?.[1] : undefined;
+  if (!name || !Object.hasOwn(scripts, name)) return { kind };
+  if (depth >= 3) return { kind: 'unknown', script: name };
+  const inner = classify(scripts[name], true, scripts, depth + 1);
+  return { kind: inner.kind, script: inner.script ?? name };
 }
 
 /**
@@ -82,7 +109,7 @@ function doctorOptions(input: DoctorInput): Partial<Options> {
  * arguments; or the error the build would stop with.
  */
 function buildOptions(input: DoctorInput) {
-  const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
+  const scripts = packageScripts(input);
   const scriptName = chromaticScript(scripts);
   const args = scriptName ? chromaticArguments(scripts[scriptName]) : undefined;
   if (!args) {
@@ -158,6 +185,12 @@ function openQuote(text: string) {
  * @returns The reason, or undefined.
  */
 function unreadableReason(input: DoctorInput, args: string, scriptFlags: Partial<Flags>) {
+  // A script that turns TurboSnap off itself, everywhere, adds no stats flag to any command.
+  const { onlyChanged, noOnlyChanged } = scriptFlags as {
+    onlyChanged?: unknown;
+    noOnlyChanged?: unknown;
+  };
+  if (onlyChanged === false || onlyChanged === 'false' || noOnlyChanged === '') return undefined;
   // A quote left open means the script was cut at a shell operator inside quotes, so its flags
   // after it are lost.
   if (openQuote(args)) {
@@ -294,20 +327,47 @@ export function buildCommandChecks(input: DoctorInput): Check[] {
   const { options, scriptFlags } = build;
   const command = options.buildCommand;
   if (!command || getsNoStatsFlag(input, options, command)) return [];
-  const kind = classify(command, build.readable);
+  const scripts = packageScripts(input);
+  const { kind, script } = classify(command, build.readable, scripts, 0);
   if (kind === 'forwards') return [TAKES_STATS_FLAG];
 
   const { keepsOn, fromScript, where } = fixContext(options, scriptFlags, build.scriptName);
   const { fails, text } = reason(kind, options.onlyChanged !== undefined);
+  const { location, runs } = adviceLocation(scripts, script, where);
   return [
     {
       group: 'Values',
       status: fails ? 'fail' : 'warn',
       title: TITLES[kind],
-      detail: `For TurboSnap, Chromatic adds --stats-json=<output dir> to the end of your build command. ${text} ${advice(kind, fromScript, keepsOn, where)}\nCommand: ${command}`,
-      fix: buildCommandFix(input, where ? 'unknown' : kind, command, !fromScript && !keepsOn),
+      detail: `For TurboSnap, Chromatic adds --stats-json=<output dir> to the end of your build command. ${text} ${advice(kind, fromScript, keepsOn, location)}\nCommand: ${command}${runs}`,
+      fix: buildCommandFix(input, location ? 'unknown' : kind, command, !fromScript && !keepsOn),
     },
   ];
+}
+
+const packageScripts = (input: DoctorInput): Record<string, string> =>
+  input.packageJson?.scripts ?? {};
+
+/**
+ * Where -- goes when doctor can't add it to the build command in the config file: a package
+ * script the command runs, which -- at the end of the command doesn't reach, or the chromatic
+ * script's --build-command.
+ *
+ * @param scripts The project's package scripts.
+ * @param script The package script whose text decided the result.
+ * @param where The chromatic script, when the command is set there.
+ *
+ * @returns The place, or undefined for the config file's build command, and a line that shows
+ * the package script's command.
+ */
+function adviceLocation(scripts: Record<string, string>, script?: string, where?: string) {
+  if (script) {
+    return {
+      location: `the "${script}" script`,
+      runs: `\nThe "${script}" script: ${scripts[script]}`,
+    };
+  }
+  return { location: where ? `--build-command in the "${where}" script` : undefined, runs: '' };
 }
 
 /**
@@ -317,7 +377,7 @@ export function buildCommandChecks(input: DoctorInput): Check[] {
  * @param kind What the command does with the argument.
  * @param fromScript Whether the chromatic script passes --only-changed, which the config can't undo.
  * @param keepsOn Whether externals, untraced or traceChanged need TurboSnap, so it can't be off.
- * @param scriptName The chromatic script, when the command is only set there.
+ * @param location Where to add --, when it isn't the build command in the config file.
  *
  * @returns The sentence.
  */
@@ -325,7 +385,7 @@ function advice(
   kind: Exclude<Kind, 'forwards'>,
   fromScript: boolean,
   keepsOn: boolean,
-  scriptName?: string
+  location?: string
 ) {
   const off = fromScript
     ? ', or replace --only-changed in the script with --no-only-changed to turn TurboSnap off'
@@ -334,8 +394,7 @@ function advice(
   if (kind === 'unknown') {
     return `Make it pass the argument on to storybook build, such as with -- at the end of an npm run or turbo run command${orOff}.`;
   }
-  const where = scriptName ? `--build-command in the "${scriptName}" script` : 'the build command';
-  return `Add -- to the end of ${where}${orOff}.`;
+  return `Add -- to the end of ${location ?? 'the build command'}${orOff}.`;
 }
 
 /**
