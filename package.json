@@ -157,7 +157,7 @@
     "dotenv": "^18.0.10",
     "env-ci": "^11.1.0",
     "eslint": "^9.39.4",
-    "eslint-plugin-jsdoc": "^62.4.1",
+    "eslint-plugin-jsdoc": "^65.7.2",
     "eslint-plugin-prettier": "^5.5.5",
     "eslint-plugin-security": "^4.2.1",
     "eslint-plugin-simple-import-sort": "^12.1.1",
