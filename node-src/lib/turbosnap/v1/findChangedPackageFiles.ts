@@ -56,9 +56,10 @@ const arePackageDependenciesEqual = (
 // baseline at once can exhaust memory and push reads past the git timeout.
 const GIT_SHOW_CONCURRENCY = 2;
 
-// Reads `git show` output once per `findChangedPackageFiles` call, at most `GIT_SHOW_CONCURRENCY`
-// at a time. It caches the pending read, so baselines comparing against the same HEAD manifest
-// share one read instead of each starting their own before the first finishes.
+// Reads `git show` output at most `GIT_SHOW_CONCURRENCY` at a time. It caches the pending HEAD
+// read, so baselines comparing against the same HEAD manifest share one read instead of each
+// starting their own before the first finishes. A baseline's copy is read once, so it isn't cached
+// and is freed as soon as its comparison is done.
 type GitFileReader = (fileName: string, commit?: string) => Promise<string>;
 
 const createGitFileReader = (ctx: GitDeps): GitFileReader => {
@@ -70,7 +71,7 @@ const createGitFileReader = (ctx: GitDeps): GitFileReader => {
     let read = reads.get(key);
     if (!read) {
       read = limit(() => execGitCommand(ctx, ['git', 'show', key]));
-      reads.set(key, read);
+      if (commit === 'HEAD') reads.set(key, read);
     }
     return read;
   };
@@ -86,8 +87,11 @@ const getManifestFilesWithChangedDependencies = async (
   const withChangedDependencies = await Promise.all(
     manifestFiles.map(async (fileName) => {
       try {
-        const base = await readGitFile(fileName, commit);
-        const head = await readGitFile(fileName);
+        // Queue both reads together, so HEAD reads don't wait behind every baseline's read.
+        const [base, head] = await Promise.all([
+          readGitFile(fileName, commit),
+          readGitFile(fileName),
+        ]);
 
         if (!base || !head) {
           throw new Error('Failed to read git file');
