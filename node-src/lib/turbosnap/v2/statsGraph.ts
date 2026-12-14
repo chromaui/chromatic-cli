@@ -109,9 +109,12 @@ export async function readStatsGraph(
 
   // Story detection sees every file on disk, skipped or not: a generated story file is still a
   // story file, so its stories keep a hash that moves with the tracked files they import.
-  const { storyFiles, foundStoriesEntry } = detectStoryFiles({ ...roots, onDiskFiles }, stats);
-
   const keyOf = moduleKeys(stats, roots);
+  const { storyFiles, foundStoriesEntry } = detectStoryFiles(
+    { ...roots, onDiskFiles, keyOf },
+    stats
+  );
+
   const droppedFiles = findDroppedFiles(stats, roots);
   const files = new Map<FilePath, TurboSnapFile>();
   for (const module of stats.modules) {
@@ -361,6 +364,9 @@ export function locateOnDiskFiles(
     for (const name of moduleFileNames(module)) {
       fileIds.add(foldStatsId(name));
     }
+    // Folded rather than keyed through `moduleKeys` on purpose: when `nameForCondition` names a match
+    // resource's alias, its node is keyed by the resource before `!=!`, and only this fold keeps the
+    // file after it hashed.
     for (const reason of module.reasons ?? []) {
       if (reason.moduleName) fileIds.add(foldStatsId(reason.moduleName));
     }

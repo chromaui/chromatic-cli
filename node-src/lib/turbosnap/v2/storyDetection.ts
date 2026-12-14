@@ -3,8 +3,9 @@ import { isNodeModulesPath } from '../statsPaths';
 import { FilePath } from './graph';
 import {
   canonicalImporters,
+  isContextName,
   LAZY_CONTEXT_MARKER,
-  moduleKeys,
+  ModuleKeyOf,
   normalizeStatsPath,
   rootFilePath,
   StatsRoots,
@@ -25,6 +26,8 @@ interface OnDiskFiles {
 interface StoryDetectionContext extends StatsRoots {
   // Which canonical paths have a real file on disk.
   onDiskFiles: OnDiskFiles;
+  // The stats file's module keys, shared with the graph so both read one lookup; see `moduleKeys`.
+  keyOf: ModuleKeyOf;
 }
 
 // Generated entry points that import all story files. We use this to determine if a file is a story
@@ -121,8 +124,8 @@ interface ProcessedModule {
 
 /**
  * Turns each stats module into a `ProcessedModule`, so the heavy per-module work (the canonical
- * path and the canonical importer names) runs one time and both steps read the same shape. It
- * indexes the module keys first (see `moduleKeys`), then walks the modules once.
+ * path and the canonical importer names) runs one time and both steps read the same shape. It walks
+ * the stats modules once.
  *
  * A module is kept when it is not an external and has a non-null canonical file path. On-disk and
  * off-disk modules are both kept.
@@ -133,8 +136,7 @@ interface ProcessedModule {
  * @returns The processed modules.
  */
 function processModules(context: StoryDetectionContext, stats: Stats): ProcessedModule[] {
-  const { onDiskFiles } = context;
-  const keyOf = moduleKeys(stats, context);
+  const { onDiskFiles, keyOf } = context;
   const processed: ProcessedModule[] = [];
 
   for (const module of stats.modules) {
@@ -194,10 +196,12 @@ function isStoryFile(
 
 /**
  * Collects the module names a story file may be imported from. Vite imports stories straight from
- * the builder entry, but webpack/rspack wrap them in a lazy require-context: an entry (the stories
- * entry or the config entry) imports the context and the context imports the stories. Treat any
- * such context (a module imported by an entry file that isn't itself a real file) as a story
- * importer too, so both builders are covered.
+ * the builder entry, but webpack/rspack wrap them in a require-context (lazy, or sync in Storybook
+ * 6's legacy store): an entry (the stories entry or the config entry) imports the context and the
+ * context imports the stories. Treat any such context (a require-context of any mode imported by an
+ * entry file) as a story importer too, so both builders are covered. Being off disk is not enough: a
+ * preview annotation loaded through a match resource whose alias file doesn't exist
+ * (`./missing.js!=!./annotation.js`) is off disk too, and its imports are globals, not stories.
  *
  * @param context The context required for story detection. See `StoryDetectionContext`.
  * @param modules The processed modules to scan (see `processModules`).
@@ -230,7 +234,7 @@ function collectStoryImporters(
 
   for (const module of modules) {
     // The require-context is off-disk; real files it imports are handled by the classify step.
-    if (module.onDisk) {
+    if (module.onDisk || !isContextName(module.rawName)) {
       continue;
     }
 

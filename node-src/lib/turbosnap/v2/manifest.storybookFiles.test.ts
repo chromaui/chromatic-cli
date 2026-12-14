@@ -101,6 +101,35 @@ describe('buildManifest storybookFiles', () => {
     expect([...after.storyFileHashes]).toEqual([...before.storyFileHashes]);
   });
 
+  it('keeps what a preview annotation loaded through a match resource imports in the globals', async () => {
+    // The annotation is off disk only because its match resource's alias file doesn't exist; it is
+    // no require-context, so the palette it imports is a global, not a story.
+    const alias = '/repo/packages/ui/src/annotation-alias.js';
+    const annotation = `${alias}!=!/repo/packages/ui/src/annotation.js`;
+    const palette = '/repo/packages/ui/src/palette.js';
+    const stats = makeStats();
+    stats.modules.push(
+      { id: 8, name: annotation, nameForCondition: alias, reasons: [{ moduleName: configEntry }] },
+      { id: 9, name: palette, reasons: [{ moduleName: annotation }] }
+    );
+    const { disk, input } = createFixture({
+      fileHashes: { ...baseHashes, [palette]: 'PA' },
+      isAbsent: (absolutePath) => absolutePath === alias,
+    });
+    const before = await buildManifest(stats, input);
+
+    disk.fileHashes = { ...baseHashes, [palette]: 'PA2' };
+    const after = await buildManifest(stats, input);
+
+    expect([...after.storyFileHashes.keys()]).toEqual([
+      './src/Button.stories.tsx',
+      './src/Header.stories.tsx',
+    ]);
+    expect(after.storybookConfigHashes.get(globalsKey)).not.toBe(
+      before.storybookConfigHashes.get(globalsKey)
+    );
+  });
+
   it('keeps a story-only dependency out of globals, scoping the change to that story', async () => {
     const { disk, input } = createFixture({ fileHashes: { ...baseHashes } });
     const before = await buildManifest(makeStats(), input);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { Stats } from '../../../types';
+import { moduleKeys } from './paths';
 import { detectStoryFiles } from './storyDetection';
 
 const projectRoot = '/repo/packages/ui';
@@ -21,6 +22,7 @@ function detect(stats: Stats, onDiskFiles: string[]) {
       projectRoot,
       statsRoot: projectRoot,
       onDiskFiles: new Set(onDiskFiles),
+      keyOf: moduleKeys(stats, { projectRoot, statsRoot: projectRoot }),
     },
     stats
   ).storyFiles;
@@ -61,26 +63,79 @@ describe('detectStoryFiles through a require-context', () => {
     expect([...storyFiles].some((key) => key.includes('lazy'))).toBe(false);
   });
 
-  it('detects stories imported through a require-context built from a match resource', () => {
-    // The context's node is keyed by the resource before `!=!`; its reasons into the story name the
-    // whole request, which must resolve to the same key.
-    const context = './src/context.js!=!./src/actual.js';
+  // Storybook 6's legacy store imports its stories through a sync context from a generated entry.
+  it.each(['./generated-stories-entry.js', './generated-stories-entry.cjs'])(
+    'detects stories imported via a sync require-context imported by %s',
+    (entry) => {
+      const syncContext = String.raw`./src sync recursive ^\.\/(?:(?!\.)(?=.)[^/]*?\.stories\.tsx)$`;
+      const storyFiles = detect(
+        {
+          modules: [
+            { id: 1, name: syncContext, reasons: [{ moduleName: entry }] },
+            {
+              id: 2,
+              name: '/repo/packages/ui/src/Badge.stories.tsx',
+              reasons: [{ moduleName: syncContext }],
+            },
+            {
+              id: 3,
+              name: '/repo/packages/ui/src/Button.stories.tsx',
+              reasons: [{ moduleName: syncContext }],
+            },
+          ],
+        },
+        ['./src/Badge.stories.tsx', './src/Button.stories.tsx']
+      );
+
+      expect([...storyFiles].sort()).toEqual([
+        './src/Badge.stories.tsx',
+        './src/Button.stories.tsx',
+      ]);
+    }
+  );
+
+  // rspack keeps the `!` of a stories glob such as `*@(.stories|!=!unused).tsx` literal in the
+  // context's include regex, so the `!=!` there is no match resource.
+  it('detects stories imported via an rspack context whose include regex holds !=!', () => {
+    const context = String.raw`./src|lazy|/^\.\/.*$/|include: /(?:\.stories|!=!unused)\.tsx$/|namespace object`;
+    const storyFiles = detect(
+      {
+        modules: [
+          { id: 1, name: context, reasons: [{ moduleName: './storybook-stories.js' }] },
+          { id: 2, name: './src/Badge.stories.tsx', reasons: [{ moduleName: context }] },
+        ],
+      },
+      ['./src/Badge.stories.tsx']
+    );
+
+    expect([...storyFiles]).toEqual(['./src/Badge.stories.tsx']);
+  });
+
+  // A preview annotation loaded through a match resource whose alias file doesn't exist is off disk,
+  // but the files it imports are globals, not stories, even when either file name holds a mode word.
+  it.each([
+    ['annotation-alias.js', 'annotation.js'],
+    ['missing sync alias.js', 'annotation.js'],
+    ['missing lazy alias.js', 'annotation.js'],
+    ['annotation-alias.js', 'preview sync annotation.js'],
+  ])('does not treat a match resource %s!=!%s as a story importer', (alias, request) => {
+    const annotation = `./src/${alias}!=!./src/${request}`;
     const storyFiles = detect(
       {
         modules: [
           {
             id: 1,
-            name: context,
-            nameForCondition: '/repo/packages/ui/src/context.js',
+            name: annotation,
+            nameForCondition: `/repo/packages/ui/src/${alias}`,
             reasons: [{ moduleName: './storybook-config-entry.js' }],
           },
-          { id: 2, name: './src/Card.stories.js', reasons: [{ moduleName: context }] },
+          { id: 2, name: './src/palette.js', reasons: [{ moduleName: annotation }] },
         ],
       },
-      ['./src/Card.stories.js']
+      ['./src/palette.js']
     );
 
-    expect([...storyFiles]).toEqual(['./src/Card.stories.js']);
+    expect(storyFiles.size).toBe(0);
   });
 
   // When a builder relocates its entry to a path we don't recognize, the context above the stories
