@@ -256,7 +256,8 @@
           "atTarget": "support-team",
           "iconEmoji": ":package:"
         }
-      ]
+      ],
+      "./scripts/endReleaseNotesAtComment.cjs"
     ]
   },
   "clean-package": {

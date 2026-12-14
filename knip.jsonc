@@ -8,6 +8,8 @@
   "entry": [
     // .storybook/clackCapture.ts loads these through jiti and renders every export as a story.
     "node-src/**/*.frames.ts",
+    // An `auto` plugin, loaded by path from the `auto.plugins` list in package.json.
+    "scripts/endReleaseNotesAtComment.cjs",
   ],
   // `knip --production` (also run in CI) analyzes only the `!` patterns: the code we ship, without
   // tests, stories, frames, or the helpers only they use. An export used only by those fails it.
