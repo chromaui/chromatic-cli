@@ -57,6 +57,14 @@ const NEGATED = '\0no';
 
 const takesValue = (option: Option) => option.required || option.optional;
 const isRepeatable = (option: Option) => option.parseArg === collect;
+// The values a boolean flag takes, as in --ci=1 for CI=1.
+const BOOLEAN_WORDS: Record<string, 'true' | 'false'> = {
+  true: 'true',
+  false: 'false',
+  1: 'true',
+  0: 'false',
+};
+
 // Whether commander reads an argument as an option rather than a value.
 const looksLikeFlag = (argument: string) => argument.length > 1 && argument.startsWith('-');
 
@@ -202,7 +210,8 @@ function findOption(command: Command, flag: string) {
  * Rewrites the arguments for commander so they read the way meow read them, and takes out the
  * flags the command doesn't know. Only arguments before `--` are flags.
  *
- * - `--<boolean>=true|false` becomes `--x` or `--no-x`.
+ * - `--<boolean>=true|false` becomes `--x` or `--no-x`. `1` and `0` are read as `true` and
+ *   `false`, though error messages name only `true` and `false`.
  * - `-t=value` becomes `-t value`, and `-ab` becomes `-a -b` when `-a` takes no value.
  * - A flag that takes a value reads `''` when another known flag follows it. When it's the last
  *   argument, a flag that requires a value is reported in `missing`, and one whose value is
@@ -365,11 +374,12 @@ export function adaptArgv(command: Command, argv: string[]) {
         }
         setOnce(target, `--${flag.slice(5)}`);
       }
-      let literal = inline;
-      // meow read a true or false after a boolean flag as its value, as in --dry-run false.
+      let literal = inline === undefined ? undefined : (BOOLEAN_WORDS[inline] ?? inline);
+      // meow read a true or false after a boolean flag as its value, as in --dry-run false; so
+      // does a 1 or 0, so --ci 0 doesn't turn --ci on.
       const next = rest[index + 1];
-      if (literal === undefined && !option.negate && (next === 'true' || next === 'false')) {
-        literal = next;
+      if (literal === undefined && !option.negate && Object.hasOwn(BOOLEAN_WORDS, next)) {
+        literal = BOOLEAN_WORDS[next];
         index++;
       }
       if (literal === undefined) args.push(long ? `${option.long}` : flag);

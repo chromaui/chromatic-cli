@@ -150,6 +150,12 @@ describe('parseArguments', () => {
     [['--dry-run=false'], { dryRun: false }],
     [['--dry-run', 'false'], { dryRun: false }],
     [['--interactive', 'false', '--ci', 'true'], { interactive: false, ci: true }],
+    // 1 and 0 are true and false, as in --ci=$CI with CI=1, attached or not.
+    [['--ci=1'], { ci: true }],
+    [['--ci=0'], { ci: false }],
+    [['--ci', '1'], { ci: true }],
+    [['--ci', '0'], { ci: false }],
+    [['--dry-run', '0', '--zip'], { dryRun: false, zip: true }],
     [['--zip', 'main'], { zip: true }],
     [['--debug=true'], { debug: true }],
     [['--dry-run', '--dry-run'], { dryRun: true }],
@@ -246,7 +252,9 @@ describe('parseArguments', () => {
     [['--dry-run=yes'], "option '--dry-run' takes only true or false"],
     [['--dry-run', '--dry-run=yes'], "option '--dry-run' takes only true or false"],
     [['--interactive=yes'], "option '--interactive' takes only true or false"],
-    [['--ci=1'], "option '--ci' takes only true or false"],
+    [['--ci=yes'], "option '--ci' takes only true or false"],
+    [['--ci=True'], "option '--ci' takes only true or false"],
+    [['--ci=01'], "option '--ci' takes only true or false"],
     [['--DRY-RUN=chpt_secret'], "option '--dry-run' takes only true or false"],
   ])('refuses %j', (argv, message) => {
     const refused = refusal(() => parseArguments(argv));
