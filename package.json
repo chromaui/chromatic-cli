@@ -128,7 +128,7 @@
     "@snyk/dep-graph": "^2.9.0",
     "@storybook/addon-docs": "^10.6.5",
     "@storybook/builder-vite": "^10.6.5",
-    "@storybook/html-vite": "^10.6.5",
+    "@storybook/html-vite": "^11.0.3",
     "@tsconfig/node16": "^16.1.1",
     "@types/async-retry": "^1.4.3",
     "@types/cross-spawn": "^6.0.2",
