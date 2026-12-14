@@ -1,0 +1,85 @@
+import { parseArgsStringToArgv } from 'string-argv';
+
+import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
+import { buildOptions } from './buildCommandChecks';
+import { chromaticArguments } from './chromaticScript';
+import type { DoctorInput } from './doctorInput';
+
+/**
+ * Whether doctor can't read the chromatic script's arguments as the shell passes them: it can't
+ * read them at all, a build refuses them only as doctor reads a variable or escape, or they hold a
+ * backslash.
+ *
+ * @param build What buildOptions found.
+ *
+ * @returns True when doctor may have misread them.
+ */
+function unreadAsPassed(build: ReturnType<typeof buildOptions>) {
+  if (build.unreadable !== undefined || build.readable === false) return true;
+  return build.refused !== undefined && !!build.variables;
+}
+
+/**
+ * The value the script's first --only-changed passes, as written, read from its words.
+ *
+ * @param args The script's arguments.
+ *
+ * @returns The value, true for a bare flag, or undefined when the script doesn't pass it.
+ */
+function onlyChangedValue(args: string) {
+  const argv = parseArgsStringToArgv(args);
+  for (const [index, argument] of argv.entries()) {
+    if (argument.startsWith('--only-changed=')) return argument.slice('--only-changed='.length);
+    if (argument !== '--only-changed') continue;
+    // The flag may be the last word.
+    const next = argv.at(index + 1);
+    return next !== undefined && !next.startsWith('-') ? next : true;
+  }
+  return undefined;
+}
+
+/**
+ * The branch globs of a build whose script's own --only-changed turns TurboSnap on.
+ *
+ * @param build What buildOptions found.
+ *
+ * @returns The glob --only-changed limits TurboSnap to and the one --no-only-changed turns it off
+ * on, or undefined when the script doesn't turn it on.
+ */
+function turnedOnGlobs(build: ReturnType<typeof buildOptions>) {
+  const { options, scriptFlags } = build;
+  if (!options || scriptFlags.onlyChanged === undefined) return undefined;
+  const value = resolveOnlyChanged(options);
+  if (value === false) return undefined;
+  return { only: typeof value === 'string' ? value : undefined, except: options.noOnlyChanged };
+}
+
+/**
+ * Whether the chromatic script's own --only-changed turns TurboSnap on, read as a build reads it.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns The script, with the branch glob --only-changed limits TurboSnap to and the one
+ * --no-only-changed turns it off on; unknown when it passes --only-changed with a value other than
+ * false but doctor can't read its arguments as the shell passes them, such as with a variable, a
+ * backslash or a config file doctor didn't load; or undefined when it doesn't turn TurboSnap on,
+ * or a build refuses it.
+ */
+export function scriptTurnsOnTurboSnap(input: DoctorInput) {
+  const build = buildOptions(input);
+  const { scriptName } = build;
+  if (!scriptName) return undefined;
+  if (unreadAsPassed(build)) {
+    const value = onlyChangedValue(
+      chromaticArguments(input.packageJson?.scripts?.[scriptName]) ?? ''
+    );
+    return value === undefined || value === 'false' ? undefined : { scriptName, unknown: true };
+  }
+  const globs = turnedOnGlobs(build);
+  if (!globs) return undefined;
+  // Doctor doesn't fill in variables, so a glob with one names no branch it can show.
+  if ([globs.only, globs.except].some((glob) => glob?.includes('$'))) {
+    return { scriptName, unknown: true };
+  }
+  return { scriptName, ...globs };
+}

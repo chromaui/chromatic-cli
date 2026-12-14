@@ -4,13 +4,14 @@ import path from 'node:path';
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
-import { buildCommandChecks, scriptTurnsOnTurboSnap } from './buildCommandChecks';
+import { buildCommandChecks } from './buildCommandChecks';
 import type { Check, Fix } from './checks';
 import { matchesBranch } from './checks';
 import { isDirectory } from './detect';
 import { configFix, DoctorInput } from './doctorInput';
 import { globChecks } from './globChecks';
 import { reactNativeOnlyChangedChecks } from './reactNativeChecks';
+import { scriptTurnsOnTurboSnap } from './scriptTurboSnap';
 import { relativeOrDot, tokenEnvironmentEdits } from './shared';
 import { vitestOffCheck, vitestPluginNote } from './vitestChecks';
 

@@ -507,11 +507,15 @@ describe('TurboSnap on by default', () => {
       'chromatic --config-file other.json --only-changed',
       String.raw`chromatic --only-changed=\false`,
       'chromatic --only-changed --log-level $LEVEL',
+      'chromatic --config-file other.json --only-changed=false/*',
+      'chromatic --only-changed=$FLAG',
     ].map((chromatic): [Record<string, string>, string] => [
       { chromatic },
       `Doctor can't tell whether the "chromatic" script turns TurboSnap on`,
     ]),
     [{ chromatic: 'chromatic --config-file other.json' }, 'TurboSnap is off'],
+    [{ chromatic: 'chromatic --only-changed false --log-level $LEVEL' }, 'TurboSnap is off'],
+    [{ chromatic: 'chromatic --only-changed=false --log-level $LEVEL' }, 'TurboSnap is off'],
     [
       { chromatic: 'chromatic --only-changed release/*' },
       'The "chromatic" script turns TurboSnap on for branches matching "release/*"',

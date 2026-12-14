@@ -63,7 +63,7 @@ function readScriptFlags(argv: string[]): { flags: Partial<Flags>; refused?: str
  * @returns The options, the script's own flags, its name, and whether doctor could read its
  * arguments; or the error the build would stop with.
  */
-function buildOptions(input: DoctorInput) {
+export function buildOptions(input: DoctorInput) {
   const scripts = packageScripts(input);
   const scriptName = chromaticScript(scripts);
   const args = scriptName ? chromaticArguments(scripts[scriptName]) : undefined;
@@ -100,46 +100,6 @@ function buildOptions(input: DoctorInput) {
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err), scriptName };
   }
-}
-
-/**
- * Whether doctor can't read the chromatic script's arguments as the shell passes them: it can't
- * read them at all, a build refuses them only as doctor reads a variable or escape, or they hold a
- * backslash.
- *
- * @param build What buildOptions found.
- *
- * @returns True when doctor may have misread them.
- */
-function unreadAsPassed(build: ReturnType<typeof buildOptions>) {
-  if (build.unreadable !== undefined || build.readable === false) return true;
-  return build.refused !== undefined && !!build.variables;
-}
-
-/**
- * Whether the chromatic script's own --only-changed turns TurboSnap on, read as a build reads it.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns The script, with the branch glob --only-changed limits TurboSnap to and the one
- * --no-only-changed turns it off on; unknown when the script names --only-changed but doctor
- * can't read its arguments as the shell passes them, such as a variable, a backslash or a config
- * file doctor didn't load; or undefined when it doesn't turn TurboSnap on, or a build refuses it.
- */
-export function scriptTurnsOnTurboSnap(input: DoctorInput) {
-  const build = buildOptions(input);
-  const { scriptName } = build;
-  if (!scriptName) return undefined;
-  if (unreadAsPassed(build)) {
-    const args = chromaticArguments(packageScripts(input)[scriptName]) ?? '';
-    return /--only-changed(?!=["']?false\b)/.test(args) ? { scriptName, unknown: true } : undefined;
-  }
-  const { options, scriptFlags } = build;
-  if (!options || scriptFlags.onlyChanged === undefined) return undefined;
-  const value = resolveOnlyChanged(options);
-  if (value === false) return undefined;
-  const only = typeof value === 'string' ? value : undefined;
-  return { scriptName, only, except: options.noOnlyChanged };
 }
 
 /**
