@@ -25,6 +25,15 @@ while [[ $# -gt 0 ]]; do
     *) sed -n '2,9p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
   esac
 done
+if [[ -n "$only" ]]; then
+  # A mistyped ID would select nothing, and a run that compares nothing exits 0.
+  known=",$(grep -Ev '^[[:space:]]*(#|$)' "$SCENARIOS" | awk '{print $1}' | paste -sd, -),"
+  IFS=, read -ra requested <<< "${only:1:${#only}-2}"
+  (( ${#requested[@]} > 0 )) || die "--only needs at least one scenario ID"
+  for id in "${requested[@]}"; do
+    [[ -n "$id" && "$known" == *",$id,"* ]] || die "--only names '$id', which isn't in $SCENARIOS"
+  done
+fi
 if [[ -z "$base" ]]; then base="$(git -C "$REPO" merge-base HEAD origin/main)" || die "no merge base with origin/main; pass --base"; fi
 [[ -s "$SB_STATS" ]] || die "no Storybook stats for RUN_ID=$RUN_ID at $SB_STATS; run: control-chromatic setup"
 if (( ! offline )) && [[ -z "${CHROMATIC_PROJECT_TOKEN:-}" ]]; then
