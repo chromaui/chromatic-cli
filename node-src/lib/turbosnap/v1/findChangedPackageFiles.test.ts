@@ -151,8 +151,9 @@ describe('findChangedPackageFiles', () => {
       await new Promise((resolve) => setTimeout(resolve, 1));
       running--;
       const [commit, fileName] = key.split(':');
-      const version = commit === 'HEAD' || fileName === 'b/package.json' ? '2' : '1';
-      return JSON.stringify({ version: commit, dependencies: { x: version } });
+      const dependencyRange = commit === 'HEAD' || fileName === 'b/package.json' ? '2' : '1';
+      // `version` differs on every commit, so only the dependency range decides the result.
+      return JSON.stringify({ version: commit, dependencies: { x: dependencyRange } });
     });
 
     expect(
