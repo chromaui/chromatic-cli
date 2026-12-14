@@ -59,8 +59,8 @@ const GIT_SHOW_CONCURRENCY = 2;
 // Reads `git show` output at most `GIT_SHOW_CONCURRENCY` at a time. It caches the pending HEAD
 // read, so baselines comparing against the same HEAD manifest share one read instead of each
 // starting their own before the first finishes. A failed HEAD read stays cached on purpose: the
-// failed comparison already counts the file as changed, so a retry can't change the result. A
-// baseline's copy is read once, so it isn't cached and is freed as soon as its comparison is done.
+// failed comparison already counts the file as changed, so a retry can't change the result.
+// Baseline copies aren't cached, so each can be garbage-collected once its comparison is done.
 type GitFileReader = (fileName: string, commit?: string) => Promise<string>;
 
 const createGitFileReader = (ctx: GitDeps): GitFileReader => {
