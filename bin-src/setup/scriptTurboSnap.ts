@@ -21,13 +21,18 @@ function unreadAsPassed(build: ReturnType<typeof buildOptions>) {
 
 /**
  * The value the script's first --only-changed passes, as written, read from its words.
+ * chromaticArguments cuts the script at &&, ; or | even inside quotes, so this reads on from where
+ * its arguments start, up to the first of those outside quotes.
  *
- * @param args The script's arguments.
+ * @param script The script's command.
  *
  * @returns The value, true for a bare flag, or undefined when the script doesn't pass it.
  */
-function onlyChangedValue(args: string) {
-  const argv = parseArgsStringToArgv(args);
+function onlyChangedValue(script = '') {
+  const args = chromaticArguments(script) ?? '';
+  const words = parseArgsStringToArgv(script.slice(Math.max(script.indexOf(args), 0)));
+  const end = words.findIndex((word) => /^(?:&&|\|\||;|\|)$/.test(word));
+  const argv = end === -1 ? words : words.slice(0, end);
   for (const [index, argument] of argv.entries()) {
     if (argument.startsWith('--only-changed=')) return argument.slice('--only-changed='.length);
     if (argument !== '--only-changed') continue;
@@ -70,9 +75,7 @@ export function scriptTurnsOnTurboSnap(input: DoctorInput) {
   const { scriptName } = build;
   if (!scriptName) return undefined;
   if (unreadAsPassed(build)) {
-    const value = onlyChangedValue(
-      chromaticArguments(input.packageJson?.scripts?.[scriptName]) ?? ''
-    );
+    const value = onlyChangedValue(input.packageJson?.scripts?.[scriptName]);
     return value === undefined || value === 'false' ? undefined : { scriptName, unknown: true };
   }
   const globs = turnedOnGlobs(build);

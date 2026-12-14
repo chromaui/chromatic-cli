@@ -509,11 +509,19 @@ describe('TurboSnap on by default', () => {
       'chromatic --only-changed --log-level $LEVEL',
       'chromatic --config-file other.json --only-changed=false/*',
       'chromatic --only-changed=$FLAG',
+      // A quoted shell operator before the flag mustn't hide it.
+      'chromatic -o out --build-command "npm run build-storybook -- && echo built" --only-changed',
+      'chromatic --branch-name "alpha|beta" --only-changed',
     ].map((chromatic): [Record<string, string>, string] => [
       { chromatic },
       `Doctor can't tell whether the "chromatic" script turns TurboSnap on`,
     ]),
     [{ chromatic: 'chromatic --config-file other.json' }, 'TurboSnap is off'],
+    // The flag belongs to the next command, not chromatic's.
+    [
+      { chromatic: 'chromatic --config-file other.json && echo --only-changed' },
+      'TurboSnap is off',
+    ],
     [{ chromatic: 'chromatic --only-changed false --log-level $LEVEL' }, 'TurboSnap is off'],
     [{ chromatic: 'chromatic --only-changed=false --log-level $LEVEL' }, 'TurboSnap is off'],
     [
