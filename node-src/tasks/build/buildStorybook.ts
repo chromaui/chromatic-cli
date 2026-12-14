@@ -12,6 +12,7 @@ import { exitCodes, TaskFailure } from '../../lib/setExitCode';
 import { runCommand } from '../../lib/shell/shell';
 import { Context, Deps } from '../../types';
 import { buildFailed } from '../../ui/messages/errors/buildFailed';
+import buildTimedOut from '../../ui/messages/errors/buildTimedOut';
 import e2eBuildFailed from '../../ui/messages/errors/e2eBuildFailed';
 import missingDependency from '../../ui/messages/errors/missingDependency';
 import { resolveE2EFramework } from './resolveE2EFramework';
@@ -74,6 +75,34 @@ function e2eBuildErrorMessage(
   };
 }
 
+function handleBuildTimeout(
+  deps: BuildStorybookDeps,
+  input: BuildStorybookInput,
+  err: any,
+  buildLogFile?: string
+): never {
+  const errorCategory = isE2EBuild(deps.options) ? 'e2e_build_failed' : 'storybook_build_failed';
+  trackBuildFailure(deps, input, errorCategory, err);
+  let buildLog: string | undefined;
+  try {
+    buildLog = buildLogFile && readFileSync(buildLogFile, 'utf8');
+  } catch {
+    // The build may have deleted its own log; the timeout is still what to report.
+  }
+  deps.log.error(
+    buildTimedOut({
+      buildCommand: input.buildCommand,
+      buildLogFile,
+      timeout: deps.env.STORYBOOK_BUILD_TIMEOUT,
+      buildLog,
+    })
+  );
+  throw new TaskFailure(`Command timed out: ${input.buildCommand}`, {
+    exitCode: exitCodes.STORYBOOK_BUILD_TIMEOUT,
+    userError: true,
+  });
+}
+
 function handleBuildFailure(
   deps: BuildStorybookDeps,
   input: BuildStorybookInput,
@@ -81,6 +110,9 @@ function handleBuildFailure(
   buildLogFile?: string,
   signal?: AbortSignal
 ): never {
+  // A build cancelled near the limit can still hit the timeout; it stays a cancellation.
+  if (err?.isTimeout && !signal?.aborted) handleBuildTimeout(deps, input, err, buildLogFile);
+
   if (isE2EBuild(deps.options)) {
     // If we tried to run the E2E package's bin directly (due to being in the action)
     // and it failed, that means we couldn't find it. This probably means they haven't
