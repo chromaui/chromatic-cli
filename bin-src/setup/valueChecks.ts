@@ -4,7 +4,7 @@ import path from 'node:path';
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
-import { buildCommandChecks } from './buildCommandCheck';
+import { buildCommandChecks } from './buildCommandChecks';
 import type { Check, Fix } from './checks';
 import { matchesBranch } from './checks';
 import { isDirectory } from './detect';

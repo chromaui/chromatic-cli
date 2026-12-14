@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { parseArgsStringToArgv } from 'string-argv';
@@ -8,84 +9,11 @@ import { getPartialOptions } from '../../node-src/lib/getOptions';
 import parseArguments from '../../node-src/lib/parseArguments';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import type { Flags, Options } from '../../node-src/types';
+import { classify, type Kind, STATS_FLAG } from './buildCommandKind';
 import type { Check, Fix } from './checks';
 import { matchesBranch } from './checks';
 import { chromaticArguments, chromaticScript } from './chromaticScript';
 import { configFix, DoctorInput, silentLog } from './doctorInput';
-
-// A package runner in front of the tool it runs: `npx -y`, `pnpm --filter ui exec`, `yarn dlx`,
-// `bunx`, or plain `yarn` and `pnpm` in front of a binary.
-const RUNNER =
-  /^(?:(?:npx|bunx|npm\s+exec|(?:pnpm|yarn)(?:\s+-\S+(?:\s+[^\s-]\S*)?)*\s+(?:exec|dlx))\s+(?:-\S+\s+)*|(?:yarn|pnpm)\s+(?=(?:turbo|nx|storybook|build-storybook)\b))/;
-// npm with its own options before run, such as `npm -w packages/ui run build-storybook`.
-const NPM_RUN = /^npm\s+(?:-\S+\s+(?:[^\s-]\S*\s+)?)*?(?:run|run-script)\s/;
-// turbo as the program a runner starts, such as `yarn run turbo`. Elsewhere, as in
-// `pnpm --filter ui turbo` or `pnpm --filter turbo build`, it may be an option's value.
-const TURBO = /^(?:(?:yarn|pnpm)\s+(?:run\s+)?)?turbo\s/;
-const TURBO_WORD = /(?:^|\s)turbo(?=\s|$)/;
-const FORWARDS = [
-  /^(?:\.\/)?(?:node_modules\/\.bin\/)?(?:storybook(?:@\S+)?\s+build|build-storybook)(?=\s|$)/,
-  /^nx\s+run\b/,
-  // yarn and pnpm pass a script's extra arguments on, as does bun run (best-effort, unverified).
-  /^(?:yarn|pnpm|bun\s+run)\s/,
-];
-// The build command runs without a shell, so these reach the first program as arguments.
-const SHELL_SYNTAX = /&&|\|\||[;|<>`$]/;
-const SEPARATOR = /(?:^|\s)--(?=\s|$)/;
-const STATS_FLAG = /--(?:webpack-)?stats-json\b/;
-// The package script a runner starts, with no options that pick another workspace first.
-const PACKAGE_SCRIPT =
-  /^(?:npm\s+(?:run|run-script)|(?:yarn|pnpm)(?:\s+run)?|bun\s+run)\s+(?!(?:exec|dlx)\s)([^\s-]\S*)/;
-// What a package script, which runs in a shell, sets before its command: variables
-// (`NODE_OPTIONS=…`) and an env wrapper (`cross-env X=1`, `dotenv -e .env --`), which pass the
-// command's arguments on.
-const ENV_PREFIX =
-  /^(?:\w+=\S*\s+)*(?:(?:cross-env|dotenv|env-cmd|env)(?:\s+(?:--|\w+=\S*|-\S+(?:\s+[^\s=-]\S*)?))*\s+)?/;
-type Kind = 'forwards' | 'npm' | 'turbo' | 'unknown';
-
-/**
- * What a build command does with an argument Chromatic adds to its end, from its text alone.
- *
- * @param text The build command, trimmed.
- *
- * @returns forwards when it passes the argument on, npm or turbo when that tool keeps or rejects
- * it without a trailing --, and unknown when doctor can't tell.
- */
-function textKind(text: string): Kind {
-  if (NPM_RUN.test(text)) return SEPARATOR.test(text) ? 'forwards' : 'npm';
-  const tool = text.replace(RUNNER, '');
-  if (TURBO.test(tool)) return SEPARATOR.test(tool) ? 'forwards' : 'turbo';
-  const beforeSeparator = tool.split(SEPARATOR)[0];
-  if (TURBO_WORD.test(beforeSeparator)) return 'unknown';
-  return FORWARDS.some((pattern) => pattern.test(tool)) ? 'forwards' : 'unknown';
-}
-
-/**
- * What a build command does with an argument Chromatic adds to its end. A runner that passes it
- * on to a package script in the same package.json hands it to that script, so its text decides.
- *
- * @param command The build command.
- * @param readable False when doctor may have misread it, which makes it unknown.
- * @param scripts The project's package scripts.
- * @param depth How many scripts doctor has followed, so a script that runs itself stops.
- *
- * @returns What textKind returns, for the last script doctor followed, with that script's name.
- */
-function classify(
-  command: string,
-  readable: boolean,
-  scripts: Record<string, string>,
-  depth: number
-): { kind: Kind; script?: string } {
-  const text = command.trim();
-  if (!readable || SHELL_SYNTAX.test(text)) return { kind: 'unknown' };
-  const kind = textKind(text);
-  const name = kind === 'forwards' ? PACKAGE_SCRIPT.exec(text)?.[1] : undefined;
-  if (!name || !Object.hasOwn(scripts, name)) return { kind };
-  if (depth >= 3) return { kind: 'unknown', script: name };
-  const inner = classify(scripts[name].trim().replace(ENV_PREFIX, ''), true, scripts, depth + 1);
-  return { kind: inner.kind, script: inner.script ?? name };
-}
 
 /**
  * The options doctor got as flags, which win over the chromatic script's, as later flags do in a
@@ -212,11 +140,16 @@ function unreadableReason(input: DoctorInput, args: string, scriptFlags: Partial
  * The check for a script whose options doctor can't use: they don't work together, or doctor
  * can't read them.
  *
+ * @param input What loadDoctorInput read.
  * @param build What buildOptions found.
  *
- * @returns The check, or undefined when doctor can check the build.
+ * @returns The check, or undefined when doctor can check the build or it runs no build command.
  */
-function scriptProblem(build: ReturnType<typeof buildOptions>): Check | undefined {
+function scriptProblem(
+  input: DoctorInput,
+  build: ReturnType<typeof buildOptions>
+): Check | undefined {
+  if (!mayRunCommand(input)) return undefined;
   if (build.error !== undefined) {
     const title = `The "${build.scriptName}" script's options don't work`;
     return { group: 'Values', status: 'fail', title, detail: build.error };
@@ -227,6 +160,29 @@ function scriptProblem(build: ReturnType<typeof buildOptions>): Check | undefine
     return { group: 'Values', status: 'warn', title, detail };
   }
   return undefined;
+}
+
+/**
+ * Whether the build may run a build command: from the config file or doctor's flags, the
+ * script's --build-command, or a config file the script names that mentions one or can't be read.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns True when it may.
+ */
+function mayRunCommand(input: DoctorInput) {
+  if (input.options.buildCommand) return true;
+  const scripts = packageScripts(input);
+  const name = chromaticScript(scripts);
+  const args = name ? (chromaticArguments(scripts[name]) ?? '') : '';
+  if (/(?:^|\s)--build-command(?=[\s=]|$)/.test(args)) return true;
+  const file = /(?:^|\s)--config-file(?:=|\s+)(\S+)/.exec(args)?.[1]?.replaceAll(/["']/g, '');
+  if (!file) return false;
+  try {
+    return readFileSync(path.resolve(input.cwd, file), 'utf8').includes('buildCommand');
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -256,10 +212,11 @@ function getsNoStatsFlag(input: DoctorInput, options: Partial<Options>, command:
 function turboSnapOff(input: DoctorInput, options: Partial<Options>) {
   const value = resolveOnlyChanged(options);
   if (value === false) return true;
-  // The branch a build reads: --branch-name unless it's HEAD, then CHROMATIC_BRANCH, then the
-  // checkout's.
+  // The branch a build reads: --branch-name unless it's HEAD, then CHROMATIC_BRANCH when
+  // CHROMATIC_SHA is set too, then the checkout's.
   const branchName = options.branchName !== 'HEAD' && options.branchName;
-  const branch = branchName || process.env.CHROMATIC_BRANCH || input.branch;
+  const fromEnvironment = process.env.CHROMATIC_SHA && process.env.CHROMATIC_BRANCH;
+  const branch = branchName || fromEnvironment || input.branch;
   if (!branch) return false;
   if (typeof value === 'string' && !matchesBranch(branch, value)) return true;
   return !!options.noOnlyChanged && matchesBranch(branch, options.noOnlyChanged);
@@ -278,7 +235,7 @@ const TAKES_STATS_FLAG: Check = {
   inPlace: ['buildCommand.addSeparator'],
 };
 
-const NPM = "npm doesn't pass it on to the script unless it comes after --";
+const NPM = "npm doesn't pass it on unless it comes after --";
 const UNKNOWN = "Doctor can't tell whether the command passes it on to Storybook.";
 
 /**
@@ -326,7 +283,7 @@ export function buildCommandChecks(input: DoctorInput): Check[] {
   // A React Native build runs the app's own build, never the build command.
   if (input.reactNative) return [];
   const build = buildOptions(input);
-  const problem = scriptProblem(build);
+  const problem = scriptProblem(input, build);
   if (problem) return [problem];
   if (!build.options) return [];
   const { options, scriptFlags } = build;

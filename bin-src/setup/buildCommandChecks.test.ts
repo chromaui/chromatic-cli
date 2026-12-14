@@ -90,6 +90,9 @@ describe('build command check', () => {
   it.each([
     ['npm run build-storybook', 'fail', 'npm 12 and later reject it'],
     ['npm run-script build-storybook -w ui', 'fail', 'npm 12 and later reject it'],
+    ['npm exec storybook build', 'fail', 'npm 12 and later reject it'],
+    ['npx turbo@2 run sb', 'fail', 'turbo rejects'],
+    ['node_modules/.bin/turbo run sb', 'fail', 'turbo rejects'],
     ['npx turbo run sb --filter=@myorg/ui', 'fail', 'turbo rejects'],
     ['yarn turbo run sb', 'fail', 'turbo rejects'],
     ['yarn run turbo run sb', 'fail', 'turbo rejects'],
@@ -123,6 +126,13 @@ describe('build command check', () => {
     ['pnpm run build-storybook', 'npm run real', 'fail', "The build command doesn't take"],
     ['bun run build-storybook', 'node build.js', 'warn', 'The build command may not take'],
     ['yarn build-storybook', 'yarn build-storybook', 'warn', 'The build command may not take'],
+    ['npm run build-storybook', 'turbo run sb', 'fail', "The build command doesn't take"],
+    [
+      'yarn build-storybook',
+      'dotenv -e .env storybook build',
+      'warn',
+      'The build command may not take',
+    ],
   ])('follows %s into a script that runs %s', async (buildCommand, script, status, title) => {
     project({ buildCommand, outputDir: 'out' }, { 'build-storybook': script });
     const check = await buildCommandCheck();
@@ -162,6 +172,7 @@ describe('build command check', () => {
     'pnpm --filter ui turbo run sb',
     'pnpm --filter turbo build-storybook',
     'node build.js turbo target',
+    'npx nx run-many -t build-storybook',
   ])("can't tell for %s, and offers only onlyChanged", async (buildCommand) => {
     project({ buildCommand, outputDir: 'out' });
     expect(await buildCommandCheck()).toMatchObject({
@@ -202,6 +213,31 @@ describe('build command check', () => {
     expect(await buildCommandCheck(['--branch-name', 'HEAD'])).toMatchObject({ status: 'fail' });
     expect(await buildCommandCheck(['--only-changed', '*'])).toMatchObject({ status: 'fail' });
     expect(await buildCommandCheck(['--only-changed', '--no-only-changed', '*'])).toBeUndefined();
+    // As in a build, CHROMATIC_BRANCH counts only with CHROMATIC_SHA.
+    vi.stubEnv('CHROMATIC_BRANCH', 'feature');
+    expect(await buildCommandCheck()).toMatchObject({ status: 'fail' });
+    vi.stubEnv('CHROMATIC_SHA', 'abc123');
+    expect(await buildCommandCheck()).toBeUndefined();
+  });
+
+  it("doesn't follow a script another package runs", async () => {
+    project(
+      { buildCommand: 'npm run build-storybook -w packages/ui --', outputDir: 'out' },
+      { 'build-storybook': 'turbo run sb' }
+    );
+    expect(await buildCommandCheck()).toBeUndefined();
+  });
+
+  it.each([
+    ['chromatic --no-only-changed --no-only-changed', {}],
+    ['chromatic --config-file other.json', { 'other.json': '{}' }],
+  ])("says nothing about %s when there's no build command", async (chromatic, files) => {
+    project({}, { chromatic });
+    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(root, name), text);
+    const lines = await titles();
+    expect(lines.filter((title) => /options don't work|Doctor can't check/.test(title))).toEqual(
+      []
+    );
   });
 
   it('reads the chromatic script as a build does: its flags over the config, other scripts ignored', async () => {
