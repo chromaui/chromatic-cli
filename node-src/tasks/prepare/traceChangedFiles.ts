@@ -6,8 +6,11 @@ import { groupUntracedFilesByGlob, rewriteErrorMessage } from '../../lib/utiliti
 import { Deps, HashBasedTurboSnap, TurboSnap, TurboSnapOutcome, UntracedFile } from '../../types';
 import turboSnapDryRun from '../../ui/messages/info/turboSnapDryRun';
 import hashBasedBailed from '../../ui/messages/warnings/hashBasedBailed';
+import turboSnapNeedsStatsFile from '../../ui/messages/warnings/turboSnapNeedsStatsFile';
+import turboSnapOffByDefault from '../../ui/messages/warnings/turboSnapOffByDefault';
 import { bailed, hashBased, traced, tracing } from '../../ui/tasks/prepare';
 import { testType } from '../../ui/tasks/utilities';
+import { isStatsFlagSupported } from '../build/setBuildCommand';
 
 // These are the special characters that need to be escaped in the filename
 // because they are used as special characters in picomatch
@@ -19,6 +22,8 @@ export type TraceChangedFilesInput = Omit<TurboSnapInput, keyof TraceChangedFile
 export interface TraceChangedFilesOutput {
   turboSnapOutcome: TurboSnapOutcome;
   turboSnap?: TurboSnap;
+  // Set when TurboSnap was on by default and couldn't run, so the build continues without it.
+  turnedOffTurboSnap?: boolean;
   onlyStoryFiles?: string[];
   untracedFiles?: UntracedFile[];
   changedDependencyNames?: string[];
@@ -64,6 +69,18 @@ export async function traceChangedFiles(
     // silent and must never fail because of it.
     if (!isTurboSnapV1Enabled(input)) {
       return { turboSnapOutcome: { mechanism: 'none' } };
+    }
+
+    // A build that didn't ask for TurboSnap captures everything instead of failing. Without a stats
+    // file, such as from a prebuilt Storybook, it says how to get TurboSnap, unless its Storybook is
+    // too old to write one.
+    if (input.turboSnap?.byDefault) {
+      if (input.statsPath) {
+        log.warn(turboSnapOffByDefault({ reason: err.message, testType: testType(deps) }));
+      } else if (isStatsFlagSupported(input.storybook)) {
+        log.warn(turboSnapNeedsStatsFile());
+      }
+      return { turboSnapOutcome: { mechanism: 'none' }, turnedOffTurboSnap: true };
     }
 
     if (!options.interactive) {

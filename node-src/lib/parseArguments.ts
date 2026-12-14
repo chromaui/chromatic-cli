@@ -2,7 +2,15 @@ import { Command, Option } from 'commander';
 
 import pkg from '../../package.json';
 import { Flags } from '../types';
-import { collect, matchAnySpelling, parseCommand } from './parseCommand';
+import {
+  collect,
+  matchAnySpelling,
+  negationName,
+  parseCommand,
+  takeValueAfterNegation,
+} from './parseCommand';
+
+const OFF = '--no-only-changed';
 
 type OptionSpec = [
   flags: string,
@@ -62,29 +70,29 @@ const MAIN_OPTIONS: [heading: string, options: OptionSpec[]][] = [
     [
       [
         '--only-changed [branch]',
-        'Enables TurboSnap: Only run stories potentially affected by files changed since the baseline build. Only for [branch], if specified. Globs are supported via picomatch. For all other snapshots, TurboSnap will copy the baselines from the previous commit.',
+        'TurboSnap, on by default: Only run stories potentially affected by files changed since the baseline build. Only for [branch], if specified. Globs are supported via picomatch. For all other snapshots, TurboSnap will copy the baselines from the previous commit. Turn it off with --no-only-changed, or only for [branch] with --no-only-changed <branch>. Off by default with --vitest, --playwright, --cypress, --only-story-files or --only-story-names, and when CHROMATIC_TURBOSNAP_DISABLE_HASHES is true.',
       ],
       [
         '--externals <filepath>',
-        'Disable TurboSnap when any of these files have changed since the baseline build. Globs are supported via picomatch. This flag can be specified multiple times. Requires --only-changed.',
+        'Disable TurboSnap when any of these files have changed since the baseline build. Globs are supported via picomatch. This flag can be specified multiple times. Not with --no-only-changed unless it names a branch.',
         { repeatable: true },
       ],
       [
         '--untraced <filepath>',
-        'Disregard these files and their dependencies when tracing dependent stories for TurboSnap. Globs are supported via picomatch. This flag can be specified multiple times. Requires --only-changed.',
+        'Disregard these files and their dependencies when tracing dependent stories for TurboSnap. Globs are supported via picomatch. This flag can be specified multiple times. Not with --no-only-changed unless it names a branch.',
         { repeatable: true },
       ],
       [
         '--storybook-base-dir <dirname>',
-        'Relative path from repository root to Storybook project root. Use with --only-changed and --storybook-build-dir when running Chromatic from a different directory than your Storybook.',
+        'Relative path from repository root to Storybook project root. Use with --storybook-build-dir when running Chromatic from a different directory than your Storybook.',
       ],
       [
         '--storybook-config-dir <dirname>',
-        "Relative path from where you run Chromatic to your Storybook config directory ('.storybook'). Use with --only-changed and --storybook-build-dir when using a custom --config-dir (-c) flag for Storybook. [.storybook]",
+        "Relative path from where you run Chromatic to your Storybook config directory ('.storybook'). Use with --storybook-build-dir when using a custom --config-dir (-c) flag for Storybook. [.storybook]",
       ],
       [
         '--trace-changed [mode]',
-        'Print dependency trace for changed files to potentially affected story files. Set to "expanded" to list individual modules. Requires --only-changed.',
+        'Print dependency trace for changed files to potentially affected story files. Set to "expanded" to list individual modules. Not with --no-only-changed unless it names a branch.',
       ],
     ],
   ],
@@ -237,7 +245,50 @@ export function addMainOptions(command: Command, { hidden = false } = {}) {
       command.addOption(option);
     }
   }
+  // Holds the branch of --no-only-changed <branch>; see parseMainCommand.
+  const off = new Option('--only-changed-off <branch>').hideHelp();
+  takeValueAfterNegation(off, OFF);
+  command.addOption(off);
   return command;
+}
+
+/**
+ * Parses arguments with a command that has the main command's options, as a build and doctor read
+ * them. `--no-only-changed <branch>` and `--no-only-changed=<branch>` keep TurboSnap off only on
+ * matching branches, and the empty `--no-only-changed=` turns it off like the bare flag; each
+ * reaches `flags.noOnlyChanged`. `true` and `false` aren't branches: `--no-only-changed=true` turns
+ * TurboSnap off like the bare flag, and `=false` turns it on like `--only-changed=true`. Only
+ * arguments before `--` are flags.
+ *
+ * @param command The command whose options are declared.
+ * @param argv The arguments.
+ *
+ * @returns What `parseCommand` returns, with the branch, or `''`, in `flags.noOnlyChanged`.
+ */
+export function parseMainCommand(command: Command, argv: string[]) {
+  const end = argv.includes('--') ? argv.indexOf('--') : argv.length;
+  // The bare flag and a branch form are different options to commander, so count them together,
+  // in each spelling commander accepts, such as --no-onlyChanged or --no-ONLY-CHANGED.
+  const offFlags = argv
+    .slice(0, end)
+    .filter((argument) => negationName(argument.split('=')[0]) === OFF);
+  if (offFlags.length > 1) throw new Error(`The flag ${OFF} can only be set once.`);
+  const parsed = parseCommand(command, argv);
+  const { onlyChangedOff, ...flags } = parsed.flags;
+  if (onlyChangedOff === 'true' || onlyChangedOff === 'false') {
+    // As the bare flag is, these are --only-changed set a second time.
+    if (flags.onlyChanged !== undefined) {
+      throw new Error('The flag --only-changed can only be set once.');
+    }
+    return {
+      ...parsed,
+      flags: { ...flags, onlyChanged: onlyChangedOff === 'true' ? false : 'true' },
+    };
+  }
+  return {
+    ...parsed,
+    flags: onlyChangedOff === undefined ? flags : { ...flags, noOnlyChanged: onlyChangedOff },
+  };
 }
 
 /**
@@ -249,6 +300,6 @@ export function addMainOptions(command: Command, { hidden = false } = {}) {
  */
 export default function parseArguments(argv: string[]) {
   const command = addMainOptions(new Command('chromatic').helpOption(false));
-  const { flags, input } = parseCommand(command, argv);
+  const { flags, input } = parseMainCommand(command, argv);
   return { argv, input, flags: flags as Flags, help: command.helpInformation(), pkg };
 }

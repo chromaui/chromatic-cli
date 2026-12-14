@@ -95,6 +95,7 @@ export async function traceChangedFiles(
             bailSubreason: pendingPatch.bailSubreason,
             bailPath: 'findChangedDependencies',
             additionalTags: await classifyTagsFromError(ctx, pendingError),
+            byDefault: ctx.turboSnap?.byDefault,
           });
         }
 

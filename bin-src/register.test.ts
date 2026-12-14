@@ -142,7 +142,9 @@ describe('register', () => {
     const help = write.mock.calls.flat().join('');
     expect(help.indexOf('Commands:')).toBeLessThan(help.indexOf('Options:'));
     expect(help).toContain('--only-changed [branch]');
-    expect(help).not.toContain('--no-only-changed');
+    // The --no- forms commander accepts aren't listed as options of their own.
+    expect(help).not.toMatch(/^ {2}--no-only-changed/m);
+    expect(help).not.toContain('--only-changed-off');
   });
 
   it.each([[['--help']], [['trace', '--version']]])(

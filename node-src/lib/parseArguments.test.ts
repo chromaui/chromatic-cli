@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { createDoctorCommand, createTraceCommand } from '../../bin-src/commands';
-import parseArguments from './parseArguments';
-import { parseCommand } from './parseCommand';
+import parseArguments, { parseMainCommand } from './parseArguments';
+import { adaptArgv, declaredFlags, parseCommand } from './parseCommand';
 
 // What every parse returns for flags that aren't set.
 const DEFAULTS = {
@@ -223,8 +223,23 @@ describe('parseArguments', () => {
     [['--build-script-name', 'a', '-b', 'b']],
     [['--branch-name', 'foo', '--no-branch-name']],
     [['-Tchpt_secret']],
+    [['--no-only-changed', '--no-only-changed=main']],
+    [['--no-only-changed=main', '--no-only-changed', 'dev']],
+    [['--no-onlyChanged=main', '--no-onlyChanged=dev']],
+    [['--no-onlyChanged=main', '--no-only-changed']],
+    [['--no-ONLY-CHANGED', '--no-only-changed=main']],
+    [['--only-changed', '--no-only-changed=true']],
+    [['--no-only-changed=false', '--only-changed=main']],
   ])('lets a single-value flag be set only once: %j', (argv) => {
     expect(() => parseArguments(argv)).toThrow(/^The flag --[A-Za-z-]+ can only be set once\.$/);
+    // The option that holds --no-only-changed's branch is internal; errors never name it.
+    expect(() => parseArguments(argv)).not.toThrow(/only-changed-off/);
+  });
+
+  // The front end reads a repeated flag the same way, so it warns about nothing else first.
+  it('reads two branch forms of --no-only-changed as repeated before parsing', () => {
+    const argv = ['--no-only-changed=main', '--no-only-changed', 'dev'];
+    expect(adaptArgv(createDoctorCommand(), argv).repeated).toBeDefined();
   });
 
   it.each([
@@ -249,6 +264,33 @@ const doctorFlags = (argv: string[]) => {
 };
 
 describe('doctor', () => {
+  // The branch after --no-only-changed is its value wherever it's read, help and warnings included,
+  // and stays in its place, so a flag before it keeps its empty value.
+  it.each<[string[], string | undefined, string | undefined]>([
+    [['--no-only-changed', 'help'], 'help', undefined],
+    [['--no-only-changed='], '', undefined],
+    [['--no-only-changed', 'main', '--fix'], 'main', undefined],
+    [['--no-ONLY-CHANGED', 'main'], 'main', undefined],
+    [['--project', '--no-only-changed=main', 'dir'], 'main', ''],
+    [['--project', '--no-only-changed', 'main', 'dir'], 'main', ''],
+    [['--only-changed-off=main'], undefined, undefined],
+  ])('reads %j with the branch for --no-only-changed', (argv, branch, project) => {
+    const command = createDoctorCommand();
+    expect(declaredFlags(command)).not.toContain('--only-changed-off');
+    expect(adaptArgv(command, argv)).toMatchObject({
+      help: false,
+      unknown: branch === undefined ? ['--only-changed-off'] : [],
+    });
+    const { flags, input } = parseMainCommand(createDoctorCommand(), argv);
+    expect([flags.noOnlyChanged, flags.project, flags.onlyChangedOff]).toEqual([
+      branch,
+      project,
+      undefined,
+    ]);
+    // Only a word after the branch is left over.
+    expect(input).toEqual(argv.at(-1) === 'dir' ? ['dir'] : []);
+  });
+
   it.each<[string[], Record<string, unknown>]>([
     [[], { apply: [] }],
     [['--build-storybook'], { buildStorybook: true, apply: [] }],

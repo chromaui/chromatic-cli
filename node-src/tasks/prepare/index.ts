@@ -80,6 +80,9 @@ export const applyPrepareOutput = (ctx: Context, output: PrepareOutput) => {
   if (output.turboSnap) {
     ctx.turboSnap = output.turboSnap;
   }
+  if (output.turnedOffTurboSnap) {
+    ctx.turboSnap = undefined;
+  }
   if (output.onlyStoryFiles) {
     ctx.onlyStoryFiles = output.onlyStoryFiles;
   }

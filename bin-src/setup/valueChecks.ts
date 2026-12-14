@@ -1,15 +1,17 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
+import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import type { Check, Fix } from './checks';
-import { findMainFile, matchesBranch } from './checks';
-import { findTestConfig, isDirectory } from './detect';
+import { matchesBranch } from './checks';
+import { isDirectory } from './detect';
 import { configFix, DoctorInput } from './doctorInput';
 import { globChecks } from './globChecks';
 import { reactNativeOnlyChangedChecks } from './reactNativeChecks';
 import { relativeOrDot, tokenEnvironmentEdits } from './shared';
+import { vitestOffCheck, vitestPluginNote } from './vitestChecks';
 
 /**
  * Finds a package script that turns TurboSnap on outside the config file.
@@ -28,6 +30,25 @@ export function onlyChangedScript(input: DoctorInput) {
 }
 
 /**
+ * Finds a package script that turns TurboSnap off outside the config file.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns The script's name, or undefined.
+ */
+export function onlyChangedOffScript(input: DoctorInput) {
+  const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
+  return Object.keys(scripts).find(
+    (name) =>
+      /\bchromatic\b/.test(scripts[name]) &&
+      // `--no-only-changed <branch>` only turns it off on that branch.
+      /--(?:no-only-changed(?:=|(?!\s+[^\s&|;-]))|only-changed=false)(?=[\s&|;]|$)/.test(
+        scripts[name]
+      )
+  );
+}
+
+/**
  * The question for fixes that are only right when CI runs Chromatic from this project, which
  * doctor can't see.
  *
@@ -42,97 +63,18 @@ function runsHereQuestion(input: DoctorInput) {
     : `Does CI run Chromatic from ${here}?`;
 }
 
-const VITEST_CONFIG = /^vite(?:st)?\.config\.[cm]?[jt]s$/;
-
 /**
- * Whether the Vitest config sets chromaticPlugin's turboSnap option, without which the tests write
- * nothing for TurboSnap to read and a build with onlyChanged fails.
- *
- * @param cwd The project's directory.
- *
- * @returns The config file that calls chromaticPlugin, and true or false when its options say.
- * Only the file when doctor can't tell, such as when the options are in a variable; no file when
- * there's no Vitest config.
- */
-function vitestTurboSnap(cwd: string) {
-  const files = readdirSync(cwd)
-    .filter((name) => VITEST_CONFIG.test(name))
-    .sort()
-    .reverse();
-  for (const file of files) {
-    const text = readFileSync(path.join(cwd, file), 'utf8');
-    // Only options written out in full say; chromaticPlugin(options) is read on the next file.
-    const call = /chromaticPlugin\(\s*(\{[^{}]*\})?\s*\)/.exec(text);
-    if (!call) continue;
-    const [, options = '{}'] = call;
-    // A comment or a spread can hide or override turboSnap.
-    if (/\/\/|\/\*|\.\.\./.test(options)) return { file };
-    const value = /\bturboSnap\b\s*(?::([^,}]*))?/.exec(options);
-    if (!value) return { file, turboSnap: false };
-    // Shorthand, a variable or an expression, such as isCI, which only CI knows.
-    const literal = (value[1] || '').trim();
-    if (literal !== 'true' && literal !== 'false') return { file };
-    return { file, turboSnap: literal === 'true' };
-  }
-  return { file: files[0] };
-}
-
-// The folder Vitest runs from, which may be above the project, such as a repo-root config with
-// test.projects.
-const vitestFolder = (input: DoctorInput) =>
-  path.dirname(findTestConfig('vitest', input.cwd, input.gitRoot) ?? path.join(input.cwd, '-'));
-
-/**
- * The fix that turns TurboSnap on, offered only when the build will have the stats file it reads.
+ * Whether the Storybook a build reads will have the stats file TurboSnap reads.
  *
  * @param input What loadDoctorInput read.
  *
- * @returns The fix, with a question when doctor can't tell; undefined when it knows it would fail,
- * or when it found no Storybook or Vitest config, which already fails.
+ * @returns True when Chromatic builds Storybook itself, or the build script passes --stats-json.
  */
-function turnOnFix(input: DoctorInput) {
-  const fix = configFix(
-    input,
-    'onlyChanged',
-    'onlyChanged.enable',
-    'Turn on TurboSnap with "onlyChanged": true',
-    (json) => {
-      json.onlyChanged = true;
-    },
-    { adds: true }
-  );
-  if (input.options.vitest) {
-    const { file, turboSnap } = vitestTurboSnap(vitestFolder(input));
-    if (!file || turboSnap === false) return undefined;
-    return turboSnap
-      ? fix
-      : withQuestion(fix, 'Does chromaticPlugin in your Vitest config set turboSnap: true?');
-  }
-  if (!findMainFile(input.storybookConfigDirectory)) return undefined;
-  // CI may upload a Storybook it built itself, which doctor can't see. One built with the package's
-  // build script has stats when the script asks for them.
+function hasStatsFile(input: DoctorInput) {
+  if (!input.prebuilt) return true;
   const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
   const script = scripts[findBuildScriptName(scripts, input.options.buildScriptName)] ?? '';
-  if (/--(?:webpack-)?stats-json\b/.test(script)) return fix;
-  return withQuestion(
-    fix,
-    'Will the Storybook CI uploads to Chromatic include preview-stats.json? It does when Chromatic builds Storybook, or when your own build passes --stats-json.'
-  );
-}
-
-/**
- * What a Vitest project needs before TurboSnap can work, when its config says it's missing.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns The sentence to add to a check's detail, or an empty string.
- */
-function vitestPluginNote(input: DoctorInput) {
-  if (!input.options.vitest) return '';
-  const { file, turboSnap } = vitestTurboSnap(vitestFolder(input));
-  return turboSnap === false
-    ? ` chromaticPlugin in ${file} doesn't set turboSnap: true, so the tests write nothing for TurboSnap to read and a build with onlyChanged fails. Add turboSnap: true to it first.`
-    : '';
+  return /--(?:webpack-)?stats-json\b/.test(script);
 }
 
 // externals, untraced and traceChanged need onlyChanged, so a fix that turns it off would break
@@ -168,32 +110,30 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
       },
     ];
   }
-  // The config file and flags don't say; the script may still pass --only-changed.
-  const script = onlyChanged === undefined ? onlyChangedScript(input) : undefined;
-  if (script) {
+  // Vitest needs project changes before TurboSnap works, so it stays off until onlyChanged is set.
+  if (input.options.vitest && onlyChanged === undefined) return [vitestOffCheck(input)];
+  // Tests named with onlyStoryFiles or onlyStoryNames leave TurboSnap off, as a build does.
+  if (resolveOnlyChanged(input.options) === false && onlyChanged === undefined) {
     return [
       {
         group: 'Values',
         status: 'pass',
-        title: `TurboSnap is set in the "${script}" script`,
-        inPlace: ['onlyChanged.enable'],
+        title: 'TurboSnap is off, because the build names its stories',
+        detail: 'onlyStoryFiles or onlyStoryNames picks the stories to test instead.',
       },
     ];
   }
-  if (onlyChanged === undefined || onlyChanged === false) {
+  // The config file and flags don't say; a script may still turn it off.
+  const script = onlyChanged === undefined ? onlyChangedOffScript(input) : undefined;
+  if (onlyChanged === false || script) {
     return [
       {
         group: 'Values',
         status: 'warn',
-        title: onlyChanged === false ? 'TurboSnap is off' : "TurboSnap isn't on here",
+        title: script ? `The "${script}" script turns TurboSnap off` : 'TurboSnap is off',
+        // Leave an explicit false alone; that's a choice, not a gap.
         ...(onlyChanged === false && { inPlace: ['onlyChanged.setBoolean'] }),
-        detail:
-          onlyChanged === false
-            ? '"onlyChanged" is false, so every build captures every story.'
-            : `Not the config file, flags or a package script turn it on. If CI passes --only-changed, it's on there; otherwise set "onlyChanged": true to test only the stories your changes affect.${input.options.vitest ? vitestPluginNote(input) : ' If CI uploads a prebuilt Storybook (--storybook-build-dir), build it with --stats-json first.'}`,
-        // Leave an explicit false alone; that's a choice, not a gap. A prebuilt Storybook may have
-        // no stats file, and TurboSnap fails the build without one.
-        fix: onlyChanged === undefined && !input.prebuilt ? turnOnFix(input) : undefined,
+        detail: `${script ? 'It passes --no-only-changed' : '"onlyChanged" is false'}, so every build captures every ${input.options.vitest ? 'test' : 'story'}.`,
       },
     ];
   }
@@ -232,6 +172,21 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
       ];
     }
   }
+  const { noOnlyChanged } = input.options;
+  // As in a build, --branch-name names the branch over the checkout's, unless it's HEAD.
+  const { branchName } = input.options;
+  const branch = (branchName !== 'HEAD' && branchName) || input.branch;
+  if (noOnlyChanged && branch && matchesBranch(branch, noOnlyChanged)) {
+    return [
+      {
+        group: 'Values',
+        status: 'warn',
+        title: `TurboSnap is off on this branch`,
+        detail: `--no-only-changed is "${noOnlyChanged}", which matches the branch "${branch}".`,
+      },
+    ];
+  }
+  const byDefault = onlyChanged === undefined;
   const missing = vitestPluginNote(input);
   if (missing) {
     return [
@@ -239,7 +194,20 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
         group: 'Values',
         status: 'fail',
         title: "TurboSnap is on, but Vitest doesn't write what it reads",
-        detail: missing.trim(),
+        detail: missing,
+        inPlace: ['onlyChanged.enable', 'onlyChanged.setBoolean'],
+      },
+    ];
+  }
+  // On by default, a prebuilt Storybook without the stats file warns and captures every story.
+  if (byDefault && !hasStatsFile(input)) {
+    return [
+      {
+        group: 'Values',
+        status: 'warn',
+        title: 'TurboSnap is on by default, but may have no stats file to read',
+        detail:
+          'Builds upload a prebuilt Storybook (--storybook-build-dir). Build it with --stats-json, or each build warns and captures every story.',
         inPlace: ['onlyChanged.enable', 'onlyChanged.setBoolean'],
       },
     ];
@@ -248,7 +216,8 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
     {
       group: 'Values',
       status: 'pass',
-      title: 'TurboSnap is on',
+      title: byDefault ? 'TurboSnap is on by default' : 'TurboSnap is on',
+      // onlyChanged.enable stays a no-op, so a command that names it keeps working.
       inPlace: ['onlyChanged.enable', 'onlyChanged.setBoolean'],
     },
   ];
