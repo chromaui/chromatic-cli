@@ -6,6 +6,14 @@ import { Context, Deps, Task, TaskFunction, TaskName, TaskResult } from '../type
 
 type ValueFunction = string | ((ctx: Context, task: Task) => string);
 
+// The title of the task running on each context, or of the last one that ran, which error
+// messages name ("Failed to authenticate"). It's kept off `Context`, which `chromatic/node` exports.
+const taskTitles = new WeakMap<Context, string>();
+
+export const setTaskTitle = (ctx: Context, title: string) => taskTitles.set(ctx, title);
+
+export const getTaskTitle = (ctx: Context) => taskTitles.get(ctx) ?? '';
+
 type ListrTaskExtras = Pick<Listr.ListrTask<Context>, 'skip'>;
 
 type LegacyTaskConfig = ListrTaskExtras & {
@@ -124,7 +132,7 @@ export function createTask<TInput, TOutput, TPartial = never>(
     skip,
     task: async (ctx: Context, listrTask: Listr.ListrTaskWrapper<Context>) => {
       ctx.task = name;
-      ctx.title = title;
+      setTaskTitle(ctx, title);
       ctx.startedAt = Number.isInteger(ctx.now) ? ctx.now : Date.now();
       ctx.options.experimental_onTaskStart?.({ ...ctx });
 

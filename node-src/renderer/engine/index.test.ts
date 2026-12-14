@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { exitCodes, TaskFailure } from '../../lib/setExitCode';
+import { getTaskTitle } from '../../lib/tasks';
 import { Context, Task } from '../../types';
 import { runTask, TaskConfig, TaskRenderer } from './index';
 
@@ -64,7 +65,7 @@ describe('runTask', () => {
     // Business logic ran and result was applied to context
     expect((ctx as any).result).toBe(2);
     expect(ctx.task).toBe('auth');
-    expect(ctx.title).toBe('Did the thing');
+    expect(getTaskTitle(ctx)).toBe('Did the thing');
   });
 
   it('uses the injected ctx.now', async () => {
@@ -163,7 +164,7 @@ describe('runTask', () => {
     expect(calls[1].state.output).toBe('Skipped due to --dry-run');
     // The pipeline continues: ctx.skip stays unset so downstream tasks still run.
     expect(ctx.skip).toBeUndefined();
-    expect(ctx.title).toBe('Skipped');
+    expect(getTaskTitle(ctx)).toBe('Skipped');
   });
 
   it('falls back to the pending state with the reason when skip-self has no skipped transition', async () => {
@@ -327,6 +328,30 @@ describe('runTask', () => {
       expect(update?.state.output).toBe('no changes since last build');
       expect(update?.state.progress).toBeUndefined();
       expect(onTaskProgress).not.toHaveBeenCalled();
+    });
+
+    it('names the reported title in error messages when the task then fails', async () => {
+      const ctx = fakeContext();
+      const { renderer } = recordingRenderer();
+
+      await expect(
+        runTask(
+          ctx,
+          {
+            name: 'gitInfo',
+            title: 'Retrieving git information',
+            transitions,
+            extractInput: () => ({}),
+            run: async (deps) => {
+              deps.report({ title: 'Skipping build' });
+              throw new Error('boom');
+            },
+          },
+          renderer
+        )
+      ).rejects.toThrow('boom');
+
+      expect(getTaskTitle(ctx)).toBe('Skipping build');
     });
 
     it('fans a numeric update out to both renderer.update and the public onTaskProgress hook', async () => {

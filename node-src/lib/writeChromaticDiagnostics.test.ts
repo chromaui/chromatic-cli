@@ -28,7 +28,7 @@ describe('diagnostics file contents', () => {
   });
 
   it('omits certain fields', async () => {
-    const ctx = { analytics: {}, argv: [], client: {}, env: {}, pkg: {}, title: {} };
+    const ctx = { analytics: {}, argv: [], client: {}, env: {}, pkg: {} };
     expect(await writtenDiagnostics(ctx)).toEqual({ options: { diagnosticsFile } });
   });
 
