@@ -159,6 +159,14 @@ describe('doctor on a React Native Storybook', () => {
     });
   });
 
+  it("fails a script's flag that the build refuses", async () => {
+    reactNativeApp({ scripts: { chromatic: 'chromatic --no-such-flag' } });
+    expect(await findCheck('stop the build')).toMatchObject({
+      status: 'fail',
+      detail: "unknown option '--no-such-flag'",
+    });
+  });
+
   it('fails a script glob that matches this branch', async () => {
     reactNativeApp({ scripts: { chromatic: 'chromatic --only-changed=ma*' } });
 

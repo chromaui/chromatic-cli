@@ -2,18 +2,10 @@
 
 import { CommanderError } from 'commander';
 
-import { adaptArgv } from '../node-src/lib/parseCommand';
+import { adaptArgv, ArgumentError } from '../node-src/lib/parseCommand';
 import { createProgram, SUBCOMMANDS } from './commands';
 import { SubcommandFailure } from './subcommandFailure';
-import {
-  extraWords,
-  extraWordsWarning,
-  isMistypedCommand,
-  mistypedCommandMessage,
-  suggestCommand,
-  unknownFlagsWarning,
-  unknownWordWarning,
-} from './unknownInput';
+import { extraWords, extraWordsMessage, unknownCommandMessage } from './unknownInput';
 
 // Each command's module loads only when it runs.
 const modules = {
@@ -109,48 +101,39 @@ function programArguments() {
 }
 
 /**
- * Checks the main command's first argument when it isn't a flag. A mistyped command stops before
- * anything runs; any other word is ignored, with a warning that names a looser match, if any.
+ * Stops before anything runs when the main command's first argument is a word that isn't a
+ * command, or the main command or another that takes no words gets some, as in --ci foo, where
+ * the word would be dropped. Each command's own parse rejects unknown flags. Help and the version
+ * skip this.
  *
- * @returns Whether to run the command.
+ * @throws {ArgumentError} For the first word the command can't run with.
  */
-function checkFirstWord() {
-  const [first] = args;
-  // `chromatic main` has always run the main command.
-  // An empty word is what `chromatic "$EXTRA_ARGS"` passes when the variable is empty.
-  if (name !== 'main' || !first || first.startsWith('-') || first === 'main') {
-    return true;
+function checkWords() {
+  if (!runsCommand) return;
+  if (name === 'main') {
+    const [first, ...rest] = args;
+    // `chromatic main` has always run the main command.
+    // An empty word is what `chromatic "$EXTRA_ARGS"` passes when the variable is empty.
+    if (first && !first.startsWith('-') && first !== 'main') {
+      throw new ArgumentError(unknownCommandMessage(first, Object.keys(SUBCOMMANDS)));
+    }
+    refuseWords(first === 'main' ? rest : args, 'chromatic');
+  } else if (takesNoWords()) {
+    refuseWords(commandArguments, name);
   }
-  const suggestion = suggestCommand(first, Object.keys(SUBCOMMANDS));
-  if (suggestion && isMistypedCommand(first, suggestion)) {
-    console.error(mistypedCommandMessage(first, suggestion));
-    process.exitCode = 254;
-    return false;
-  }
-  console.warn(unknownWordWarning(first, suggestion));
-  return true;
 }
 
 /**
- * Warns about input the command ignores, unless it shows help or the version instead.
+ * Stops when a command that takes no words gets some.
  *
- * @returns Whether to run the command.
+ * @param {string[]} argv The command's arguments.
+ * @param {string} usage The command's name in the message, such as `chromatic` or `doctor`.
+ *
+ * @throws {ArgumentError} When there are words.
  */
-function checkInput() {
-  if (!runsCommand) return true;
-  if (!checkFirstWord()) return false;
-  // trim-stats-file has always failed on an unknown flag, and says so itself.
-  if (name === 'trim-stats-file') return true;
-  const usage = name === 'main' ? 'chromatic' : `chromatic ${name}`;
-  const warning = unknownFlagsWarning(command, commandArguments, usage);
-  if (warning) console.warn(warning);
-  // As for unknown flags, nothing runs to ignore the words when a flag is set twice.
-  const words =
-    takesNoWords() && !adaptArgv(command, commandArguments).repeated
-      ? extraWords(command, commandArguments).length
-      : 0;
-  if (words > 0) console.warn(extraWordsWarning(words, usage));
-  return true;
+function refuseWords(argv, usage) {
+  const words = extraWords(command, argv).length;
+  if (words > 0) throw new ArgumentError(extraWordsMessage(words, usage));
 }
 
 /**
@@ -176,7 +159,7 @@ async function run() {
       if (err.code !== 'EPIPE') throw err;
     });
   }
-  if (!checkInput()) return;
+  checkWords();
   await program.parseAsync(forCommander, { from: 'user' });
 }
 
@@ -189,5 +172,6 @@ run().catch((err) => {
   // Help and the version, which commander has printed.
   if (err instanceof CommanderError && err.exitCode === 0) return;
   console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
-  process.exitCode = err instanceof SubcommandFailure ? err.exitCode : 1;
+  process.exitCode =
+    err instanceof SubcommandFailure || err instanceof ArgumentError ? err.exitCode : 1;
 });
