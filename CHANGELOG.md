@@ -1,3 +1,89 @@
+# v19.0.0 (Mon Dec 14 2026)
+
+### Release Notes
+
+#### Turn TurboSnap on by default and add flag to disable ([#1793](https://github.com/chromaui/chromatic-cli/pull/1793))
+
+**Chromatic CLI 19.0.0 is here!** This release includes breaking changes. Here's what you need to know before upgrading.
+
+**🚀 TurboSnap is on by default**
+
+Chromatic now captures only the stories affected by your changes and reuses existing snapshots for the rest. No configuration required.
+
+Before upgrading, run `npx chromatic@latest doctor` to check for files TurboSnap might miss (like external stylesheets or fonts) and incompatible build commands.
+
+- **Custom build commands** now receive `--stats-json`. Prebuilt Storybooks without stats still capture every story.
+- **E2E, React Native, and builds targeting specific stories** remain opt-in.
+- **Prefer full builds?** Pass `--no-only-changed`, set `"onlyChanged": false` in your config, or use `onlyChanged: false` in the GitHub Action.
+
+Branch globs still work. `--only-changed=true` and `--only-changed=false` now toggle TurboSnap instead of matching branch names.
+
+**⚠️ Stricter CLI validation**
+
+Invalid arguments now stop the build with exit code `254` instead of being ignored or producing a warning.
+
+| Check your scripts for | Use instead |
+| --- | --- |
+| `--ci=1` or `--ci=True` | `--ci` or `--ci=true` |
+| `--branch-name $BRANCH` when unset | `--branch-name "$BRANCH"` |
+| `--log-prefix --x` | `--log-prefix=--x` |
+| Bundled flags like `-bt` | `-b <script> -t <token>` |
+
+Unknown commands, invalid values, missing arguments, duplicate single-value flags, and extra arguments to `doctor` or `init` now fail too. Empty project tokens still work with `--skip`.
+
+**🗑️ Removed options**
+
+- `--preserve-missing` (including its negated forms) and the Action's `preserveMissing` input.
+- The GitHub Action's unused `token` input.
+- The unused `CHROMATIC_TIMEOUT` environment variable.
+
+**🔢 Updated exit codes**
+
+If your CI handles specific exit codes, update these checks:
+
+| Error | Before | Now |
+| --- | --- | --- |
+| Missing `scripts` in `package.json` | `252` | `254` |
+| Cannot find a merge base with `--patch-build` | `255` | `103` |
+| Storybook or E2E build timeout | `105` / `51` | `106` |
+
+**📦 Node API changes**
+
+- Use `ctx.task` instead of the removed `Context.environment`, `Context.activity`, and `Context.title` fields. Diagnostics no longer include `environment`.
+- Removed `Flags.preserveMissing`, `Options.preserveMissingSpecs`, and `Environment.CHROMATIC_TIMEOUT`.
+- `run()` and `share()` now report a missing `scripts` block without terminating your process.
+- `run({ argv })` rejects invalid arguments. Check `err.exitCode === 254` to handle them.
+
+---
+
+#### 💥 Breaking Change
+
+- Fail on unknown flags and commands with exit 254 [#1869](https://github.com/chromaui/chromatic-cli/pull/1869) ([@codykaup](https://github.com/codykaup))
+- Exit 106 when the build command times out [#1845](https://github.com/chromaui/chromatic-cli/pull/1845) ([@codykaup](https://github.com/codykaup))
+- Remove Context.title from chromatic/node [#1844](https://github.com/chromaui/chromatic-cli/pull/1844) ([@codykaup](https://github.com/codykaup))
+- Show the merge base error when --patch-build names a branch git can't resolve [#1831](https://github.com/chromaui/chromatic-cli/pull/1831) ([@codykaup](https://github.com/codykaup))
+- Remove the unused CHROMATIC_TIMEOUT environment variable [#1826](https://github.com/chromaui/chromatic-cli/pull/1826) ([@codykaup](https://github.com/codykaup))
+- Remove the Action's unused token input [#1828](https://github.com/chromaui/chromatic-cli/pull/1828) ([@codykaup](https://github.com/codykaup))
+- Exit 254 instead of 252 when package.json has no scripts block [#1824](https://github.com/chromaui/chromatic-cli/pull/1824) ([@codykaup](https://github.com/codykaup))
+- Remove deprecated Context.environment and Context.activity [#1823](https://github.com/chromaui/chromatic-cli/pull/1823) ([@codykaup](https://github.com/codykaup))
+- Remove the deprecated --preserve-missing flag [#1820](https://github.com/chromaui/chromatic-cli/pull/1820) ([@codykaup](https://github.com/codykaup))
+- Turn TurboSnap on by default and add flag to disable [#1793](https://github.com/chromaui/chromatic-cli/pull/1793) ([@codykaup](https://github.com/codykaup))
+
+#### 🚀 Enhancement
+
+- Warn in doctor when a custom build command won't take --stats-json [#1827](https://github.com/chromaui/chromatic-cli/pull/1827) ([@codykaup](https://github.com/codykaup))
+
+#### 🐛 Bug Fix
+
+- Fix --patch-build when the branches have more than one merge base [#1860](https://github.com/chromaui/chromatic-cli/pull/1860) ([@codykaup](https://github.com/codykaup))
+- Make doctor and init tests fail when the code they cover breaks [#1855](https://github.com/chromaui/chromatic-cli/pull/1855) ([@codykaup](https://github.com/codykaup))
+
+#### Authors: 1
+
+- Cody Kaup ([@codykaup](https://github.com/codykaup))
+
+---
+
 # v18.19.1 (Thu Dec 10 2026)
 
 ### Release Notes
