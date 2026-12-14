@@ -102,21 +102,38 @@ function programArguments() {
 
 /**
  * Stops before anything runs when the main command's first argument is a word that isn't a
- * command, or a command that takes no words gets some. Each command's own parse rejects unknown
- * flags. Help and the version skip this.
+ * command, or the main command or another that takes no words gets some, as in --ci foo, where
+ * the word would be dropped. Each command's own parse rejects unknown flags. Help and the version
+ * skip this.
  *
  * @throws {ArgumentError} For the first word the command can't run with.
  */
 function checkWords() {
   if (!runsCommand) return;
-  const [first] = args;
-  // `chromatic main` has always run the main command.
-  // An empty word is what `chromatic "$EXTRA_ARGS"` passes when the variable is empty.
-  if (name === 'main' && first && !first.startsWith('-') && first !== 'main') {
-    throw new ArgumentError(unknownCommandMessage(first, Object.keys(SUBCOMMANDS)));
+  if (name === 'main') {
+    const [first, ...rest] = args;
+    // `chromatic main` has always run the main command.
+    // An empty word is what `chromatic "$EXTRA_ARGS"` passes when the variable is empty.
+    if (first && !first.startsWith('-') && first !== 'main') {
+      throw new ArgumentError(unknownCommandMessage(first, Object.keys(SUBCOMMANDS)));
+    }
+    refuseWords(first === 'main' ? rest : args, 'chromatic');
+  } else if (takesNoWords()) {
+    refuseWords(commandArguments, name);
   }
-  const words = takesNoWords() ? extraWords(command, commandArguments).length : 0;
-  if (words > 0) throw new ArgumentError(extraWordsMessage(words, name));
+}
+
+/**
+ * Stops when a command that takes no words gets some.
+ *
+ * @param {string[]} argv The command's arguments.
+ * @param {string} usage The command's name in the message, such as `chromatic` or `doctor`.
+ *
+ * @throws {ArgumentError} When there are words.
+ */
+function refuseWords(argv, usage) {
+  const words = extraWords(command, argv).length;
+  if (words > 0) throw new ArgumentError(extraWordsMessage(words, usage));
 }
 
 /**

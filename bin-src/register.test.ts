@@ -271,6 +271,19 @@ describe('register', () => {
     [['chpt_secret', '--dry-run'], "unknown command: the first argument isn't"],
     [['a1b2c3chpt_secret', '--dry-run'], "unknown command: the first argument isn't"],
     [['doctor', 'foo'], "too many arguments for 'doctor'. Expected 0 arguments but got 1."],
+    // The main command takes no words either, so a word after a flag isn't dropped.
+    [['--ci', 'foo'], "too many arguments for 'chromatic'. Expected 0 arguments but got 1."],
+    [['--zip', 'main'], "too many arguments for 'chromatic'. Expected 0 arguments but got 1."],
+    [['--dry-run', 'yes'], "too many arguments for 'chromatic'. Expected 0 arguments but got 1."],
+    [['--ci', '1', 'x'], "too many arguments for 'chromatic'. Expected 0 arguments but got 1."],
+    [
+      ['main', '--dry-run', 'x'],
+      "too many arguments for 'chromatic'. Expected 0 arguments but got 1.",
+    ],
+    [
+      ['--project-token', 'chpt_secret', 'chpt_secret', '--dry-run'],
+      "too many arguments for 'chromatic'. Expected 0 arguments but got 1.",
+    ],
     [
       ['init', 'chpt_secret', 'x', '--dry-run'],
       "too many arguments for 'init'. Expected 0 arguments but got 2.",
@@ -298,6 +311,10 @@ describe('register', () => {
     [['--dry-run', '--', '--bogus', 'foo']],
     [['--projectToken', 'x', '--build_script_name', 'y']],
     [['', '--dry-run']],
+    [['--ci', '0', '--dry-run']],
+    [['--ci', '1']],
+    [['--no-only-changed', 'main', '--dry-run']],
+    [['--dry-run', '']],
     [['doctor', '--project', 'help']],
     [['doctor', '', '--fix']],
     [['doctor', '--', 'help']],
