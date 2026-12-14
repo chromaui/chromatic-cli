@@ -12,7 +12,6 @@ import invalidReportPath from '../ui/messages/errors/invalidReportPath';
 import invalidRepositorySlug from '../ui/messages/errors/invalidRepositorySlug';
 import invalidSingularOptions from '../ui/messages/errors/invalidSingularOptions';
 import missingProjectToken from '../ui/messages/errors/missingProjectToken';
-import deprecatedOption from '../ui/messages/warnings/deprecatedOption';
 import { isE2EBuild } from './e2eUtils';
 import { resolveProjectToken } from './projectToken';
 
@@ -100,7 +99,6 @@ export const getPartialOptions = (ctx: InitialContext): Partial<Options> => {
     skipUpdateCheck: undefined,
 
     ignoreLastBuildOnBranch: undefined,
-    preserveMissingSpecs: undefined,
 
     buildScriptName: undefined,
     buildCommand: undefined,
@@ -154,8 +152,6 @@ export const getPartialOptions = (ctx: InitialContext): Partial<Options> => {
     exitZeroOnChanges: trueIfSet(flags.exitZeroOnChanges),
     exitOnceUploaded: trueIfSet(flags.exitOnceUploaded),
     ignoreLastBuildOnBranch: flags.ignoreLastBuildOnBranch,
-    // deprecated
-    preserveMissingSpecs: flags.preserveMissing,
 
     buildScriptName: flags.buildScriptName,
     buildCommand: flags.buildCommand,
@@ -343,7 +339,7 @@ export default function getOptions(
   ctx: InitialContext,
   partialOptions = getPartialOptions(ctx)
 ): Options {
-  const { flags, log, packageJson, packagePath } = ctx;
+  const { log, packageJson, packagePath } = ctx;
   const { storybookBuildDir } = partialOptions;
   let { buildScriptName } = partialOptions;
 
@@ -353,11 +349,6 @@ export default function getOptions(
 
   // All options are validated and can now be used
   const options = partialOptions as Options;
-
-  if (flags.preserveMissing) {
-    log.info('');
-    log.info(deprecatedOption({ flag: 'preserveMissing' }));
-  }
 
   // Build Storybook
   if (storybookBuildDir) {

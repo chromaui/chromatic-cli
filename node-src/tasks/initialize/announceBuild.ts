@@ -53,7 +53,7 @@ interface AnnounceBuildMutationResult {
 }
 
 const parseAnnounceBuildMutationInput = (deps: AnnounceBuildDeps, input: AnnounceBuildInput) => {
-  const { patchBaseRef, patchHeadRef, preserveMissingSpecs, isLocalBuild } = deps.options;
+  const { patchBaseRef, patchHeadRef, isLocalBuild } = deps.options;
   const {
     version,
     matchesBranch,
@@ -78,7 +78,6 @@ const parseAnnounceBuildMutationInput = (deps: AnnounceBuildDeps, input: Announc
     autoAcceptChanges,
     patchBaseRef,
     patchHeadRef,
-    preserveMissingSpecs,
     ...(gitUserEmail && { gitUserEmailHash: emailHash(gitUserEmail) }),
     ...commitInfo,
     committedAt: new Date(committedAt),
