@@ -101,9 +101,6 @@ inputs:
   storybookLogFile:
     description: 'Write Storybook build logs to a file'
     required: false
-  token:
-    description: 'Your github token'
-    required: false
   traceChanged:
     description: 'Print dependency trace for changed files to potentially affected story files; set to "expanded" to list individual modules'
     required: false

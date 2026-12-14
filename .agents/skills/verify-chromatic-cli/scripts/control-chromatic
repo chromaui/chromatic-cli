@@ -282,8 +282,8 @@ redacted_args() {
   for a in "$@"; do
     if (( redact_next )); then printf ' REDACTED'; redact_next=0; continue; fi
     a="$(sed -E 's#(://[^:/]*):[^/]*@#\1:REDACTED@#g' <<< "$a")" # a password in a URL, such as a proxy's
-    # A run --action input holding a secret: projectToken, or token (the GitHub token). action_env uppercases
-    # input names, so match them in any case.
+    # A run --action input holding a secret: projectToken, or token (a GitHub token that older workflows still
+    # pass, though action.yml no longer declares it). action_env uppercases input names, so match them in any case.
     if [[ "$a" == *=* && "$(tr '[:lower:]' '[:upper:]' <<< "${a%%=*}")" =~ ^(PROJECT)?TOKEN$ ]]; then
       printf ' %q' "${a%%=*}=REDACTED"; continue
     fi
