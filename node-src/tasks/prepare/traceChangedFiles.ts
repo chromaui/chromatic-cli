@@ -38,7 +38,8 @@ export interface TraceChangedFilesOutput {
  *
  * @returns Which TurboSnap decides the build and the 1.0 trace results. `onlyStoryFiles` holds
  * picomatch-escaped affected module IDs, and is unset when tracing is skipped, bails, or fails while
- * TurboSnap v1 is disabled. An empty `onlyStoryFiles` array means no stories are affected.
+ * TurboSnap v1 is disabled, or when it is empty after TurboSnap 2.0 bailed on an outdated
+ * builder-vite. An empty `onlyStoryFiles` array means no stories are affected.
  *
  * @throws {Error} When TurboSnap v1 is enabled and stats loading or tracing fails. The error
  * message is prefixed with context about retrieving dependent files.
@@ -113,10 +114,17 @@ function toOutput(result: TurboSnapResult): TraceChangedFilesOutput {
   const onlyStoryFiles = Object.keys(result.onlyStoryFiles).map((key) =>
     key.replaceAll(SPECIAL_CHARS_REGEXP, String.raw`\$1`)
   );
+  // After TurboSnap 2.0 bails on a change behind a module an outdated builder-vite left out of the
+  // stats, 1.0 can't see that change either. The Index bypasses the build on an empty 1.0 list, so
+  // leaving it out makes the build run in full, as the 2.0 bail warning says.
+  const blindToChange =
+    turboSnapOutcome.mechanism === 'v2' &&
+    !!turboSnapOutcome.outdatedViteBuilder &&
+    onlyStoryFiles.length === 0;
   return {
     turboSnapOutcome,
     turboSnap: result.turboSnap,
-    onlyStoryFiles,
+    onlyStoryFiles: blindToChange ? undefined : onlyStoryFiles,
     untracedFiles: result.untracedFiles,
     changedDependencyNames: result.changedDependencyNames,
   };

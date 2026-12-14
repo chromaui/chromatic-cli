@@ -3,6 +3,7 @@ import { access } from 'fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import TestLogger from '../../lib/testLogger';
+import { TurboSnapOutcome } from '../../types';
 import { traceChangedFiles } from './traceChangedFiles';
 
 vi.mock('fs');
@@ -40,6 +41,21 @@ const input = () =>
 
 const v1Traced = { mechanism: 'v1', bailed: false } as const;
 const v1Bailed = { mechanism: 'v1', bailed: true } as const;
+const configMismatch = {
+  mechanism: 'v2',
+  bailed: true,
+  bailReason: 'NO_ANCESTOR_CONFIGURATION_MATCH',
+} as const;
+const outdatedViteBuilder = { ...configMismatch, outdatedViteBuilder: '10.6.7' };
+
+const mockTraced = (outcome: TurboSnapOutcome, onlyStoryFiles: Record<string, string[]>) =>
+  traceChangedFilesTurbosnap.mockResolvedValue({
+    status: 'traced',
+    onlyStoryFiles,
+    turboSnap: {},
+    untracedFiles: [],
+    outcome,
+  });
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -248,6 +264,34 @@ describe('traceChangedFiles', () => {
       expect.objectContaining({ title: 'Using TurboSnap 2.0' })
     );
     expect(d.log.info).not.toHaveBeenCalled();
+  });
+
+  describe('after TurboSnap 2.0 bails on a configuration mismatch', () => {
+    // The Index bypasses a build whose list is empty, and 1.0 can't see changes behind the modules
+    // an outdated builder-vite drops, so the list is left out and the build runs in full.
+    it('sends no story files when an outdated builder-vite left 1.0 with none', async () => {
+      mockTraced(outdatedViteBuilder, {});
+
+      const result = await traceChangedFiles(deps(), input());
+
+      expect(result.onlyStoryFiles).toBeUndefined();
+    });
+
+    it('still sends 1.0 story files it found with an outdated builder-vite', async () => {
+      mockTraced(outdatedViteBuilder, { './a.stories.js': ['./a.stories.js'] });
+
+      const result = await traceChangedFiles(deps(), input());
+
+      expect(result.onlyStoryFiles).toStrictEqual(['./a.stories.js']);
+    });
+
+    it('still sends an empty list when the builder is up to date', async () => {
+      mockTraced(configMismatch, {});
+
+      const result = await traceChangedFiles(deps(), input());
+
+      expect(result.onlyStoryFiles).toStrictEqual([]);
+    });
   });
 
   it('warns why TurboSnap 2.0 bailed instead of reporting the 1.0 bail', async () => {
