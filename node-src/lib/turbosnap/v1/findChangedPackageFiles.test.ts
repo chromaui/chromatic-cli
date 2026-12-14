@@ -137,6 +137,38 @@ describe('findChangedPackageFiles', () => {
     ).toStrictEqual(['package.json']);
   });
 
+  it('runs at most 2 git show at once and reads each HEAD file once', async () => {
+    const files = ['package.json', 'a/package.json', 'b/package.json'];
+    const commits = ['A', 'B', 'C', 'D'];
+    let running = 0;
+    let maxRunning = 0;
+    const reads: string[] = [];
+    execGitCommand.mockImplementation(async (_, input) => {
+      const key = input[2];
+      reads.push(key);
+      running++;
+      maxRunning = Math.max(maxRunning, running);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      running--;
+      const [commit, fileName] = key.split(':');
+      const dependencyRange = commit === 'HEAD' || fileName === 'b/package.json' ? '2' : '1';
+      // `version` differs on every commit, so only the dependency range decides the result.
+      return JSON.stringify({ version: commit, dependencies: { x: dependencyRange } });
+    });
+
+    expect(
+      await findChangedPackageFiles(
+        ctx,
+        commits.map((commit) => ({ commit, changedFiles: files }))
+      )
+    ).toStrictEqual(['package.json', 'a/package.json']);
+    expect(maxRunning).toBe(2);
+    expect(reads.filter((key) => key.startsWith('HEAD:')).sort()).toStrictEqual(
+      files.map((file) => `HEAD:${file}`).sort()
+    );
+    expect(reads).toHaveLength(commits.length * files.length + files.length);
+  });
+
   it('considers the file changed if it fails to parse', async () => {
     mockFileContents({
       'package.json': {
