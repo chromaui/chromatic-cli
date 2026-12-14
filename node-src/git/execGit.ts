@@ -228,28 +228,32 @@ export async function execGitCommandOneLine(
     ...options,
   });
 
-  return Promise.race([
-    // This promise will resolve only if there is an error or it times out
-    (async () => {
-      await process;
+  try {
+    return await Promise.race([
+      // Reject if git fails, times out, or exits without a line
+      (async () => {
+        await process;
 
-      throw new Error(`Unexpected missing git command output for command: '${description}'`);
-    })(),
-    // We expect this promise to resolve first
-    new Promise<string>((resolve, reject) => {
-      if (!process.stdout) {
-        return reject(new Error('Unexpected missing stdout'));
-      }
+        throw new Error(`Unexpected missing git command output for command: '${description}'`);
+      })(),
+      // We expect this promise to resolve first
+      new Promise<string>((resolve, reject) => {
+        if (!process.stdout) {
+          return reject(new Error('Unexpected missing stdout'));
+        }
 
-      const rl = createInterface(process.stdout);
-      rl.once('line', (line) => {
-        rl.close();
-        process.kill();
+        const rl = createInterface(process.stdout);
+        rl.once('line', (line) => {
+          rl.close();
+          process.kill();
 
-        resolve(line);
-      });
-    }),
-  ]);
+          resolve(line);
+        });
+      }),
+    ]);
+  } catch (error) {
+    throw translateGitError(log, description, error);
+  }
 }
 
 /**
@@ -268,7 +272,8 @@ export async function execGitCommandCountLines(
   command: GitCommand,
   options?: Options
 ) {
-  log.debug(`execGitCommandCountLines: ${describeCommand(command)}`);
+  const description = describeCommand(command);
+  log.debug(`execGitCommandCountLines: ${description}`);
   const timeout = getGitTimeout(depOptions);
   const process = runCommand(command, {
     timeout,
@@ -286,8 +291,12 @@ export async function execGitCommandCountLines(
     lineCount += 1;
   });
 
-  // If the process errors, this will throw
-  await process;
+  try {
+    // If the process errors, this will throw
+    await process;
+  } catch (error) {
+    throw translateGitError(log, description, error);
+  }
 
   return lineCount;
 }
@@ -319,6 +328,14 @@ function translateGitError(log: GitDeps['log'], command: string, error: any): Er
 
   if (message.includes('does not have any commits yet')) {
     return new Error(gitNoCommits({ command }));
+  }
+
+  // The timeout fires from a timer, so its stack trace can't say which command ran out of time.
+  if (error.isTimeout) {
+    return new Error(
+      `Git command timed out after ${error.timeout}ms: ${command}\nTo give git more time, set \`gitTimeout\` (in seconds) in your Chromatic config file.`,
+      { cause: error }
+    );
   }
 
   return error;

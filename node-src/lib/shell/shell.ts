@@ -60,7 +60,12 @@ export function runCommand(
     timeoutId = setTimeout(() => {
       subprocess.kill();
       // `isTimeout` lets callers tell a timeout from a failing command without a new error class.
-      reject(Object.assign(new Error(`Command timed out after ${timeout}ms`), { isTimeout: true }));
+      reject(
+        Object.assign(new Error(`Command timed out after ${timeout}ms`), {
+          isTimeout: true,
+          timeout,
+        })
+      );
     }, timeout);
   });
 
