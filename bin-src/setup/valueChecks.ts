@@ -103,6 +103,17 @@ function onScriptCheck(input: DoctorInput): Check | undefined {
   }
   const on = scriptTurnsOnTurboSnap(input);
   if (!on) return undefined;
+  const off = 'Replace its TurboSnap flags with one --no-only-changed to turn TurboSnap off.';
+  if ('unknown' in on) {
+    return {
+      group: 'Values',
+      status: 'warn',
+      title: `Doctor can't tell whether the "${on.scriptName}" script turns TurboSnap on`,
+      detail: `It names --only-changed, which wins over "onlyChanged": false in the config file, but doctor can't read its arguments as the shell passes them. If it turns TurboSnap on, ${off.charAt(0).toLowerCase()}${off.slice(1)}`,
+      // Doctor can't tell that false in the config file is enough, so it isn't in place.
+      inPlace: ['onlyChanged.setBoolean'],
+    };
+  }
   const where = [
     on.only && `for branches matching "${on.only}"`,
     on.except && `except for branches matching "${on.except}"`,
@@ -111,7 +122,7 @@ function onScriptCheck(input: DoctorInput): Check | undefined {
     group: 'Values',
     status: 'warn',
     title: [`The "${on.scriptName}" script turns TurboSnap on`, ...where].join(' '),
-    detail: `It passes --only-changed, which wins over "onlyChanged": false in the config file. Replace it with --no-only-changed to turn TurboSnap off.`,
+    detail: `It passes --only-changed, which wins over "onlyChanged": false in the config file. ${off}`,
     // Setting false again in the config file doesn't turn it off, so onlyChanged.disable isn't
     // in place, even on branches the script leaves off.
     inPlace: ['onlyChanged.setBoolean'],

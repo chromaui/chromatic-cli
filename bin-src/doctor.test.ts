@@ -495,13 +495,23 @@ describe('TurboSnap on by default', () => {
     ).toMatchObject({ title: 'TurboSnap is off on this branch' });
   });
 
-  it.each([
+  it.each<[Record<string, string>, string]>([
     // Read as a build reads the chromatic script: only it, and only a build, with its flags parsed.
     [{ chromatic: 'chromatic', check: 'chromatic doctor --only-changed' }, 'TurboSnap is off'],
     [{ chromatic: 'echo chromatic --only-changed' }, 'TurboSnap is off'],
     [{ chromatic: 'chromatic --only-changed="false"' }, 'TurboSnap is off'],
     // A build refuses both flags at once; the build command check names the error.
     [{ chromatic: 'chromatic --only-changed --no-only-changed' }, 'TurboSnap is off'],
+    // Doctor can't read these as the shell passes them, so it can't say the config file is enough.
+    ...[
+      'chromatic --config-file other.json --only-changed',
+      String.raw`chromatic --only-changed=\false`,
+      'chromatic --only-changed --log-level $LEVEL',
+    ].map((chromatic): [Record<string, string>, string] => [
+      { chromatic },
+      `Doctor can't tell whether the "chromatic" script turns TurboSnap on`,
+    ]),
+    [{ chromatic: 'chromatic --config-file other.json' }, 'TurboSnap is off'],
     [
       { chromatic: 'chromatic --only-changed release/*' },
       'The "chromatic" script turns TurboSnap on for branches matching "release/*"',
@@ -547,7 +557,7 @@ describe('TurboSnap on by default', () => {
     expect(await turboSnapCheck()).toMatchObject({
       status: 'warn',
       title: 'The "chromatic" script turns TurboSnap on',
-      detail: expect.stringContaining('Replace it with --no-only-changed'),
+      detail: expect.stringContaining('Replace its TurboSnap flags with one --no-only-changed'),
     });
     // Doctor's own flags win over the script's.
     expect(await turboSnapCheck(['--no-only-changed'])).toMatchObject({
