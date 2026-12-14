@@ -103,6 +103,24 @@ function buildOptions(input: DoctorInput) {
 }
 
 /**
+ * Whether the chromatic script's own --only-changed turns TurboSnap on, read as a build reads it.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns The script, with the branch glob --only-changed limits TurboSnap to and the one
+ * --no-only-changed turns it off on; or undefined when the script doesn't turn it on, or doctor
+ * can't read or use its flags.
+ */
+export function scriptTurnsOnTurboSnap(input: DoctorInput) {
+  const { options, scriptFlags, scriptName } = buildOptions(input);
+  if (!options || !scriptName || scriptFlags.onlyChanged === undefined) return undefined;
+  const value = resolveOnlyChanged(options);
+  if (value === false) return undefined;
+  const only = typeof value === 'string' ? value : undefined;
+  return { scriptName, only, except: options.noOnlyChanged };
+}
+
+/**
  * What limits the fixes: options that need TurboSnap, a script that turns it on, and a command
  * that's in the script.
  *

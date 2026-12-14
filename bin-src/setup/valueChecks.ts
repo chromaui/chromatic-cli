@@ -4,7 +4,7 @@ import path from 'node:path';
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
-import { buildCommandChecks } from './buildCommandChecks';
+import { buildCommandChecks, scriptTurnsOnTurboSnap } from './buildCommandChecks';
 import type { Check, Fix } from './checks';
 import { matchesBranch } from './checks';
 import { isDirectory } from './detect';
@@ -85,12 +85,12 @@ export const needsOnlyChanged = ({ options }: DoctorInput) =>
   !!(options.externals || options.untraced || options.traceChanged);
 
 /**
- * The check for a package script whose --only-changed wins over "onlyChanged": false, so TurboSnap
- * stays on. Doctor's own flags win over the script.
+ * The check for a chromatic script whose --only-changed wins over "onlyChanged": false, so
+ * TurboSnap stays on, on the branches it names. Doctor's own flags win over the script.
  *
  * @param input What loadDoctorInput read.
  *
- * @returns The check, or undefined when no script turns TurboSnap back on.
+ * @returns The check, or undefined when the script doesn't turn TurboSnap back on.
  */
 function onScriptCheck(input: DoctorInput): Check | undefined {
   const { options, flagKeys } = input;
@@ -101,14 +101,19 @@ function onScriptCheck(input: DoctorInput): Check | undefined {
   ) {
     return undefined;
   }
-  const script = onlyChangedScript(input);
-  if (!script) return undefined;
+  const on = scriptTurnsOnTurboSnap(input);
+  if (!on) return undefined;
+  const where = [
+    on.only && `for branches matching "${on.only}"`,
+    on.except && `except for branches matching "${on.except}"`,
+  ].filter(Boolean);
   return {
     group: 'Values',
     status: 'warn',
-    title: `The "${script}" script turns TurboSnap on`,
+    title: [`The "${on.scriptName}" script turns TurboSnap on`, ...where].join(' '),
     detail: `It passes --only-changed, which wins over "onlyChanged": false in the config file. Replace it with --no-only-changed to turn TurboSnap off.`,
-    // The config file already says false, so onlyChanged.disable isn't in place.
+    // Setting false again in the config file doesn't turn it off, so onlyChanged.disable isn't
+    // in place, even on branches the script leaves off.
     inPlace: ['onlyChanged.setBoolean'],
   };
 }

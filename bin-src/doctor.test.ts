@@ -495,6 +495,47 @@ describe('TurboSnap on by default', () => {
     ).toMatchObject({ title: 'TurboSnap is off on this branch' });
   });
 
+  it.each([
+    // Read as a build reads the chromatic script: only it, and only a build, with its flags parsed.
+    [{ chromatic: 'chromatic', check: 'chromatic doctor --only-changed' }, 'TurboSnap is off'],
+    [{ chromatic: 'echo chromatic --only-changed' }, 'TurboSnap is off'],
+    [{ chromatic: 'chromatic --only-changed="false"' }, 'TurboSnap is off'],
+    // A build refuses both flags at once; the build command check names the error.
+    [{ chromatic: 'chromatic --only-changed --no-only-changed' }, 'TurboSnap is off'],
+    [
+      { chromatic: 'chromatic --only-changed release/*' },
+      'The "chromatic" script turns TurboSnap on for branches matching "release/*"',
+    ],
+    [
+      { chromatic: 'chromatic --only-changed --no-only-changed main' },
+      'The "chromatic" script turns TurboSnap on except for branches matching "main"',
+    ],
+  ])('with "onlyChanged": false and scripts %j, says %s', async (scripts, title) => {
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'root', scripts }));
+    writeFileSync(path.join(root, 'chromatic.config.json'), '{ "onlyChanged": false }\n');
+    commit();
+    expect(await turboSnapCheck()).toMatchObject({ title });
+  });
+
+  it.each([
+    ['{}', 'TurboSnap is on by default'],
+    ['{ "onlyChanged": "false" }', 'onlyChanged is the text "false", not false'],
+  ])(
+    'with config %s, leaves a script that turns it on to the other checks',
+    async (config, title) => {
+      writeFileSync(
+        path.join(root, 'package.json'),
+        JSON.stringify({ name: 'root', scripts: { chromatic: 'chromatic --only-changed' } })
+      );
+      writeFileSync(path.join(root, 'chromatic.config.json'), `${config}\n`);
+      commit();
+      const checks = await collectChecks(root);
+      const titles = checks.map((check) => check.title);
+      expect(titles).toContain(title);
+      expect(titles.join('\n')).not.toContain('script turns TurboSnap on');
+    }
+  );
+
   it('names a package script that turns it on over "onlyChanged": false', async () => {
     writeFileSync(
       path.join(root, 'package.json'),
