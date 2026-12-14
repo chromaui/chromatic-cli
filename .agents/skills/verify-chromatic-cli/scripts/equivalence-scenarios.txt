@@ -1,13 +1,16 @@
 # The equivalence run's fixed scenario list, driven by `equivalence` on a base CLI and on this checkout's CLI.
-# One scenario per line: <id> <where> [VAR=value ...] [--action] [--sentry-default] -- <arguments>
+# One scenario per line: <id> <where> [VAR=value ...] [--action] [--sentry-default] [--expect-event] -- <arguments>
+# --expect-event marks a control: the run fails when the base sends it no Sentry event, since then nothing about
+# Sentry was compared.
 # <where> is one of:
 #   empty    a directory with no package.json
 #   fixture  a package.json and one git commit, with bad.json (invalid config) and broken.json (unparseable)
 #   dirty    a copy of fixture with an untracked file
 #   repo     the repository root, for the subcommands that read this run's Storybook stats
 #   online   a react-vite e2e fixture copy for each CLI, publishing to CHROMATIC_PROJECT_TOKEN's project
-# Arguments are shell words; $SB_STATS, $WORK, $STORYBOOK (the online fixture's prebuilt Storybook) and $OUT (this
-# drive's evidence directory) expand. Only online scenarios see CHROMATIC_PROJECT_TOKEN.
+# Arguments are shell words; $SB_STATS, $WORK, $STORYBOOK (the online fixture's prebuilt Storybook), $GARBLED_INDEX (a
+# local index that answers with a body that isn't JSON) and $OUT (this drive's evidence directory) expand. Only online
+# scenarios see CHROMATIC_PROJECT_TOKEN.
 # Online scenarios run in this order on each CLI's own copy, so both copies build the same history. Keep `skip` last.
 
 # Preflight and option validation, before any network call.
@@ -23,7 +26,10 @@ config-invalid      fixture  -- -c bad.json --skip-update-check
 config-unparseable  fixture  -- -c broken.json --skip-update-check
 config-missing      fixture  -- -c missing.json --skip-update-check
 
-# Failures past preflight against a closed local index: what reaches Sentry, and what a user error keeps out.
+# Failures past preflight, without the network. A garbled answer from the index reaches Sentry. A closed port, a
+# connection failure, and a user error don't.
+index-garbled       fixture  CHROMATIC_INDEX_URL=$GARBLED_INDEX --expect-event -- -t chpt_0000000000000000 --skip-update-check
+action-index-garbled fixture CHROMATIC_INDEX_URL=$GARBLED_INDEX --action --expect-event -- projectToken=chpt_0000000000000000 skipUpdateCheck=true
 index-down          fixture  CHROMATIC_INDEX_URL=http://127.0.0.1:9 -- -t chpt_0000000000000000 --skip-update-check
 index-down-default  fixture  CHROMATIC_INDEX_URL=http://127.0.0.1:9 --sentry-default -- -t chpt_0000000000000000 --skip-update-check
 patch-build-dirty   dirty    CHROMATIC_INDEX_URL=http://127.0.0.1:9 -- -t chpt_0000000000000000 --patch-build feature...main --skip-update-check

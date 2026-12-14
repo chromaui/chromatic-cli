@@ -61,6 +61,17 @@ git -C "$EQ/fixture" init -q
 cp -R "$EQ/fixture" "$EQ/dirty"
 touch "$EQ/dirty/dirty.txt"
 
+# An index that answers every request with a body that isn't JSON, so a failure reaches Sentry without the network.
+# Connection failures and outages are marked as not our bug, so a closed port sends no event.
+node -e 'const s = require("http").createServer((q, r) => r.end("not json"));
+  s.listen(0, "127.0.0.1", () => console.log(s.address().port))' > "$EQ/garbled-index-port" &
+GARBLED_PID=$!
+trap 'kill "$GARBLED_PID" 2> /dev/null || true' EXIT
+for _ in $(seq 50); do [[ -s "$EQ/garbled-index-port" ]] && break; sleep 0.1; done
+[[ -s "$EQ/garbled-index-port" ]] || die "the garbled index didn't start"
+# shellcheck disable=SC2034 # used by scenario arguments
+GARBLED_INDEX="http://127.0.0.1:$(cat "$EQ/garbled-index-port")"
+
 ONLINE_BASE="" ONLINE_BRANCH="" STORYBOOK="$EQ/storybook-static"
 if (( ! offline )); then
   ONLINE_BASE="$("$S" e2e-fixture react-vite eq-base | tail -1)" || die "could not prepare the base's react-vite copy"
@@ -111,15 +122,17 @@ normalize() {
   '
 }
 
-# What Sentry gets from one drive, without per-event ids, timestamps, hosts or stack frames, which a reshape moves.
+# Every item Sentry gets from one drive, whole, minus what differs between two identical runs: ids, timestamps, the
+# host, durations, the machine contexts Sentry adds, and stack frames, which any source change moves. A field Sentry
+# adds later shows up as a difference rather than hiding one.
 SENTRY_JQ='
   if .type == "event" then
-    {type, level: .payload.level, environment: .payload.environment, release: .payload.release, dist: .payload.dist,
-     exception: [.payload.exception.values[]? | {type, value, mechanism}], message: .payload.message,
-     fingerprint: .payload.fingerprint, tags: .payload.tags,
-     breadcrumbs: [.payload.breadcrumbs[]? | {category, level, message}]}
-  elif .type == "session" then {type, status: .payload.status, errors: .payload.errors}
-  else empty end'
+    {type, payload: (.payload | del(.event_id, .timestamp, .server_name)
+      | if .contexts then .contexts |= del(.app, .device, .os, .runtime, .culture, .cloud_resource, .trace) else . end
+      | if .exception.values then .exception.values |= map(del(.stacktrace)) else . end
+      | if .breadcrumbs then .breadcrumbs |= map(del(.timestamp)) else . end)}
+  elif .type == "session" then {type, payload: (.payload | del(.sid, .did, .started, .timestamp, .duration))}
+  else {type, payload: (.payload | if type == "object" then del(.timestamp) else . end)} end'
 
 # drive <id> <where> <side> <rest of the scenario line>
 drive() {
@@ -143,8 +156,9 @@ drive() {
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
       --action | --sentry-default) opts+=("$1") ;;
+      --expect-event) ;; # read by the loop below
       [A-Z]*=*) envs+=("$1") ;;
-      *) die "scenario $id: '$1' before -- is neither VAR=value, --action nor --sentry-default" ;;
+      *) die "scenario $id: '$1' before -- is neither VAR=value, --action, --sentry-default nor --expect-event" ;;
     esac
     shift
   done
@@ -202,6 +216,10 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     result="same"; rm -f "$local_diff"
   else
     result="**differs:**${what%,} (\`$local_diff\`)"; differ=1
+  fi
+  # A control proves the run still compares Sentry events: if the base sends none, every Sentry column checked nothing.
+  if [[ " ${rest%% -- *} " == *" --expect-event "* ]] && (( $(events "$id" base) == 0 )); then
+    result="**control failed:** the base sent no Sentry event, so this run compared none; $result"; differ=1
   fi
   echo "| \`$id\` | $(cat "$a/exit_code") | $(cat "$b/exit_code") | $(events "$id" base) | $(events "$id" branch) | $result |" >> "$REPORT"
   echo "    exit $(cat "$a/exit_code") / $(cat "$b/exit_code"): $result"
