@@ -215,6 +215,29 @@ describe('log file', () => {
     expect(writes.join('')).not.toContain('secret-token');
   });
 
+  it.each(['warn', 'debug'] as const)('keeps the message of an error logged with %s', (level) => {
+    const writes = captureFileWrites();
+    const logger = createLogger({ logLevel: 'info' });
+    logger.setLogFile('chromatic.log');
+
+    logger[level]('Failed', Object.assign(new Error('index file smaller'), { exitCode: 128 }));
+
+    expect(writes.join('')).toContain(
+      '{"sanitizedErr":{"name":"Error","message":"index file smaller","exitCode":128}}'
+    );
+  });
+
+  it('redacts a secret that JSON escapes inside a logged error', () => {
+    const writes = captureFileWrites();
+    const logger = createLogger({ logLevel: 'info' });
+    logger.setSecrets(['quote"secret\n']);
+    logger.setLogFile('chromatic.log');
+
+    logger.error('Failed', new Error('bad token quote"secret\n'));
+
+    expect(writes.join('')).toContain('"message":"bad token <redacted>"');
+  });
+
   // However debug prints the URL (escaped, percent-encoded, or as given), the password never shows.
   it.each([
     'http://user:fake-pw@127.0.0.1:8080',

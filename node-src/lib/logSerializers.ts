@@ -19,7 +19,9 @@ function stripEnvironmentPairs(err: any) {
     options: { envPairs: _ = undefined, ...options } = {},
     ...sanitizedError
   } = err;
-  return { sanitizedErr: sanitizedError, ...(err.options && { options }) };
+  // An Error's name and message aren't enumerable, so the spread above drops them.
+  const named = err instanceof Error ? { name: err.name, message: err.message } : {};
+  return { sanitizedErr: { ...named, ...sanitizedError }, ...(err.options && { options }) };
 }
 
 export const errorSerializer = (err: any) => ({
