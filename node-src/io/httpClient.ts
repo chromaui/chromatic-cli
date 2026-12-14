@@ -96,7 +96,10 @@ export default class HTTPClient {
           const error = new HTTPClientError(result);
           // You can only call text() or json() once, so if we are going to handle it outside of here..
           if (!options_.noLogErrorBody) {
-            const body = await result.text();
+            // Keep the response on a body that fails to read, so callers know the server answered
+            const body = await result.text().catch((bodyError) => {
+              throw Object.assign(bodyError, { response: result });
+            });
             this.log.debug(error.message);
             this.log.debug(body);
           }

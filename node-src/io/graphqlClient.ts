@@ -1,4 +1,5 @@
 import retry from 'async-retry';
+import { FetchError } from 'node-fetch';
 
 import { InitialContext } from '..';
 import { exitCodes, markNotOurBug, TaskFailure } from '../lib/setExitCode';
@@ -6,6 +7,40 @@ import indexUnavailable from '../ui/messages/errors/indexUnavailable';
 import HTTPClient, { HTTPClientOptions } from './httpClient';
 
 const RETRYABLE_ERROR_CODE = 'RETRYABLE_ERROR_CODE';
+
+/**
+ * Node's codes for a connection to the index that failed, such as one that timed out, was reset or
+ * refused, or a host name that didn't resolve. The network between the user and the index, or an
+ * index outage, causes these, and outages are monitored on the index side, so Sentry drops them.
+ * Other fetch failures, such as an invalid address from the CLI's own DNS resolver, stay reported.
+ */
+const CONNECTION_ERROR_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  // The custom DNS resolver's timeout
+  'ETIMEOUT',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+]);
+
+/**
+ * Whether the connection to the index failed, before or during a successful response, such as a
+ * 200 whose body a reset cuts off. An error response that fails while it's read, such as a 500 cut
+ * off by a reset, stays reported: `HTTPClient` puts the response on it, or node-fetch rejects with
+ * a plain `Error` while it decompresses one.
+ *
+ * @param err The error the fetch threw.
+ *
+ * @returns True for a connection failure Sentry should drop.
+ */
+function isConnectionFailure(err: unknown) {
+  return (
+    err instanceof FetchError && CONNECTION_ERROR_CODES.has(err.code ?? '') && !('response' in err)
+  );
+}
 
 export interface GraphQLError {
   message: string;
@@ -70,7 +105,7 @@ export default class GraphQLClient {
             { retries }
           )
           .then((result) => result.json() as any)
-          .catch(bail);
+          .catch((err) => bail(isConnectionFailure(err) ? markNotOurBug(err) : err));
 
         if (!errors) {
           // The CLI's operations always select fields, so empty data has nothing for the caller
