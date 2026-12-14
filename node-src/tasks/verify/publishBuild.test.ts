@@ -35,7 +35,6 @@ describe('publishBuild', () => {
       bailSubreason: 'lockfileSizeExceeded',
       lockfileKind: 'yarn.lock',
       lockfileSizeBytes: 12_000_000,
-      sentryEventId: 'sentry-event-id',
     };
 
     await publishBuild(buildDeps(client), {
