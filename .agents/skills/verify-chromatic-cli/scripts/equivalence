@@ -26,7 +26,6 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 if [[ -n "$only" ]]; then
-  # A mistyped ID would select nothing, and a run that compares nothing exits 0.
   known=",$(grep -Ev '^[[:space:]]*(#|$)' "$SCENARIOS" | awk '{print $1}' | paste -sd, -),"
   IFS=, read -ra requested <<< "${only:1:${#only}-2}"
   (( ${#requested[@]} > 0 )) || die "--only needs at least one scenario ID"
@@ -34,6 +33,13 @@ if [[ -n "$only" ]]; then
     [[ -n "$id" && "$known" == *",$id,"* ]] || die "--only names '$id', which isn't in $SCENARIOS"
   done
 fi
+# A selection that drives nothing, such as a mistyped ID or online scenarios with --offline, would exit 0.
+selected="$(grep -Ev '^[[:space:]]*(#|$)' "$SCENARIOS" | while read -r id where _; do
+  [[ -z "$only" || "$only" == *",$id,"* ]] || continue
+  [[ "$where" == online ]] && (( offline )) && continue
+  echo "$id"
+done)"
+[[ -n "$selected" ]] || die "no scenario left to drive: --only names only online scenarios, and --offline leaves them out"
 if [[ -z "$base" ]]; then base="$(git -C "$REPO" merge-base HEAD origin/main)" || die "no merge base with origin/main; pass --base"; fi
 [[ -s "$SB_STATS" ]] || die "no Storybook stats for RUN_ID=$RUN_ID at $SB_STATS; run: control-chromatic setup"
 if (( ! offline )) && [[ -z "${CHROMATIC_PROJECT_TOKEN:-}" ]]; then
