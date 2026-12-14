@@ -427,8 +427,6 @@ export interface Context {
   skipSnapshots?: boolean;
   now?: number;
   startedAt?: number;
-  /** @deprecated Unused. Nothing sets this anymore. */
-  activity?: { end: () => void };
   exitCode: number;
   exitCodeKey: string;
   userError?: boolean;
@@ -436,8 +434,6 @@ export interface Context {
   runtimeWarnings?: Error[];
   runtimeMetadata?: RuntimeMetadata;
   analytics?: AnalyticsClient;
-  /** @deprecated Will be removed in the next major. */
-  environment?: Record<string, string>;
   reportPath?: string;
   isPublishOnly?: boolean;
   isOnboarding: boolean;
