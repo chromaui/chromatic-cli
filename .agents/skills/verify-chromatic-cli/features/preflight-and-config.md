@@ -15,7 +15,7 @@ Before the main `chromatic` command touches the network, it resolves flags, env 
 - `pre-tty` renders the same preflight error in an interactive terminal.
 - `pre-help` shows help instead of running for `-h` or `--help` anywhere before `--` (exit `0`), before any package.json, config or token check.
 - `pre-dependent` rejects an option that needs another, such as `--build-command` without `--output-dir` (exit `254`).
-- `pre-strict` refuses input it can't run with before authenticating (exit `254`, `Error: …`): an unknown flag or first word, a true/false flag given another value, a value-taking flag at the end with no value, and extra words after the main command, `doctor` or `init`.
+- `pre-strict` refuses input it can't run with before authenticating (exit `254`, `Error: …`): an unknown flag or first word, a true/false flag given another value (`1` and `0` count as true and false), a flag that requires a value at the end with no value (`--project-token` and flags with an optional value, such as `--skip`, are exempt), and extra words after the main command or any subcommand other than `trace` and `trim-stats-file`.
 
 ## How to get to it (user POV)
 

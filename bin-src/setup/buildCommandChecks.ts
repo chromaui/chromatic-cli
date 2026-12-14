@@ -1,14 +1,16 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { Command } from 'commander';
 import { parseArgsStringToArgv } from 'string-argv';
 
 import type { InitialContext } from '../../node-src';
 import getEnvironment from '../../node-src/lib/getEnvironment';
 import { getPartialOptions } from '../../node-src/lib/getOptions';
-import parseArguments from '../../node-src/lib/parseArguments';
+import parseArguments, { addMainOptions } from '../../node-src/lib/parseArguments';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import type { Flags, Options } from '../../node-src/types';
+import { extraWords, extraWordsMessage } from '../unknownInput';
 import { classify, type Kind, STATS_FLAG } from './buildCommandKind';
 import type { Check, Fix } from './checks';
 import { matchesBranch } from './checks';
@@ -41,7 +43,12 @@ function doctorOptions(input: DoctorInput): Partial<Options> {
  */
 function readScriptFlags(argv: string[]): { flags: Partial<Flags>; refused?: string } {
   try {
-    return { flags: parseArguments(argv).flags };
+    const { flags } = parseArguments(argv);
+    // The CLI refuses words after the flags, such as --ci extra; `chromatic main` runs a build.
+    const command = addMainOptions(new Command('chromatic'));
+    const words = extraWords(command, argv[0] === 'main' ? argv.slice(1) : argv).length;
+    if (words > 0) return { flags: {}, refused: extraWordsMessage(words, 'chromatic') };
+    return { flags };
   } catch (err) {
     return { flags: {}, refused: err instanceof Error ? err.message : String(err) };
   }
@@ -187,7 +194,8 @@ function scriptProblem(
     const title = `The "${build.scriptName}" script's options don't work`;
     return { group: 'Values', status: 'fail', title, detail: build.error };
   }
-  if (build.unreadable !== undefined) {
+  // A React Native build refuses the same flags but runs no build command.
+  if (build.unreadable !== undefined && !input.reactNative) {
     const title = `Doctor can't check the build command in the "${build.scriptName}" script`;
     const detail = `Chromatic adds --stats-json=<output dir> to it for TurboSnap, but ${build.unreadable}.`;
     return { group: 'Values', status: 'warn', title, detail };
@@ -313,12 +321,11 @@ function reason(kind: Exclude<Kind, 'forwards'>, requested: boolean) {
  * @returns One check, or none when there's no build command or it gets no stats flag.
  */
 export function buildCommandChecks(input: DoctorInput): Check[] {
-  // A React Native build runs the app's own build, never the build command.
-  if (input.reactNative) return [];
   const build = buildOptions(input);
   const problem = scriptProblem(input, build);
   if (problem) return [problem];
-  if (!build.options) return [];
+  // A React Native build runs the app's own build, never the build command.
+  if (input.reactNative || !build.options) return [];
   const { options, scriptFlags } = build;
   const command = options.buildCommand;
   if (!command || getsNoStatsFlag(input, options, command)) return [];

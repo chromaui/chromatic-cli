@@ -196,31 +196,44 @@ describe('build command check', () => {
     expect(await buildCommandCheck()).toBeUndefined();
   });
 
-  // A script with a flag the build refuses fails its check, and doctor still reports the rest.
-  it('fails a script whose flags stop the build, such as an unknown one', async () => {
-    project({}, { chromatic: 'chromatic --no-such-flag' });
-    const checks = await collectChecks(root);
-    expect(checks.find((check) => check.title.includes('stop the build'))).toMatchObject({
-      status: 'fail',
-      title: 'The "chromatic" script\'s flags stop the build before it starts',
-      detail: "unknown option '--no-such-flag'",
+  describe('a script whose flags the build refuses', () => {
+    // A script with a flag the build refuses fails its check, and doctor still reports the rest.
+    it('fails a script whose flags stop the build, such as an unknown one', async () => {
+      project({}, { chromatic: 'chromatic --no-such-flag' });
+      const checks = await collectChecks(root);
+      expect(checks.find((check) => check.title.includes('stop the build'))).toMatchObject({
+        status: 'fail',
+        title: 'The "chromatic" script\'s flags stop the build before it starts',
+        detail: "unknown option '--no-such-flag'",
+      });
+      expect(checks.length).toBeGreaterThan(1);
     });
-    expect(checks.length).toBeGreaterThan(1);
-  });
 
-  // The shell fills in $CI, which doctor reads as written, so doctor can't tell.
-  it.each([
-    ['chromatic --ci=$CI', 'warn'],
-    [String.raw`chromatic --ci=tr\ue`, 'warn'],
-    ['chromatic --log-level $LEVEL', 'warn'],
-    // A variable elsewhere doesn't hide a flag the build refuses whatever the shell fills in.
-    ['chromatic --no-such-flag --branch-name $BRANCH', 'fail'],
-    ['chromatic --ci=yes --branch-name $BRANCH', 'fail'],
-  ])('reads shell variables and escapes in %s as unknown', async (script, status) => {
-    project({}, { chromatic: script });
-    const checks = await collectChecks(root);
-    expect(checks.find((check) => check.title.includes("script's flags"))).toMatchObject({
-      status,
+    // The build refuses a word after its flags; `chromatic main` and words after -- still run.
+    it.each([
+      ['chromatic --ci extra', 'fail'],
+      ['chromatic main --ci', undefined],
+      ['chromatic --ci -- extra', undefined],
+    ])('reads words after the flags in %s', async (script, status) => {
+      project({}, { chromatic: script });
+      const checks = await collectChecks(root);
+      expect(checks.find((check) => check.title.includes('stop the build'))?.status).toBe(status);
+    });
+
+    // The shell fills in $CI, which doctor reads as written, so doctor can't tell.
+    it.each([
+      ['chromatic --ci=$CI', 'warn'],
+      [String.raw`chromatic --ci=tr\ue`, 'warn'],
+      ['chromatic --log-level $LEVEL', 'warn'],
+      // A variable elsewhere doesn't hide a flag the build refuses whatever the shell fills in.
+      ['chromatic --no-such-flag --branch-name $BRANCH', 'fail'],
+      ['chromatic --ci=yes --branch-name $BRANCH', 'fail'],
+    ])('reads shell variables and escapes in %s as unknown', async (script, status) => {
+      project({}, { chromatic: script });
+      const checks = await collectChecks(root);
+      expect(checks.find((check) => check.title.includes("script's flags"))).toMatchObject({
+        status,
+      });
     });
   });
 
