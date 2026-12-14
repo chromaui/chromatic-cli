@@ -21,7 +21,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --base) base="${2:-}"; [[ -n "$base" ]] || die "--base needs a ref"; shift 2 ;;
     --offline) offline=1; shift ;;
-    --only) only=",${2:-},"; shift 2 ;;
+    --only) [[ $# -ge 2 ]] || die "--only needs scenario IDs"; only=",$2,"; shift 2 ;;
     *) sed -n '2,9p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
   esac
 done
