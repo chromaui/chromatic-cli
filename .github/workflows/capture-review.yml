@@ -33,6 +33,9 @@ jobs:
         run: echo "Checked on the pull request before it joined the queue."
 
       - if: github.event_name != 'merge_group'
+        # Adds pipefail, so a failed read of a later page of reviews fails the check instead of
+        # judging from the pages that loaded.
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
