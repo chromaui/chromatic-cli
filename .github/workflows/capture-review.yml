@@ -1,0 +1,98 @@
+name: Capture review
+
+# A pull request from someone outside the Capture team needs an approval of its latest commit from
+# someone on it. Capture's own pull requests pass, so CodeRabbit's approval (see .coderabbit.yaml)
+# is enough for them. This blocks merging only once main's branch rules require this check.
+# Nothing requests Capture's review automatically; a failing check says to request it. A pull
+# request can change what this check reports by editing a workflow, so .github/CODEOWNERS requires
+# a Capture approval for every change under .github/.
+on:
+  # Runs this file as it is on the base branch, without checking out the pull request's code.
+  # `edited` runs it again when the pull request's base branch changes.
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  # Runs again when someone approves, requests changes, or a review is dismissed. Unlike
+  # pull_request_target, this runs the copy of this file on the pull request's branch.
+  pull_request_review:
+    types: [submitted, dismissed]
+  # The merge queue waits for every required check to report on its merge commit, so this check
+  # must run there too, or queued pull requests time out. It passes there without checking again.
+  merge_group:
+    types: [checks_requested]
+
+permissions: {}
+
+jobs:
+  capture-review:
+    name: Capture review
+    runs-on: ubuntu-latest
+    permissions:
+      # Reads who pushed to the pull request's branch.
+      contents: read
+      pull-requests: read
+    steps:
+      # A pull request joins the merge queue only after this check passed on it.
+      - if: github.event_name == 'merge_group'
+        run: echo "Checked on the pull request before it joined the queue."
+
+      - if: github.event_name != 'merge_group'
+        # Adds pipefail, so a failed read of a later page of reviews fails the check instead of
+        # judging from the pages that loaded.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+          # The @chromaui/capture team by user ID, which stays the same when a login changes:
+          # codykaup, jmhobbs, justin-thurman, thafryer. The workflow's token can't read org teams,
+          # so keep this in step with the team by hand (`gh api users/<login> --jq .id`).
+          CAPTURE_IDS: 35509748 115059 60519132 68470411
+        run: |
+          is_capture() { [[ -n "$1" && " $CAPTURE_IDS " == *" $1 "* ]]; }
+
+          # A check result belongs to a commit, not a pull request, so a pass here would also count
+          # for a pull request into main with the same head commit.
+          if [[ "$BASE_REF" != "$DEFAULT_BRANCH" ]]; then
+            echo "::error::Capture review passes only on pull requests into $DEFAULT_BRANCH. It runs again when the base branch changes."
+            exit 1
+          fi
+
+          # Capture's own pull requests pass when everyone who pushed to the branch is on Capture.
+          if is_capture "$AUTHOR_ID" && [[ "$HEAD_REPO" == "$REPO" ]]; then
+            pushers="$(gh api -X GET --paginate "repos/$REPO/activity" -f ref="refs/heads/$HEAD_REF" -f per_page=100 \
+              | jq -rs 'add // [] | map(.actor.id) | unique | .[]')" || pushers=""
+            outside=""
+            for id in $pushers; do
+              is_capture "$id" || outside="$outside $id"
+            done
+            if [[ -n "$pushers" && -z "$outside" ]]; then
+              echo "A Capture member opened this pull request and made every push, so CodeRabbit's approval is enough."
+              exit 0
+            fi
+            echo "Someone outside Capture pushed to this branch, or its pushes couldn't be listed, so it needs a Capture approval."
+          fi
+
+          # Each reviewer's latest decision counts, so a later request for changes or a dismissal
+          # cancels an approval. An approval of an earlier commit doesn't cover later pushes.
+          approvers="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/reviews" | jq -rs --arg sha "$HEAD_SHA" '
+            add // []
+            | map(select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED"))
+            | group_by(.user.id)
+            | map(last | select(.state == "APPROVED" and .commit_id == $sha) | .user.id)
+            | .[]')"
+
+          for id in $approvers; do
+            if is_capture "$id"; then
+              echo "A Capture member (user $id) approved $HEAD_SHA."
+              exit 0
+            fi
+          done
+
+          echo "::error::Approval from @chromaui/capture required. Request a review from that team to move forward."
+          exit 1
