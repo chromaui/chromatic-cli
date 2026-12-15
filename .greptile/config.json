@@ -55,16 +55,9 @@
     },
     {
       "id": "sentry-reporting",
-      "scope": [
-        "node-src/errorMonitoring.ts",
-        "bin-src/main.ts",
-        "action-src/main.ts",
-        "node-src/lib/setExitCode.ts",
-        "node-src/lib/utilities.ts",
-        "node-src/lib/log.ts"
-      ],
+      "scope": ["node-src/**/*.ts", "bin-src/**/*.ts", "action-src/**/*.ts"],
       "severity": "high",
-      "rule": "The CLI and the Action report errors to Chromatic's Sentry project through `node-src/errorMonitoring.ts`. Every event must pass through its `beforeSend` redaction, which strips the user's secrets and token-shaped strings, because messages and breadcrumbs can carry project tokens, build commands, and environment values from the user's CI. Flag a new path that sends data to Sentry without that redaction, new event data such as context, tags, or extras that can hold user secrets, environment variables, or file contents, and changes that start reporting user errors (a `TaskFailure` marked `userError`, invalid options, or utility-subcommand failures) that are deliberately dropped today. Reporting is on by default only in a release bundle talking to production Chromatic; flag a change that turns it on for other indexes or development builds without `DISABLE_ERROR_MONITORING=false`."
+      "rule": "The CLI and the Action report errors to Chromatic's Sentry project, set up in `node-src/errorMonitoring.ts`; tasks and libraries across `node-src/` add events, tags, and context with `Sentry.captureException`, `setTag`, `setContext`, and `withScope`. Every event must pass through its `beforeSend` redaction, which strips the user's secrets and token-shaped strings, because messages and breadcrumbs can carry project tokens, build commands, and environment values from the user's CI. Flag a new path that sends data to Sentry without that redaction, new event data such as context, tags, or extras that can hold user secrets, environment variables, or file contents, and changes that start reporting user errors (a `TaskFailure` marked `userError`, invalid options, or utility-subcommand failures) that are deliberately dropped today. Reporting is on by default only in a release bundle talking to production Chromatic; flag a change that turns it on for other indexes or development builds without `DISABLE_ERROR_MONITORING=false`."
     },
     {
       "id": "git-calls-use-user-options",
