@@ -7,12 +7,13 @@ name: Capture review
 # request can change what this check reports by editing a workflow, so .github/CODEOWNERS requires
 # a Capture approval for every change under .github/.
 on:
-  # Runs this file as it is on the base branch, without checking out the pull request's code.
-  # `edited` runs it again when the pull request's base branch changes.
-  pull_request_target:
+  # Runs the copy of this file on the pull request's branch, with a read-only token on forks.
+  # GitHub blocks pull_request_target in public repositories unless an Actions policy allows it,
+  # and CODEOWNERS already guards edits to this file. `edited` runs it again when the pull
+  # request's base branch changes.
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review, edited]
-  # Runs again when someone approves, requests changes, or a review is dismissed. Unlike
-  # pull_request_target, this runs the copy of this file on the pull request's branch.
+  # Runs again when someone approves, requests changes, or a review is dismissed.
   pull_request_review:
     types: [submitted, dismissed]
   # The merge queue waits for every required check to report on its merge commit, so this check
