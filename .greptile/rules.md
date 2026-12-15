@@ -6,7 +6,7 @@ The Chromatic CLI runs in users' own projects, usually in CI. It builds or reads
 
 ## What to flag
 
-- **Behavior users depend on, changed without saying so.** A removed or renamed flag, config key, or Action input; a changed exit code; changed output that CI scripts parse; a dropped Node version. These are breaking changes and need the `major` label and a `## Release Notes` section.
+- **Behavior users depend on, changed without saying so.** A removed or renamed flag, config key, or Action input; a changed exit code; changed output that CI scripts parse; a dropped Node version. These are breaking changes and need the `major` label, and a `## Release Notes` section unless the PR title already says what users must do.
 - **Patches for rare or impossible cases.** When the PR adds a guard, retry, flag, or fallback for a case that should not happen, say so and name the design change that would make the case impossible, such as a required field, a single owner for the state, or a narrower type. Flag it even when the guard itself is correct. The exception is data from GraphQL, JSON files, or the user's environment, which really can be `null` or missing.
 - **Another fix in an area that keeps getting fixed.** When recent history shows the touched logic was patched repeatedly, point that out and suggest taking another look at its design. Don't propose a new design yourself, and don't treat this as a reason to block the PR.
 - **Interfaces callers can misuse.** Ordering requirements callers must remember ("call A before B"), one task reaching into another task's internals through `ctx`, and wrappers that only forward calls.
