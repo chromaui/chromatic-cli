@@ -8,7 +8,7 @@ import { Logger } from './log';
  * the CLI's `engines.node` field in `package.json`.
  *
  * @param log The logger to emit the warning to.
- * @param supportedRange The semver range of Node.js versions Chromatic supports.
+ * @param range The semver range of Node.js versions Chromatic supports.
  */
 export default function checkNodeVersion(log: Logger, supportedRange: string | undefined) {
   if (!supportedRange) {
