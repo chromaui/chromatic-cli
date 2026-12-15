@@ -436,7 +436,9 @@ redacted_args() {
     a="$(sed -E 's#(://[^:/]*):[^/]*@#\1:REDACTED@#g' <<< "$a")" # a password in a URL, such as a proxy's
     # A run --node argument: every value under a key naming a token, and the token flags in argv.
     if [[ "$a" =~ ^(flags|options|argv)=(.*)$ ]]; then
-      local json; json="$(jq -c "$REDACT_NODE_JQ" <<< "${BASH_REMATCH[2]}" 2> /dev/null)" || json='<not valid JSON>'
+      # jq reads a stream of values, so require exactly one, as JSON.parse in node-api.cjs does.
+      local json; json="$(jq -cs "if length == 1 then .[0] | ($REDACT_NODE_JQ) else error end" <<< "${BASH_REMATCH[2]}" 2> /dev/null)" \
+        || json='<not valid JSON>'
       printf ' %q' "${BASH_REMATCH[1]}=$json"; continue
     fi
     # A run --action input holding a secret: projectToken, or token (a GitHub token that older workflows still

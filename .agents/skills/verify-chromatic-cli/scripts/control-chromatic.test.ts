@@ -375,7 +375,10 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
   );
 });
 
-it('refuses a --node drive whose arguments are not JSON without printing them', () => {
+it.each([
+  ['truncated', 'options={"projectToken":"chpt_bad_json_secret"'],
+  ['a stream of values', 'options={"userToken":null} "chpt_bad_json_secret"'],
+])('refuses a --node drive whose argument is %s without printing it', (_, argument) => {
   const build = helperRun(['build-ref', 'node', 'WORKTREE']);
   expect(build.status, build.stderr).toBe(0);
   writeFileSync(
@@ -391,7 +394,7 @@ it('refuses a --node drive whose arguments are not JSON without printing them', 
     '--cwd',
     root,
     '--',
-    'options={"projectToken":"chpt_bad_json_secret"',
+    argument,
   ]);
   const evidence = join(root, 'runs/test/evidence/node-bad');
   expect(readFileSync(join(evidence, 'exit_code'), 'utf8')).toBe('2\n');
