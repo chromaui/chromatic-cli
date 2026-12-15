@@ -7,12 +7,15 @@ name: Capture review
 # request can change what this check reports by editing a workflow, so .github/CODEOWNERS requires
 # a Capture approval for every change under .github/.
 on:
-  # Runs this file as it is on the base branch, without checking out the pull request's code.
-  # `edited` runs it again when the pull request's base branch changes.
-  pull_request_target:
+  # Runs the pull request's copy of this file, from its test merge commit, with a read-only token
+  # on forks.
+  # GitHub blocks pull_request_target in public repositories unless an Actions policy allows it,
+  # and CODEOWNERS already guards edits to this file. `edited` runs it again when someone changes
+  # the base branch. GitHub sends no event when it retargets a pull request after deleting its base
+  # branch, so the old base's result stays until the next push, edit or review.
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review, edited]
-  # Runs again when someone approves, requests changes, or a review is dismissed. Unlike
-  # pull_request_target, this runs the copy of this file on the pull request's branch.
+  # Runs again when someone approves, requests changes, or a review is dismissed.
   pull_request_review:
     types: [submitted, dismissed]
   # The merge queue waits for every required check to report on its merge commit, so this check
@@ -59,7 +62,7 @@ jobs:
           # A check result belongs to a commit, not a pull request, so a pass here would also count
           # for a pull request into main with the same head commit.
           if [[ "$BASE_REF" != "$DEFAULT_BRANCH" ]]; then
-            echo "::error::Capture review passes only on pull requests into $DEFAULT_BRANCH. It runs again when the base branch changes."
+            echo "::error::Capture review passes only on pull requests into $DEFAULT_BRANCH. Once the base is $DEFAULT_BRANCH, edit the pull request or push to run it again."
             exit 1
           fi
 

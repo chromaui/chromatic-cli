@@ -1,5 +1,5 @@
 # The files that decide who may merge need a Capture approval, with "Require review from Code
-# Owners" on for main. The Capture review check can't protect them itself: review events run the
-# copy of the workflow on the pull request's branch, and any workflow can report a check by its name.
+# Owners" on for main. The Capture review check can't protect them itself: it runs the pull
+# request's copy of its workflow, and any workflow can report a check by its name.
 /.github/ @chromaui/capture
 /.coderabbit.yaml @chromaui/capture
