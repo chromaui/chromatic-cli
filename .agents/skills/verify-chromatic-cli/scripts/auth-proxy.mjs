@@ -1,9 +1,9 @@
 // A local HTTPS proxy that requires Basic auth, for features/proxy.md. It tunnels CONNECT requests
 // that carry the expected Proxy-Authorization, answers 407 to the rest, and prints one line per
 // request: `CONNECT <host:port> auth=ok|rejected`. It never prints the credentials.
-// With STALL_HOST set, the first tunnel to that host stops passing anything back once the client has
-// sent 4 kB, past the TLS handshake, and prints `stalled <host:port>`. The request still reaches the
-// host, like a connection that dies before the response arrives.
+// With STALL_HOST set, the first tunnel to that host in which the client sends 4 kB, past the TLS
+// handshake, stops passing anything back and prints `stalled <host:port>`. The request still reaches
+// the host, like a connection that dies before the response arrives.
 // Usage: [STALL_HOST=<hostname>] node auth-proxy.mjs <port> <user> <password>
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
@@ -38,13 +38,15 @@ server.on('connect', (request, client, head) => {
     upstream.pipe(client);
     client.pipe(upstream);
     if (hostname !== stallHost || stalled) return;
-    stalled = true;
     let sent = head.length;
+    // Every matching tunnel watches until one crosses 4 kB, so a short one doesn't use up the stall.
     const stall = (chunk) => {
       sent += chunk.length;
-      if (sent < 4096) return;
-      upstream.unpipe(client);
+      if (!stalled && sent < 4096) return;
       client.off('data', stall);
+      if (stalled) return;
+      stalled = true;
+      upstream.unpipe(client);
       console.log(`stalled ${request.url}`);
     };
     client.on('data', stall);
