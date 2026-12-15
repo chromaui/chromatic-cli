@@ -27,7 +27,7 @@ CodeRabbit reviews a PR into `main` automatically only while it has the `coderab
 
 CodeRabbit approves once it has reviewed the latest commit, its threads are resolved, no pre-merge check fails, and it rates the merge risk moderate or lower. The required `Capture review` check (`.github/workflows/capture-review.yml`) decides whether that approval is enough to merge:
 
-- **A PR into `main` that a Capture member opened from a branch in this repo, with every push to its branch from Capture:** CodeRabbit's approval is enough. GitHub's "Update branch" button counts as a push by someone outside Capture.
+- **A PR into `main` that a Capture member opened from a branch in this repo, with every push to its branch from Capture:** CodeRabbit's approval is enough. GitHub's "Update branch" button counts as a push by someone outside Capture. When the check can't list the branch's pushes, it asks for a Capture approval instead; rerun the failed job, or request Capture's review.
 - **Any other PR into `main`**, including forks, Dependabot, and Capture PRs someone else pushed to: the check fails until a member of `@chromaui/capture` approves the latest commit. Request a review from that team.
 - **A PR whose base isn't `main`**, such as a stacked PR: the check fails whatever the approvals. Once the base is `main`, edit the PR or push to run it again.
 - **A PR that changes `.github/` or `.coderabbit.yaml`:** CodeRabbit never approves it, and CODEOWNERS requires another Capture member's approval.
