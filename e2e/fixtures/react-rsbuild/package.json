@@ -12,7 +12,7 @@
     "@rsbuild/core": "2.2.11",
     "@rsbuild/plugin-react": "2.1.1",
     "storybook": "10.6.5",
-    "storybook-react-rsbuild": "3.6.0",
+    "storybook-react-rsbuild": "4.0.1",
     "typescript": "5.9.3"
   }
 }
