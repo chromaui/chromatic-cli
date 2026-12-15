@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+# Without this, a repo file replaces the org UI config wholesale instead of layering on top of it.
+inheritance: true
+
+# This repo is public. Only org members may run @coderabbitai commands, so an outside contributor
+# can't start a review on their own pull request or ask CodeRabbit to approve it.
+chat:
+  allow_non_org_members: false
+
+reviews:
+  # CodeRabbit reviews only pull requests labeled `coderabbit`, and keeps reviewing new pushes while
+  # the label stays. Adding a label needs triage or write access, so internal authors opt their own
+  # pull requests in, and a maintainer opts in an outside contributor's pull request after reading it.
+  # Fork pull requests read this file from the base branch, so they can't change this gate.
+  auto_review:
+    enabled: false
+    labels:
+      - 'coderabbit'
+
+  auto_approvals:
+    # Request changes on blocking findings, and approve once CodeRabbit has reviewed the latest
+    # commit, its threads are resolved, and no pre-merge check fails. Unreviewed pull requests are
+    # never approved, so an unlabeled pull request needs a person's approval.
+    enabled: true
+    # An approval should come from a finished review, not from the author's own
+    # `@coderabbitai approve` comment.
+    allow_author_approval: false
+    overrides:
+      # These files decide who may merge: this config, the Capture review check, CODEOWNERS and
+      # the other workflows. A change to them always needs a person's approval, so a pull request
+      # can't approve its own way past the gate, such as by adding a job named "Capture review".
+      - paths:
+          - '.coderabbit.yaml'
+          - '.github/**'
+        enabled: false
