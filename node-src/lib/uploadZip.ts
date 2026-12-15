@@ -44,7 +44,8 @@ export async function uploadZip(
       }
       formData.append('file', blob);
 
-      const timeout = uploadTimeout(ctx.env, contentLength);
+      // The zip uploads alone, so it gets the whole link.
+      const timeout = uploadTimeout(ctx.env, contentLength, 1);
       let result: Response;
       try {
         result = await ctx.http.fetch(
@@ -53,11 +54,12 @@ export async function uploadZip(
             // @ts-expect-error -  TS is not correctly resolving FormData in the types, but it is supported.
             body: formData,
             method: 'POST',
-            signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+            signal: AbortSignal.any([signal, timeout].filter((each) => each !== undefined)),
           },
           { retries: 0 } // already retrying the whole operation
         );
       } catch (err) {
+        if (signal?.aborted) return bail(signal.reason);
         // node-fetch rejects any abort with the same AbortError, so name a timeout instead.
         throw timeout.aborted ? timeout.reason : err;
       }

@@ -66,7 +66,8 @@ describe('uploadFiles', () => {
     const ctx = {
       log: new TestLogger(),
       http: { fetch: vi.fn().mockRejectedValue(uploadError) },
-      env: { CHROMATIC_RETRIES: 0, CHROMATIC_UPLOAD_TIMEOUT: 60_000 },
+      // No CHROMATIC_UPLOAD_TIMEOUT, as from a Node API caller that passes its own `env`.
+      env: { CHROMATIC_RETRIES: 0 },
       options: {},
     } as any;
 
@@ -76,14 +77,22 @@ describe('uploadFiles', () => {
     });
   });
 
-  it('times out an attempt the server never answers and retries it', async () => {
-    const server = await startUploadServer(1);
-    const ctx = uploadContext({ CHROMATIC_RETRIES: 1, CHROMATIC_UPLOAD_TIMEOUT: 200 });
+  // The Visual Tests addon always passes an abort signal, so the timeout must hold alongside one.
+  it.each([
+    ['without', {}],
+    ['with', { experimental_abortSignal: new AbortController().signal }],
+  ])(
+    'times out an attempt the server never answers and retries it, %s a user abort signal',
+    async (_, options) => {
+      const server = await startUploadServer(1);
+      const ctx = uploadContext({ CHROMATIC_RETRIES: 1, CHROMATIC_UPLOAD_TIMEOUT: 200 }, options);
 
-    await uploadFiles(ctx, [{ ...target, formAction: server.formAction }]).finally(server.close);
+      await uploadFiles(ctx, [{ ...target, formAction: server.formAction }]).finally(server.close);
 
-    expect(server.requests).toHaveLength(2);
-  });
+      expect(server.requests).toHaveLength(2);
+    },
+    15_000 // async-retry waits 1-2 seconds before the retry
+  );
 
   it('rejects with a TimeoutError cause once every attempt times out', async () => {
     const server = await startUploadServer(Infinity);
@@ -105,10 +114,13 @@ describe('uploadFiles', () => {
       { experimental_abortSignal: controller.signal }
     );
     setTimeout(() => controller.abort(new Error('Cancelled')), 100);
+    const startedAt = Date.now();
 
     const upload = uploadFiles(ctx, [{ ...target, formAction: server.formAction }]);
 
     await expect(upload.finally(server.close)).rejects.toThrow('Cancelled');
     expect(server.requests).toHaveLength(1);
+    // A retry would wait at least a second first.
+    expect(Date.now() - startedAt).toBeLessThan(1000);
   });
 });

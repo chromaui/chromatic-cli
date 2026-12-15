@@ -27,11 +27,7 @@ vi.mock('../lib/fileReaderBlob', () => ({
 const makeZipFileMock = vi.mocked(makeZipFile);
 const createReadStreamMock = vi.mocked(createReadStream);
 
-const environment = {
-  CHROMATIC_RETRIES: 2,
-  CHROMATIC_OUTPUT_INTERVAL: 0,
-  CHROMATIC_UPLOAD_TIMEOUT: 60_000,
-};
+const environment = { CHROMATIC_RETRIES: 2, CHROMATIC_OUTPUT_INTERVAL: 0 };
 const log = new TestLogger();
 const http = { fetch: vi.fn() };
 
