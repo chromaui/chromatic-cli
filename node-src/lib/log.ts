@@ -239,9 +239,10 @@ export const createLogger = (flags?: Flags, options?: Partial<Options>) => {
     // Replace these values with <redacted> in everything written to the log file or sent to Sentry.
     // A logged error object is JSON, so a secret with a quote, backslash or newline appears escaped.
     setSecrets(secrets: string[]) {
+      // Longest first, so a secret that starts with a shorter one is redacted whole.
       fileLogger.secrets = [
         ...new Set(secrets.flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1)])),
-      ];
+      ].sort((a, b) => b.length - a.length);
     },
     removeLogFile() {
       fileLogger.remove();

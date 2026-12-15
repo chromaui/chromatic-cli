@@ -227,6 +227,18 @@ describe('log file', () => {
     );
   });
 
+  it('redacts a secret whole when a shorter secret starts it', () => {
+    const writes = captureFileWrites();
+    const logger = createLogger({ logLevel: 'info' });
+    logger.setSecrets(['foo"bar', String.raw`foo\"bar-credential`]);
+    logger.setLogFile('chromatic.log');
+
+    logger.error(String.raw`token foo\"bar-credential`);
+
+    expect(writes.join('')).toContain('token <redacted>');
+    expect(writes.join('')).not.toContain('credential');
+  });
+
   it('redacts a secret that JSON escapes inside a logged error', () => {
     const writes = captureFileWrites();
     const logger = createLogger({ logLevel: 'info' });
