@@ -7,7 +7,12 @@
     {
       "path": "node-src/lib/turbosnap/v2/README.md",
       "description": "How TurboSnap 2.0 manifest hashes decide recaptures, which changes move roll-up hashes for unchanged projects, and why story-file keys are a contract with the index.",
-      "scope": ["node-src/lib/turbosnap/**", "node-src/tasks/prepare/**"]
+      "scope": [
+        "node-src/lib/turbosnap/**",
+        "node-src/tasks/prepare/**",
+        "node-src/lib/getFileHashes.ts",
+        "node-src/lib/getStorybookMetadata.ts"
+      ]
     },
     {
       "path": ".agents/skills/open-pull-requests/SKILL.md",

@@ -2,7 +2,7 @@
 
 <!-- Adapted from the Capture services' shared rules.md (capture-dispatch, capture-cloud, scaler, capture-react-native). This copy is CLI-specific; scoped rules live in .greptile/config.json. -->
 
-The Chromatic CLI runs in users' own projects, usually in CI. It builds or reads their Storybook (or an E2E archive or a React Native app), works out the git baseline, uploads the build, waits for Chromatic's tests, and exits with a code CI acts on. The same pipeline ships as the `chromatic` binary, the GitHub Action, and the `chromatic/node` API that the Visual Tests addon (chromaui/addon-visual-tests) imports. Users pin CLI versions and upgrade on their own schedule, so the index (chromaui/chromatic) keeps serving old CLIs for a long time. Those repos and the docs (chromaui/chromatic-docs) are available to you during review; open them when a change crosses into them.
+The Chromatic CLI runs in users' own projects, usually in CI. It builds or reads their Storybook (or an E2E archive or a React Native app), works out the git baseline, uploads the build, waits for Chromatic's tests, and exits with a code CI acts on. The same pipeline ships as the `chromatic` binary, the GitHub Action, and the `chromatic/node` API that the Visual Tests addon (chromaui/addon-visual-tests) imports. Users pin CLI versions and upgrade on their own schedule, so the index (chromaui/chromatic) keeps serving old CLIs for a long time. Open those repos and the docs (chromaui/chromatic-docs) when a change crosses into them. If you can't read one, say so in the review instead of assuming what it contains.
 
 ## What to flag
 
@@ -20,9 +20,9 @@ The Chromatic CLI runs in users' own projects, usually in CI. It builds or reads
 ## What not to flag
 
 - Problems that already exist on the base branch and that the PR does not touch.
-- Work the PR description says is deferred or planned for a later PR.
+- Work the PR description defers to a later PR, when this PR is correct and safe to release without it.
 - Formatting, import order, and naming that `yarn lint` and Prettier already enforce, and unused exports that `knip` already catches.
 - Validation for inputs that cannot occur in practice, and other speculative hardening.
-- Security hardening for test fixtures, mocks, e2e fixtures, `scripts/`, and agent tooling under `.agents/`.
+- Security hardening for test fixtures, mocks, e2e fixtures, and agent tooling under `.agents/`. Release and publishing scripts in `scripts/` handle credentials, so they still get reviewed.
 - Process reminders such as "make sure to test this". The exceptions are a missing docs change for a new exit code or option, and a missing index change for a new GraphQL field.
 - Bump and release label choices, except when the diff is clearly breaking and the PR is not labelled `major`.
