@@ -11,6 +11,8 @@ on:
   # Runs again when someone approves, requests changes, or a review is dismissed.
   pull_request_review:
     types: [submitted, dismissed]
+  # The merge queue waits for every required check to report on its merge commit, so this check
+  # must run there too, or queued pull requests time out. It passes there without checking again.
   merge_group:
     types: [checks_requested]
 
