@@ -28,6 +28,8 @@ CHECKOUT_SB_DIR="$WORK/checkout-storybook-static"
 CLI="$REPO/dist/bin.cjs"
 TMUX_PREFIX="vcc-$RUN_ID-"
 SESSIONS_FILE="$RUN_DIR/tmux-sessions"
+# Checkouts `fixture --ci` makes, in the order of the skill's table.
+CI_SHAPES="local gha-push gha-pr gha-push-full gha-pr-full gitlab-branch gitlab-mr gitlab-branch-full circleci-branch bitbucket bitbucket-docs"
 
 # Yarn 4 comes from corepack; repo.yarnpkg.com can be blocked by egress policy, npm is not.
 export COREPACK_NPM_REGISTRY="${COREPACK_NPM_REGISTRY:-https://registry.npmjs.org}"
@@ -51,6 +53,7 @@ export FIXTURE='$FIXTURE'
 export CLI='$CLI'
 export CHECKOUT='$CHECKOUT'
 export CHECKOUT_SB_DIR='$CHECKOUT_SB_DIR'
+export CI_SHAPES='$CI_SHAPES'
 EOF
 }
 
@@ -124,21 +127,148 @@ cmd_doctor() {
   return $fail
 }
 
-cmd_fixture() {
-  # A disposable JS project + git repo, so CLI side files (chromatic.log, diagnostics,
-  # chromatic.config.json) never land in the chromatic-cli checkout.
-  rm -rf "$FIXTURE"; mkdir -p "$FIXTURE"
-  cat > "$FIXTURE/package.json" <<'EOF'
+write_fixture_package_json() {
+  cat > "$1/package.json" <<'EOF'
 {
   "name": "verify-chromatic-fixture",
   "private": true,
   "scripts": { "build-storybook": "echo fixture has no storybook && exit 1" }
 }
 EOF
+}
+
+# fixture [--ci <shape>]
+cmd_fixture() {
+  if [[ $# -gt 0 ]]; then
+    [[ "$1" == --ci && $# -eq 2 ]] || die "usage: fixture [--ci <shape>] (shapes: $CI_SHAPES)"
+    ci_fixture "$2"
+    return
+  fi
+  # A disposable JS project + git repo, so CLI side files (chromatic.log, diagnostics,
+  # chromatic.config.json) never land in the chromatic-cli checkout.
+  rm -rf "$FIXTURE"; mkdir -p "$FIXTURE"
+  write_fixture_package_json "$FIXTURE"
   git -C "$FIXTURE" init -q
   git -C "$FIXTURE" -c user.email=verify@example.invalid -c user.name=verify add -A
   git -C "$FIXTURE" -c user.email=verify@example.invalid -c user.name=verify -c commit.gpgsign=false \
     -c core.hooksPath=/dev/null commit -q -m "fixture"
+  echo "$FIXTURE"
+}
+
+# fixture --ci <shape>: $FIXTURE as a CI provider checks out branch `feature`, or its pull request, from a bare origin
+# at $WORK/ci-origin/origin.git, reached over file:// so --depth and --filter behave as over the network and the CLI's
+# own `git remote update` fetches from it. `local` is the same history with every branch local, as `git init` has it.
+# Each shape replays the provider's own commands: actions/checkout (src/ref-helper.ts, src/git-source-provider.ts),
+# GitLab's runner refspecs (docs.gitlab.com/ci/jobs/job_execution), CircleCI's checkout step (method blobless, the
+# default since 2025-11-04; its script is no longer printed, so this follows its last published form), and Bitbucket's
+# default clone (depth 50, one branch; Chromatic's docs add `git fetch origin main:main`).
+ci_git() {
+  git -c user.name=verify -c user.email=verify@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null \
+    -c init.defaultBranch=main -c advice.detachedHead=false "$@"
+}
+
+# ci_commit <dir> <message>: one file per commit, so the test merge never conflicts. Fixed dates give every build of
+# the origin the same SHAs, so output from two CLIs, or two runs, diffs cleanly.
+CI_CLOCK=1767225600
+ci_commit() {
+  CI_CLOCK=$((CI_CLOCK + 60))
+  echo "$2" > "$1/${2// /-}.txt"
+  ci_git -C "$1" add -A
+  GIT_AUTHOR_DATE="@$CI_CLOCK +0000" GIT_COMMITTER_DATE="@$CI_CLOCK +0000" ci_git -C "$1" commit -q -m "$2"
+}
+
+ci_build_origin() {
+  local dir="$WORK/ci-origin" src="$WORK/ci-origin/local"
+  rm -rf "$dir"; mkdir -p "$src"
+  ci_git init -q "$src"
+  write_fixture_package_json "$src"
+  # What npm writes for this package.json. --patch-build installs dependencies, and refuses to start in a dirty tree.
+  printf '{\n  "name": "verify-chromatic-fixture",\n  "lockfileVersion": 3,\n  "requires": true,\n  "packages": {\n    "": {\n      "name": "verify-chromatic-fixture"\n    }\n  }\n}\n' > "$src/package-lock.json"
+  printf 'node_modules\nchromatic.log\nchromatic-diagnostics.json\nbuild-storybook.log\n' > "$src/.gitignore"
+  # 55 commits before feature forks, so clones at GitLab's default depth of 20 and Bitbucket's 50 are shallow, as in a real repository.
+  local i
+  for i in $(seq 1 55); do
+    ci_commit "$src" "main $i"
+    if (( i == 2 )); then ci_git -C "$src" tag v1.0; fi
+  done
+  ci_git -C "$src" checkout -q -b feature
+  for i in 1 2 3; do ci_commit "$src" "feature $i"; done
+  ci_git -C "$src" checkout -q main
+  for i in 56 57 58; do ci_commit "$src" "main $i"; done
+  ci_git -C "$src" checkout -q --orphan unrelated
+  for i in 1 2; do ci_commit "$src" "unrelated $i"; done
+  ci_git -C "$src" checkout -q feature
+  local origin="$dir/origin.git" merge="$dir/merge"
+  ci_git clone -q --bare "$src" "$origin"
+  ci_git -C "$origin" symbolic-ref HEAD refs/heads/main
+  # The forge's pull request ref for the test merge of feature into main, which GitHub builds.
+  ci_git clone -q "$origin" "$merge"
+  GIT_AUTHOR_DATE="@$CI_CLOCK +0000" GIT_COMMITTER_DATE="@$CI_CLOCK +0000" \
+    ci_git -C "$merge" merge -q --no-ff -m "Merge feature into main" origin/feature
+  ci_git -C "$merge" push -q origin HEAD:refs/pull/1/merge
+  rm -rf "$merge"
+  ci_git -C "$origin" config uploadpack.allowFilter true
+  ci_git -C "$origin" config uploadpack.allowAnySHA1InWant true
+}
+
+ci_fixture() {
+  local shape="$1"
+  require_safe_name shape "$shape"
+  [[ " $CI_SHAPES " == *" $shape "* ]] || die "unknown CI shape '$shape' (shapes: $CI_SHAPES)"
+  ci_build_origin
+  # git decodes a file:// URL, so it needs an absolute path with any % encoded.
+  local origin sha merge
+  origin="$(realpath "$WORK")/ci-origin/origin.git"
+  local url="file://${origin//%/%25}"
+  sha="$(git -C "$origin" rev-parse refs/heads/feature)" merge="$(git -C "$origin" rev-parse refs/pull/1/merge)"
+  rm -rf "$FIXTURE"
+  if [[ "$shape" == local ]]; then
+    # A developer's clone: every branch local, and the same origin, which the CLI's `git remote update` fetches from.
+    cp -a "$WORK/ci-origin/local" "$FIXTURE"
+    ci_git -C "$FIXTURE" remote add origin "$url"
+    ci_git -C "$FIXTURE" fetch -q origin
+  else
+    local g=(ci_git -C "$FIXTURE")
+    case "$shape" in
+      gha-* | gitlab-*) mkdir -p "$FIXTURE"; "${g[@]}" init -q; "${g[@]}" remote add origin "$url" ;;
+    esac
+    case "$shape" in
+      gha-push) # actions/checkout's default on a push: depth 1, no tags
+        "${g[@]}" fetch -q --no-tags --prune --no-recurse-submodules --depth=1 origin "+$sha:refs/remotes/origin/feature"
+        "${g[@]}" checkout -q --force -B feature refs/remotes/origin/feature ;;
+      gha-pr) # actions/checkout's default on pull_request: the test merge, detached
+        "${g[@]}" fetch -q --no-tags --prune --no-recurse-submodules --depth=1 origin "+$merge:refs/remotes/pull/1/merge"
+        "${g[@]}" checkout -q --force refs/remotes/pull/1/merge ;;
+      gha-push-full) # fetch-depth: 0, as Chromatic's docs tell GitHub users to set
+        "${g[@]}" fetch -q --prune --no-recurse-submodules origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+        "${g[@]}" checkout -q --force -B feature refs/remotes/origin/feature ;;
+      gha-pr-full)
+        "${g[@]}" fetch -q --prune --no-recurse-submodules origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*' \
+          "+$merge:refs/remotes/pull/1/merge"
+        "${g[@]}" checkout -q --force refs/remotes/pull/1/merge ;;
+      gitlab-branch) # a branch pipeline at GIT_DEPTH 20, the default
+        "${g[@]}" fetch -q --prune origin "+$sha:refs/pipelines/101" "+refs/heads/feature:refs/remotes/origin/feature" --depth 20
+        "${g[@]}" checkout -q -f "$sha" ;;
+      gitlab-branch-full) # GIT_DEPTH: 0, as Chromatic's docs tell GitLab users to set, also fetches every branch and tag
+        "${g[@]}" fetch -q --prune origin "+$sha:refs/pipelines/101" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+        "${g[@]}" checkout -q -f "$sha" ;;
+      gitlab-mr) # a merge request pipeline fetches only its pipeline commit
+        "${g[@]}" fetch -q --prune origin "+$sha:refs/pipelines/102" --depth 20
+        "${g[@]}" checkout -q -f "$sha" ;;
+      circleci-branch)
+        ci_git clone -q --filter=blob:none "$url" "$FIXTURE"
+        "${g[@]}" fetch -q --force origin "feature:remotes/origin/feature"
+        "${g[@]}" checkout -q --force -B feature "$sha" ;;
+      bitbucket | bitbucket-docs)
+        ci_git clone -q --branch feature --depth 50 "$url" "$FIXTURE"
+        if [[ "$shape" == bitbucket-docs ]]; then "${g[@]}" fetch -q origin main:main; fi ;;
+    esac
+  fi
+  local head branches
+  head="$(git -C "$FIXTURE" symbolic-ref -q --short HEAD || echo "detached at $(git -C "$FIXTURE" rev-parse --short HEAD)")"
+  branches="$(git -C "$FIXTURE" for-each-ref --format='%(refname:short)' refs/heads | paste -sd ' ' -)"
+  echo "==> $shape: HEAD ${head}, local branches: ${branches:-none}, commits: $(git -C "$FIXTURE" rev-list --count HEAD)$(
+    [[ "$(git -C "$FIXTURE" rev-parse --is-shallow-repository)" == true ]] && echo ", shallow")"
   echo "$FIXTURE"
 }
 
@@ -501,7 +631,7 @@ case "$sub" in
   rebuild) cmd_rebuild "$@" ;;
   env) cmd_env ;;
   doctor) cmd_doctor ;;
-  fixture) cmd_fixture ;;
+  fixture) cmd_fixture "$@" ;;
   e2e-fixture) cmd_e2e_fixture "$@" ;;
   commit) cmd_commit "$@" ;;
   checkout) cmd_checkout ;;
