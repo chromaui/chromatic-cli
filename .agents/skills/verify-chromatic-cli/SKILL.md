@@ -1,13 +1,13 @@
 ---
 name: verify-chromatic-cli
-description: Drive the locally built Chromatic CLI (`chromatic` / `dist/bin.cjs` in chromaui/chromatic-cli) the way a user does from a terminal and capture proof — stdout, stderr, exit codes, written files, TTY output. Use whenever a change to bin-src/ or node-src/ affects behavior or output, or a change affects what the CLI or the Action sends to Sentry, before calling it done or opening or updating a PR, and when reviewing one whose evidence doesn't cover the change; for comparing main against a branch; for testing in the e2e fixture projects (Vite, webpack, rsbuild; npm, Yarn 1, Yarn 4, pnpm and Bun monorepos); and for trying a published canary. Covers the main publish command and its option/config preflight, `--only-changed` TurboSnap builds, `trace`, `turbosnap-manifest`, `trim-stats-file`, `doctor`, `init`, and the Sentry events the CLI and the GitHub Action send, counted offline in a local sink.
+description: Drive the locally built Chromatic CLI (`chromatic` / `dist/bin.cjs` in chromaui/chromatic-cli) the way a user does from a terminal and capture proof — stdout, stderr, exit codes, written files, TTY output. Use whenever a change to bin-src/, node-src/, action-src/ or action.yml affects behavior or output, or a change affects what the CLI or the Action sends to Sentry, before calling it done or opening or updating a PR, and when reviewing one whose evidence doesn't cover the change; for comparing main against a branch; for testing in the e2e fixture projects (Vite, webpack, rsbuild; npm, Yarn 1, Yarn 4, pnpm and Bun monorepos); and for trying a published canary. Covers the main publish command and its option/config preflight, `--only-changed` TurboSnap builds, `trace`, `turbosnap-manifest`, `trim-stats-file`, `doctor`, `init`, the GitHub Action's inputs and outputs on a push, and the Sentry events the CLI and the GitHub Action send, counted offline in a local sink.
 ---
 
 # Verify the Chromatic CLI
 
-The product is a Node CLI (`chromatic`, published as the `chromatic` npm package). Users run it in their own JS project. It builds or reads a Storybook, authenticates against the Chromatic backend (`https://index.chromatic.com/graphql`, or `CHROMATIC_INDEX_URL`), uploads, and waits for visual tests. It also ships offline utility subcommands. Here you drive `dist/bin.cjs`, the same bundle npm ships, or for the Action's Sentry journeys `action/register.cjs`. You never drive `node-src/` directly.
+The product is a Node CLI (`chromatic`, published as the `chromatic` npm package). Users run it in their own JS project. It builds or reads a Storybook, authenticates against the Chromatic backend (`https://index.chromatic.com/graphql`, or `CHROMATIC_INDEX_URL`), uploads, and waits for visual tests. It also ships offline utility subcommands. Here you drive `dist/bin.cjs`, the same bundle npm ships, or for the GitHub Action (`action-src/`, `action.yml`) `action/register.cjs`, the bundle the Action runs. You never drive `node-src/` directly.
 
-Other surfaces in this repo are not covered here yet: the GitHub Action (`action-src/`, `action.yml`) beyond the Sentry journeys in [`features/sentry.md`](features/sentry.md), the React Native commands (`generate-manifest`, `react-native-build`; they need an RN/Expo project, except a change to only their `--help` text, which [`features/README.md`](features/README.md) covers), `--cypress` builds (no fixture), and the repo's own Storybook (`yarn storybook`, which shows CLI terminal output as stories and is a dev harness, not a user surface).
+Other surfaces in this repo are not covered here yet: GitHub Action events other than a push (see [`features/action.md`](features/action.md)), the React Native commands (`generate-manifest`, `react-native-build`; they need an RN/Expo project, except a change to only their `--help` text, which [`features/README.md`](features/README.md) covers), `--cypress` builds (no fixture), and the repo's own Storybook (`yarn storybook`, which shows CLI terminal output as stories and is a dev harness, not a user surface).
 
 Everything goes through one helper, `scripts/control-chromatic`, which is executable. Invoke it by path from the repo root:
 
@@ -43,9 +43,9 @@ $S doctor
 This is read-only. Each line starts with `PASS`, `FAIL` or `INFO`, and the command exits 1 on any `FAIL`. It checks:
 - Node >= 22.
 - `dist/bin.cjs --version` equals `package.json` version.
-- `dist/` is newer than every non-test file in `bin-src/` and `node-src/`.
+- `dist/` is newer than every non-test file in `bin-src/` and `node-src/`, and `action/register.cjs` exists and is newer than every non-test file in `node-src/` and `action-src/`.
 - This run's `$SB_STATS` exists.
-- Whether the backend answers, as INFO. Unreachable is not a failure, because only `publish-build` needs it.
+- Whether the backend answers, as INFO. Unreachable is not a failure, because only journeys that authenticate need it.
 - Whether `CHROMATIC_PROJECT_TOKEN` is set, as INFO. The value is never printed.
 - The tmux sessions and throwaway checkout this run owns, and the evidence path.
 
@@ -70,6 +70,7 @@ $S tty <label> [--cwd DIR] [--cli BUNDLE] [--timeout SECS] -- <chromatic args...
 
 # The GitHub Action built beside the CLI bundle (action/register.cjs) for a push of --cwd's HEAD.
 # Arguments are action inputs as name=value and become INPUT_<NAME>; projectToken and token (any case) are REDACTED in command.txt.
+# Also writes outputs.json, the step outputs a workflow would read. Recipe: features/action.md.
 $S run <label> --action [--cwd DIR] [--cli BUNDLE] -- projectToken=chpt_0000000000000000 skipUpdateCheck=true
 ```
 
@@ -131,7 +132,7 @@ A real publish (`publish-build`) leaves a build on the Chromatic project. Cleanu
 | `$S checkout-storybook` | Build `$CHECKOUT`'s Storybook into `$CHECKOUT_SB_DIR` |
 | `$S build-ref <name> <ref\|WORKTREE> [--sentry\|--sentry-dev]` | Build the CLI at a git ref (or this checkout as it is) under `$WORK`; prints its `bin.cjs`. `--sentry` (a release build) and `--sentry-dev` (a development build) point Sentry at the local sink |
 | `$S install-published <name> <version>` | Install a published release or canary under `$WORK`; prints its `bin.cjs` |
-| `$S run <label> [--cwd D] [--cli B] [--action] -- args` | Non-TTY drive with captured stdout/stderr/exit; `--cli` picks another bundle, `--action` drives the Action beside it with `name=value` inputs; a `--sentry` bundle's events land in `sentry.jsonl`, opted in unless `--sentry-default` |
+| `$S run <label> [--cwd D] [--cli B] [--action] -- args` | Non-TTY drive with captured stdout/stderr/exit; `--cli` picks another bundle, `--action` drives the Action beside it with `name=value` inputs and writes its outputs to `outputs.json`; a `--sentry` bundle's events land in `sentry.jsonl`, opted in unless `--sentry-default` |
 | `$S tty <label> [--cwd D] [--cli B] [--timeout N] -- args` | TTY drive on its own tmux server; captured pane + exit |
 | `$S cleanup` | Stop owned tmux servers, remove the checkout, ref builds, and `$WORK`, scrub and keep `$EVIDENCE` |
 

@@ -220,15 +220,18 @@ it('refuses a --sentry build that still names the ingest host after the rewrite'
   expect(build.stderr).toContain('refusing to use this build');
 });
 
-it('passes --action inputs as INPUT_ variables and redacts the tokens in command.txt', () => {
+it('passes --action inputs as INPUT_ variables, redacts the tokens in command.txt, and writes outputs.json', () => {
   const build = helperRun(['build-ref', 'action', 'WORKTREE']);
   expect(build.status, build.stderr).toBe(0);
   const bundle = build.stdout.trim();
-  // Stands in for action/register.cjs beside the CLI bundle: records the inputs it was given.
+  // Stands in for action/register.cjs beside the CLI bundle: records the inputs it was given, and sets
+  // two outputs the way @actions/core's setOutput writes them to GITHUB_OUTPUT.
   mkdirSync(join(bundle, '../../action'));
   writeFileSync(
     join(bundle, '../../action/register.cjs'),
-    `require('fs').writeFileSync('inputs.json', JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k]) => k.includes('INPUT_') || ['GITHUB_ACTIONS', 'CI', 'CHROMATIC_SHA', 'CHROMATIC_PULL_REQUEST_SHA', 'CHROMATIC_SHA_OTHER', 'GITHUB_HEAD_REF', 'GITHUB_BASE_REF'].includes(k)))));`
+    `const fs = require('fs');
+fs.writeFileSync('inputs.json', JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k]) => k.includes('INPUT_') || ['GITHUB_ACTIONS', 'CI', 'CHROMATIC_SHA', 'CHROMATIC_PULL_REQUEST_SHA', 'CHROMATIC_SHA_OTHER', 'GITHUB_HEAD_REF', 'GITHUB_BASE_REF'].includes(k)))));
+fs.appendFileSync(process.env.GITHUB_OUTPUT, 'code<<ghadelimiter_1\\n0\\nghadelimiter_1\\nnotes<<ghadelimiter_2\\nfirst\\nghadelimiter_1\\nghadelimiter_2\\n');`
   );
   const drive = helperRun(
     [
@@ -272,6 +275,27 @@ it('passes --action inputs as INPUT_ variables and redacts the tokens in command
   const command = readFileSync(join(root, 'runs/test/evidence/action-drive/command.txt'), 'utf8');
   expect(command).toContain('projectToken=REDACTED TOKEN=REDACTED skip=true');
   expect(command).not.toMatch(/chpt_secret|ghp_secret/);
+  // A value ends only at its own delimiter, so another output's delimiter inside it stays part of it.
+  expect(
+    JSON.parse(readFileSync(join(root, 'runs/test/evidence/action-drive/outputs.json'), 'utf8'))
+  ).toEqual({ code: '0', notes: 'first\nghadelimiter_1' });
+
+  // A drive refused for a bad input leaves none of the earlier drive's result under the same label.
+  const refused = helperRun([
+    'run',
+    'action-drive',
+    '--cli',
+    bundle,
+    '--action',
+    '--cwd',
+    root,
+    '--',
+    'no-equals',
+  ]);
+  expect(refused.status).toBe(2);
+  for (const file of ['exit_code', 'stdout.txt', 'github_output', 'outputs.json']) {
+    expect(existsSync(join(root, 'runs/test/evidence/action-drive', file)), file).toBe(false);
+  }
 });
 
 it('refuses to rewrite DSNs when a --sentry build makes no dist/bin.cjs', () => {
