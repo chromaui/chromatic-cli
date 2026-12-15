@@ -23,8 +23,10 @@ export function uploadTimeout(
   parallelUploads: number
 ) {
   const base = environment.CHROMATIC_UPLOAD_TIMEOUT;
-  const baseTimeout = base !== undefined && base >= 0 ? base : DEFAULT_BASE_TIMEOUT;
+  const baseTimeout =
+    base !== undefined && Number.isFinite(base) && base >= 0 ? base : DEFAULT_BASE_TIMEOUT;
+  // AbortSignal.timeout throws on a fractional delay.
   return AbortSignal.timeout(
-    baseTimeout + Math.round(contentLength * parallelUploads * MS_PER_BYTE_OF_LINK)
+    Math.round(baseTimeout + contentLength * parallelUploads * MS_PER_BYTE_OF_LINK)
   );
 }

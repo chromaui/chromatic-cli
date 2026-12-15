@@ -81,7 +81,7 @@ export default function getEnvironment(): Environment {
     ),
     CHROMATIC_UPGRADE_TIMEOUT: Number.parseInt(CHROMATIC_UPGRADE_TIMEOUT, 10),
     CHROMATIC_UPLOAD_TIMEOUT: CHROMATIC_UPLOAD_TIMEOUT
-      ? Number.parseInt(CHROMATIC_UPLOAD_TIMEOUT, 10)
+      ? Number(CHROMATIC_UPLOAD_TIMEOUT)
       : undefined,
     ENVIRONMENT_WHITELIST,
     HTTP_PROXY,
