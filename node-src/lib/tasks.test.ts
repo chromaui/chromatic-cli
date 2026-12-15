@@ -11,20 +11,26 @@ const baseContext = (): Context =>
   }) as any;
 
 describe('createTask', () => {
-  it('runs its steps', async () => {
+  it('finishes each step before starting the next', async () => {
     const ctx = baseContext();
-    const step1 = vi.fn();
-    const step2 = vi.fn();
+    const order: string[] = [];
 
     const listrTask = createTask({
-      name: 'auth',
+      name: 'report',
       title: 'Test',
-      steps: [step1, step2],
+      steps: [
+        async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          order.push('step1');
+        },
+        () => {
+          order.push('step2');
+        },
+      ],
     });
 
     await (listrTask.task as any)(ctx, {});
 
-    expect(step1).toHaveBeenCalled();
-    expect(step2).toHaveBeenCalled();
+    expect(order).toEqual(['step1', 'step2']);
   });
 });
