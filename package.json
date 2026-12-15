@@ -115,7 +115,7 @@
   "devDependencies": {
     "@actions/core": "^3.0.1",
     "@actions/github": "^9.1.1",
-    "@antfu/ni": "^0.21.5",
+    "@antfu/ni": "^30.6.0",
     "@auto-it/slack": "^11.1.6",
     "@clack/prompts": "^1.4.0",
     "@discoveryjs/json-ext": "^0.5.7",

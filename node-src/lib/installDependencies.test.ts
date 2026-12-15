@@ -14,7 +14,7 @@ const runCommand = vi.mocked(unmockedRunCommand);
 
 describe('installDependencies', () => {
   it('runs the install command detected for the project, without streaming its output', async () => {
-    getCliCommand.mockResolvedValue('yarn install');
+    getCliCommand.mockResolvedValue({ command: 'yarn', args: ['install'] });
 
     await installDependencies();
 
@@ -25,7 +25,7 @@ describe('installDependencies', () => {
 
   it('fails when the install command fails, marking only package manager failures', async () => {
     const failure = Object.assign(new ExecaError(), { message: 'yarn install exited with code 1' });
-    getCliCommand.mockResolvedValue('yarn install');
+    getCliCommand.mockResolvedValue({ command: 'yarn', args: ['install'] });
     runCommand.mockRejectedValue(failure);
 
     let err;

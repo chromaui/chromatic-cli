@@ -28,7 +28,7 @@ describe('getRuntimeMetadata', () => {
   });
 
   it('supports npm', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('npm'));
+    getCliCommand.mockReturnValue(Promise.resolve({ command: 'npm', args: [] }));
 
     const result = await getRuntimeMetadata({ log });
 
@@ -41,7 +41,7 @@ describe('getRuntimeMetadata', () => {
   });
 
   it('supports yarn', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('yarn'));
+    getCliCommand.mockReturnValue(Promise.resolve({ command: 'yarn', args: [] }));
 
     const result = await getRuntimeMetadata({ log });
 
@@ -54,7 +54,7 @@ describe('getRuntimeMetadata', () => {
   });
 
   it('supports pnpm', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve('pnpm'));
+    getCliCommand.mockReturnValue(Promise.resolve({ command: 'pnpm', args: [] }));
 
     const result = await getRuntimeMetadata({ log });
 

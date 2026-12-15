@@ -30,9 +30,9 @@ const execaError = (fields: Partial<ExecaError>) => Object.assign(new ExecaError
 const fingerprintOf = (originalException: unknown, event = {} as Sentry.ErrorEvent) =>
   filterErrorEvent(event, { originalException }).fingerprint;
 
-// Runs the dependency install with `command` as the package manager's install command.
-const install = async (command: string) => {
-  vi.mocked(getCliCommand).mockResolvedValue(command);
+// Runs the dependency install with `command` and `args` as the package manager's install command.
+const install = async (command: string, ...args: string[]) => {
+  vi.mocked(getCliCommand).mockResolvedValue({ command, args });
   return installDependencies().catch((error) => error);
 };
 
@@ -127,10 +127,10 @@ describe('filterErrorEvent', () => {
   it('drops a failed dependency install, also as the cause of a task failure', async () => {
     const event = { exception: { values: [{ value: 'Command failed' }] } } as Sentry.ErrorEvent;
     // A package manager that isn't installed.
-    const notInstalled = await install('chromatic-no-such-package-manager install');
+    const notInstalled = await install('chromatic-no-such-package-manager', 'install');
     // One killed by SIGKILL, such as by the runner running out of memory. Unlike other commands,
     // which the test above keeps reportable when killed like this, an install is dropped.
-    const killed = await install(`${process.execPath} --eval process.kill(process.pid,'SIGKILL')`);
+    const killed = await install(process.execPath, '--eval', "process.kill(process.pid,'SIGKILL')");
     expect([notInstalled.code, killed.signal]).toEqual(['ENOENT', 'SIGKILL']);
 
     for (const installError of [notInstalled, killed]) {

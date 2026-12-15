@@ -1,6 +1,7 @@
-import { getCliCommand, parseNi } from '@antfu/ni';
+import { parseNi } from '@antfu/ni';
 import { ExecaError } from 'execa';
 
+import { getPackageManagerCommand } from './getPackageManager';
 import { markNotOurBug } from './setExitCode';
 import { runCommand } from './shell/shell';
 
@@ -10,7 +11,7 @@ import { runCommand } from './shell/shell';
  * @returns The result of the install command.
  */
 export async function installDependencies() {
-  const command = await getCliCommand(parseNi, [], { programmatic: true });
+  const command = await getPackageManagerCommand(parseNi, []);
   if (!command) {
     throw new Error('Unable to determine the package manager install command');
   }

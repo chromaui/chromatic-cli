@@ -1,33 +1,31 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import { AGENTS, getCliCommand, Runner } from '@antfu/ni';
+import { Runner } from '@antfu/ni';
 
 import { Deps } from '../types';
 import missingDependency from '../ui/messages/errors/missingDependency';
+import { getPackageManagerCommand } from './getPackageManager';
 import { exitCodes, TaskFailure } from './setExitCode';
 
 export const buildBinName = 'build-archive-storybook';
 
-const quote = (argument: string) =>
-  !argument.startsWith('--') && argument.includes(' ') ? JSON.stringify(argument) : argument;
+// Runs a binary installed in the project. ni's own `execute-local` command uses `npx`, `yarn exec`
+// and `bun x`, so each package manager keeps the command it had. `getPackageManagerCommand` only
+// passes these package managers.
+const EXEC_PREFIX: Record<string, string[]> = {
+  npm: ['npm', 'exec', '--'],
+  yarn: ['yarn'],
+  'yarn@berry': ['yarn'],
+  pnpm: ['pnpm', 'exec'],
+  'pnpm@6': ['pnpm', 'exec'],
+  bun: ['bun', 'run'],
+};
 
-// ni doesn't currently have a "exec" command (equivalent to `npm exec`).
-// It has a "download & exec" command (equivalent to `npx`).
-// We should probably PR this up to ni
-const parseNexec = ((agent, args) => {
-  const map: Record<keyof typeof AGENTS, string> = {
-    npm: 'npm exec -- {0}',
-    yarn: 'yarn {0}',
-    'yarn@berry': 'yarn {0}',
-    pnpm: 'pnpm exec {0}',
-    'pnpm@6': 'pnpm exec {0}',
-    bun: 'bun run {0}',
-  };
-
-  const command = map[agent];
-  return command.replace('{0}', args.map((c) => quote(c)).join(' ')).trim();
-}) as Runner;
+const parseNexec: Runner = (agent, args) => {
+  const [command, ...prefixArguments] = EXEC_PREFIX[agent];
+  return { command, args: [...prefixArguments, ...args] };
+};
 
 /**
  *
@@ -63,9 +61,7 @@ export async function getE2EBuildCommand(
 
     // The action cannot "peer depend" on or import anything. So instead, we must attempt to exec the binary directly.
     // This will fail if user has multiple packages that define identically named `build-archive-storybook` bin.
-    return await getCliCommand(parseNexec, [buildBinName, ...buildCommandOptions], {
-      programmatic: true,
-    });
+    return getPackageManagerCommand(parseNexec, [buildBinName, ...buildCommandOptions]);
   }
 
   try {
