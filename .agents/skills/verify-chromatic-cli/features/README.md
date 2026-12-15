@@ -13,7 +13,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 ## Driving conventions
 
-- Drive only built bundles, through `$S run` (non-TTY) or `$S tty` (TTY): `dist/bin.cjs`, or `action/register.cjs` with `$S run --action`. Never call `node-src` functions.
+- Drive only built bundles, through `$S run` (non-TTY) or `$S tty` (TTY): `dist/bin.cjs`, `action/register.cjs` with `$S run --action`, or `run()` from `dist/node.cjs` with `$S run --node`. Never call `node-src` functions.
 - Treat every argument after `--` as literal. Keep quoted globs and flags unchanged.
 - Use one evidence label per journey, named after the sub-feature ID, for example `trace-default`.
 - Read the CLI's JSON output with `jq`. Do not grep for JSON structure.
@@ -56,6 +56,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Sentry reporting](./sentry.md) covers what the CLI and the Action send to Sentry, captured offline in a local sink: an event's count and payload, that user errors send nothing, that tokens are redacted, and whether the Action delivers it before exiting.
 - [E2E build with Vitest](./e2e-vitest.md) covers `--vitest` on the `react-vitest` fixture: a baseline, a component change traced to one test, TurboSnap 2.0 hashes without the missing-config warning, `turbosnap-manifest --vitest`, the refusal when the tests ran without `turboSnap: true`, and the `TurboSnap found Vitest stories without instrumentation` warning for a partly instrumented project, silenced by `--untraced`. It needs a token and a reachable backend, except for the manifest.
 - [E2E build with Playwright](./e2e-playwright.md) covers `--playwright` on the `react-playwright` fixture: a baseline, a build after a commit, an `--output-dir` and a `TMPDIR` with a space, the `254` refusal with `--only-changed`, and the `51` failure when the tests haven't run. It needs a token and a reachable backend.
+- [Node API](./node-api.md) covers `run()` from `chromatic/node` as the Visual Tests addon calls it: the `code` it resolves with, each `experimental_onTaskError` call's `userError`, `exitCode` and error, for a fetch failure, a user error (React Native with `--only-changed`) and rejected options, the `253` exit with no `package.json`, and why its Sentry count is always 0. The React Native journey needs `CHROMATIC_REACT_NATIVE_PROJECT_TOKEN` and a reachable backend.
 - [Bun projects](./bun.md) covers the `monorepo-bun` fixture and a single-package Bun project: the packed CLI's merge-queue checks, a TurboSnap 1.0 build after a `package.json` change (CAP-5027), and `doctor --apply chromatic.update` with `bun.lock` in a single package and in the monorepo (CAP-5972), plus a quick main-against-branch check for a fix that adds Bun support. The packed-CLI and TurboSnap journeys need a token and a reachable backend.
 
 Not covered: the surfaces SKILL.md lists as not covered yet. A change to only the `--help` text of `generate-manifest` or `react-native-build` is covered: run `$S fixture`, then `$S run <label> --cwd "$FIXTURE" -- <command> --help`, and check the text and exit code `0`.

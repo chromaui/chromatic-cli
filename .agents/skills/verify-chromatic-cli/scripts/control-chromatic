@@ -418,12 +418,27 @@ cmd_checkout_storybook() {
   build_storybook "$CHECKOUT" "$CHECKOUT_SB_DIR"
 }
 
+REDACT_NODE_JQ='
+  walk(if type == "object" then with_entries(if (.key | test("token"; "i")) then .value |= "REDACTED" else . end) else . end)
+  | if type == "array" then
+      . as $argv | [range(length) as $i | $argv[$i]
+        | if $i > 0 and ($argv[$i - 1] | tostring | test("^(-t|--project-token|--projectToken)$")) then "REDACTED"
+          elif type == "string" and test("^(--project-token|--projectToken)=") then sub("=.*"; "=REDACTED")
+          elif type == "string" and test("^-t.") then "-tREDACTED"
+          else . end]
+    else . end'
+
 # Evidence gets shared, so a token passed with -t never reaches command.txt verbatim.
 redacted_args() {
   local redact_next=0 a
   for a in "$@"; do
     if (( redact_next )); then printf ' REDACTED'; redact_next=0; continue; fi
     a="$(sed -E 's#(://[^:/]*):[^/]*@#\1:REDACTED@#g' <<< "$a")" # a password in a URL, such as a proxy's
+    # A run --node argument: every value under a key naming a token, and the token flags in argv.
+    if [[ "$a" =~ ^(flags|options|argv)=(.*)$ ]]; then
+      local json; json="$(jq -c "$REDACT_NODE_JQ" <<< "${BASH_REMATCH[2]}" 2> /dev/null)" || json='<not valid JSON>'
+      printf ' %q' "${BASH_REMATCH[1]}=$json"; continue
+    fi
     # A run --action input holding a secret: projectToken, or token (a GitHub token that older workflows still
     # pass, though action.yml no longer declares it). action_env uppercases input names, so match them in any case.
     if [[ "$a" == *=* && "$(tr '[:lower:]' '[:upper:]' <<< "${a%%=*}")" =~ ^(PROJECT)?TOKEN$ ]]; then
@@ -488,30 +503,51 @@ is_e2e_drive() {
   return 1
 }
 
-# run <label> [--cwd DIR] [--cli BUNDLE] [--action] -- <cli args...>
+# is_e2e_node_drive <run --node args...>: the same as is_e2e_drive, for flags=, options= and argv= JSON.
+is_e2e_node_drive() {
+  local arg
+  for arg in "$@"; do
+    [[ "$arg" =~ ^(flags|options|argv)=(.*)$ ]] || continue
+    jq -e 'if type == "array" then any(.[]; tostring | test("^--(vitest|playwright|cypress)(=|$)"))
+      else (.vitest or .playwright or .cypress) end' <<< "${BASH_REMATCH[2]}" > /dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
+# run <label> [--cwd DIR] [--cli BUNDLE] [--action|--node] -- <cli args...>
 # --action drives the Action bundle built beside the CLI bundle (action/register.cjs next to dist/) for a push
 # of --cwd's HEAD; its args are inputs, such as skip=true or projectToken=chpt_0000000000000000.
+# --node calls run() from the chromatic/node bundle beside it (dist/node.cjs) through scripts/node-api.cjs;
+# its args are flags=<json>, options=<json> and argv=<json>, and what run() gave back lands in node-api.json.
 cmd_run() {
   local label="${1:-}"; shift || true
   [[ -n "$label" ]] || die "run needs a label"
   require_safe_name label "$label"
-  local cwd="$REPO" CLI="$CLI" action=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
+  local cwd="$REPO" CLI="$CLI" action=0 node_api=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
       --cwd) cwd="$2"; shift 2 ;;
       --cli) CLI="$(cli_path "$2")"; shift 2 ;;
       --action) action=1; shift ;;
+      --node) node_api=1; shift ;;
       --sentry-default) SENTRY_DEFAULT=1; shift ;;
       *) die "unknown run option $1" ;;
     esac
   done
   [[ "${1:-}" == "--" ]] && shift
+  (( action && node_api )) && die "run takes --action or --node, not both"
   if (( action )); then CLI="$(cli_path "$(dirname "$CLI")/../action/register.cjs")"; fi
+  if (( node_api )); then CLI="$(cli_path "$(dirname "$CLI")/node.cjs")"; fi
   local out="$EVIDENCE/$label"; mkdir -p "$out"
   # From an earlier drive with this label, so a drive refused below doesn't leave that drive's result behind.
-  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json}
+  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json,node-api.json}
   drive_env "$CLI"
-  local mode=""; (( action )) && mode=" (action inputs)"
+  local start=(node "$CLI") e2e=""
+  if (( node_api )); then
+    start=(node "$SKILL_DIR/scripts/node-api.cjs" "$CLI" "$out/node-api.json")
+    is_e2e_node_drive "$@" && e2e=1
+  elif is_e2e_drive "$@"; then e2e=1; fi
+  local mode=""; (( action )) && mode=" (action inputs)"; (( node_api )) && mode=" (run() via node-api.cjs)"
   record_command "$out" "$cwd" "$mode" "$@"
   if (( action )); then action_env "$out" "$cwd" "$@"; set --; fi
   [[ -n "$SINK_PORT" ]] && start_sink "$out"
@@ -519,8 +555,7 @@ cmd_run() {
   # stdin is an empty pipe (non-TTY, never /dev/null) so the CLI takes its non-interactive path.
   # An E2E drive gets NODE_PATH so the bundle can require the project's E2E package, as a
   # project-local `chromatic` install would; this checkout's own node_modules still resolve first.
-  local e2e=""; is_e2e_drive "$@" && e2e=1
-  (cd "$cwd" && np="${e2e:+$PWD/node_modules}" && : | env "${DRIVE_ENV[@]}" ${np:+"NODE_PATH=$np"} node "$CLI" "$@" > "$out/stdout.txt" 2> "$out/stderr.txt")
+  (cd "$cwd" && np="${e2e:+$PWD/node_modules}" && : | env "${DRIVE_ENV[@]}" ${np:+"NODE_PATH=$np"} "${start[@]}" "$@" > "$out/stdout.txt" 2> "$out/stderr.txt")
   local code=$?
   set -e
   stop_sink
@@ -531,6 +566,14 @@ cmd_run() {
   echo "-- stderr ($(wc -l < "$out/stderr.txt") lines, first 20):"; head -20 "$out/stderr.txt"
   if (( action )); then action_outputs "$out"; fi
   if [[ -n "$SINK_PORT" ]]; then report_sink "$out"; fi
+  if (( node_api )); then report_node_api "$out/node-api.json"; fi
+}
+
+# report_node_api <node-api.json>: print what a run --node drive's caller received.
+report_node_api() {
+  [[ -s "$1" ]] || { echo "-- node API: no record, so node-api.cjs died before run() returned"; return 0; }
+  jq -r '"-- node API: run() \(if .returned then "returned code \(.code)" elif .threw then "threw \(.threw.name): \(.threw.message)" else "exited the process" end), \(.onTaskError | length) experimental_onTaskError calls  (record: '"$1"')",
+    (.onTaskError[] | "   task \(.task // "none"): userError \(.userError), exitCode \(.exitCode), \(.originalError | map("\(.name): \(.message | split("\n")[0])") | join("; "))")' "$1"
 }
 
 # kill_tmux <session>: stop the drive's own tmux server and remove the socket it leaves behind.
