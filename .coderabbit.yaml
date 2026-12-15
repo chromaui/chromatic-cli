@@ -27,9 +27,9 @@ reviews:
     # `@coderabbitai approve` comment.
     allow_author_approval: false
     overrides:
-      # These files decide who may merge: this config, the Capture review check and the other
-      # workflows. A change to them always needs a person's approval, so a pull request
-      # can't approve its own way past the gate, such as by adding a job named "Capture review".
+      # These files decide who may merge: this config, CODEOWNERS, the Capture review check and
+      # the other workflows. CODEOWNERS requires a Capture approval for them, so CodeRabbit's
+      # approval would never be enough anyway; this keeps it from looking like it is.
       - paths:
           - '.coderabbit.yaml'
           - '.github/**'

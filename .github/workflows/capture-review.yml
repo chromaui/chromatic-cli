@@ -3,12 +3,15 @@ name: Capture review
 # A pull request from someone outside the Capture team needs an approval of its latest commit from
 # someone on it. Capture's own pull requests pass, so CodeRabbit's approval (see .coderabbit.yaml)
 # is enough for them. This blocks merging only once main's branch rules require this check.
-# Nothing requests Capture's review automatically; a failing check says to request it.
+# Nothing requests Capture's review automatically; a failing check says to request it. A pull
+# request can change what this check reports by editing a workflow, so .github/CODEOWNERS requires
+# a Capture approval for every change under .github/.
 on:
   # Runs this file as it is on main, without checking out the pull request's code.
   pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review]
-  # Runs again when someone approves, requests changes, or a review is dismissed.
+  # Runs again when someone approves, requests changes, or a review is dismissed. Unlike
+  # pull_request_target, this runs the copy of this file on the pull request's branch.
   pull_request_review:
     types: [submitted, dismissed]
   # The merge queue waits for every required check to report on its merge commit, so this check
