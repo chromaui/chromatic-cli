@@ -31,10 +31,11 @@ reviews:
     # An approval should come from a finished review, not from the author's own
     # `@coderabbitai approve` comment.
     allow_author_approval: false
-    # Any risk limit makes `@coderabbitai approve` and `resolve` from other org members wait for a
-    # completed review of the latest commit. `critical` is the highest level, so it withholds
-    # approval only when CodeRabbit couldn't rate the commit's risk.
-    max_merge_risk: 'critical'
+    # Withholds approval when CodeRabbit rates the latest commit's merge risk high or critical, or
+    # couldn't rate it, so those pull requests need a person's approval. Any risk limit also makes
+    # `@coderabbitai approve` and `resolve` from other org members wait for a completed review of
+    # the latest commit.
+    max_merge_risk: 'moderate'
     overrides:
       # These files decide who may merge: this config, CODEOWNERS, the Capture review check and
       # the other workflows. CODEOWNERS requires a Capture approval for them, so CodeRabbit's
