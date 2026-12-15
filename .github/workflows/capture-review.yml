@@ -7,9 +7,10 @@ name: Capture review
 # request can change what this check reports by editing a workflow, so .github/CODEOWNERS requires
 # a Capture approval for every change under .github/.
 on:
-  # Runs this file as it is on main, without checking out the pull request's code.
+  # Runs this file as it is on the base branch, without checking out the pull request's code.
+  # `edited` runs it again when the pull request's base branch changes.
   pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
   # Runs again when someone approves, requests changes, or a review is dismissed. Unlike
   # pull_request_target, this runs the copy of this file on the pull request's branch.
   pull_request_review:
@@ -39,15 +40,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          # The @chromaui/capture team. The workflow's token can't read org teams, so keep this in
-          # step with the team by hand.
-          CAPTURE: codykaup jmhobbs justin-thurman thafryer
+          AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+          # The @chromaui/capture team by user ID, which stays the same when a login changes:
+          # codykaup, jmhobbs, justin-thurman, thafryer. The workflow's token can't read org teams,
+          # so keep this in step with the team by hand (`gh api users/<login> --jq .id`).
+          CAPTURE_IDS: 35509748 115059 60519132 68470411
         run: |
-          if [[ " $CAPTURE " == *" $AUTHOR "* ]]; then
-            echo "$AUTHOR is on Capture, so CodeRabbit's approval is enough."
+          is_capture() { [[ -n "$1" && " $CAPTURE_IDS " == *" $1 "* ]]; }
+
+          # A check result belongs to a commit, not a pull request, so a pass here would also count
+          # for a pull request into main with the same head commit.
+          if [[ "$BASE_REF" != "$DEFAULT_BRANCH" ]]; then
+            echo "::error::Capture review passes only on pull requests into $DEFAULT_BRANCH. It runs again when the base branch changes."
+            exit 1
+          fi
+
+          if is_capture "$AUTHOR_ID"; then
+            echo "A Capture member opened this pull request, so CodeRabbit's approval is enough."
             exit 0
           fi
 
@@ -56,13 +69,13 @@ jobs:
           approvers="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/reviews" | jq -rs --arg sha "$HEAD_SHA" '
             add // []
             | map(select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED"))
-            | group_by(.user.login)
-            | map(last | select(.state == "APPROVED" and .commit_id == $sha) | .user.login)
+            | group_by(.user.id)
+            | map(last | select(.state == "APPROVED" and .commit_id == $sha) | .user.id)
             | .[]')"
 
-          for login in $approvers; do
-            if [[ " $CAPTURE " == *" $login "* ]]; then
-              echo "$login, on Capture, approved $HEAD_SHA."
+          for id in $approvers; do
+            if is_capture "$id"; then
+              echo "A Capture member (user $id) approved $HEAD_SHA."
               exit 0
             fi
           done
