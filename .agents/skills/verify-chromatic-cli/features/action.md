@@ -49,4 +49,4 @@ Preconditions:
 - Pass file inputs such as `diagnosticsFile` as absolute paths under `$EVIDENCE`. The Action changes into `workingDir` before the build, and the fixture is not where evidence belongs.
 - Drives run on the orb's Node (22 or later); `action.yml` runs the Action on `node24` on a runner.
 - Sentry is off for these drives. What the Action sends to Sentry, and whether it arrives before the Action exits, is in [`sentry.md`](sentry.md).
-- `build-ref` refuses refs whose `package.json` or `yarn.lock` differ from this checkout's, so an old commit such as the parent of a merged change usually can't be rebuilt. Compare a branch against its merge base.
+- `build-ref` refuses refs whose `package.json` or `yarn.lock` differ from this checkout's, so an old commit such as the parent of a merged change usually can't be rebuilt. Compare a branch against its merge base. `install-published` is no fallback for the Action: the npm package ships no `action/register.cjs`, so `run --action --cli "$PUB_CLI"` stops with `--cli … is not a file`. For a branch that changes either manifest, report the Action's before side as not run.
