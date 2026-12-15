@@ -3,6 +3,7 @@ name: Capture review
 # A pull request from someone outside the Capture team needs an approval of its latest commit from
 # someone on it. Capture's own pull requests pass, so CodeRabbit's approval (see .coderabbit.yaml)
 # is enough for them. This blocks merging only once main's branch rules require this check.
+# Nothing requests Capture's review automatically; a failing check says to request it.
 on:
   # Runs this file as it is on main, without checking out the pull request's code.
   pull_request_target:
@@ -58,5 +59,5 @@ jobs:
             fi
           done
 
-          echo "::error::$AUTHOR isn't on Capture, so one of $CAPTURE must approve $HEAD_SHA."
+          echo "::error::Request a review from @chromaui/capture. $AUTHOR isn't on Capture, so one of $CAPTURE must approve $HEAD_SHA."
           exit 1
