@@ -20,6 +20,11 @@ it('keeps the name and message of an error and strips its environment', () => {
   expect(JSON.stringify(serialized)).not.toContain('PRIVATE_SENTINEL');
 });
 
+it('serializes an error whose options are null', () => {
+  const err = Object.assign(new Error('failure'), { options: null });
+  expect(errorSerializer(err)).toEqual({ sanitizedErr: { name: 'Error', message: 'failure' } });
+});
+
 it('does not add random things to the error', () => {
   const err = new Error('error');
   expect(errorSerializer(err).options).toBeUndefined();
