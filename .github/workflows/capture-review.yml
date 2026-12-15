@@ -61,5 +61,5 @@ jobs:
             fi
           done
 
-          echo "::error::Request a review from @chromaui/capture. $AUTHOR isn't on Capture, so one of $CAPTURE must approve $HEAD_SHA."
+          echo "::error::Approval from @chromaui/capture required. Request a review from that team to move forward."
           exit 1
