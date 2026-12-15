@@ -481,9 +481,9 @@ cli_path() {
 }
 
 # record_command <out dir> <cwd> <mode suffix> <program> <cli args...>: <program> is what runs before the args,
-# such as `node <bundle>`, so the recorded line can be replayed.
+# such as `node <bundle>`, quoted as `printf %q` does, so the recorded line can be replayed.
 record_command() {
-  local out="$1" cwd="$2" mode="$3" program="$4"; shift 4
+  local out="$1" cwd="$2" mode="$3" program="${4% }"; shift 4
   printf 'cwd: %s\ncommand%s: %s%s\n' "$cwd" "$mode" "$program" "$(redacted_args "$@")" > "$out/command.txt"
   local sentry="off (DISABLE_ERROR_MONITORING=true)"
   if [[ -n "$SINK_PORT" ]]; then
@@ -551,7 +551,7 @@ cmd_run() {
     is_e2e_node_drive "$@" && e2e=1
   elif is_e2e_drive "$@"; then e2e=1; fi
   local mode=""; (( action )) && mode=" (action inputs)"; (( node_api )) && mode=" (run() via node-api.cjs)"
-  record_command "$out" "$cwd" "$mode" "${start[*]}" "$@"
+  record_command "$out" "$cwd" "$mode" "$(printf '%q ' "${start[@]}")" "$@"
   if (( action )); then action_env "$out" "$cwd" "$@"; set --; fi
   [[ -n "$SINK_PORT" ]] && start_sink "$out"
   set +e
@@ -608,7 +608,7 @@ cmd_tty() {
   local argstr; argstr="$(printf ' %q' "$@")"
   local node_path=""; is_e2e_drive "$@" && node_path='NODE_PATH="$PWD/node_modules" '
   drive_env "$CLI"
-  record_command "$out" "$cwd" " (tty)" "node $CLI" "$@"
+  record_command "$out" "$cwd" " (tty)" "$(printf '%q ' node "$CLI")" "$@"
   mkdir -p "$RUN_DIR"; echo "$session" >> "$SESSIONS_FILE"
   # Each drive gets its own tmux server (socket named after the session). A new session on
   # an already-running server gets that server's environment, not ours, so a shared server

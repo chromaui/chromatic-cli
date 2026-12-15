@@ -325,22 +325,25 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
     'argv_glued_secret',
     'argv_object_secret',
   ];
-  const drive = helperRun([
-    'run',
-    'node-drive',
-    '--cli',
-    bundle,
-    '--node',
-    '--cwd',
-    root,
-    '--',
-    'flags={"vitest":true,"projectToken":["chpt_flag_secret","chpt_array_secret"]}',
-    'options={"projectToken":"chpt_options_secret","userToken":"user_secret","env":{"CHROMATIC_PROJECT_TOKEN":"chpt_options_env_secret"}}',
-    'argv=["-t", "argv_space_secret", "--project-token=argv_eq_secret", "-targv_glued_secret", {"userToken": "argv_object_secret"}]',
-  ]);
+  const drive = helperRun(
+    [
+      'run',
+      'node-drive',
+      '--cli',
+      bundle,
+      '--node',
+      '--cwd',
+      root,
+      '--',
+      'flags={"vitest":true,"projectToken":["chpt_flag_secret","chpt_array_secret"]}',
+      'options={"projectToken":"chpt_options_secret","userToken":"user_secret","env":{"CHROMATIC_PROJECT_TOKEN":"chpt_options_env_secret"}}',
+      'argv=["-t", "argv_space_secret", "--project-token=argv_eq_secret", "-targv_glued_secret", {"userToken": "argv_object_secret"}]',
+    ],
+    { VERIFY_ROOT: join(root, 'verify runs') }
+  );
   expect(drive.status, drive.stderr).toBe(0);
   expect(drive.stdout).toContain('run() returned code 255, 1 experimental_onTaskError calls');
-  const evidence = join(root, 'runs/test/evidence/node-drive');
+  const evidence = join(root, 'verify runs/test/evidence/node-drive');
   // run() resolving is a clean exit of the caller's process, whatever code it resolved with.
   expect(readFileSync(join(evidence, 'exit_code'), 'utf8')).toBe('0\n');
   const record = JSON.parse(readFileSync(join(evidence, 'node-api.json'), 'utf8'));
@@ -369,10 +372,16 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
   ]);
   const command = readFileSync(join(evidence, 'command.txt'), 'utf8');
   for (const secret of secrets) expect(command + drive.stdout).not.toContain(secret);
-  // The recorded command is the driver's, so replaying it calls run() instead of only loading node.cjs.
-  expect(command).toMatch(
-    /: node \S+\/scripts\/node-api\.cjs \S+\/node\.cjs \S+\/node-drive\/node-api\.json flags=/
-  );
+  // Replaying the recorded command, in a run dir whose path has a space, calls run() again.
+  rmSync(join(evidence, 'node-api.json'));
+  const replay = spawnSync('bash', ['-c', command.match(/^command[^:]*: (.*)$/m)![1]], {
+    cwd: root,
+  });
+  expect(replay.status, String(replay.stderr)).toBe(0);
+  expect(JSON.parse(readFileSync(join(evidence, 'node-api.json'), 'utf8'))).toMatchObject({
+    returned: true,
+    code: 255,
+  });
   // command.txt quotes each argument as bash's printf %q does.
   expect(command).toContain(
     String.raw`argv=\[\"-t\"\,\"REDACTED\"\,\"--project-token=REDACTED\"\,\"-tREDACTED\"\,\{\"userToken\":\"REDACTED\"\}\]`
