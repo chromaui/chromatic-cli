@@ -590,15 +590,44 @@ export async function checkoutFile(
   });
 }
 
+/** Where HEAD pointed before a checkout: a branch, or a commit when HEAD was detached. */
+export type RestorePoint = { branch: string } | { commit: string };
+
 /**
- * Check out the previous branch in the Git repository.
+ * Record where HEAD points, so `restoreCheckout` can return to it later. This doesn't read the
+ * reflog, as `git checkout -` does, because the reflog can be disabled or empty.
  *
  * @param deps Function dependencies.
  *
+ * @returns The current branch, or the current commit when HEAD is detached.
+ */
+export async function getRestorePoint(deps: GitDeps): Promise<RestorePoint> {
+  try {
+    // Not `--short`: when a tag has the branch's name, it prints `heads/<branch>`, and checking
+    // that out detaches HEAD instead of returning to the branch.
+    const reference = await execGitCommand(deps, ['git', 'symbolic-ref', '-q', 'HEAD']);
+    return { branch: reference.replace(/^refs\/heads\//, '') };
+  } catch (error) {
+    // With -q, git exits 1 without a message only when HEAD is detached.
+    if (error.exitCode !== 1) throw error;
+  }
+  return { commit: await execGitCommand(deps, ['git', 'rev-parse', 'HEAD']) };
+}
+
+/**
+ * Check out the branch or commit that `getRestorePoint` recorded.
+ *
+ * @param deps Function dependencies.
+ * @param point Where HEAD pointed, from `getRestorePoint`.
+ *
  * @returns The result of the `git checkout` command in the terminal.
  */
-export async function checkoutPrevious(deps: GitDeps) {
-  return execGitCommand(deps, ['git', 'checkout', '-']);
+export async function restoreCheckout(deps: GitDeps, point: RestorePoint) {
+  // With `--`, git can't fall back to checking out a file named like the branch, which would exit 0
+  // and leave HEAD on the merge base when the branch was deleted during the build.
+  return 'branch' in point
+    ? execGitCommand(deps, ['git', 'checkout', point.branch, '--'])
+    : execGitCommand(deps, ['git', 'checkout', '--detach', point.commit]);
 }
 
 /**
