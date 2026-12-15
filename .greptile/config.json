@@ -3,7 +3,7 @@
   "commentTypes": ["logic", "syntax"],
   "autoReview": ["open", "push"],
   "excludeAuthors": ["dependabot[bot]", "renovate[bot]"],
-  "ignorePatterns": "CHANGELOG.md\nyarn.lock\n.yarn/**\nnode-src/__mocks__/**/*.mock.*\nnode-src/__mocks__/**/storybook-static/**\nbin-src/__mocks__/previewStatsJson/**\ne2e/fixtures/**/package-lock.json\ne2e/fixtures/**/pnpm-lock.yaml\ne2e/fixtures/**/bun.lock\neslint-suppressions.json\n*.webp",
+  "ignorePatterns": "CHANGELOG.md\nyarn.lock\n.yarn/**\ne2e/fixtures/**/package-lock.json\ne2e/fixtures/**/pnpm-lock.yaml\ne2e/fixtures/**/bun.lock\neslint-suppressions.json\n*.webp",
   "context": {
     "repos": ["chromaui/chromatic", "chromaui/addon-visual-tests", "chromaui/chromatic-docs"]
   },
