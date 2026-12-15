@@ -38,7 +38,7 @@ If you are unsure whether something is identifying, leave it out. If a ticket ti
 
 ## Label every pull request
 
-Every PR needs exactly one bump label (`major`, `minor`, `patch`) and one release label (`release`, `skip-release`). Load the `open-pull-requests` skill (`.agents/skills/open-pull-requests/`) when you open a PR, change its labels, or edit its body; it explains which labels to pick and when and how to write release notes.
+Every PR needs exactly one bump label (`major`, `minor`, `patch`) and one release label (`release`, `skip-release`). CodeRabbit reviews PRs automatically only when they're labeled `coderabbit`, and the required `Capture review` check decides whether its approval is enough to merge. Load the `open-pull-requests` skill (`.agents/skills/open-pull-requests/`) when you open a PR, change its labels, or edit its body; it explains which labels to pick, what merging needs, and when and how to write release notes.
 
 ## Verify changes in the real CLI
 

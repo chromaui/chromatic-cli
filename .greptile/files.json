@@ -16,7 +16,7 @@
     },
     {
       "path": ".agents/skills/open-pull-requests/SKILL.md",
-      "description": "How a PR's bump label (major, minor, patch) and release label (release, skip-release) are chosen, and how its customer-facing `## Release Notes` section is written."
+      "description": "How a PR's bump label (major, minor, patch) and release label (release, skip-release) are chosen, when CodeRabbit reviews it (the `coderabbit` label) and when its approval is enough to merge, and how its customer-facing `## Release Notes` section is written."
     },
     {
       "path": ".agents/skills/verify-chromatic-cli/features/README.md",
