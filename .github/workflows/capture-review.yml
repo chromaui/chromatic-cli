@@ -27,6 +27,8 @@ jobs:
     name: Capture review
     runs-on: ubuntu-latest
     permissions:
+      # Reads who pushed to the pull request's branch.
+      contents: read
       pull-requests: read
     steps:
       # A pull request joins the merge queue only after this check passed on it.
@@ -43,6 +45,8 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           AUTHOR_ID: ${{ github.event.pull_request.user.id }}
           # The @chromaui/capture team by user ID, which stays the same when a login changes:
@@ -59,9 +63,19 @@ jobs:
             exit 1
           fi
 
-          if is_capture "$AUTHOR_ID"; then
-            echo "A Capture member opened this pull request, so CodeRabbit's approval is enough."
-            exit 0
+          # Capture's own pull requests pass when everyone who pushed to the branch is on Capture.
+          if is_capture "$AUTHOR_ID" && [[ "$HEAD_REPO" == "$REPO" ]]; then
+            pushers="$(gh api -X GET --paginate "repos/$REPO/activity" -f ref="refs/heads/$HEAD_REF" -f per_page=100 \
+              | jq -rs 'add // [] | map(.actor.id) | unique | .[]')"
+            outside=""
+            for id in $pushers; do
+              is_capture "$id" || outside="$outside $id"
+            done
+            if [[ -n "$pushers" && -z "$outside" ]]; then
+              echo "A Capture member opened this pull request and made every push, so CodeRabbit's approval is enough."
+              exit 0
+            fi
+            echo "Someone outside Capture pushed to this branch, or its pushes couldn't be listed, so it needs a Capture approval."
           fi
 
           # Each reviewer's latest decision counts, so a later request for changes or a dismissal
