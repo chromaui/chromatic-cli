@@ -44,6 +44,9 @@
     "@storybook/react-native",
     // A test fixture that imports a package that must not exist.
     "chromatic-fixture-missing-package",
+    // An optional peer that only the react-playwright e2e fixture's tests import. Knip's Vitest
+    // plugin still takes them as entry files, and `ignore` hides issues there but not their imports.
+    "@chromatic-com/playwright",
   ],
   "ignoreBinaries": [
     // A deliberately invalid command in a test, not a binary we run.

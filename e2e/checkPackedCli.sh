@@ -10,6 +10,8 @@
 #   4. Another such commit, built with TurboSnap 1.0, does the same and traces it to Button only.
 #   5. `trace` and `turbosnap-manifest` read the last build's stats offline.
 #
+# TurboSnap can't trace Playwright archives, so react-playwright stops after the first build.
+#
 # The builds publish to the project CHROMATIC_PROJECT_TOKEN names. CI uses the smoke-test project.
 #
 # Usage: e2e/checkPackedCli.sh <fixture> <path to chromatic.tgz> [work directory]
@@ -66,7 +68,7 @@ case "$fixture" in
     # --silent keeps Yarn 1's banner out of turbosnap-manifest's JSON on stdout
     cli=(corepack yarn --silent chromatic)
     ;;
-  react-vite | react-webpack5 | react-rsbuild | react-vitest)
+  react-vite | react-webpack5 | react-rsbuild | react-vitest | react-playwright)
     install=(npm install --save-dev "$tgz")
     cli=(npx --no-install chromatic)
     ;;
@@ -80,8 +82,12 @@ if [[ -d $project/packages/ui ]]; then
 else
   storybook=. change=src/Button.tsx
 fi
+only_changed=(--only-changed)
 if [[ $fixture == react-vitest ]]; then
   build_args=(--vitest) manifest=(turbosnap-manifest --vitest)
+elif [[ $fixture == react-playwright ]]; then
+  # --only-changed exits 254 here, since TurboSnap 1.0 finds no test files a change reaches.
+  build_args=(--playwright) only_changed=()
 else
   build_args=(--build-script-name build-storybook) manifest=(turbosnap-manifest)
 fi
@@ -93,7 +99,7 @@ git -C "$project" switch --quiet --create \
   "e2e-$fixture-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-$(date +%s)}"
 
 cd "$project/$storybook"
-if [[ $fixture == react-vitest ]]; then
+if [[ $fixture == react-vitest || $fixture == react-playwright ]]; then
   echo "▶ Install Playwright's Chromium"
   # Playwright's Docker image (/ms-playwright) already has the browser's system packages.
   if [[ -n ${GITHUB_ACTIONS:-} && ! -d /ms-playwright ]]; then
@@ -110,6 +116,9 @@ write_archives() {
   if [[ $fixture == react-vitest ]]; then
     rm -rf .vitest
     npm test -- --no-file-parallelism --no-cache
+  elif [[ $fixture == react-playwright ]]; then
+    rm -rf test-results
+    npm test
   fi
 }
 
@@ -132,7 +141,7 @@ expect_diagnostics() {
 
 build() {
   local label=$1
-  run_cli "$label" 0 "${build_args[@]}" --only-changed --exit-zero-on-changes \
+  run_cli "$label" 0 "${build_args[@]}" "${only_changed[@]}" --exit-zero-on-changes \
     --output-dir "$out/$label-storybook" --diagnostics-file "$out/$label.json"
 }
 
@@ -148,6 +157,10 @@ expect_output invalid-token "Invalid --project-token 'not-a-real-token'"
 write_archives
 build baseline
 expect_diagnostics baseline '.build.actualCaptureCount == 2'
+if [[ $fixture == react-playwright ]]; then
+  echo "✅ $fixture: every check passed"
+  exit 0
+fi
 
 # The baseline uploaded hashes, so TurboSnap 2.0 can compare against it.
 change_button 'Change Button for TurboSnap 2.0'
