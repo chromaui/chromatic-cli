@@ -441,6 +441,16 @@ it('rejects a CI shape it does not know, before building anything', () => {
   expect(existsSync(join(root, 'runs/test/work'))).toBe(false);
 });
 
+it("builds fixture --ci whatever the developer's signing settings", () => {
+  const config = join(root, 'signing.gitconfig');
+  writeFileSync(config, '[tag]\n\tgpgSign = true\n[push]\n\tgpgSign = true\n');
+  const result = helperRun(['fixture', '--ci', 'gha-pr'], {
+    GIT_CONFIG_GLOBAL: config,
+    GIT_EDITOR: 'false',
+  });
+  expect(result.status, result.stderr).toBe(0);
+});
+
 it('builds the same commits for every fixture --ci', () => {
   const first = ciFixture('gha-pr')('rev-parse', 'HEAD').stdout;
   // A commit git dates itself gets a new SHA only once the clock passes the next second.

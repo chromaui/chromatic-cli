@@ -162,9 +162,10 @@ cmd_fixture() {
 # GitLab's runner refspecs (docs.gitlab.com/ci/jobs/job_execution), CircleCI's checkout step (method blobless, the
 # default since 2025-11-04; its script is no longer printed, so this follows its last published form), and Bitbucket's
 # default clone (depth 50, one branch; Chromatic's docs add `git fetch origin main:main`).
+# The developer's own signing settings would make the tag ask for a message and the push need a signing server.
 ci_git() {
-  git -c user.name=verify -c user.email=verify@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null \
-    -c init.defaultBranch=main -c advice.detachedHead=false "$@"
+  git -c user.name=verify -c user.email=verify@example.invalid -c commit.gpgsign=false -c tag.gpgSign=false \
+    -c push.gpgSign=false -c core.hooksPath=/dev/null -c init.defaultBranch=main -c advice.detachedHead=false "$@"
 }
 
 # ci_commit <dir> <message>: one file per commit, so the test merge never conflicts. Fixed dates give every build of
