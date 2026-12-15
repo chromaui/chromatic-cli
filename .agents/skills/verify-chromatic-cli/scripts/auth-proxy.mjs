@@ -21,16 +21,16 @@ const server = createServer((request, response) => {
 });
 
 server.on('connect', (request, client, head) => {
-  const ok = request.headers['proxy-authorization'] === expected;
-  const { hostname, port: targetPort } = new URL(`http://${request.url}`);
-  const reset = ok && resetPending && hostname === resetHost;
-  console.log(`CONNECT ${request.url} auth=${ok ? 'ok' : 'rejected'}${reset ? ' reset' : ''}`);
-  if (!ok) {
+  if (request.headers['proxy-authorization'] !== expected) {
+    console.log(`CONNECT ${request.url} auth=rejected`);
     client.end(
       'HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="verify"\r\n\r\n'
     );
     return;
   }
+  const { hostname, port: targetPort } = new URL(`http://${request.url}`);
+  const reset = resetPending && hostname === resetHost;
+  console.log(`CONNECT ${request.url} auth=ok${reset ? ' reset' : ''}`);
   if (reset) {
     resetPending = false;
     client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
