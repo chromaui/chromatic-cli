@@ -1,0 +1,62 @@
+name: Capture review
+
+# A pull request from someone outside the Capture team needs an approval of its latest commit from
+# someone on it. Capture's own pull requests pass, so CodeRabbit's approval (see .coderabbit.yaml)
+# is enough for them. This blocks merging only once main's branch rules require this check.
+on:
+  # Runs this file as it is on main, without checking out the pull request's code.
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+  # Runs again when someone approves, requests changes, or a review is dismissed.
+  pull_request_review:
+    types: [submitted, dismissed]
+  merge_group:
+    types: [checks_requested]
+
+permissions: {}
+
+jobs:
+  capture-review:
+    name: Capture review
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      # A pull request joins the merge queue only after this check passed on it.
+      - if: github.event_name == 'merge_group'
+        run: echo "Checked on the pull request before it joined the queue."
+
+      - if: github.event_name != 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # The @chromaui/capture team. The workflow's token can't read org teams, so keep this in
+          # step with the team by hand.
+          CAPTURE: codykaup jmhobbs justin-thurman thafryer
+        run: |
+          if [[ " $CAPTURE " == *" $AUTHOR "* ]]; then
+            echo "$AUTHOR is on Capture, so CodeRabbit's approval is enough."
+            exit 0
+          fi
+
+          # Each reviewer's latest decision counts, so a later request for changes or a dismissal
+          # cancels an approval. An approval of an earlier commit doesn't cover later pushes.
+          approvers="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/reviews" | jq -rs --arg sha "$HEAD_SHA" '
+            add // []
+            | map(select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED"))
+            | group_by(.user.login)
+            | map(last | select(.state == "APPROVED" and .commit_id == $sha) | .user.login)
+            | .[]')"
+
+          for login in $approvers; do
+            if [[ " $CAPTURE " == *" $login "* ]]; then
+              echo "$login, on Capture, approved $HEAD_SHA."
+              exit 0
+            fi
+          done
+
+          echo "::error::$AUTHOR isn't on Capture, so one of $CAPTURE must approve $HEAD_SHA."
+          exit 1
