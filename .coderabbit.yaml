@@ -9,9 +9,11 @@ chat:
   allow_non_org_members: false
 
 reviews:
-  # CodeRabbit reviews only pull requests labeled `coderabbit`, and keeps reviewing new pushes while
-  # the label stays. Adding a label needs triage or write access, so internal authors opt their own
-  # pull requests in, and a maintainer opts in an outside contributor's pull request after reading it.
+  # CodeRabbit reviews automatically only pull requests labeled `coderabbit`, including new pushes
+  # while the label stays (it pauses after five reviewed pushes, as by default). Org members can
+  # still ask for a review with `@coderabbitai review`. Adding a label needs triage or write access,
+  # so internal authors opt their own pull requests in, and a maintainer opts in an outside
+  # contributor's pull request after reading it.
   # Fork pull requests read this file from the base branch, so they can't change this gate.
   auto_review:
     enabled: false
