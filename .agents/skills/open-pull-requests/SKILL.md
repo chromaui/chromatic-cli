@@ -1,6 +1,6 @@
 ---
 name: open-pull-requests
-description: Picks the version bump and release labels for a chromatic-cli pull request and writes its `## Release Notes` section, the customer-facing note auto copies into the GitHub release and CHANGELOG.md. Use when opening a PR, changing a PR's labels, editing a PR body, or writing release notes. Not for the rest of the PR description, or for verifying the change (verify-chromatic-cli).
+description: Picks the version bump and release labels for a chromatic-cli pull request, adds the `coderabbit` label that turns on CodeRabbit's review and approval, and writes its `## Release Notes` section, the customer-facing note auto copies into the GitHub release and CHANGELOG.md. Use when opening a PR, changing a PR's labels, asking why CodeRabbit didn't review or approve a PR or why `Capture review` fails, editing a PR body, or writing release notes. Not for the rest of the PR description, or for verifying the change (verify-chromatic-cli).
 ---
 
 # Open pull requests
@@ -20,6 +20,17 @@ This repo releases with [auto](https://intuit.github.io/auto/) (the `auto` key i
 2. **Release, one of `release`, `skip-release`.** Default to `skip-release`; changes without a release ship with the next one.
    - `release`: a change in `bin-src/`, `node-src/`, `action-src/`, or `action.yml` that users need published on its own, such as a bug fix or new flag they are waiting on, or a field the index depends on.
    - `skip-release`: everything else, including docs, tests, CI, tooling, agent files (`.agents/`, `AGENTS.md`), output wording, debug logging, and fixes another PR's release will ship.
+
+## CodeRabbit review
+
+CodeRabbit reviews a PR into `main` automatically only while it has the `coderabbit` label (`.coderabbit.yaml`). It reviews again on each new push while the label stays, pausing after five reviewed pushes until an org member comments `@coderabbitai resume`, and skips drafts until they're marked ready. Add `--label coderabbit` when you open a PR from a branch in this repo, without asking, unless the user says not to. Adding a label needs triage or write access, so an outside contributor can't add it; a maintainer adds it after reading their PR. Org members can also ask for a single review, on a draft too, by commenting `@coderabbitai review`.
+
+CodeRabbit approves once it has reviewed the latest commit, its threads are resolved, no pre-merge check fails, and it rates the merge risk moderate or lower. The required `Capture review` check (`.github/workflows/capture-review.yml`) decides whether that approval is enough to merge:
+
+- **A PR into `main` that a Capture member opened from a branch in this repo, where everyone who created or pushed to its branch is on Capture:** CodeRabbit's approval is enough. GitHub's "Update branch" button counts as a push by someone outside Capture. When the check can't read the branch's activity, it asks for a Capture approval instead; rerun the failed job, or request Capture's review.
+- **Any other PR into `main`**, including forks, Dependabot, and Capture PRs whose branch someone else created or pushed to: the check fails until a member of `@chromaui/capture` approves the latest commit. Request a review from that team.
+- **A PR whose base isn't `main`**, such as a stacked PR: the check fails whatever the approvals. Once the base is `main`, edit the PR or push to run it again.
+- **A PR that changes `.github/` or `.coderabbit.yaml`:** CodeRabbit never approves it, and CODEOWNERS requires another Capture member's approval.
 
 ## Release Notes
 
