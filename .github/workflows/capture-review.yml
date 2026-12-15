@@ -2,10 +2,10 @@ name: Capture review
 
 # A pull request from someone outside the Capture team needs an approval of its latest commit from
 # someone on it. Capture's own pull requests pass, so CodeRabbit's approval (see .coderabbit.yaml)
-# is enough for them. This blocks merging only once main's branch rules require this check.
-# Nothing requests Capture's review automatically; a failing check says to request it. A pull
-# request can change what this check reports by editing a workflow, so .github/CODEOWNERS requires
-# a Capture approval for every change under .github/.
+# or Greptile's (autoApprove in .greptile/config.json) is enough for them. This blocks merging only
+# once main's branch rules require this check. Nothing requests Capture's review automatically; a
+# failing check says to request it. A pull request can change what this check reports by editing a
+# workflow, so .github/CODEOWNERS requires a Capture approval for every change under .github/.
 on:
   # Runs the pull request's copy of this file, from its test merge commit, with a read-only token
   # on forks.
@@ -75,7 +75,7 @@ jobs:
               is_capture "$id" || outside="$outside $id"
             done
             if [[ -n "$pushers" && -z "$outside" ]]; then
-              echo "A Capture member opened this pull request and made every push, so CodeRabbit's approval is enough."
+              echo "A Capture member opened this pull request and made every push, so CodeRabbit's or Greptile's approval is enough."
               exit 0
             fi
             echo "Someone outside Capture pushed to this branch, or its pushes couldn't be listed, so it needs a Capture approval."
