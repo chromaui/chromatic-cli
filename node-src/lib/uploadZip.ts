@@ -1,9 +1,11 @@
 import retry from 'async-retry';
 import { filesize } from 'filesize';
 import { FormData } from 'formdata-node';
+import { Response } from 'node-fetch';
 
 import { Context, TargetInfo } from '../types';
 import { FileReaderBlob } from './fileReaderBlob';
+import { uploadTimeout } from './uploadTimeout';
 
 /**
  * Upload a zip to Chromatic instead of individual files.
@@ -42,12 +44,23 @@ export async function uploadZip(
       }
       formData.append('file', blob);
 
-      const result = await ctx.http.fetch(
-        formAction,
-        // @ts-expect-error -  TS is not correctly resolving FormData in the types, but it is supported.
-        { body: formData, method: 'POST', signal },
-        { retries: 0 } // already retrying the whole operation
-      );
+      const timeout = uploadTimeout(ctx.env, contentLength);
+      let result: Response;
+      try {
+        result = await ctx.http.fetch(
+          formAction,
+          {
+            // @ts-expect-error -  TS is not correctly resolving FormData in the types, but it is supported.
+            body: formData,
+            method: 'POST',
+            signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+          },
+          { retries: 0 } // already retrying the whole operation
+        );
+      } catch (err) {
+        // node-fetch rejects any abort with the same AbortError, so name a timeout instead.
+        throw timeout.aborted ? timeout.reason : err;
+      }
 
       if (!result.ok) {
         ctx.log.debug(`Uploading ${localPath} failed: %O`, result);

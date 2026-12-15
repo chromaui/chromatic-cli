@@ -5,6 +5,7 @@ import pLimit from 'p-limit';
 
 import { Context, FileDesc, TargetInfo } from '../types';
 import { FileReaderBlob } from './fileReaderBlob';
+import { uploadTimeout } from './uploadTimeout';
 
 /**
  * Upload Storybook build files to Chromatic.
@@ -49,17 +50,23 @@ export async function uploadFiles(
             }
             formData.append('file', blob);
 
+            const timeout = uploadTimeout(ctx.env, contentLength);
             try {
               await ctx.http.fetch(
                 formAction,
-                // @ts-expect-error -  TS is not correctly resolving FormData in the types, but it is supported.
-                { body: formData, method: 'POST', signal },
+                {
+                  // @ts-expect-error -  TS is not correctly resolving FormData in the types, but it is supported.
+                  body: formData,
+                  method: 'POST',
+                  signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+                },
                 { retries: 0 } // already retrying the whole operation
               );
               ctx.log.debug(`Uploaded ${filePath} (${filesize(contentLength)})`);
             } catch (err) {
               // Callers find the failed file by the message, so the original error goes in `cause`.
-              throw new Error(localPath, { cause: err });
+              // node-fetch rejects any abort with the same AbortError, so name a timeout instead.
+              throw new Error(localPath, { cause: timeout.aborted ? timeout.reason : err });
             }
           },
           {

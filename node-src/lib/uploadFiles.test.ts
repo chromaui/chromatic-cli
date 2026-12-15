@@ -1,7 +1,64 @@
+import { statSync } from 'node:fs';
+import { createServer, IncomingMessage, ServerResponse } from 'node:http';
+import { AddressInfo } from 'node:net';
+
 import { describe, expect, it, vi } from 'vitest';
 
+import HTTPClient from '../io/httpClient';
 import TestLogger from './testLogger';
 import { uploadFiles } from './uploadFiles';
+
+const target = {
+  contentLength: statSync('package.json').size,
+  contentType: 'text/plain',
+  fileKey: 'chromatic.log',
+  filePath: 'chromatic.log',
+  formAction: 'https://s3',
+  formFields: {},
+  localPath: 'package.json',
+  targetPath: '.chromatic/chromatic.log',
+};
+
+/**
+ * Start a server that reads each upload and never answers the first `hangCount` of them, like a
+ * connection that dies partway through.
+ *
+ * @param hangCount How many uploads to leave unanswered.
+ *
+ * @returns The URL to upload to, the requests received, and a function to stop the server.
+ */
+async function startUploadServer(hangCount: number) {
+  const requests: IncomingMessage[] = [];
+  const server = createServer((request: IncomingMessage, response: ServerResponse) => {
+    requests.push(request);
+    request.resume();
+    if (requests.length > hangCount) request.on('end', () => response.writeHead(204).end());
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    formAction: `http://127.0.0.1:${port}/`,
+    requests,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
+function uploadContext(
+  environment: { CHROMATIC_RETRIES: number; CHROMATIC_UPLOAD_TIMEOUT: number },
+  options: { experimental_abortSignal?: AbortSignal } = {}
+) {
+  const log = new TestLogger();
+  const fullEnvironment = { ...environment, CHROMATIC_DNS_SERVERS: [] } as any;
+  return {
+    log,
+    env: fullEnvironment,
+    http: new HTTPClient({ env: fullEnvironment, log }),
+    options,
+  } as any;
+}
 
 describe('uploadFiles', () => {
   it('rejects with the failed file as the message and the upload error as the cause', async () => {
@@ -9,23 +66,49 @@ describe('uploadFiles', () => {
     const ctx = {
       log: new TestLogger(),
       http: { fetch: vi.fn().mockRejectedValue(uploadError) },
-      env: { CHROMATIC_RETRIES: 0 },
+      env: { CHROMATIC_RETRIES: 0, CHROMATIC_UPLOAD_TIMEOUT: 60_000 },
       options: {},
     } as any;
-    const target = {
-      contentLength: 1,
-      contentType: 'text/plain',
-      fileKey: 'chromatic.log',
-      filePath: 'chromatic.log',
-      formAction: 'https://s3',
-      formFields: {},
-      localPath: 'package.json',
-      targetPath: '.chromatic/chromatic.log',
-    };
 
     await expect(uploadFiles(ctx, [target])).rejects.toMatchObject({
       message: 'package.json',
       cause: uploadError,
     });
+  });
+
+  it('times out an attempt the server never answers and retries it', async () => {
+    const server = await startUploadServer(1);
+    const ctx = uploadContext({ CHROMATIC_RETRIES: 1, CHROMATIC_UPLOAD_TIMEOUT: 200 });
+
+    await uploadFiles(ctx, [{ ...target, formAction: server.formAction }]).finally(server.close);
+
+    expect(server.requests).toHaveLength(2);
+  });
+
+  it('rejects with a TimeoutError cause once every attempt times out', async () => {
+    const server = await startUploadServer(Infinity);
+    const ctx = uploadContext({ CHROMATIC_RETRIES: 0, CHROMATIC_UPLOAD_TIMEOUT: 200 });
+
+    const upload = uploadFiles(ctx, [{ ...target, formAction: server.formAction }]);
+
+    await expect(upload.finally(server.close)).rejects.toMatchObject({
+      message: 'package.json',
+      cause: { name: 'TimeoutError' },
+    });
+  });
+
+  it('stops without retrying when the user aborts', async () => {
+    const server = await startUploadServer(Infinity);
+    const controller = new AbortController();
+    const ctx = uploadContext(
+      { CHROMATIC_RETRIES: 2, CHROMATIC_UPLOAD_TIMEOUT: 60_000 },
+      { experimental_abortSignal: controller.signal }
+    );
+    setTimeout(() => controller.abort(new Error('Cancelled')), 100);
+
+    const upload = uploadFiles(ctx, [{ ...target, formAction: server.formAction }]);
+
+    await expect(upload.finally(server.close)).rejects.toThrow('Cancelled');
+    expect(server.requests).toHaveLength(1);
   });
 });

@@ -14,6 +14,7 @@ export interface Environment {
   CHROMATIC_TURBOSNAP_DISABLE_V1: boolean;
   CHROMATIC_TURBOSNAP_PACKAGE_CONCURRENCY: number;
   CHROMATIC_UPGRADE_TIMEOUT: number;
+  CHROMATIC_UPLOAD_TIMEOUT: number;
   ENVIRONMENT_WHITELIST: RegExp[];
   HTTP_PROXY?: string;
   HTTPS_PROXY?: string;
@@ -38,6 +39,8 @@ const {
   CHROMATIC_TURBOSNAP_DISABLE_V1,
   CHROMATIC_TURBOSNAP_PACKAGE_CONCURRENCY = String(1),
   CHROMATIC_UPGRADE_TIMEOUT = String(60 * 60 * 1000),
+  // Each upload attempt gets this long, plus a minute per megabyte (see `uploadTimeout`).
+  CHROMATIC_UPLOAD_TIMEOUT = String(60 * 1000),
   HTTP_PROXY = process.env.http_proxy,
   HTTPS_PROXY = process.env.https_proxy,
   STORYBOOK_BUILD_TIMEOUT = String(10 * 60 * 1000),
@@ -77,6 +80,7 @@ export default function getEnvironment(): Environment {
       10
     ),
     CHROMATIC_UPGRADE_TIMEOUT: Number.parseInt(CHROMATIC_UPGRADE_TIMEOUT, 10),
+    CHROMATIC_UPLOAD_TIMEOUT: Number.parseInt(CHROMATIC_UPLOAD_TIMEOUT, 10),
     ENVIRONMENT_WHITELIST,
     HTTP_PROXY,
     HTTPS_PROXY,
