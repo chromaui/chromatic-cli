@@ -19,6 +19,9 @@ reviews:
     enabled: false
     labels:
       - 'coderabbit'
+    # The org settings turn this off. Without it, a push after the first review goes unreviewed,
+    # and CodeRabbit never approves a commit it hasn't reviewed.
+    auto_incremental_review: true
 
   auto_approvals:
     # Request changes on blocking findings, and approve once CodeRabbit has reviewed the latest
