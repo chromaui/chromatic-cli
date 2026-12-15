@@ -369,6 +369,10 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
   ]);
   const command = readFileSync(join(evidence, 'command.txt'), 'utf8');
   for (const secret of secrets) expect(command + drive.stdout).not.toContain(secret);
+  // The recorded command is the driver's, so replaying it calls run() instead of only loading node.cjs.
+  expect(command).toMatch(
+    /: node \S+\/scripts\/node-api\.cjs \S+\/node\.cjs \S+\/node-drive\/node-api\.json flags=/
+  );
   // command.txt quotes each argument as bash's printf %q does.
   expect(command).toContain(
     String.raw`argv=\[\"-t\"\,\"REDACTED\"\,\"--project-token=REDACTED\"\,\"-tREDACTED\"\,\{\"userToken\":\"REDACTED\"\}\]`
