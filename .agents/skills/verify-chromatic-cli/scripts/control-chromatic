@@ -101,10 +101,18 @@ cmd_doctor() {
     got="$(DISABLE_ERROR_MONITORING=true node "$CLI" --version 2>/dev/null || true)"
     if [[ "$got" == "$want" ]]; then ok "dist/bin.cjs --version = $got"; else bad "dist/bin.cjs --version = '$got', package.json = '$want'"; fi
     local newer
-    newer="$(find "$REPO/bin-src" "$REPO/node-src" -type f -newer "$CLI" -not -name '*.test.ts' -not -name '*.stories.ts' 2>/dev/null | head -3)"
+    newer="$(find "$REPO/bin-src" "$REPO/node-src" -type f -newer "$CLI" -not -name '*.test.ts' -not -name '*.stories.ts' 2>/dev/null | head -3)" || true # head closing the pipe early fails find under pipefail
     if [[ -z "$newer" ]]; then ok "dist is newer than bin-src/ and node-src/"; else bad "dist is stale (newer sources: $(echo $newer | tr '\n' ' ')) — run: control-chromatic rebuild"; fi
   else
     bad "$CLI missing — run: control-chromatic setup"
+  fi
+  # run --action drives the Action bundle, which yarn build writes from action-src/ and node-src/.
+  local action_bundle="$REPO/action/register.cjs"
+  if [[ -f "$action_bundle" ]]; then
+    newer="$(find "$REPO/node-src" "$REPO/action-src" -type f -newer "$action_bundle" -not -name '*.test.ts' -not -name '*.stories.ts' 2>/dev/null | head -3)" || true
+    if [[ -z "$newer" ]]; then ok "action/register.cjs is newer than node-src/ and action-src/"; else bad "action/register.cjs is stale (newer sources: $(echo $newer | tr '\n' ' ')) — run: control-chromatic rebuild"; fi
+  else
+    bad "$action_bundle missing — run: control-chromatic rebuild"
   fi
 
   if [[ -s "$SB_STATS" ]]; then ok "run stats file $SB_STATS"; else bad "no stats for RUN_ID=$RUN_ID at $SB_STATS — run: control-chromatic setup (or rebuild --storybook)"; fi
@@ -366,7 +374,8 @@ cmd_run() {
   [[ "${1:-}" == "--" ]] && shift
   if (( action )); then CLI="$(cli_path "$(dirname "$CLI")/../action/register.cjs")"; fi
   local out="$EVIDENCE/$label"; mkdir -p "$out"
-  rm -f "$out/sentry.jsonl" "$out/sentry-sink.log" # from an earlier drive with this label
+  # From an earlier drive with this label, so a drive refused below doesn't leave that drive's result behind.
+  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json}
   drive_env "$CLI"
   local mode=""; (( action )) && mode=" (action inputs)"
   record_command "$out" "$cwd" "$mode" "$@"
@@ -386,6 +395,7 @@ cmd_run() {
   echo "== $label: exit $code  (evidence: $out)"
   echo "-- stdout ($(wc -l < "$out/stdout.txt") lines, first 40):"; head -40 "$out/stdout.txt"
   echo "-- stderr ($(wc -l < "$out/stderr.txt") lines, first 20):"; head -20 "$out/stderr.txt"
+  if (( action )); then action_outputs "$out"; fi
   if [[ -n "$SINK_PORT" ]]; then report_sink "$out"; fi
 }
 
