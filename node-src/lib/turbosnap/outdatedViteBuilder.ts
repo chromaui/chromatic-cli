@@ -7,6 +7,7 @@ import {
   readInstalledPackage,
   readInstalledVersion,
 } from '../installedPackages/readInstalledVersion';
+import { VITE_STORIES_ENTRY_FILES } from './v2/storyDetection';
 
 const VITE_BUILDER = '@storybook/builder-vite';
 
@@ -14,10 +15,6 @@ const VITE_BUILDER = '@storybook/builder-vite';
 // Vite virtual modules and Rollup's CommonJS proxies. 10.6.8 rewrote the plugin to keep them, and
 // 11.0.0-alpha.9 was the first 11.0 prerelease with that rewrite.
 const DROPS_VIRTUAL_MODULES = '<10.6.8 || >=11.0.0-alpha.0 <11.0.0-alpha.9';
-
-// builder-vite names its virtual entries `virtual:@storybook/builder-vite/...` in the stats, with a
-// leading `/` from some versions, so stats holding one were written by builder-vite.
-const VITE_BUILDER_ENTRY = /^\/?virtual:\/?@storybook\/builder-vite\//;
 
 /**
  * Names an outdated `@storybook/builder-vite` on a TurboSnap 2.0 bail it can cause. The Index bails
@@ -60,7 +57,9 @@ function findOutdatedViteBuilder(
   ctx: Pick<Context, 'log' | 'storybook' | 'sourceDir'>,
   stats: Stats
 ): string | undefined {
-  const writtenByViteBuilder = stats.modules.some((module) => VITE_BUILDER_ENTRY.test(module.name));
+  const writtenByViteBuilder = stats.modules.some((module) =>
+    VITE_STORIES_ENTRY_FILES.has(module.name)
+  );
   if (!writtenByViteBuilder) return undefined;
 
   const version = readViteBuilderVersion(ctx);
