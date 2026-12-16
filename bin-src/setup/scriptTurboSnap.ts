@@ -1,5 +1,6 @@
 import { parseArgsStringToArgv } from 'string-argv';
 
+import { looseName } from '../../node-src/lib/parseCommand';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import { buildOptions } from './buildCommandChecks';
 import { chromaticArguments } from './chromaticScript';
@@ -34,8 +35,10 @@ function onlyChangedValue(script = '') {
   const end = words.findIndex((word) => /^(?:&&|\|\||;|\|)$/.test(word));
   const argv = end === -1 ? words : words.slice(0, end);
   for (const [index, argument] of argv.entries()) {
-    if (argument.startsWith('--only-changed=')) return argument.slice('--only-changed='.length);
-    if (argument !== '--only-changed') continue;
+    // A build reads the flag in any case, camelCase or with underscores, such as --onlyChanged.
+    const [flag, ...value] = argument.split('=');
+    if (looseName(flag) !== '--only-changed') continue;
+    if (value.length > 0) return value.join('=');
     // The flag may be the last word.
     const next = argv.at(index + 1);
     return next !== undefined && !next.startsWith('-') ? next : true;
