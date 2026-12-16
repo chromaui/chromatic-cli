@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+# equivalence — drive every scenario in equivalence-scenarios.txt with a CLI built at a base ref and with this checkout's
+# CLI, and compare their exit codes, stdout, stderr and what reaches the local Sentry sink.
+# Usage: equivalence [--base <ref>] [--offline] [--only <id>,<id>...]
+#   --base     the ref to compare against (default: git merge-base HEAD origin/main)
+#   --offline  leave out the online scenarios, which publish to CHROMATIC_PROJECT_TOKEN's project
+#   --only     drive only these scenarios
+# Needs `control-chromatic setup` for this RUN_ID, and builds eq-base and eq-branch with `build-ref --sentry`, so use a
+# fresh RUN_ID (or run cleanup) for each run. Exits 0 when every scenario matches, 1 when any differs, 2 on setup errors.
+set -euo pipefail
+
+die() { echo "equivalence: $*" >&2; exit 2; }
+
+SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+S="$SCRIPTS/control-chromatic"
+SCENARIOS="$SCRIPTS/equivalence-scenarios.txt"
+eval "$("$S" env)"
+
+base="" offline=0 only=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --base) base="${2:-}"; [[ -n "$base" ]] || die "--base needs a ref"; shift 2 ;;
+    --offline) offline=1; shift ;;
+    --only) [[ $# -ge 2 ]] || die "--only needs scenario IDs"; only=",$2,"; shift 2 ;;
+    *) sed -n '2,9p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
+  esac
+done
+if [[ -n "$only" ]]; then
+  known=",$(grep -Ev '^[[:space:]]*(#|$)' "$SCENARIOS" | awk '{print $1}' | paste -sd, -),"
+  IFS=, read -ra requested <<< "${only:1:${#only}-2}"
+  (( ${#requested[@]} > 0 )) || die "--only needs at least one scenario ID"
+  for id in "${requested[@]}"; do
+    [[ -n "$id" && "$known" == *",$id,"* ]] || die "--only names '$id', which isn't in $SCENARIOS"
+  done
+fi
+# A selection that drives nothing, such as a mistyped ID or online scenarios with --offline, would exit 0.
+selected="$(grep -Ev '^[[:space:]]*(#|$)' "$SCENARIOS" | while read -r id where _; do
+  [[ -z "$only" || "$only" == *",$id,"* ]] || continue
+  [[ "$where" == online ]] && (( offline )) && continue
+  echo "$id"
+done)"
+[[ -n "$selected" ]] || die "no scenario left to drive: --only names only online scenarios, and --offline leaves them out"
+if [[ -z "$base" ]]; then base="$(git -C "$REPO" merge-base HEAD origin/main)" || die "no merge base with origin/main; pass --base"; fi
+[[ -s "$SB_STATS" ]] || die "no Storybook stats for RUN_ID=$RUN_ID at $SB_STATS; run: control-chromatic setup"
+if (( ! offline )) && [[ -z "${CHROMATIC_PROJECT_TOKEN:-}" ]]; then
+  die "the online scenarios publish with CHROMATIC_PROJECT_TOKEN, which is unset; set it to a disposable project's token, or pass --offline"
+fi
+
+echo "==> building the base ($base) and this checkout with Sentry pointed at the local sink"
+BASE_CLI="$("$S" build-ref eq-base "$base" --sentry)" || die "could not build $base"
+BRANCH_CLI="$("$S" build-ref eq-branch WORKTREE --sentry)" || die "could not build this checkout"
+
+EQ="$WORK/eq"
+echo "==> preparing fixtures in $EQ"
+mkdir -p "$EQ/empty" "$EQ/fixture"
+# A package.json above the empty directory makes it part of that project, so no-package would test another failure.
+# Walk the physical path up to and including /, as Node's lookup does, so a symlinked VERIFY_ROOT can't hide one.
+dir="$(cd "$EQ/empty" && pwd -P)"
+while :; do
+  [[ ! -e "${dir%/}/package.json" ]] || die "${dir%/}/package.json makes $EQ/empty part of a JS project; set VERIFY_ROOT outside any JS project"
+  [[ "$dir" != / ]] || break
+  dir="$(dirname "$dir")"
+done
+printf '{ "name": "my-app", "private": true, "scripts": { "build-storybook": "exit 1" } }\n' > "$EQ/fixture/package.json"
+printf '{"projectToken": 1, "nope": true}\n' > "$EQ/fixture/bad.json"
+printf '{bad\n' > "$EQ/fixture/broken.json"
+git -C "$EQ/fixture" init -q
+"$S" commit "$EQ/fixture" "fixture" > /dev/null
+cp -R "$EQ/fixture" "$EQ/dirty"
+touch "$EQ/dirty/dirty.txt"
+
+# An index that answers every request with a body that isn't JSON, so a failure reaches Sentry without the network.
+# Connection failures and outages are marked as not our bug, so a closed port sends no event.
+node -e 'const s = require("http").createServer((q, r) => r.end("not json"));
+  s.listen(0, "127.0.0.1", () => console.log(s.address().port))' > "$EQ/garbled-index-port" &
+GARBLED_PID=$!
+trap 'kill "$GARBLED_PID" 2> /dev/null || true' EXIT
+for _ in $(seq 50); do [[ -s "$EQ/garbled-index-port" ]] && break; sleep 0.1; done
+[[ -s "$EQ/garbled-index-port" ]] || die "the garbled index didn't start"
+# shellcheck disable=SC2034 # used by scenario arguments
+GARBLED_INDEX="http://127.0.0.1:$(cat "$EQ/garbled-index-port")"
+
+ONLINE_BASE="" ONLINE_BRANCH="" STORYBOOK="$EQ/storybook-static"
+if (( ! offline )); then
+  ONLINE_BASE="$("$S" e2e-fixture react-vite eq-base | tail -1)" || die "could not prepare the base's react-vite copy"
+  ONLINE_BRANCH="$("$S" e2e-fixture react-vite eq-branch | tail -1)" || die "could not prepare this checkout's react-vite copy"
+  # In CI, such as the Action's run, a repository with one commit and earlier builds fails "Found only one commit".
+  for dir in "$ONLINE_BASE" "$ONLINE_BRANCH"; do
+    echo "# my-app" > "$dir/README.md"
+    "$S" commit "$dir" "Add a readme" > /dev/null
+  done
+  (cd "$ONLINE_BASE" && : | npx storybook build --stats-json -o "$STORYBOOK" > "$EQ/storybook-build.log" 2>&1) \
+    || { tail -20 "$EQ/storybook-build.log"; die "the react-vite Storybook build failed (log: $EQ/storybook-build.log)"; }
+fi
+
+# normalize <side> <id>: replace what differs between two identical runs on stdin: paths and commits that belong
+# to one side, numbers and URLs the index assigns per build, durations, and upload counts, which depend on the
+# files the project already stores.
+normalize() {
+  local dir="$ONLINE_BASE" cli="$BASE_CLI"
+  if [[ "$1" == branch ]]; then dir="$ONLINE_BRANCH" cli="$BRANCH_CLI"; fi
+  local sha="" branch=""
+  if [[ -n "$dir" ]]; then sha="$(git -C "$dir" rev-parse HEAD)" branch="$(git -C "$dir" rev-parse --abbrev-ref HEAD)"; fi
+  OUT_DIR="$EVIDENCE/eq-$2-$1" CLI_DIR="$(dirname "$(dirname "$cli")")" DIR="$dir" BRANCH="$branch" SHA="$sha" perl -pe '
+    s/\Q$ENV{OUT_DIR}\E/<out>/g;
+    s/\Q$ENV{CLI_DIR}\E/<cli>/g;
+    if ($ENV{DIR}) {
+      s/\Q$ENV{DIR}\E/<online fixture>/g;
+      s/\Q$ENV{BRANCH}\E/<branch>/g;
+      s/\Q$ENV{SHA}\E/<commit>/g;
+      my $short = substr($ENV{SHA}, 0, 7);
+      s/\b\Q$short\E[0-9a-f]*\b/<commit>/g;
+    }
+    s/([Bb]uild) \d+\b/$1 <N>/g;
+    s/number=\d+/number=<N>/g;
+    s/"number": ?\d+/"number": <N>/g;
+    s#https://[0-9a-f]{24}-[a-z0-9]{10}\.chromatic\.com/?#<storybook url>#g;
+    s/"id": ?"[0-9a-f]{24}"/"id": "<id>"/g;
+    s#\S*/chromatic--\d+-[A-Za-z0-9]+#<temporary build dir>#g;
+    s/\bin \d+(\.\d+)? ?(ms|milliseconds?|seconds?|minutes?)\b/in <duration>/g;
+    # Action output starts each line with the time of day.
+    s/^((?:\d\d:\d\d:\d\d\.\d{3} )?)(Publish complete).*/$1$2/;
+    s/^((?:\d\d:\d\d:\d\d\.\d{3})?\s*→ )(Uploaded \d+ files?\b.*|No new files to upload)$/$1<upload summary>/;
+    $_ = "" if /^(?:\d\d:\d\d:\d\d\.\d{3})?\s*→ \d+%/;
+    # Stack frames name content-hashed bundle chunks and minified positions, which any source change moves.
+    if (/^\s+at \S/) { $_ = $in_stack ? "" : "    at <stack frames>\n"; $in_stack = 1; } else { $in_stack = 0; }
+    s/(?:\\n\s+at [^"\\]+)+/\\n    at <stack frames>/g;
+    s/\b\d\d:\d\d:\d\d\.\d{3}\b/<time>/g;
+    s/"(generatedAt|timestamp)": ?"[^"]*"/"$1": "<time>"/g;
+    # JUnit reports: how long the build took, when it started, and its number as a property.
+    s/\b(time|timestamp)="[^"]*"/$1="<time>"/g;
+    s/(name="buildNumber" value=")\d+"/$1<N>"/g;
+    s/"sessionId": ?"[^"]*"/"sessionId": "<id>"/g;
+  '
+}
+
+# Every item Sentry gets from one drive, whole, minus what differs between two identical runs: ids, timestamps, the
+# host, durations, the machine contexts Sentry adds, and stack frames, which any source change moves. A field Sentry
+# adds later shows up as a difference rather than hiding one.
+SENTRY_JQ='
+  if .type == "event" then
+    {type, payload: (.payload | del(.event_id, .timestamp, .server_name)
+      | if .contexts then .contexts |= del(.app, .device, .os, .runtime, .culture, .cloud_resource, .trace) else . end
+      | if .exception.values then .exception.values |= map(del(.stacktrace)) else . end
+      | if .breadcrumbs then .breadcrumbs |= map(del(.timestamp)) else . end)}
+  elif .type == "session" then {type, payload: (.payload | del(.sid, .did, .started, .timestamp, .duration))}
+  else {type, payload: (.payload | if type == "object" then del(.timestamp) else . end)} end'
+
+# drive <id> <where> <side> <rest of the scenario line>
+drive() {
+  local id="$1" where="$2" side="$3" rest="$4" cli="$BASE_CLI" cwd
+  [[ "$side" == branch ]] && cli="$BRANCH_CLI"
+  case "$where" in
+    empty) cwd="$EQ/empty" ;;
+    fixture) cwd="$EQ/fixture" ;;
+    dirty) cwd="$EQ/dirty" ;;
+    repo) cwd="$REPO" ;;
+    online) cwd="$ONLINE_BASE"; [[ "$side" == branch ]] && cwd="$ONLINE_BRANCH" ;;
+    *) die "scenario $id: unknown place $where" ;;
+  esac
+  local label="eq-$id-$side"
+  # Variables the scenario's arguments may use.
+  # shellcheck disable=SC2034
+  local OUT="$EVIDENCE/$label"
+  eval "set -- $rest"
+  local envs=() opts=() compare_file=""
+  expect_event=0 # read by the loop below
+  [[ "$where" == online ]] || envs=(-u CHROMATIC_PROJECT_TOKEN)
+  while [[ $# -gt 0 && "$1" != "--" ]]; do
+    case "$1" in
+      --action | --sentry-default) opts+=("$1") ;;
+      --expect-event) expect_event=1 ;;
+      --compare-file) shift; compare_file="${1:-}"; [[ -n "$compare_file" ]] || die "scenario $id: --compare-file needs a path" ;;
+      [A-Z]*=*) envs+=("$1") ;;
+      *) die "scenario $id: '$1' before -- is not VAR=value, --action, --sentry-default, --expect-event or --compare-file" ;;
+    esac
+    shift
+  done
+  [[ "${1:-}" == "--" ]] || die "scenario $id has no --"
+  shift
+  mkdir -p "$OUT"
+  # Both sides write the same path, so the base's file must not stand in for a branch that writes none.
+  [[ -z "$compare_file" ]] || rm -f "$compare_file"
+  env ${envs[@]+"${envs[@]}"} "$S" run "$label" --cwd "$cwd" --cli "$cli" ${opts[@]+"${opts[@]}"} -- "$@" > "$OUT/drive.log" 2>&1 \
+    || { cat "$OUT/drive.log" >&2; die "drive $label failed (log: $OUT/drive.log)"; }
+  normalize "$side" "$id" < "$OUT/stdout.txt" > "$OUT/stdout.norm"
+  normalize "$side" "$id" < "$OUT/stderr.txt" > "$OUT/stderr.norm"
+  if [[ -z "$compare_file" ]]; then : > "$OUT/file.norm"
+  elif [[ -f "$compare_file" ]]; then normalize "$side" "$id" < "$compare_file" > "$OUT/file.norm"
+  else echo "<no file at $compare_file>" | normalize "$side" "$id" > "$OUT/file.norm"; fi
+  jq -c "$SENTRY_JQ" "$OUT/sentry.jsonl" | normalize "$side" "$id" > "$OUT/sentry.norm"
+}
+
+events() { jq -s '[.[] | select(.type == "event")] | length' "$EVIDENCE/eq-$1-$2/sentry.jsonl"; }
+
+head_sha="$(git -C "$REPO" rev-parse --short HEAD)"
+dirty=""; [[ -n "$(git -C "$REPO" status --porcelain)" ]] && dirty=", with uncommitted changes"
+REPORT="$EVIDENCE/equivalence.md"
+{
+  echo "#### Equivalence run"
+  echo
+  echo "- Base: \`$base\` ($(git -C "$REPO" rev-parse --short "$base^{commit}"))"
+  echo "- This checkout: \`$head_sha\`$dirty"
+  echo "- Scenarios: \`.agents/skills/verify-chromatic-cli/scripts/equivalence-scenarios.txt\`$( (( offline )) && echo ', online scenarios left out (--offline)')"
+  echo "- Compared: exit code, stdout, stderr, the file a scenario names with --compare-file, and every Sentry item, after masking build numbers, URLs, durations, upload counts and each side's own paths and commits"
+  echo "- Ran: $(date -u '+%Y-%m-%d %H:%M UTC'), RUN_ID \`$RUN_ID\`"
+  echo
+  echo "| Scenario | Exit, base | Exit, this checkout | Sentry events, base | Sentry events, this checkout | Result |"
+  echo "| --- | --- | --- | --- | --- | --- |"
+} > "$REPORT"
+
+differ=0
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ -z "${line//[[:space:]]/}" || "$line" =~ ^[[:space:]]*# ]] && continue
+  read -r id where rest <<< "$line"
+  [[ -z "$only" || "$only" == *",$id,"* ]] || continue
+  if [[ "$where" == online ]] && (( offline )); then
+    echo "| \`$id\` | | | | | not run (--offline) |" >> "$REPORT"
+    continue
+  fi
+  echo "==> $id"
+  drive "$id" "$where" base "$rest"
+  drive "$id" "$where" branch "$rest"
+  a="$EVIDENCE/eq-$id-base" b="$EVIDENCE/eq-$id-branch" what=""
+  [[ "$(cat "$a/exit_code")" == "$(cat "$b/exit_code")" ]] || what="$what exit code,"
+  local_diff="$EVIDENCE/eq-$id.diff"
+  : > "$local_diff"
+  for stream in stdout stderr sentry file; do
+    if ! cmp -s "$a/$stream.norm" "$b/$stream.norm"; then
+      what="$what $stream,"
+      diff -u --label "base/$stream" --label "branch/$stream" "$a/$stream.norm" "$b/$stream.norm" >> "$local_diff" || true
+    fi
+  done
+  if [[ -z "$what" ]]; then
+    result="same"; rm -f "$local_diff"
+  else
+    result="**differs:**${what%,} (\`$local_diff\`)"; differ=1
+  fi
+  # A control proves the run still compares Sentry events: if the base sends none, every Sentry column checked nothing.
+  if (( expect_event )) && (( $(events "$id" base) == 0 )); then
+    result="**control failed:** the base sent no Sentry event, so this run compared none; $result"; differ=1
+  fi
+  echo "| \`$id\` | $(cat "$a/exit_code") | $(cat "$b/exit_code") | $(events "$id" base) | $(events "$id" branch) | $result |" >> "$REPORT"
+  echo "    exit $(cat "$a/exit_code") / $(cat "$b/exit_code"): $result"
+done < "$SCENARIOS"
+
+echo
+cat "$REPORT"
+exit "$differ"
