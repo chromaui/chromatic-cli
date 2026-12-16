@@ -1,0 +1,121 @@
+{
+  "strictness": 2,
+  "commentTypes": ["logic", "syntax"],
+  "autoReview": ["open", "push", "rebase"],
+  "labels": ["ai-review"],
+  "excludeAuthors": ["dependabot[bot]", "renovate[bot]"],
+  "autoApprove": {
+    "enabled": true,
+    "riskCeiling": "medium",
+    "filters": {
+      "excludePaths": [".github/**", ".coderabbit.yaml", ".greptile/**"]
+    }
+  },
+  "ignorePatterns": "CHANGELOG.md\nyarn.lock\ne2e/fixtures/**/package-lock.json\ne2e/fixtures/**/pnpm-lock.yaml\ne2e/fixtures/**/bun.lock\n*.webp",
+  "context": {
+    "repos": ["chromaui/chromatic", "chromaui/addon-visual-tests", "chromaui/chromatic-docs"]
+  },
+  "rules": [
+    {
+      "id": "public-repo-privacy",
+      "severity": "high",
+      "rule": "This repository is public, and a pushed commit or PR body cannot be fully unpublished. Flag anything in the diff, a code comment, a test fixture, a mock, or the PR title and description that identifies a customer or leaks internal data: customer or company names, people's names or emails, Chromatic app IDs, project IDs, build numbers or build URLs, project tokens (`chpt_...`) or other credentials, customer repository names, file paths, package or story names, snippets of customer code or config, logs or stack traces from customer builds, and links to Linear, Slack, Intercom, Zendesk, or other internal tools. Ticket identifiers such as `CAP-1234` are fine, and links to `app.obvious.ai` are allowed only in the PR body and only when the URL names no customer. Fixtures should use neutral names such as `my-app`, `packages/ui`, or `Button.stories.tsx`."
+    },
+    {
+      "id": "contract-node-api",
+      "scope": ["node-src/**/*.ts", "package.json", "tsdown.config.ts"],
+      "severity": "high",
+      "rule": "`chromatic/node` (built from `node-src/index.ts`) is a public API, and chromaui/addon-visual-tests, the Visual Tests addon for Storybook, depends on it. The addon imports `run`, `share`, `getGitInfo`, `getConfiguration`, `createLogger`, and the types `Context`, `InitialContext`, `Options`, `Configuration`, `GitInfo`, and `TaskName`; search its `src/` for `chromatic/node`, mainly `src/utils/chromaticNode.ts`, `src/runChromaticBuild.ts`, `src/preset.ts`, `src/types.ts`, `src/buildSteps.ts`, and `src/utils/updateChromaticConfig.ts`. Their types reach into other modules, such as `Output` in `node-src/lib/getRunOutput.ts`, which `run()` returns. An incompatible change breaks the addon and other consumers: removing or renaming an export or field, removing a parameter or changing its type, making an optional field required, or removing an entry from `exports`, `bin`, or `files` in `package.json`. Adding an optional parameter, field, or export is compatible. Open the addon's side for an incompatible change, and flag it unless the PR is labelled `major`; the addon handling both shapes doesn't make it compatible for other consumers. Comment only when a change reaches these exports or the types they expose."
+    },
+    {
+      "id": "contract-exit-codes",
+      "scope": ["node-src/lib/setExitCode.ts"],
+      "severity": "high",
+      "rule": "The exit codes in `exitCodes` are documented in chromaui/chromatic-docs `src/content/configuration/cli.mdx` (the Exit codes table), and users' CI scripts branch on them. Changing the number or key of an existing code is a breaking change. A new or changed code needs a matching docs change; ask for it when the PR doesn't mention one. The docs table already lacks some existing codes, so don't ask a PR to fix codes it doesn't touch."
+    },
+    {
+      "id": "contract-index-graphql",
+      "scope": ["node-src/**/*.ts", "bin-src/**/*.ts"],
+      "severity": "high",
+      "rule": "The CLI talks to the index (chromaui/chromatic) through GraphQL operations written as inline strings next to the code that uses them, such as in `node-src/tasks/`, `node-src/git/`, `node-src/lib/upload.ts`, `node-src/lib/share/`, `node-src/lib/turbosnap/v2/uploadHashes.ts`, and `bin-src/setup/projectId.ts`. When a PR adds or changes a field, argument, input field, or enum value in one of these operations, check it against `lib/schema/webapp-schema.graphql` in chromaui/chromatic: the index must ship it before a CLI release uses it. A Build field the CLI queries with an app token must also be allowed in chromaui/chromatic `services/index/utils/authorization/authorizedBuildFieldsViaAppCode.ts`, or the query fails authorization. Fields that GraphQL can return as `null` or omit must be typed as nullable or optional, and their guards kept."
+    },
+    {
+      "id": "options-and-config",
+      "scope": [
+        "node-src/lib/parseArguments.ts",
+        "node-src/lib/getOptions.ts",
+        "node-src/lib/getConfiguration.ts",
+        "node-src/types.ts",
+        "action.yml",
+        "action-src/main.ts"
+      ],
+      "severity": "medium",
+      "rule": "A user sets an option three ways: a CLI flag (`parseArguments.ts`), the `chromatic.config.json` file (the zod schema in `getConfiguration.ts`), and a GitHub Action input (`action.yml`, read in `action-src/main.ts`), all merged in `getOptions.ts`. Options also come from environment variables and from `run({ options })` in `chromatic/node`. Not every option belongs on every surface: `projectId`, `gitTimeout`, and `reactNative` are config-only. When the PR adds an option users would plausibly set from CI, check the flag, config key, and Action input, and ask about a missing one unless the PR says which surfaces the option is meant for. The config schema is `.strict()`, so removing or renaming a key makes existing config files fail to parse: that is a breaking change, as is removing or renaming a flag or Action input. The config file's `gitTimeout` is seconds, while `Options.gitTimeout` is milliseconds. New and changed options are documented in chromaui/chromatic-docs `src/content/configuration/configure.mdx`; ask for that change when the PR doesn't mention it."
+    },
+    {
+      "id": "sentry-reporting",
+      "scope": ["node-src/**/*.ts", "bin-src/**/*.ts", "action-src/**/*.ts", "tsdown.config.ts"],
+      "severity": "high",
+      "rule": "The CLI and the Action report errors to Chromatic's Sentry project, set up in `node-src/errorMonitoring.ts`; tasks and libraries across `node-src/` add events, tags, and context with `Sentry.captureException`, `setTag`, `setContext`, and `withScope`. Every event must pass through its `beforeSend` redaction, which strips the user's secrets and token-shaped strings, because messages and breadcrumbs can carry project tokens, build commands, and environment values from the user's CI. Flag a new path that sends data to Sentry without that redaction, new event data such as context, tags, or extras that can hold user secrets, environment variables, or file contents, and changes that start reporting user errors (a `TaskFailure` marked `userError`, invalid options, or utility-subcommand failures) that are deliberately dropped today. Reporting is on by default only in a release bundle (`SENTRY_RELEASE` set at build time in `tsdown.config.ts`) talking to production Chromatic; flag a change that turns it on for other indexes or development builds without `DISABLE_ERROR_MONITORING=false`."
+    },
+    {
+      "id": "git-calls-use-user-options",
+      "scope": ["node-src/**/*.ts", "bin-src/**/*.ts"],
+      "severity": "medium",
+      "rule": "Git helpers in `node-src/git/` take `{ log, options }` (or the whole `ctx`) so they respect the user's `gitTimeout` and other options. Flag a new git call that passes `options: {}` or a hand-built options object while `ctx` or the user's options are in scope; tests and subcommands with no user options are fine."
+    },
+    {
+      "id": "turbosnap-v2-hashes",
+      "scope": [
+        "node-src/lib/turbosnap/v2/**",
+        "node-src/lib/turbosnap/statsPaths.ts",
+        "node-src/lib/turbosnap/storybookConfigFiles.ts",
+        "node-src/lib/getFileHashes.ts",
+        "node-src/lib/getStorybookMetadata.ts"
+      ],
+      "severity": "high",
+      "rule": "TurboSnap 2.0 roll-up hashes (`storybookHash`, `storybookConfigHashes`, `storyFiles`) are compared by the index against hashes that older CLI versions computed. Shared helpers feed them too: `getFileHashes.ts` hashes file contents, `storybookConfigFiles.ts` and the config patterns in `getStorybookMetadata.ts` decide which files count as Storybook config, and `statsPaths.ts` normalizes module paths. A change to the hash format, to how paths are named, to which files feed a roll-up, or to what the skip rules skip can move roll-ups for unchanged projects and make their first build after upgrading recapture or fall back to TurboSnap 1.0 (see `node-src/lib/turbosnap/v2/README.md`, \"Changes that reset hashes\"). Flag such a change unless the PR description says which roll-ups move and why. The `storyFiles` keys must match how the index names story files (`./` or `../` relative to the Storybook project root); a mismatch can silently stop stories from being recaptured, so flag any change to how those keys are spelled. Changes to the debug-only fields written to `turbosnap-manifest.json` never move hashes and need none of this."
+    },
+    {
+      "id": "node-version-floor",
+      "scope": [
+        "node-src/**/*.ts",
+        "bin-src/**/*.ts",
+        "bin-src/**/*.js",
+        "action-src/**/*.ts",
+        "isChromatic.*"
+      ],
+      "severity": "medium",
+      "rule": "The published CLI supports every Node version that `engines.node` in `package.json` allows (Node 22.0 and later). Flag Node built-ins, globals, or options added in a later Node release, unless the code checks for them first."
+    },
+    {
+      "id": "runtime-dependencies",
+      "scope": ["package.json", "tsdown.config.ts"],
+      "severity": "medium",
+      "rule": "tsdown bundles every import into `dist/` except packages listed in `dependencies` or `peerDependencies`, which it leaves external. Today that is `semver` and the optional E2E peers (`@chromatic-com/cypress`, `@chromatic-com/playwright`, `@chromatic-com/vitest`). Moving a package into `dependencies`, adding a peer that isn't optional, or marking a package external makes users install it. Flag that unless the PR explains why it can't be bundled."
+    },
+    {
+      "id": "ui-message-stories",
+      "scope": ["node-src/ui/messages/**"],
+      "severity": "low",
+      "rule": "User-facing messages in `node-src/ui/messages/{errors,info,warnings}/` generally have a `.stories.ts` file beside them, which the repo's own Chromatic build snapshots. When the PR adds a message, or adds a new branch or state to one, flag a missing story for it. Users read this output in CI logs, and some parse it, so flag changes to wording that scripts plausibly match on, such as build URLs or result lines."
+    },
+    {
+      "id": "merge-gate",
+      "scope": [
+        ".github/CODEOWNERS",
+        ".github/workflows/capture-review.yml",
+        ".coderabbit.yaml",
+        ".greptile/config.json"
+      ],
+      "severity": "high",
+      "rule": "These files decide who may merge into this public repository. A PR from someone outside the Capture team needs a Capture approval of its latest commit (the `Capture review` workflow), Capture's own PRs can merge on CodeRabbit's approval (`.coderabbit.yaml`) or on Greptile's 5/5 auto-approval (`autoApprove` in `.greptile/config.json`), and CODEOWNERS requires a Capture approval for `.github/`, `.coderabbit.yaml`, and `.greptile/` because a PR could otherwise edit the check that judges it, or loosen Greptile's policy for every later PR. Flag a change that loosens any of this: `CAPTURE_IDS` out of step with the @chromaui/capture team, the workflow checking out or running the PR's code under `pull_request_target`, an approval of an earlier commit counting for a later push, CODEOWNERS no longer covering `.github/`, `.coderabbit.yaml`, or `.greptile/`, CodeRabbit allowed to approve without a finished review of the latest commit (`auto_incremental_review` off, `allow_author_approval` on, `max_merge_risk` removed or raised, the override for `.github/**` removed, or `allow_non_org_members` on), or Greptile loosened (the `ai-review` entry in `labels` removed, which lets it review outside contributors' PRs unasked, `riskCeiling` removed or raised above `medium`, or `.github/**`, `.coderabbit.yaml`, or `.greptile/**` dropped from `autoApprove`'s `excludePaths`). Ask for the reason in the PR when it doesn't give one."
+    },
+    {
+      "id": "e2e-fixture-wiring",
+      "scope": ["e2e/**", ".github/workflows/e2e-fixtures.yml"],
+      "severity": "medium",
+      "rule": "The merge queue runs the packed CLI against every fixture listed in the `e2e-fixtures` workflow's matrix with `e2e/checkPackedCli.sh`. A new fixture under `e2e/fixtures/` needs a CI job that runs the packed CLI against it: a matrix row in `.github/workflows/e2e-fixtures.yml` with an install command in the `case` in `e2e/checkPackedCli.sh`, or its own job, as `react-vitest` has. A fixture with neither is never run, and nothing fails. Fixtures stay minimal (see `e2e/README.md`), so flag scenario-specific additions that belong in a test's prepared copy instead."
+    }
+  ]
+}

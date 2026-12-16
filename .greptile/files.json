@@ -1,0 +1,37 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "description": "What the CLI is and how it ships (binary, GitHub Action, `chromatic/node`), the public-repo privacy rules, the checks CI runs beyond lint and tests, the service map (index GraphQL, S3, notify service, Sentry), the feature map of user-facing flows, and the cross-repo contracts."
+    },
+    {
+      "path": "node-src/lib/turbosnap/v2/README.md",
+      "description": "How TurboSnap 2.0 manifest hashes decide recaptures, which changes move roll-up hashes for unchanged projects, and why story-file keys are a contract with the index.",
+      "scope": [
+        "node-src/lib/turbosnap/**",
+        "node-src/tasks/prepare/**",
+        "node-src/lib/getFileHashes.ts",
+        "node-src/lib/getStorybookMetadata.ts"
+      ]
+    },
+    {
+      "path": ".agents/skills/open-pull-requests/SKILL.md",
+      "description": "How a PR's bump label (major, minor, patch) and release label (release, skip-release) are chosen, when CodeRabbit and Greptile review it (the `ai-review` label) and when their approval is enough to merge, and how its customer-facing `## Release Notes` section is written."
+    },
+    {
+      "path": ".agents/skills/verify-chromatic-cli/features/README.md",
+      "description": "Which user-facing CLI flows have a verification recipe, and the conventions for driving the built CLI to prove a behavior change.",
+      "scope": [
+        "node-src/**",
+        "bin-src/**",
+        "action-src/**",
+        ".agents/skills/verify-chromatic-cli/**"
+      ]
+    },
+    {
+      "path": "e2e/README.md",
+      "description": "The e2e fixture projects (one per builder and per package manager), what each must stay limited to, and how the merge queue runs the packed CLI against them.",
+      "scope": ["e2e/**", ".github/workflows/e2e-fixtures.yml"]
+    }
+  ]
+}
