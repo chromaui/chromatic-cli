@@ -517,6 +517,8 @@ describe('TurboSnap on by default', () => {
       'chromatic -o out --build-command "npm run build-storybook -- && echo built" --only-changed',
       'chromatic --branch-name "alpha|beta" --only-changed',
       'chromatic --log-prefix "|" --only-changed',
+      String.raw`chromatic --log-prefix build\| --only-changed`,
+      String.raw`chromatic --log-prefix "foo\";bar" --only-changed`,
       // The later spelling, past the quoted operator, overrides the earlier false.
       'chromatic --ONLY_CHANGED=false --build-command "npm run build-storybook -- && echo built" --only-changed=true',
     ].map((chromatic): [Record<string, string>, string] => [

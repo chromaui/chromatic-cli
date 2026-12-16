@@ -36,7 +36,9 @@ function untilUnquotedOperator(text: string) {
   let open: string | undefined;
   for (let index = 0; index < text.length; index++) {
     const character = text[index];
-    if (open === undefined && (character === '"' || character === "'")) open = character;
+    // A backslash outside single quotes makes the next character text, as in build\|.
+    if (character === '\\' && open !== "'") index++;
+    else if (open === undefined && (character === '"' || character === "'")) open = character;
     else if (character === open) open = undefined;
     else if (open === undefined && /[&;|]/.test(character)) return text.slice(0, index);
   }
@@ -55,6 +57,9 @@ function untilUnquotedOperator(text: string) {
 function onlyChangedValues(script = '') {
   const args = chromaticArguments(script) ?? '';
   const command = untilUnquotedOperator(script.slice(Math.max(script.indexOf(args), 0)));
+  // string-argv doesn't read escapes, such as \" inside quotes, so it can merge words and hide the
+  // flag. With a backslash, any spelling of the flag in the text counts as one doctor can't read.
+  if (command.includes('\\') && /--only[-_]?changed/i.test(command)) return [true];
   const argv = parseArgsStringToArgv(command);
   return argv.flatMap((argument, index) => {
     // A build reads the flag in any case, camelCase or with underscores, such as --onlyChanged.
