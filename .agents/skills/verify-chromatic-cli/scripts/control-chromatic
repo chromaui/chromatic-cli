@@ -306,8 +306,8 @@ cmd_e2e_fixture() {
     || { tail -30 "$WORK/e2e-$id.log"; die "yarn fixture $name failed (log: $WORK/e2e-$id.log)"; }
   local branch="vcc-$RUN_ID-$id-$(git -C "$dir" rev-parse --short HEAD)"
   git -C "$dir" checkout -q -b "$branch"
-  # An E2E fixture's archives come from its tests, which run in Playwright's Chromium.
-  if [[ -f "$dir/vitest.config.ts" ]]; then
+  # An E2E fixture's archives come from its tests (Vitest or Playwright), which run in Playwright's Chromium.
+  if [[ -f "$dir/vitest.config.ts" || -f "$dir/playwright.config.ts" ]]; then
     (cd "$dir" && npx playwright install chromium && npm test) >> "$WORK/e2e-$id.log" 2>&1 \
       || { tail -30 "$WORK/e2e-$id.log"; die "npm test failed in $dir (log: $WORK/e2e-$id.log)"; }
     echo "==> ran the tests in $dir; run them again after every commit"

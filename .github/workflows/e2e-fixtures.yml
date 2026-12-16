@@ -1,8 +1,8 @@
 name: E2E fixtures
 
 # Runs the packed CLI, the same tarball a release publishes, against each e2e fixture in the matrix
-# below, every builder and package manager, and against react-vitest in its own job (see
-# fixture-vitest for why). See e2e/checkPackedCli.sh for what each job
+# below, every builder and package manager, and against react-vitest and react-playwright in
+# Playwright's image (see fixture-browser for why). See e2e/checkPackedCli.sh for what each job
 # checks. A new fixture needs a row here and an install command in that script.
 on:
   workflow_call:
@@ -18,19 +18,23 @@ jobs:
     name: Build and pack the CLI
     runs-on: ubuntu-latest
     outputs:
-      playwright-version: ${{ steps.playwright.outputs.version }}
+      playwright-versions: ${{ steps.playwright.outputs.versions }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: |
           yarn build
           yarn pack --out chromatic.tgz
-      # The react-vitest job's image tag, so it always matches the fixture's Playwright.
+      # Each fixture-browser job's image tag, so it always matches its fixture's Playwright.
       - id: playwright
         run: |
-          version=$(jq -er '.packages["node_modules/playwright"].version | strings | select(length > 0)' \
-            e2e/fixtures/react-vitest/package-lock.json)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          versions=$(jq -cn '[inputs | {
+              key: (input_filename | split("/")[2]),
+              value: ((.packages["node_modules/playwright"].version | strings | select(length > 0))
+                // error("no Playwright version in \(input_filename)"))
+            }] | from_entries' \
+            e2e/fixtures/react-vitest/package-lock.json e2e/fixtures/react-playwright/package-lock.json)
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           # smoke-test.yml uploads packed-cli in the same workflow run
@@ -70,16 +74,22 @@ jobs:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
           CHROMATIC_PROJECT_TOKEN: ${{ secrets.SMOKE_TESTS_CHROMATIC_PROJECT_TOKEN }}
 
-  # react-vitest runs in Playwright's image, as https://playwright.dev/docs/ci#via-containers
-  # recommends, because installing Chromium's apt packages on the bare runner sometimes waits over
-  # 10 minutes on a slow mirror.
-  fixture-vitest:
-    name: fixture (react-vitest)
+  # The fixtures whose tests run in Chromium run in Playwright's image, as
+  # https://playwright.dev/docs/ci#via-containers recommends, because installing Chromium's apt
+  # packages on the bare runner sometimes waits over 10 minutes on a slow mirror.
+  fixture-browser:
+    name: fixture (${{ matrix.fixture }})
     needs: pack
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture:
+          - react-vitest
+          - react-playwright
     container:
-      image: mcr.microsoft.com/playwright:v${{ needs.pack.outputs.playwright-version }}-noble
+      image: mcr.microsoft.com/playwright:v${{ fromJSON(needs.pack.outputs.playwright-versions)[matrix.fixture] }}-noble
       options: --user 1001
     steps:
       - uses: actions/checkout@v7
@@ -96,8 +106,8 @@ jobs:
         with:
           name: packed-cli-e2e
           path: ${{ runner.temp }}
-      - name: Run the packed CLI against react-vitest
-        run: e2e/checkPackedCli.sh react-vitest "$RUNNER_TEMP/chromatic.tgz" "$RUNNER_TEMP/e2e"
+      - name: Run the packed CLI against ${{ matrix.fixture }}
+        run: e2e/checkPackedCli.sh "${{ matrix.fixture }}" "$RUNNER_TEMP/chromatic.tgz" "$RUNNER_TEMP/e2e"
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
           CHROMATIC_PROJECT_TOKEN: ${{ secrets.SMOKE_TESTS_CHROMATIC_PROJECT_TOKEN }}
