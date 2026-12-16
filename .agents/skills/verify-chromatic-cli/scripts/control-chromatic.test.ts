@@ -322,6 +322,174 @@ it('refuses to drive a --sentry bundle rebuilt with the real DSN', () => {
   expect(existsSync(join(root, 'runs/test/evidence/rebuilt-drive/exit_code'))).toBe(false);
 });
 
+function ciFixture(shape: string) {
+  const result = helperRun(['fixture', '--ci', shape]);
+  expect(result.status, result.stderr).toBe(0);
+  const fixture = result.stdout.trim().split('\n').at(-1) ?? '';
+  return (...args: string[]) => spawnSync('git', args, { cwd: fixture, encoding: 'utf8' });
+}
+
+// What each provider's checkout of `feature`, or of its pull request, leaves behind. `feature...main` resolves in
+// the `local` control, and most CI users have no local `main`, so git exits 128 for them. `refs` lists every ref
+// but origin/HEAD, which only newer git creates on fetch.
+const pr = 'Merge feature into main';
+const remotes = 'remotes/origin/feature remotes/origin/main remotes/origin/unrelated';
+it.each([
+  {
+    shape: 'local',
+    head: 'feature 3',
+    commits: 58,
+    shallow: false,
+    mergeBase: 0,
+    refs: `heads/feature heads/main heads/unrelated ${remotes} tags/v1.0`,
+  },
+  {
+    shape: 'gha-push',
+    head: 'feature 3',
+    commits: 1,
+    shallow: true,
+    mergeBase: 128,
+    refs: 'heads/feature remotes/origin/feature',
+  },
+  {
+    shape: 'gha-pr',
+    branch: '',
+    head: pr,
+    commits: 1,
+    shallow: true,
+    mergeBase: 128,
+    refs: 'remotes/pull/1/merge',
+  },
+  {
+    shape: 'gha-push-full',
+    head: 'feature 3',
+    commits: 58,
+    shallow: false,
+    mergeBase: 128,
+    refs: `heads/feature ${remotes} tags/v1.0`,
+  },
+  {
+    shape: 'gha-pr-full',
+    branch: '',
+    head: pr,
+    commits: 62,
+    shallow: false,
+    mergeBase: 128,
+    refs: `${remotes} remotes/pull/1/merge tags/v1.0`,
+  },
+  {
+    shape: 'gitlab-branch',
+    branch: '',
+    head: 'feature 3',
+    commits: 20,
+    shallow: true,
+    mergeBase: 128,
+    refs: 'pipelines/101 remotes/origin/feature',
+  },
+  {
+    shape: 'gitlab-mr',
+    branch: '',
+    head: 'feature 3',
+    commits: 20,
+    shallow: true,
+    mergeBase: 128,
+    refs: 'pipelines/102',
+  },
+  {
+    shape: 'gitlab-branch-full',
+    branch: '',
+    head: 'feature 3',
+    commits: 58,
+    shallow: false,
+    mergeBase: 128,
+    refs: `pipelines/101 ${remotes} tags/v1.0`,
+  },
+  {
+    shape: 'circleci-branch',
+    head: 'feature 3',
+    commits: 58,
+    shallow: false,
+    mergeBase: 0,
+    refs: `heads/feature heads/main ${remotes} tags/v1.0`,
+    filter: 'blob:none',
+  },
+  {
+    shape: 'bitbucket',
+    head: 'feature 3',
+    commits: 50,
+    shallow: true,
+    mergeBase: 128,
+    refs: 'heads/feature remotes/origin/feature',
+  },
+  {
+    shape: 'bitbucket-docs',
+    head: 'feature 3',
+    commits: 50,
+    shallow: true,
+    mergeBase: 0,
+    refs: 'heads/feature heads/main remotes/origin/feature',
+  },
+])(
+  'fixture --ci $shape checks out what the provider does',
+  ({ shape, head, branch = 'feature', commits, shallow, mergeBase, refs, filter = '' }) => {
+    const git = ciFixture(shape);
+    const out = (...args: string[]) => git(...args).stdout.trim();
+    expect(out('log', '-1', '--format=%s')).toBe(head);
+    // HEAD on `feature`, or detached where the provider checks out a commit.
+    expect(git('symbolic-ref', '-q', '--short', 'HEAD').stdout.trim()).toBe(branch);
+    const all = out('for-each-ref', '--format=%(refname)').split('\n');
+    expect(
+      all
+        .filter((ref) => ref !== 'refs/remotes/origin/HEAD')
+        .map((ref) => ref.slice(5))
+        .join(' ')
+    ).toBe(refs);
+    expect(out('rev-list', '--count', 'HEAD')).toBe(String(commits));
+    expect(out('rev-parse', '--is-shallow-repository')).toBe(String(shallow));
+    expect(out('config', 'remote.origin.partialclonefilter')).toBe(filter);
+    expect(git('merge-base', 'feature', 'main').status).toBe(mergeBase);
+    if (shape === 'local') expect(git('merge-base', 'main', 'unrelated').status).toBe(1);
+    // The CLI runs `git remote update` before it looks for a merge base, so every shape needs a remote that answers.
+    expect(out('remote')).toBe('origin');
+    expect(git('remote', 'update').status).toBe(0);
+  },
+  20_000
+);
+
+it('rejects a CI shape it does not know, before building anything', () => {
+  for (const shape of ['nope', 'gha-push gha-pr']) {
+    const result = helperRun(['fixture', '--ci', shape]);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe('');
+  }
+  expect(existsSync(join(root, 'runs/test/work'))).toBe(false);
+});
+
+it("builds fixture --ci whatever the developer's signing settings", () => {
+  const config = join(root, 'signing.gitconfig');
+  writeFileSync(config, '[tag]\n\tgpgSign = true\n[push]\n\tgpgSign = true\n');
+  const result = helperRun(['fixture', '--ci', 'gha-pr'], {
+    GIT_CONFIG_GLOBAL: config,
+    GIT_EDITOR: 'false',
+  });
+  expect(result.status, result.stderr).toBe(0);
+});
+
+it("builds fixture --ci in its own repos when the shell points GIT_DIR at the developer's", () => {
+  const commits = git('rev-list', '--count', '--all');
+  const result = helperRun(['fixture', '--ci', 'gha-push'], { GIT_DIR: join(root, '.git') });
+  expect(result.status, result.stderr).toBe(0);
+  expect(git('rev-list', '--count', '--all')).toBe(commits);
+  expect(git('tag')).toBe('');
+});
+
+it('builds the same commits for every fixture --ci', () => {
+  const first = ciFixture('gha-pr')('rev-parse', 'HEAD').stdout;
+  // A commit git dates itself gets a new SHA only once the clock passes the next second.
+  spawnSync('sleep', ['1.1']);
+  expect(ciFixture('gha-pr')('rev-parse', 'HEAD').stdout).toBe(first);
+});
+
 it('leaves a proxy URL with a username and no password as it is', () => {
   const url = 'http://user@127.0.0.1:18080';
   mkdirSync(join(root, 'runs/test/evidence/no-password'), { recursive: true });
