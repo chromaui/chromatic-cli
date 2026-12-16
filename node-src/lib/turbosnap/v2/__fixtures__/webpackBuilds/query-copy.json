@@ -1,0 +1,162 @@
+{
+ "modules": [
+  {
+   "id": 233,
+   "name": "./storybook-stories.js",
+   "nameForCondition": "/repo/packages/ui/storybook-stories.js",
+   "reasons": [
+    {
+     "moduleName": null,
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 428,
+   "name": "./src/Button.stories.js + 2 modules",
+   "nameForCondition": "/repo/packages/ui/src/Button.stories.js",
+   "modules": [
+    {
+     "name": "./src/Button.stories.js",
+     "nameForCondition": "/repo/packages/ui/src/Button.stories.js"
+    },
+    {
+     "name": "./src/components/Button.js",
+     "nameForCondition": "/repo/packages/ui/src/components/Button.js"
+    },
+    {
+     "name": "./src/tokens.js",
+     "nameForCondition": "/repo/packages/ui/src/tokens.js"
+    }
+   ],
+   "reasons": [
+    {
+     "moduleName": "./storybook-stories.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 519,
+   "name": "./src/Card.stories.js",
+   "nameForCondition": "/repo/packages/ui/src/Card.stories.js",
+   "reasons": [
+    {
+     "moduleName": "./storybook-stories.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": null,
+   "name": "./src/components/Button.js",
+   "nameForCondition": "/repo/packages/ui/src/components/Button.js",
+   "reasons": [
+    {
+     "moduleName": "./src/Button.stories.js",
+     "active": true
+    },
+    {
+     "moduleName": "./src/components/index.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/components/index.js",
+     "active": false
+    }
+   ]
+  },
+  {
+   "id": 611,
+   "name": "./src/components/Card.js",
+   "nameForCondition": "/repo/packages/ui/src/components/Card.js",
+   "reasons": [
+    {
+     "moduleName": "./src/Button.stories.js + 2 modules",
+     "active": true
+    },
+    {
+     "moduleName": "./src/Card.stories.js",
+     "active": true
+    },
+    {
+     "moduleName": "./src/components/index.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/components/index.js",
+     "active": false
+    }
+   ]
+  },
+  {
+   "id": null,
+   "name": "./src/components/Card.js?dup",
+   "nameForCondition": "/repo/packages/ui/src/components/Card.js",
+   "reasons": [
+    {
+     "moduleName": "./src/Button.stories.js + 2 modules",
+     "active": false
+    }
+   ]
+  },
+  {
+   "id": null,
+   "name": "./src/components/index.js",
+   "nameForCondition": "/repo/packages/ui/src/components/index.js",
+   "reasons": [
+    {
+     "moduleName": "./src/Button.stories.js + 2 modules",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Button.stories.js + 2 modules",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Button.stories.js + 2 modules",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Card.stories.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Card.stories.js",
+     "active": false
+    }
+   ]
+  },
+  {
+   "id": null,
+   "name": "./src/tokens.js",
+   "nameForCondition": "/repo/packages/ui/src/tokens.js",
+   "reasons": [
+    {
+     "moduleName": "./src/components/Button.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/components/Button.js",
+     "active": true
+    },
+    {
+     "moduleName": "./src/components/Card.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/components/Card.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/components/Card.js?dup",
+     "active": false
+    },
+    {
+     "moduleName": "./src/components/Card.js?dup",
+     "active": false
+    }
+   ]
+  }
+ ]
+}

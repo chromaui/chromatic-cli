@@ -155,7 +155,7 @@ const exactName = (flag: string) =>
     ? `--${flag.slice(2).replaceAll(/([\da-z])([A-Z])/g, (_, a, b) => `${a}-${b.toLowerCase()}`)}`
     : flag;
 
-const looseName = (flag: string) =>
+export const looseName = (flag: string) =>
   flag.startsWith('--')
     ? `--${flag
         .slice(2)

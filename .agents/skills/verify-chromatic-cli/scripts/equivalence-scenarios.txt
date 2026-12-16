@@ -1,0 +1,65 @@
+# The equivalence run's fixed scenario list, driven by `equivalence` on a base CLI and on this checkout's CLI.
+# One scenario per line: <id> <where> [VAR=value ...] [--action] [--sentry-default] [--expect-event] [--compare-file <path>]
+#   -- <arguments>
+# --compare-file compares the file a command writes, deleted before each side's drive.
+# Action scenarios compare outputs.json, the outputs a workflow reads.
+# --expect-event marks a control: the run fails when the base sends it no Sentry event, since then nothing about
+# Sentry was compared.
+# <where> is one of:
+#   empty    a directory with no package.json
+#   fixture  a package.json and one git commit, with bad.json (invalid config) and broken.json (unparseable)
+#   dirty    a copy of fixture with an untracked file
+#   repo     the repository root, for the subcommands that read this run's Storybook stats
+#   online   a react-vite e2e fixture copy for each CLI, publishing to CHROMATIC_PROJECT_TOKEN's project
+# Arguments are shell words; $SB_STATS, $WORK, $STORYBOOK (the online fixture's prebuilt Storybook), $GARBLED_INDEX (a
+# local index that answers with a body that isn't JSON) and $OUT (this drive's evidence directory) expand. Only online
+# scenarios see CHROMATIC_PROJECT_TOKEN.
+# Online scenarios run in this order on each CLI's own copy, so both copies build the same history. Keep `skip` last.
+
+# Preflight and option validation, before any network call.
+help                empty    -- -t x --only-changed -h
+version             empty    -- --version
+no-package          empty    -- --skip-update-check
+no-token            fixture  -- --skip-update-check
+incompatible        fixture  -- -t x --build-script-name foo --build-command bar --skip-update-check
+incompatible-junit  fixture  -- -t x --junit-report --exit-once-uploaded --skip-update-check
+dependent           fixture  -- -t x --build-command bar --skip-update-check
+unknown-flag        fixture  -- -t x --nope --skip-update-check
+config-invalid      fixture  -- -c bad.json --skip-update-check
+config-unparseable  fixture  -- -c broken.json --skip-update-check
+config-missing      fixture  -- -c missing.json --skip-update-check
+
+# Failures past preflight, without the network. A garbled answer from the index reaches Sentry. A closed port, a
+# connection failure, and a user error don't.
+index-garbled       fixture  CHROMATIC_INDEX_URL=$GARBLED_INDEX --expect-event -- -t chpt_0000000000000000 --skip-update-check
+action-index-garbled fixture CHROMATIC_INDEX_URL=$GARBLED_INDEX --action --compare-file "$OUT/outputs.json" --expect-event -- projectToken=chpt_0000000000000000 skipUpdateCheck=true
+index-down          fixture  CHROMATIC_INDEX_URL=http://127.0.0.1:9 -- -t chpt_0000000000000000 --skip-update-check
+index-down-default  fixture  CHROMATIC_INDEX_URL=http://127.0.0.1:9 --sentry-default -- -t chpt_0000000000000000 --skip-update-check
+patch-build-dirty   dirty    CHROMATIC_INDEX_URL=http://127.0.0.1:9 -- -t chpt_0000000000000000 --patch-build feature...main --skip-update-check
+action-index-down   fixture  CHROMATIC_INDEX_URL=http://127.0.0.1:9 --action --compare-file "$OUT/outputs.json" -- projectToken=chpt_0000000000000000 skipUpdateCheck=true
+
+# Utility subcommands.
+trace               repo     -- trace -s "$SB_STATS" node-src/ui/messages/errors/missingProjectToken.ts
+trace-expanded      repo     -- trace -s "$SB_STATS" -m expanded node-src/ui/messages/errors/missingProjectToken.ts
+trace-config        repo     -- trace -s "$SB_STATS" .storybook/preview.ts
+trace-missing-stats repo     -- trace -s "$WORK/nope.json" x.ts
+turbosnap-manifest  repo     -- turbosnap-manifest -s "$SB_STATS"
+trim-stats-file     repo     --compare-file "${SB_STATS%.json}.trimmed.json" -- trim-stats-file "$SB_STATS"
+trim-missing        repo     --compare-file "$WORK/nope.trimmed.json" -- trim-stats-file "$WORK/nope.json"
+doctor              fixture  -- doctor
+
+# Real publishes. They need CHROMATIC_PROJECT_TOKEN and a reachable index, and leave builds on its project.
+invalid-token       online   CHROMATIC_PROJECT_TOKEN=chpt_0000000000000000 -- --skip-update-check
+missing-build-dir   online   -- --storybook-build-dir "$WORK/nope" --skip-update-check
+dry-run             online   -- --storybook-build-dir "$STORYBOOK" --dry-run --skip-update-check
+publish             online   -- --storybook-build-dir "$STORYBOOK" --exit-zero-on-changes --skip-update-check
+# Without file hashing the index can't skip stored files, so the zip uploads. A failed zip falls back to single files
+# with the same output, so check chromatic.log on both sides for "Sentinel file 'zip-unpacked.txt' OK".
+# The log itself isn't compared: parallel uploads, per-build URLs and the fixture's other commits change about 40
+# of its lines between two identical CLIs, so a change to a debug line alone reads as same.
+publish-zip         online   -- --storybook-build-dir "$STORYBOOK" --zip --no-file-hashing --log-file "$OUT/chromatic.log" --skip-update-check
+only-changed        online   -- --storybook-build-dir "$STORYBOOK" --only-changed --skip-update-check
+exit-once-uploaded  online   -- --storybook-build-dir "$STORYBOOK" --exit-once-uploaded --skip-update-check
+build-storybook     online   --compare-file "$OUT/junit.xml" -- --build-script-name build-storybook --junit-report "$OUT/junit.xml" --skip-update-check
+action-publish      online   --action --compare-file "$OUT/outputs.json" -- storybookBuildDir="$STORYBOOK" skipUpdateCheck=true
+skip                online   -- --skip --skip-update-check

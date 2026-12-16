@@ -64,6 +64,7 @@ beforeEach(() => {
   copyFileSync(new URL('./control-chromatic', import.meta.url), helper);
   copyFileSync(new URL('./sentry-sink.mjs', import.meta.url), join(scripts, 'sentry-sink.mjs'));
   copyFileSync(new URL('./sentry.sh', import.meta.url), join(scripts, 'sentry.sh'));
+  copyFileSync(new URL('./node-api.cjs', import.meta.url), join(scripts, 'node-api.cjs'));
   writeFileSync(join(root, 'package.json'), '{"private":true,"version":"1.0.0"}\n');
   writeFileSync(join(root, 'yarn.lock'), '# baseline\n');
   git('init', '-q');
@@ -298,6 +299,128 @@ fs.appendFileSync(process.env.GITHUB_OUTPUT, 'code<<ghadelimiter_1\\n0\\nghadeli
   }
 });
 
+it('drives run() from the node.cjs beside the bundle with --node and keeps tokens out of command.txt', () => {
+  const build = helperRun(['build-ref', 'node', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // Stands in for dist/node.cjs: reports the project token's length, so forwarding is checked without the value.
+  writeFileSync(
+    join(bundle, '../node.cjs'),
+    `exports.run = async ({ flags, argv, options }) => {
+      options.experimental_onTaskError({ task: 'initialize', userError: true, exitCode: 255 }, {
+        formattedError: 'Remove the flag',
+        originalError: Object.assign(new Error('Remove the flag'), { name: 'TaskFailure', userError: true, exitCode: 255 }),
+      });
+      return { code: 255, tokenLength: options.projectToken.length, flagTokens: flags.projectToken.length, argvLength: argv.length, nodePath: process.env.NODE_PATH };
+    };`
+  );
+  const secrets = [
+    'chpt_flag_secret',
+    'chpt_array_secret',
+    'chpt_options_secret',
+    'user_secret',
+    'chpt_options_env_secret',
+    'argv_space_secret',
+    'argv_eq_secret',
+    'argv_glued_secret',
+    'argv_object_secret',
+  ];
+  const drive = helperRun(
+    [
+      'run',
+      'node-drive',
+      '--cli',
+      bundle,
+      '--node',
+      '--cwd',
+      root,
+      '--',
+      'flags={"vitest":true,"projectToken":["chpt_flag_secret","chpt_array_secret"]}',
+      'options={"projectToken":"chpt_options_secret","userToken":"user_secret","env":{"CHROMATIC_PROJECT_TOKEN":"chpt_options_env_secret"}}',
+      'argv=["-t", "argv_space_secret", "--project-token=argv_eq_secret", "-targv_glued_secret", {"userToken": "argv_object_secret"}]',
+    ],
+    { VERIFY_ROOT: join(root, 'verify runs') }
+  );
+  expect(drive.status, drive.stderr).toBe(0);
+  expect(drive.stdout).toContain('run() returned code 255, 1 experimental_onTaskError calls');
+  const evidence = join(root, 'verify runs/test/evidence/node-drive');
+  // run() resolving is a clean exit of the caller's process, whatever code it resolved with.
+  expect(readFileSync(join(evidence, 'exit_code'), 'utf8')).toBe('0\n');
+  const record = JSON.parse(readFileSync(join(evidence, 'node-api.json'), 'utf8'));
+  expect(record).toMatchObject({
+    returned: true,
+    code: 255,
+    // An E2E drive gets the project's node_modules, as `run -- --vitest` does.
+    output: {
+      code: 255,
+      tokenLength: 'chpt_options_secret'.length,
+      flagTokens: 2,
+      argvLength: 5,
+      nodePath: join(root, 'node_modules'),
+    },
+  });
+  expect(record.onTaskError).toEqual([
+    {
+      task: 'initialize',
+      userError: true,
+      exitCode: 255,
+      originalError: [
+        { name: 'TaskFailure', message: 'Remove the flag', exitCode: 255, userError: true },
+      ],
+      formattedError: 'Remove the flag',
+    },
+  ]);
+  const command = readFileSync(join(evidence, 'command.txt'), 'utf8');
+  for (const secret of secrets) expect(command + drive.stdout).not.toContain(secret);
+  // Replaying the recorded command, in a run dir whose path has a space, calls run() again.
+  rmSync(join(evidence, 'node-api.json'));
+  const replay = spawnSync('bash', ['-c', command.match(/^command[^:]*: (.*)$/m)![1]], {
+    cwd: root,
+  });
+  expect(replay.status, String(replay.stderr)).toBe(0);
+  expect(JSON.parse(readFileSync(join(evidence, 'node-api.json'), 'utf8'))).toMatchObject({
+    returned: true,
+    code: 255,
+  });
+  // command.txt quotes each argument as bash's printf %q does.
+  expect(command).toContain(
+    String.raw`argv=\[\"-t\"\,\"REDACTED\"\,\"--project-token=REDACTED\"\,\"-tREDACTED\"\,\{\"userToken\":\"REDACTED\"\}\]`
+  );
+});
+
+it.each([
+  ['truncated', 'options={"projectToken":"chpt_bad_json_secret"'],
+  ['a stream of values', 'options={"userToken":null} "chpt_bad_json_secret"'],
+])('refuses a --node drive whose argument is %s without printing it', (_, argument) => {
+  const build = helperRun(['build-ref', 'node', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  writeFileSync(
+    join(build.stdout.trim(), '../node.cjs'),
+    'exports.run = async () => ({ code: 0 });'
+  );
+  const drive = helperRun([
+    'run',
+    'node-bad',
+    '--cli',
+    build.stdout.trim(),
+    '--node',
+    '--cwd',
+    root,
+    '--',
+    argument,
+  ]);
+  const evidence = join(root, 'runs/test/evidence/node-bad');
+  expect(readFileSync(join(evidence, 'exit_code'), 'utf8')).toBe('2\n');
+  expect(readFileSync(join(evidence, 'stderr.txt'), 'utf8')).toContain(
+    'options= is not valid JSON'
+  );
+  const written = spawnSync('grep', ['-rlF', 'chpt_bad_json_secret', evidence], {
+    encoding: 'utf8',
+  });
+  expect(written.stdout).toBe('');
+  expect(drive.stdout + drive.stderr).not.toContain('chpt_bad_json_secret');
+});
+
 it('refuses to rewrite DSNs when a --sentry build makes no dist/bin.cjs', () => {
   writeFileSync(join(root, 'no-dist'), '');
   // A file in the caller's directory that grep -r would find with no paths to search.
@@ -499,7 +622,7 @@ it('leaves a proxy URL with a username and no password as it is', () => {
   expect(readFileSync(join(root, 'runs/test/evidence/no-password/stdout.txt'), 'utf8')).toBe(url);
 });
 
-it('tunnels through the auth proxy only with its credentials, and never logs them', async () => {
+it('tunnels through the auth proxy only with its credentials, resets the first tunnel to --reset-first, and never logs the credentials', async () => {
   const freePort = () =>
     new Promise<number>((resolve) => {
       const server = createServer().listen(0, '127.0.0.1', () => {
@@ -518,6 +641,8 @@ it('tunnels through the auth proxy only with its credentials, and never logs the
     String(port),
     'fake-user',
     password,
+    '--reset-first',
+    '127.0.0.1',
   ]);
   let log = '';
   proxy.stdout.on('data', (chunk) => (log += chunk));
@@ -545,13 +670,15 @@ it('tunnels through the auth proxy only with its credentials, and never logs the
       if (proxy.exitCode !== null) throw new Error(`proxy exited with ${proxy.exitCode}: ${log}`);
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
+    await expect(tunnel(`fake-user:${password}`)).rejects.toMatchObject({ code: 'ECONNRESET' });
     expect(await tunnel(`fake-user:${password}`)).toMatch(/^HTTP\/1\.1 200 .*ping$/s);
     expect(await tunnel('fake-user:wrong')).toMatch(/^HTTP\/1\.1 407 /);
   } finally {
     proxy.kill();
     upstream.close();
   }
-  expect(log).toContain(`CONNECT ${target} auth=ok`);
+  expect(log).toContain(`CONNECT ${target} auth=ok reset`);
+  expect(log).toContain(`CONNECT ${target} auth=ok\n`);
   expect(log).toContain(`CONNECT ${target} auth=rejected`);
   expect(log).not.toContain(password);
   expect(log).not.toContain(Buffer.from(`fake-user:${password}`).toString('base64'));

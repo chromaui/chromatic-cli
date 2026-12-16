@@ -35,8 +35,11 @@ const logInteractive = (args: any[]): string[] =>
 
 // Stringifies metadata to JSON
 const logVerbose = (type: string, args: any[]) => {
-  const stringify =
-    type === 'error' ? (err: any) => JSON.stringify(errorSerializer(err)) : JSON.stringify;
+  // An Error logged at any level, such as a warning that passes one, keeps its name and message.
+  const stringify = (argument: any) =>
+    JSON.stringify(
+      type === 'error' || argument instanceof Error ? errorSerializer(argument) : argument
+    );
   return args.map((argument) => (isPrintable(argument) ? String(argument) : stringify(argument)));
 };
 
@@ -234,8 +237,12 @@ export const createLogger = (flags?: Flags, options?: Partial<Options>) => {
       else fileLogger.disable();
     },
     // Replace these values with <redacted> in everything written to the log file or sent to Sentry.
+    // A logged error object is JSON, so a secret with a quote, backslash or newline appears escaped.
     setSecrets(secrets: string[]) {
-      fileLogger.secrets = secrets;
+      // Longest first, so a secret that starts with a shorter one is redacted whole.
+      fileLogger.secrets = [
+        ...new Set(secrets.flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1)])),
+      ].sort((a, b) => b.length - a.length);
     },
     removeLogFile() {
       fileLogger.remove();

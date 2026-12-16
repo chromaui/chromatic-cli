@@ -2,9 +2,10 @@ import { statSync } from 'node:fs';
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { AddressInfo } from 'node:net';
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, Mock, vi } from 'vitest';
 
 import HTTPClient from '../io/httpClient';
+import { Context } from '../types';
 import TestLogger from './testLogger';
 import { uploadFiles } from './uploadFiles';
 
@@ -18,6 +19,18 @@ const target = {
   localPath: 'package.json',
   targetPath: '.chromatic/chromatic.log',
 };
+
+// No CHROMATIC_UPLOAD_TIMEOUT, as from a Node API caller that passes its own `env`.
+const createContext = (fetch: Mock, retries: number) => ({
+  log: new TestLogger(),
+  http: { fetch } as Partial<HTTPClient> as HTTPClient,
+  env: { CHROMATIC_RETRIES: retries } as Context['env'],
+  options: {} as Context['options'],
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /**
  * Start a server that reads each upload and never answers the first `hangCount` of them, like a
@@ -61,15 +74,28 @@ function uploadContext(
 }
 
 describe('uploadFiles', () => {
+  it('logs the network error behind a retried upload', async () => {
+    const uploadError = Object.assign(new Error('socket hang up'), {
+      name: 'FetchError',
+      code: 'ECONNRESET',
+    });
+    const ctx = createContext(vi.fn().mockRejectedValueOnce(uploadError).mockResolvedValue({}), 1);
+
+    vi.useFakeTimers();
+    const upload = uploadFiles(ctx, [target]);
+    await vi.runAllTimersAsync(); // skip the delay before the retry
+    await upload;
+
+    expect(ctx.log.debug).toHaveBeenCalledWith('Retrying upload for package.json', {
+      name: 'FetchError',
+      code: 'ECONNRESET',
+      message: 'socket hang up',
+    });
+  });
+
   it('rejects with the failed file as the message and the upload error as the cause', async () => {
     const uploadError = new Error('socket hang up');
-    const ctx = {
-      log: new TestLogger(),
-      http: { fetch: vi.fn().mockRejectedValue(uploadError) },
-      // No CHROMATIC_UPLOAD_TIMEOUT, as from a Node API caller that passes its own `env`.
-      env: { CHROMATIC_RETRIES: 0 },
-      options: {},
-    } as any;
+    const ctx = createContext(vi.fn().mockRejectedValue(uploadError), 0);
 
     await expect(uploadFiles(ctx, [target])).rejects.toMatchObject({
       message: 'package.json',

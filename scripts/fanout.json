@@ -1,0 +1,77 @@
+{
+  "$comment": "What an agent reads for each change type, counted by scripts/fanout.mjs. A PR that moves code an entry names updates the list in the same PR. A reshape meant to shrink a change type must lower its numbers against the merge base, or it is reverted.",
+  "changeTypes": {
+    "add-option": {
+      "task": "Add a CLI option that works as a flag, in chromatic.config.json, and as an Action input",
+      "files": [
+        "node-src/types.ts",
+        "node-src/lib/parseCommand.ts",
+        "node-src/lib/parseArguments.ts",
+        "node-src/lib/getOptions.ts",
+        "node-src/lib/getConfiguration.ts",
+        "action-src/main.ts",
+        "action.yml",
+        "node-src/lib/parseArguments.test.ts",
+        "node-src/lib/getOptions.test.ts",
+        "node-src/lib/getConfiguration.test.ts",
+        "action-src/main.test.ts",
+        "AGENTS.md",
+        ".agents/skills/verify-chromatic-cli/features/README.md",
+        ".agents/skills/verify-chromatic-cli/features/preflight-and-config.md"
+      ]
+    },
+    "exit-code": {
+      "task": "Change the exit code of one build failure, and whether Sentry gets it",
+      "files": [
+        "node-src/lib/setExitCode.ts",
+        "node-src/index.ts",
+        "node-src/renderer/engine/index.ts",
+        "node-src/errorMonitoring.ts",
+        "node-src/ui/messages/errors/fatalError.ts",
+        "bin-src/register.js",
+        "bin-src/main.ts",
+        "action-src/main.ts",
+        "node-src/index.test.ts",
+        "node-src/errorMonitoring.test.ts",
+        "bin-src/register.test.ts",
+        "AGENTS.md",
+        ".agents/skills/verify-chromatic-cli/SKILL.md",
+        ".agents/skills/verify-chromatic-cli/features/README.md",
+        ".agents/skills/verify-chromatic-cli/features/sentry.md"
+      ]
+    },
+    "git-call": {
+      "task": "Change one git call, such as its arguments, timeout or failure handling",
+      "files": [
+        "node-src/git/git.ts",
+        "node-src/git/execGit.ts",
+        "node-src/git/getParentCommits.ts",
+        "node-src/tasks/gitInfo.ts",
+        "node-src/types.ts",
+        "node-src/git/git.test.ts",
+        "node-src/git/execGit.test.ts",
+        "node-src/git/getParentCommits.test.ts",
+        "node-src/tasks/gitInfo.test.ts"
+      ]
+    },
+    "pipeline-step": {
+      "task": "Change one pipeline step, here snapshot: its logic, terminal output and messages",
+      "files": [
+        "node-src/tasks/snapshot.ts",
+        "node-src/ui/tasks/snapshot.ts",
+        "node-src/renderer/snapshot.ts",
+        "node-src/tasks/index.ts",
+        "node-src/index.ts",
+        "node-src/types.ts",
+        "node-src/lib/tasks.ts",
+        "node-src/lib/waitForBuildToComplete.ts",
+        "node-src/ui/messages/info/buildSummary.ts",
+        "node-src/ui/messages/errors/buildHasChanges.ts",
+        "node-src/tasks/snapshot.test.ts",
+        "node-src/renderer/snapshot.test.ts",
+        "node-src/lib/waitForBuildToComplete.test.ts",
+        ".agents/skills/verify-chromatic-cli/features/publish-build.md"
+      ]
+    }
+  }
+}
