@@ -2,7 +2,15 @@
   "strictness": 2,
   "commentTypes": ["logic", "syntax"],
   "autoReview": ["open", "push", "rebase"],
+  "labels": ["ai-review"],
   "excludeAuthors": ["dependabot[bot]", "renovate[bot]"],
+  "autoApprove": {
+    "enabled": true,
+    "riskCeiling": "medium",
+    "filters": {
+      "excludePaths": [".github/**", ".coderabbit.yaml", ".greptile/**"]
+    }
+  },
   "ignorePatterns": "CHANGELOG.md\nyarn.lock\ne2e/fixtures/**/package-lock.json\ne2e/fixtures/**/pnpm-lock.yaml\ne2e/fixtures/**/bun.lock\n*.webp",
   "context": {
     "repos": ["chromaui/chromatic", "chromaui/addon-visual-tests", "chromaui/chromatic-docs"]
@@ -94,9 +102,14 @@
     },
     {
       "id": "merge-gate",
-      "scope": [".github/CODEOWNERS", ".github/workflows/capture-review.yml", ".coderabbit.yaml"],
+      "scope": [
+        ".github/CODEOWNERS",
+        ".github/workflows/capture-review.yml",
+        ".coderabbit.yaml",
+        ".greptile/config.json"
+      ],
       "severity": "high",
-      "rule": "These files decide who may merge into this public repository. A PR from someone outside the Capture team needs a Capture approval of its latest commit (the `Capture review` workflow), Capture's own PRs can merge on CodeRabbit's approval (`.coderabbit.yaml`), and CODEOWNERS requires a Capture approval for `.github/` and `.coderabbit.yaml` because a PR could otherwise edit the check that judges it. Flag a change that loosens any of this: `CAPTURE_IDS` out of step with the @chromaui/capture team, the workflow checking out or running the PR's code under `pull_request_target`, an approval of an earlier commit counting for a later push, CODEOWNERS no longer covering `.github/` or `.coderabbit.yaml`, or CodeRabbit allowed to approve without a finished review of the latest commit (`auto_incremental_review` off, `allow_author_approval` on, `max_merge_risk` removed or raised, the override for `.github/**` removed, or `allow_non_org_members` on). Ask for the reason in the PR when it doesn't give one."
+      "rule": "These files decide who may merge into this public repository. A PR from someone outside the Capture team needs a Capture approval of its latest commit (the `Capture review` workflow), Capture's own PRs can merge on CodeRabbit's approval (`.coderabbit.yaml`) or on Greptile's 5/5 auto-approval (`autoApprove` in `.greptile/config.json`), and CODEOWNERS requires a Capture approval for `.github/`, `.coderabbit.yaml`, and `.greptile/` because a PR could otherwise edit the check that judges it, or loosen Greptile's policy for every later PR. Flag a change that loosens any of this: `CAPTURE_IDS` out of step with the @chromaui/capture team, the workflow checking out or running the PR's code under `pull_request_target`, an approval of an earlier commit counting for a later push, CODEOWNERS no longer covering `.github/`, `.coderabbit.yaml`, or `.greptile/`, CodeRabbit allowed to approve without a finished review of the latest commit (`auto_incremental_review` off, `allow_author_approval` on, `max_merge_risk` removed or raised, the override for `.github/**` removed, or `allow_non_org_members` on), or Greptile loosened (the `ai-review` entry in `labels` removed, which lets it review outside contributors' PRs unasked, `riskCeiling` removed or raised above `medium`, or `.github/**`, `.coderabbit.yaml`, or `.greptile/**` dropped from `autoApprove`'s `excludePaths`). Ask for the reason in the PR when it doesn't give one."
     },
     {
       "id": "e2e-fixture-wiring",

@@ -3,3 +3,4 @@
 # request's copy of its workflow, and any workflow can report a check by its name.
 /.github/ @chromaui/capture
 /.coderabbit.yaml @chromaui/capture
+/.greptile/ @chromaui/capture

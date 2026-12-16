@@ -9,16 +9,17 @@ chat:
   allow_non_org_members: false
 
 reviews:
-  # CodeRabbit reviews automatically only pull requests labeled `coderabbit`, including new pushes
-  # while the label stays (it pauses after five reviewed pushes, as by default). Org members can
-  # still ask for a review with `@coderabbitai review`. Adding a label needs triage or write access,
-  # so internal authors opt their own pull requests in, and a maintainer opts in an outside
-  # contributor's pull request after reading it.
+  # CodeRabbit reviews automatically only pull requests labeled `ai-review`, including new pushes
+  # while the label stays (it pauses after five reviewed pushes, as by default). The same label
+  # turns on Greptile (`labels` in .greptile/config.json). Org members can still ask for a review
+  # with `@coderabbitai review`. Adding a label needs triage or write access, so internal authors
+  # opt their own pull requests in, and a maintainer opts in an outside contributor's pull request
+  # after reading it.
   # Fork pull requests read this file from the base branch, so they can't change this gate.
   auto_review:
     enabled: false
     labels:
-      - 'coderabbit'
+      - 'ai-review'
     # The org settings turn this off. Without it, a push after the first review goes unreviewed,
     # and CodeRabbit never approves a commit it hasn't reviewed.
     auto_incremental_review: true
@@ -26,21 +27,24 @@ reviews:
   auto_approvals:
     # Request changes on blocking findings, and approve once CodeRabbit has reviewed the latest
     # commit, its threads are resolved, and no pre-merge check fails. Unreviewed pull requests are
-    # never approved, so an unlabeled pull request needs a person's approval.
+    # never approved by CodeRabbit, so an unlabeled pull request needs another approval, a person's
+    # or Greptile's (.greptile/config.json).
     enabled: true
     # An approval should come from a finished review, not from the author's own
     # `@coderabbitai approve` comment.
     allow_author_approval: false
     # Withholds approval when CodeRabbit rates the latest commit's merge risk high or critical, or
-    # couldn't rate it, so those pull requests need a person's approval. Any risk limit also makes
+    # couldn't rate it, so those pull requests need another approval. Any risk limit also makes
     # `@coderabbitai approve` and `resolve` from other org members wait for a completed review of
     # the latest commit.
     max_merge_risk: 'moderate'
     overrides:
-      # These files decide who may merge: this config, CODEOWNERS, the Capture review check and
-      # the other workflows. CODEOWNERS requires a Capture approval for them, so CodeRabbit's
-      # approval would never be enough anyway; this keeps it from looking like it is.
+      # These files decide who may merge: this config, Greptile's (its auto-approve policy),
+      # CODEOWNERS, the Capture review check and the other workflows. CODEOWNERS requires a Capture
+      # approval for them, so CodeRabbit's approval would never be enough anyway; this keeps it
+      # from looking like it is.
       - paths:
           - '.coderabbit.yaml'
           - '.github/**'
+          - '.greptile/**'
         enabled: false
