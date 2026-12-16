@@ -161,8 +161,10 @@ async function findMisses(stats: { modules: RawModule[] }) {
   // Story files are edited too: a story's own args and render code feed its hash.
   for (const file of onDisk) {
     const after = await build({ ...baseHashes, [file]: `${baseHashes[file]}-edited` });
-    const moved = expected.filter(
-      (story) => before.storyFileHashes.get(story) !== after.storyFileHashes.get(story)
+    const moved = new Set(
+      expected.filter(
+        (story) => before.storyFileHashes.get(story) !== after.storyFileHashes.get(story)
+      )
     );
     const configMoved = [...after.storybookConfigHashes].some(
       ([name, hash]) => before.storybookConfigHashes.get(name) !== hash
@@ -170,9 +172,9 @@ async function findMisses(stats: { modules: RawModule[] }) {
     const owners = truth.stories
       .filter((story) => truth.reach.get(story)?.has(file))
       .map((story) => key(story));
-    const missed = owners.filter((story) => !moved.includes(story));
+    const missed = owners.filter((story) => !moved.has(story));
     if (missed.length > 0) misses.push(`${key(file)}: missed ${missed.join(', ')}`);
-    if (owners.length === 0 && !configMoved && moved.length < expected.length) {
+    if (owners.length === 0 && !configMoved) {
       misses.push(`${key(file)}: used by no story, but the config hash didn't move`);
     }
   }
@@ -202,19 +204,31 @@ describe('every file webpack built reaches the manifest', () => {
     expect(await findMisses(readBuild(build))).toEqual([]);
   });
 
-  // Known misses. Each fails today; when a fix makes one pass, `it.fails` fails, so move the row up.
-  it.fails.each([
-    ['a file a story imports only through a match resource (CAP-6076)', 'match-resource-only'],
+  // Known misses, pinned to what each gets wrong today, so a crash fails here too. When a fix
+  // changes a row's misses, update the row, and move it up once it has none.
+  const aliasMisses = [
+    './src/palette.js: not a story',
+    "./src/annotation.js: used by no story, but the config hash didn't move",
+    "./src/palette.js: used by no story, but the config hash didn't move",
+  ];
+  it.each([
+    [
+      'a file a story imports only through a match resource (CAP-6076)',
+      'match-resource-only',
+      ['./src/card.js: missed ./src/Alias.stories.js'],
+    ],
     [
       'an annotation alias spelled like an rspack context (CAP-6100)',
       'annotation-alias-like-rspack-context',
+      aliasMisses,
     ],
     [
       'an annotation alias spelled like a webpack context (CAP-6100)',
       'annotation-alias-like-webpack-context',
+      aliasMisses,
     ],
-  ])('%s', async (_name, build) => {
-    expect(await findMisses(readBuild(build))).toEqual([]);
+  ])('%s', async (_name, build, misses) => {
+    expect(await findMisses(readBuild(build))).toEqual(misses);
   });
 
   it('a real Storybook 8 webpack build', async () => {
