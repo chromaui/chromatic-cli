@@ -107,6 +107,23 @@ describe('execGitCommand', () => {
     await expect(execGitCommand(ctx, ['git', 'some-command'])).rejects.toThrow('something random');
   });
 
+  it.each([
+    ['execGitCommand', execGitCommand],
+    ['execGitCommandOneLine', execGitCommandOneLine],
+    ['execGitCommandCountLines', execGitCommandCountLines],
+  ])('%s names the command that timed out and how to give git more time', async (_, run) => {
+    execa.mockImplementation(() => createExecaStreamer() as any);
+    const hint =
+      '\nTo give git more time, set `gitTimeout` (in seconds) in your Chromatic config file.';
+
+    await expect(
+      run({ ...ctx, options: { gitTimeout: 20 } }, ['git', 'ls-files', '--', 'a b'])
+    ).rejects.toThrow(`Git command timed out after 20ms: git ls-files -- 'a b'${hint}`);
+    await expect(run(ctx, ['git', 'log'], { timeout: 30 })).rejects.toThrow(
+      `Git command timed out after 30ms: git log${hint}`
+    );
+  });
+
   it('uses a default timeout of 20 seconds when none is specified', async () => {
     const runCommand = vi
       .spyOn(shell, 'runCommand')
