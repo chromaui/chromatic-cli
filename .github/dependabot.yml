@@ -36,3 +36,10 @@ updates:
       # against APIs that crash on that Node, so bump it by hand when engines changes.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # Storybook 11 breaks the CLI: the bundled `storybook/internal/csf-tools` loads a native
+      # parser binding we can't ship, and `ConfigFile.getSafeFieldValue` is gone. Stay on 10 and
+      # bump the major by hand once getStorybookMetadata.ts supports it.
+      - dependency-name: "storybook"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@storybook/*"
+        update-types: ["version-update:semver-major"]

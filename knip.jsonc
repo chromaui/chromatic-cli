@@ -10,6 +10,8 @@
     "node-src/**/*.frames.ts",
     // An `auto` plugin, loaded by path from the `auto.plugins` list in package.json.
     "scripts/endReleaseNotesAtComment.cjs",
+    // Run by hand to regenerate the webpack builds behind manifest.coverage.test.ts.
+    "scripts/buildTurboSnapCoverageStats.mjs",
   ],
   // `knip --production` (also run in CI) analyzes only the `!` patterns: the code we ship, without
   // tests, stories, frames, or the helpers only they use. An export used only by those fails it.
@@ -44,6 +46,9 @@
     "@storybook/react-native",
     // A test fixture that imports a package that must not exist.
     "chromatic-fixture-missing-package",
+    // An optional peer that only the react-playwright e2e fixture's tests import. Knip's Vitest
+    // plugin still takes them as entry files, and `ignore` hides issues there but not their imports.
+    "@chromatic-com/playwright",
   ],
   "ignoreBinaries": [
     // A deliberately invalid command in a test, not a binary we run.

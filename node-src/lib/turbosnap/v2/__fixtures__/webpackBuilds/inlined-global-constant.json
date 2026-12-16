@@ -1,0 +1,86 @@
+{
+ "modules": [
+  {
+   "id": 277,
+   "name": "./storybook-config-entry.js",
+   "nameForCondition": "/repo/packages/ui/storybook-config-entry.js",
+   "reasons": [
+    {
+     "moduleName": null,
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 459,
+   "name": "./src/annotation.js",
+   "nameForCondition": "/repo/packages/ui/src/annotation.js",
+   "reasons": [
+    {
+     "moduleName": "./storybook-config-entry.js",
+     "active": false
+    },
+    {
+     "moduleName": "./storybook-config-entry.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 233,
+   "name": "./storybook-stories.js",
+   "nameForCondition": "/repo/packages/ui/storybook-stories.js",
+   "reasons": [
+    {
+     "moduleName": "./storybook-config-entry.js",
+     "active": false
+    },
+    {
+     "moduleName": "./storybook-config-entry.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 882,
+   "name": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+   "nameForCondition": null,
+   "reasons": [
+    {
+     "moduleName": "./storybook-stories.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": null,
+   "name": "./src/palette.js",
+   "nameForCondition": "/repo/packages/ui/src/palette.js",
+   "reasons": [
+    {
+     "moduleName": "./src/annotation.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/annotation.js",
+     "active": false
+    }
+   ]
+  },
+  {
+   "id": 609,
+   "name": "./src/Button.stories.js",
+   "nameForCondition": "/repo/packages/ui/src/Button.stories.js",
+   "reasons": [
+    {
+     "moduleName": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+     "active": true
+    },
+    {
+     "moduleName": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+     "active": true
+    }
+   ]
+  }
+ ]
+}

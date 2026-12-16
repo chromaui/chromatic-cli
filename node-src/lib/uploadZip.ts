@@ -42,17 +42,14 @@ export async function uploadZip(
       }
       formData.append('file', blob);
 
-      const result = await ctx.http.fetch(
+      // Throws on a non-2xx response, so reaching the next line means the upload succeeded.
+      await ctx.http.fetch(
         formAction,
         // @ts-expect-error -  TS is not correctly resolving FormData in the types, but it is supported.
         { body: formData, method: 'POST', signal },
         { retries: 0 } // already retrying the whole operation
       );
 
-      if (!result.ok) {
-        ctx.log.debug(`Uploading ${localPath} failed: %O`, result);
-        throw new Error(localPath);
-      }
       ctx.log.debug(`Uploaded ${filePath} (${filesize(contentLength)})`);
     },
     {

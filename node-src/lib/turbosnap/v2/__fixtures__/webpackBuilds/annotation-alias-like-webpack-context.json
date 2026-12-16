@@ -1,0 +1,179 @@
+{
+ "modules": [
+  {
+   "id": 25,
+   "name": "./storybook-config-entry.js + 3 modules",
+   "nameForCondition": "/repo/packages/ui/storybook-config-entry.js",
+   "modules": [
+    {
+     "name": "./storybook-config-entry.js",
+     "nameForCondition": "/repo/packages/ui/storybook-config-entry.js"
+    },
+    {
+     "name": "./src/missing lazy file chunkName: alias.js!=!./src/annotation.js",
+     "nameForCondition": "/repo/packages/ui/src/missing lazy file chunkName: alias.js"
+    },
+    {
+     "name": "./storybook-stories.js",
+     "nameForCondition": "/repo/packages/ui/storybook-stories.js"
+    },
+    {
+     "name": "./src/palette.js",
+     "nameForCondition": "/repo/packages/ui/src/palette.js"
+    }
+   ],
+   "reasons": [
+    {
+     "moduleName": null,
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": null,
+   "name": "./src/missing lazy file chunkName: alias.js!=!./src/annotation.js",
+   "nameForCondition": "/repo/packages/ui/src/missing lazy file chunkName: alias.js",
+   "reasons": [
+    {
+     "moduleName": "./storybook-config-entry.js",
+     "active": false
+    },
+    {
+     "moduleName": "./storybook-config-entry.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": null,
+   "name": "./storybook-stories.js",
+   "nameForCondition": "/repo/packages/ui/storybook-stories.js",
+   "reasons": [
+    {
+     "moduleName": "./storybook-config-entry.js",
+     "active": false
+    },
+    {
+     "moduleName": "./storybook-config-entry.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": null,
+   "name": "./src/palette.js",
+   "nameForCondition": "/repo/packages/ui/src/palette.js",
+   "reasons": [
+    {
+     "moduleName": "./src/missing lazy file chunkName: alias.js!=!./src/annotation.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/missing lazy file chunkName: alias.js!=!./src/annotation.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 882,
+   "name": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+   "nameForCondition": null,
+   "reasons": [
+    {
+     "moduleName": "./storybook-config-entry.js + 3 modules",
+     "active": true
+    },
+    {
+     "moduleName": "./storybook-stories.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 504,
+   "name": "./src/Badge.stories.js",
+   "nameForCondition": "/repo/packages/ui/src/Badge.stories.js",
+   "reasons": [
+    {
+     "moduleName": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+     "active": true
+    },
+    {
+     "moduleName": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 532,
+   "name": "./src/Button.stories.js + 1 modules",
+   "nameForCondition": "/repo/packages/ui/src/Button.stories.js",
+   "modules": [
+    {
+     "name": "./src/Button.stories.js",
+     "nameForCondition": "/repo/packages/ui/src/Button.stories.js"
+    },
+    {
+     "name": "./src/Button.js",
+     "nameForCondition": "/repo/packages/ui/src/Button.js"
+    }
+   ],
+   "reasons": [
+    {
+     "moduleName": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+     "active": true
+    },
+    {
+     "moduleName": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 883,
+   "name": "./src/Badge.js",
+   "nameForCondition": "/repo/packages/ui/src/Badge.js",
+   "reasons": [
+    {
+     "moduleName": "./src/Badge.stories.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Badge.stories.js",
+     "active": true
+    },
+    {
+     "moduleName": "./src/Button.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Button.js",
+     "active": true
+    },
+    {
+     "moduleName": "./src/Button.stories.js + 1 modules",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Button.stories.js + 1 modules",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": null,
+   "name": "./src/Button.js",
+   "nameForCondition": "/repo/packages/ui/src/Button.js",
+   "reasons": [
+    {
+     "moduleName": "./src/Button.stories.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Button.stories.js",
+     "active": true
+    }
+   ]
+  }
+ ]
+}

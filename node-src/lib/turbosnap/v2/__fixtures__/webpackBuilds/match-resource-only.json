@@ -1,0 +1,103 @@
+{
+ "modules": [
+  {
+   "id": 233,
+   "name": "./storybook-stories.js",
+   "nameForCondition": "/repo/packages/ui/storybook-stories.js",
+   "reasons": [
+    {
+     "moduleName": null,
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 286,
+   "name": "./src/Alias.stories.js + 1 modules",
+   "nameForCondition": "/repo/packages/ui/src/Alias.stories.js",
+   "modules": [
+    {
+     "name": "./src/Alias.stories.js",
+     "nameForCondition": "/repo/packages/ui/src/Alias.stories.js"
+    },
+    {
+     "name": "./src/alias.js!=!./src/card.js",
+     "nameForCondition": "/repo/packages/ui/src/alias.js"
+    }
+   ],
+   "reasons": [
+    {
+     "moduleName": "./storybook-stories.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 557,
+   "name": "./src/Other.stories.js + 1 modules",
+   "nameForCondition": "/repo/packages/ui/src/Other.stories.js",
+   "modules": [
+    {
+     "name": "./src/Other.stories.js",
+     "nameForCondition": "/repo/packages/ui/src/Other.stories.js"
+    },
+    {
+     "name": "./src/tokens.js",
+     "nameForCondition": "/repo/packages/ui/src/tokens.js"
+    }
+   ],
+   "reasons": [
+    {
+     "moduleName": "./storybook-stories.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": null,
+   "name": "./src/alias.js!=!./src/card.js",
+   "nameForCondition": "/repo/packages/ui/src/alias.js",
+   "reasons": [
+    {
+     "moduleName": "./src/Alias.stories.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Alias.stories.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": null,
+   "name": "./src/tokens.js",
+   "nameForCondition": "/repo/packages/ui/src/tokens.js",
+   "reasons": [
+    {
+     "moduleName": "./src/Alias.stories.js + 1 modules",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Alias.stories.js + 1 modules",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Other.stories.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Other.stories.js",
+     "active": true
+    },
+    {
+     "moduleName": "./src/alias.js!=!./src/card.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/alias.js!=!./src/card.js",
+     "active": false
+    }
+   ]
+  }
+ ]
+}

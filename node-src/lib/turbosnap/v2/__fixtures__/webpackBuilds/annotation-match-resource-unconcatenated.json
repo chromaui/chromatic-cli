@@ -1,0 +1,139 @@
+{
+ "modules": [
+  {
+   "id": 277,
+   "name": "./storybook-config-entry.js",
+   "nameForCondition": "/repo/packages/ui/storybook-config-entry.js",
+   "reasons": [
+    {
+     "moduleName": null,
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 459,
+   "name": "./src/annotation-alias.js!=!./src/annotation.js",
+   "nameForCondition": "/repo/packages/ui/src/annotation-alias.js",
+   "reasons": [
+    {
+     "moduleName": "./storybook-config-entry.js",
+     "active": false
+    },
+    {
+     "moduleName": "./storybook-config-entry.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 233,
+   "name": "./storybook-stories.js",
+   "nameForCondition": "/repo/packages/ui/storybook-stories.js",
+   "reasons": [
+    {
+     "moduleName": "./storybook-config-entry.js",
+     "active": false
+    },
+    {
+     "moduleName": "./storybook-config-entry.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 251,
+   "name": "./src/palette.js",
+   "nameForCondition": "/repo/packages/ui/src/palette.js",
+   "reasons": [
+    {
+     "moduleName": "./src/annotation-alias.js!=!./src/annotation.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/annotation-alias.js!=!./src/annotation.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 882,
+   "name": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+   "nameForCondition": null,
+   "reasons": [
+    {
+     "moduleName": "./storybook-stories.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 504,
+   "name": "./src/Badge.stories.js",
+   "nameForCondition": "/repo/packages/ui/src/Badge.stories.js",
+   "reasons": [
+    {
+     "moduleName": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+     "active": true
+    },
+    {
+     "moduleName": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 609,
+   "name": "./src/Button.stories.js",
+   "nameForCondition": "/repo/packages/ui/src/Button.stories.js",
+   "reasons": [
+    {
+     "moduleName": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+     "active": true
+    },
+    {
+     "moduleName": "./src/ lazy ^\\.\\/.*$ include: \\.stories\\.js$ namespace object",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 883,
+   "name": "./src/Badge.js",
+   "nameForCondition": "/repo/packages/ui/src/Badge.js",
+   "reasons": [
+    {
+     "moduleName": "./src/Badge.stories.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Badge.stories.js",
+     "active": true
+    },
+    {
+     "moduleName": "./src/Button.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Button.js",
+     "active": true
+    }
+   ]
+  },
+  {
+   "id": 990,
+   "name": "./src/Button.js",
+   "nameForCondition": "/repo/packages/ui/src/Button.js",
+   "reasons": [
+    {
+     "moduleName": "./src/Button.stories.js",
+     "active": false
+    },
+    {
+     "moduleName": "./src/Button.stories.js",
+     "active": true
+    }
+   ]
+  }
+ ]
+}
