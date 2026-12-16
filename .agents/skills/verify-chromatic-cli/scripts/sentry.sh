@@ -92,6 +92,8 @@ report_sink() {
 # to DRIVE_ENV. Each input is name=value and becomes INPUT_<NAME>, as action.yml inputs do on a runner.
 action_env() {
   local out="$1" cwd="$2" sha branch input; shift 2
+  # Check the inputs before writing anything, so a refused drive leaves no event or output file behind.
+  for input in "$@"; do [[ "$input" == ?*=* ]] || die "run --action takes inputs as name=value (got '$input')"; done
   sha="$(git -C "$cwd" rev-parse HEAD 2> /dev/null)" || die "--action needs --cwd in a git repo with a commit (try: control-chromatic fixture)"
   branch="$(git -C "$cwd" rev-parse --abbrev-ref HEAD)"
   jq -n --arg sha "$sha" --arg ref "refs/heads/$branch" \
@@ -103,7 +105,19 @@ action_env() {
   DRIVE_ENV+=(CI=true GITHUB_ACTIONS=true GITHUB_EVENT_NAME=push "GITHUB_EVENT_PATH=$out/github-event.json" "GITHUB_SHA=$sha"
     "GITHUB_REF=refs/heads/$branch" GITHUB_REPOSITORY=my-org/my-app "GITHUB_OUTPUT=$out/github_output")
   for input in "$@"; do
-    [[ "$input" == ?*=* ]] || die "run --action takes inputs as name=value (got '$input')"
     DRIVE_ENV+=("INPUT_$(tr '[:lower:]' '[:upper:]' <<< "${input%%=*}")=${input#*=}")
   done
+}
+
+# action_outputs <out dir>: write the outputs the Action set, as a workflow's steps.<id>.outputs sees them,
+# to <out dir>/outputs.json. @actions/core wraps each value in GITHUB_OUTPUT between random
+# ghadelimiter_<uuid> lines, which jq can't read.
+action_outputs() {
+  node -e '
+    const fs = require("fs");
+    const outputs = {};
+    for (const [, name, , value] of fs.readFileSync(process.argv[1], "utf8").matchAll(/^([^\n<]+)<<(\S+)\n([\s\S]*?)\n\2$/gm)) outputs[name] = value;
+    fs.writeFileSync(process.argv[2], JSON.stringify(outputs, null, 2) + "\n");
+  ' "$1/github_output" "$1/outputs.json"
+  echo "-- outputs ($1/outputs.json): $(jq -c . "$1/outputs.json")"
 }
