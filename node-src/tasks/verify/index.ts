@@ -1,19 +1,12 @@
 import { exitCodes, setExitCode } from '../../lib/setExitCode';
 import { Context, Deps, TaskResult } from '../../types';
 import { publishBuild } from './publishBuild';
-import { verifyBuild } from './verifyBuild';
+import { verifyBuild, VerifyBuildInput } from './verifyBuild';
 
-export interface VerifyInput {
-  announcedBuild: Context['announcedBuild'];
-  build: Context['build'];
+// `publishBuild` returns the Storybook URL that `verifyBuild` takes, so it isn't an input here.
+export type VerifyInput = Omit<VerifyBuildInput, 'storybookUrl'> & {
   replacementBuildIds?: Context['git']['replacementBuildIds'];
-  options: Context['options'];
-  onlyStoryFiles?: string[];
-  matchesBranch?: Context['git']['matchesBranch'];
-  turboSnap?: Context['turboSnap'];
-  turboSnapOutcome?: Context['turboSnapOutcome'];
-  isReactNativeApp?: boolean;
-}
+};
 
 export interface VerifyOutput {
   announcedBuild: Context['announcedBuild'];
