@@ -21,29 +21,29 @@ function unreadAsPassed(build: ReturnType<typeof buildOptions>) {
 }
 
 /**
- * The value the script's first --only-changed passes, as written, read from its words.
+ * The values every --only-changed in the script passes, as written, read from its words.
  * chromaticArguments cuts the script at &&, ; or | even inside quotes, so this reads on from where
  * its arguments start, up to the first of those outside quotes.
  *
  * @param script The script's command.
  *
- * @returns The value, true for a bare flag, or undefined when the script doesn't pass it.
+ * @returns Each value, true for a bare flag.
  */
-function onlyChangedValue(script = '') {
+function onlyChangedValues(script = '') {
   const args = chromaticArguments(script) ?? '';
   const words = parseArgsStringToArgv(script.slice(Math.max(script.indexOf(args), 0)));
   const end = words.findIndex((word) => /^(?:&&|\|\||;|\|)$/.test(word));
   const argv = end === -1 ? words : words.slice(0, end);
-  for (const [index, argument] of argv.entries()) {
+  return argv.flatMap((argument, index) => {
     // A build reads the flag in any case, camelCase or with underscores, such as --onlyChanged.
+    // It takes two spellings at once and the later wins, so only all false counts as off.
     const [flag, ...value] = argument.split('=');
-    if (looseName(flag) !== '--only-changed') continue;
-    if (value.length > 0) return value.join('=');
+    if (looseName(flag) !== '--only-changed') return [];
+    if (value.length > 0) return [value.join('=')];
     // The flag may be the last word.
     const next = argv.at(index + 1);
-    return next !== undefined && !next.startsWith('-') ? next : true;
-  }
-  return undefined;
+    return [next !== undefined && !next.startsWith('-') ? next : true];
+  });
 }
 
 /**
@@ -78,8 +78,8 @@ export function scriptTurnsOnTurboSnap(input: DoctorInput) {
   const { scriptName } = build;
   if (!scriptName) return undefined;
   if (unreadAsPassed(build)) {
-    const value = onlyChangedValue(input.packageJson?.scripts?.[scriptName]);
-    return value === undefined || value === 'false' ? undefined : { scriptName, unknown: true };
+    const values = onlyChangedValues(input.packageJson?.scripts?.[scriptName]);
+    return values.every((value) => value === 'false') ? undefined : { scriptName, unknown: true };
   }
   const globs = turnedOnGlobs(build);
   if (!globs) return undefined;

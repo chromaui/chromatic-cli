@@ -510,6 +510,7 @@ describe('TurboSnap on by default', () => {
       // A build reads these spellings as --only-changed.
       'chromatic --onlyChanged --log-level $LEVEL',
       'chromatic --ONLY_CHANGED=main --log-level $LEVEL',
+      'chromatic --ONLY_CHANGED=false --only-changed=main --log-level $LEVEL',
       'chromatic --config-file other.json --only-changed=false/*',
       'chromatic --only-changed=$FLAG',
       // A quoted shell operator before the flag mustn't hide it.
