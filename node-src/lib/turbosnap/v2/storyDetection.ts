@@ -30,6 +30,12 @@ interface StoryDetectionContext extends StatsRoots {
   keyOf: ModuleKeyOf;
 }
 
+// The Vite builder's generated stories entry, under both spellings it has in the stats.
+export const VITE_STORIES_ENTRY_FILES = new Set([
+  '/virtual:/@storybook/builder-vite/storybook-stories.js',
+  'virtual:@storybook/builder-vite/storybook-stories.js',
+]);
+
 // Generated entry points that import all story files. We use this to determine if a file is a story
 // file because they may not always be *.stories.* files because it's configurable.
 const STORIES_ENTRY_FILES = new Set([
@@ -39,9 +45,7 @@ const STORIES_ENTRY_FILES = new Set([
   './generated-stories-entry.cjs',
   // v7 store (SB >= 6.4)
   './storybook-stories.js',
-  // vite builder
-  '/virtual:/@storybook/builder-vite/storybook-stories.js',
-  'virtual:@storybook/builder-vite/storybook-stories.js',
+  ...VITE_STORIES_ENTRY_FILES,
   // rspack builder
   './node_modules/.cache/storybook/default/dev-server/storybook-stories.js',
   './node_modules/.cache/storybook-rsbuild-builder/storybook-stories.js',
