@@ -451,6 +451,14 @@ it("builds fixture --ci whatever the developer's signing settings", () => {
   expect(result.status, result.stderr).toBe(0);
 });
 
+it("builds fixture --ci in its own repos when the shell points GIT_DIR at the developer's", () => {
+  const commits = git('rev-list', '--count', '--all');
+  const result = helperRun(['fixture', '--ci', 'gha-push'], { GIT_DIR: join(root, '.git') });
+  expect(result.status, result.stderr).toBe(0);
+  expect(git('rev-list', '--count', '--all')).toBe(commits);
+  expect(git('tag')).toBe('');
+});
+
 it('builds the same commits for every fixture --ci', () => {
   const first = ciFixture('gha-pr')('rev-parse', 'HEAD').stdout;
   // A commit git dates itself gets a new SHA only once the clock passes the next second.

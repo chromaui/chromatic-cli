@@ -216,6 +216,9 @@ ci_fixture() {
   local shape="$1"
   require_safe_name shape "$shape"
   [[ " $CI_SHAPES " == *" $shape "* ]] || die "unknown CI shape '$shape' (shapes: $CI_SHAPES)"
+  # An exported GIT_DIR, as a git hook has, would send every git call here, -C included, to the developer's repo.
+  # shellcheck disable=SC2046
+  unset $(git rev-parse --local-env-vars)
   ci_build_origin
   # git decodes a file:// URL, so it needs an absolute path with any % encoded.
   local origin sha merge
