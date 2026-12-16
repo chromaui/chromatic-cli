@@ -129,7 +129,7 @@ function fixContext(options: Partial<Options>, scriptFlags: Partial<Flags>, scri
  *
  * @returns The open quote, or undefined when every quote closes.
  */
-function openQuote(text: string) {
+export function openQuote(text: string) {
   let open: string | undefined;
   for (const character of text) {
     if (open === undefined && (character === '"' || character === "'")) open = character;

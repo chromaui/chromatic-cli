@@ -2,21 +2,25 @@ import { parseArgsStringToArgv } from 'string-argv';
 
 import { looseName } from '../../node-src/lib/parseCommand';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
-import { buildOptions } from './buildCommandChecks';
+import { buildOptions, openQuote } from './buildCommandChecks';
 import { chromaticArguments } from './chromaticScript';
 import type { DoctorInput } from './doctorInput';
 
 /**
  * Whether doctor can't read the chromatic script's arguments as the shell passes them: it can't
- * read them at all, a build refuses them only as doctor reads a variable or escape, or they hold a
- * backslash.
+ * read them at all, a build refuses them only as doctor reads a variable or escape, they hold a
+ * backslash, or they leave a quote open. An open quote means chromaticArguments cut the script at
+ * a quoted &&, ; or |, so a later spelling of --only-changed, which overrides an earlier one, is
+ * lost even when buildOptions read the rest.
  *
  * @param build What buildOptions found.
+ * @param script The script's command.
  *
  * @returns True when doctor may have misread them.
  */
-function unreadAsPassed(build: ReturnType<typeof buildOptions>) {
+function unreadAsPassed(build: ReturnType<typeof buildOptions>, script?: string) {
   if (build.unreadable !== undefined || build.readable === false) return true;
+  if (openQuote(chromaticArguments(script) ?? '')) return true;
   return build.refused !== undefined && !!build.variables;
 }
 
@@ -77,8 +81,9 @@ export function scriptTurnsOnTurboSnap(input: DoctorInput) {
   const build = buildOptions(input);
   const { scriptName } = build;
   if (!scriptName) return undefined;
-  if (unreadAsPassed(build)) {
-    const values = onlyChangedValues(input.packageJson?.scripts?.[scriptName]);
+  const script = input.packageJson?.scripts?.[scriptName];
+  if (unreadAsPassed(build, script)) {
+    const values = onlyChangedValues(script);
     return values.every((value) => value === 'false') ? undefined : { scriptName, unknown: true };
   }
   const globs = turnedOnGlobs(build);
