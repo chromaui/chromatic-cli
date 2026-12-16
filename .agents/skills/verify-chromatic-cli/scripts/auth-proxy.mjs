@@ -3,7 +3,10 @@
 // request: `CONNECT <host:port> auth=ok|rejected`. It never prints the credentials.
 // With `--reset-first <host>`, it accepts the first authorized tunnel to that host and then resets
 // it, logged as `auth=ok reset`, so exactly one request fails with a real ECONNRESET.
-// Usage: node auth-proxy.mjs <port> <user> <password> [--reset-first <host>]
+// With STALL_HOST set, the first tunnel to that host in which the client sends 4 kB, past the TLS
+// handshake, stops passing anything back and prints `stalled <host:port>`. The request still reaches
+// the host, like a connection that dies before the response arrives.
+// Usage: [STALL_HOST=<hostname>] node auth-proxy.mjs <port> <user> <password> [--reset-first <host>]
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 
@@ -12,6 +15,8 @@ if (!port || !user || !password || (flag && (flag !== '--reset-first' || !resetH
   console.error('usage: node auth-proxy.mjs <port> <user> <password> [--reset-first <host>]');
   process.exit(2);
 }
+const stallHost = process.env.STALL_HOST;
+let stalled = false;
 const expected = `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
 let resetPending = !!resetHost;
 
@@ -42,6 +47,19 @@ server.on('connect', (request, client, head) => {
     upstream.write(head);
     upstream.pipe(client);
     client.pipe(upstream);
+    if (hostname !== stallHost || stalled) return;
+    let sent = head.length;
+    // Every matching tunnel watches until one crosses 4 kB, so a short one doesn't use up the stall.
+    const stall = (chunk) => {
+      sent += chunk.length;
+      if (!stalled && sent < 4096) return;
+      client.off('data', stall);
+      if (stalled) return;
+      stalled = true;
+      upstream.unpipe(client);
+      console.log(`stalled ${request.url}`);
+    };
+    client.on('data', stall);
   });
   upstream.on('error', () => client.destroy());
   client.on('error', () => upstream.destroy());
