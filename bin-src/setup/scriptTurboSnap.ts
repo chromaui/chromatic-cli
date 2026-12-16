@@ -25,6 +25,25 @@ function unreadAsPassed(build: ReturnType<typeof buildOptions>, script?: string)
 }
 
 /**
+ * The text up to the first &, ; or | outside quotes, where the shell ends the command. Read before
+ * splitting into words, which drops the quotes around a value such as --log-prefix "|".
+ *
+ * @param text The text.
+ *
+ * @returns The text before that operator, or all of it.
+ */
+function untilUnquotedOperator(text: string) {
+  let open: string | undefined;
+  for (let index = 0; index < text.length; index++) {
+    const character = text[index];
+    if (open === undefined && (character === '"' || character === "'")) open = character;
+    else if (character === open) open = undefined;
+    else if (open === undefined && /[&;|]/.test(character)) return text.slice(0, index);
+  }
+  return text;
+}
+
+/**
  * The values every --only-changed in the script passes, as written, read from its words.
  * chromaticArguments cuts the script at &&, ; or | even inside quotes, so this reads on from where
  * its arguments start, up to the first of those outside quotes.
@@ -35,9 +54,8 @@ function unreadAsPassed(build: ReturnType<typeof buildOptions>, script?: string)
  */
 function onlyChangedValues(script = '') {
   const args = chromaticArguments(script) ?? '';
-  const words = parseArgsStringToArgv(script.slice(Math.max(script.indexOf(args), 0)));
-  const end = words.findIndex((word) => /^(?:&&|\|\||;|\|)$/.test(word));
-  const argv = end === -1 ? words : words.slice(0, end);
+  const command = untilUnquotedOperator(script.slice(Math.max(script.indexOf(args), 0)));
+  const argv = parseArgsStringToArgv(command);
   return argv.flatMap((argument, index) => {
     // A build reads the flag in any case, camelCase or with underscores, such as --onlyChanged.
     // It takes two spellings at once and the later wins, so only all false counts as off.
