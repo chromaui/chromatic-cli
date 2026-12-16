@@ -67,7 +67,9 @@ export async function uploadFiles(
             onRetry: (err: Error) => {
               totalProgress -= fileProgress;
               fileProgress = 0;
-              ctx.log.debug('Retrying upload for %s, %O', localPath, err);
+              // Log the fetch error, since the wrapping error only names the file.
+              const { name, code, message } = (err.cause ?? err) as NodeJS.ErrnoException;
+              ctx.log.debug(`Retrying upload for ${localPath}`, { name, code, message });
               onProgress?.(totalProgress);
             },
           }

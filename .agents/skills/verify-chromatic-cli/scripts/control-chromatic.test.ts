@@ -622,7 +622,7 @@ it('leaves a proxy URL with a username and no password as it is', () => {
   expect(readFileSync(join(root, 'runs/test/evidence/no-password/stdout.txt'), 'utf8')).toBe(url);
 });
 
-it('tunnels through the auth proxy only with its credentials, and never logs them', async () => {
+it('tunnels through the auth proxy only with its credentials, resets the first tunnel to --reset-first, and never logs the credentials', async () => {
   const freePort = () =>
     new Promise<number>((resolve) => {
       const server = createServer().listen(0, '127.0.0.1', () => {
@@ -641,6 +641,8 @@ it('tunnels through the auth proxy only with its credentials, and never logs the
     String(port),
     'fake-user',
     password,
+    '--reset-first',
+    '127.0.0.1',
   ]);
   let log = '';
   proxy.stdout.on('data', (chunk) => (log += chunk));
@@ -668,13 +670,15 @@ it('tunnels through the auth proxy only with its credentials, and never logs the
       if (proxy.exitCode !== null) throw new Error(`proxy exited with ${proxy.exitCode}: ${log}`);
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
+    await expect(tunnel(`fake-user:${password}`)).rejects.toMatchObject({ code: 'ECONNRESET' });
     expect(await tunnel(`fake-user:${password}`)).toMatch(/^HTTP\/1\.1 200 .*ping$/s);
     expect(await tunnel('fake-user:wrong')).toMatch(/^HTTP\/1\.1 407 /);
   } finally {
     proxy.kill();
     upstream.close();
   }
-  expect(log).toContain(`CONNECT ${target} auth=ok`);
+  expect(log).toContain(`CONNECT ${target} auth=ok reset`);
+  expect(log).toContain(`CONNECT ${target} auth=ok\n`);
   expect(log).toContain(`CONNECT ${target} auth=rejected`);
   expect(log).not.toContain(password);
   expect(log).not.toContain(Buffer.from(`fake-user:${password}`).toString('base64'));

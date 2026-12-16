@@ -54,9 +54,9 @@ export async function uploadZip(
     },
     {
       retries: ctx.env.CHROMATIC_RETRIES,
-      onRetry: (err: Error) => {
+      onRetry: ({ name, code, message }: NodeJS.ErrnoException) => {
         totalProgress = 0;
-        ctx.log.debug('Retrying upload for %s, %O', localPath, err);
+        ctx.log.debug(`Retrying upload for ${localPath}`, { name, code, message });
         onProgress(totalProgress);
       },
     }
