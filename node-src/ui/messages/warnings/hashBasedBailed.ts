@@ -34,7 +34,7 @@ export default ({ hashBasedTurboSnap }: { hashBasedTurboSnap: HashBasedTurboSnap
     `A full build is required because ${hashBasedBailReason(bailReason)}.`,
     ...(outdatedViteBuilder
       ? [
-          chalk`This project's {bold @storybook/builder-vite} ${outdatedViteBuilder} leaves Vite's virtual modules out of preview-stats.json, so TurboSnap can't trace changes through them and treats the files behind them as affecting every story.`,
+          chalk`This project's {bold @storybook/builder-vite} ${outdatedViteBuilder} leaves Vite's virtual modules out of preview-stats.json, so TurboSnap can't trace changes through them and could treat the files behind them as affecting every story.`,
           chalk`Upgrade Storybook to {bold 10.6.8} or later so TurboSnap can trace them.`,
         ]
       : []),
