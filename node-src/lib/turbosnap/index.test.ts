@@ -576,8 +576,8 @@ describe('traceChangedFiles', () => {
       ['9.1.21', '9.1.21'],
       ['10.6.7', '10.6.7'],
       ['10.6.8', undefined],
-      ['11.0.0-alpha.8', '11.0.0-alpha.8'],
-      ['11.0.0-alpha.9', undefined],
+      ['10.6.7-beta.0', undefined],
+      ['11.0.0-alpha.8', undefined],
       ['11.0.3', undefined],
     ])('names builder-vite %s as outdated: %s', async (builderVersion, outdated) => {
       await installFramework(builderVersion);

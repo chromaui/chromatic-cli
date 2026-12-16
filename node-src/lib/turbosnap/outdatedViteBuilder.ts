@@ -12,9 +12,9 @@ import { VITE_STORIES_ENTRY_FILES } from './v2/storyDetection';
 const VITE_BUILDER = '@storybook/builder-vite';
 
 // The builder-vite releases whose stats plugin drops every module ID that starts with `\0`, such as
-// Vite virtual modules and Rollup's CommonJS proxies. 10.6.8 rewrote the plugin to keep them, and
-// 11.0.0-alpha.9 was the first 11.0 prerelease with that rewrite.
-const DROPS_VIRTUAL_MODULES = '<10.6.8 || >=11.0.0-alpha.0 <11.0.0-alpha.9';
+// Vite virtual modules and Rollup's CommonJS proxies. 10.6.8 rewrote the plugin to keep them.
+// Prereleases are left out, so 11.0 alphas that still drop them get no hint.
+const DROPS_VIRTUAL_MODULES = '<10.6.8';
 
 /**
  * Names an outdated `@storybook/builder-vite` on a TurboSnap 2.0 bail it can cause. The Index bails
@@ -63,9 +63,7 @@ function findOutdatedViteBuilder(
   if (!writtenByViteBuilder) return undefined;
 
   const version = readViteBuilderVersion(ctx);
-  return version && semver.satisfies(version, DROPS_VIRTUAL_MODULES, { includePrerelease: true })
-    ? version
-    : undefined;
+  return version && semver.satisfies(version, DROPS_VIRTUAL_MODULES) ? version : undefined;
 }
 
 function readViteBuilderVersion({
