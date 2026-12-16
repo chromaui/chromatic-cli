@@ -37,9 +37,9 @@ export function withOutdatedViteBuilder(
 }
 
 /**
- * Finds a `@storybook/builder-vite` old enough to leave Vite's `\0` modules out of
+ * Finds a `@storybook/builder-vite` release old enough to leave Vite's `\0` modules out of
  * `preview-stats.json`. The files behind those modules then have no importer in the stats, so
- * TurboSnap 2.0 treats them as affecting every story and bails whenever one changes.
+ * TurboSnap 2.0 can treat them as affecting every story and bail when one changes.
  *
  * The builder resolves from the framework's own directory first, because Storybook's Vite
  * frameworks depend on it directly and strict installs such as pnpm don't expose it to the project.
@@ -50,8 +50,8 @@ export function withOutdatedViteBuilder(
  * @param ctx.sourceDir The built Storybook, whose `project.json` names its framework.
  * @param stats The preview stats the build wrote.
  *
- * @returns The installed builder-vite version when the stats came from it and it drops `\0`
- * modules, otherwise undefined.
+ * @returns The installed builder-vite version when the stats came from it and it is a release
+ * before 10.6.8, otherwise undefined.
  */
 function findOutdatedViteBuilder(
   ctx: Pick<Context, 'log' | 'storybook' | 'sourceDir'>,
