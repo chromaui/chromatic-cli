@@ -12,6 +12,54 @@ import {
 } from './__fixtures__/manifestFixtures';
 import { buildManifest, getManifestPath, serializeManifest, writeManifest } from './manifest';
 
+// webpack stats of a Storybook at packages/ui, built under `buildRoot` (CAP-6194).
+const relocatableWebpackStats = (buildRoot: string): Stats => ({
+  modules: [
+    // Storybook's generated config entry, which has no file on disk.
+    {
+      id: 0,
+      name: './storybook-config-entry.js',
+      nameForCondition: `${buildRoot}/packages/ui/storybook-config-entry.js`,
+      reasons: [],
+    },
+    {
+      id: 1,
+      name: './src/Button.stories.tsx + 1 modules',
+      nameForCondition: `${buildRoot}/packages/ui/src/Button.stories.tsx`,
+      modules: [
+        {
+          name: './src/Button.stories.tsx',
+          nameForCondition: `${buildRoot}/packages/ui/src/Button.stories.tsx`,
+        },
+        // rspack names a concatenated child's file only in `nameForCondition`.
+        {
+          name: './src/Button.stories.tsx + 1 modules',
+          nameForCondition: `${buildRoot}/packages/ui/src/Button.tsx`,
+        },
+      ],
+      reasons: [{ moduleName: './storybook-stories.js' }],
+    },
+    {
+      id: 2,
+      // Hoisted above the project, so only a move of the whole build directory finds it.
+      name: '../../node_modules/react/index.js',
+      nameForCondition: `${buildRoot}/node_modules/react/index.js`,
+      reasons: [{ moduleName: './src/Button.stories.tsx + 1 modules' }],
+    },
+  ],
+});
+// `buildDirectoryOnDisk` keeps the build directory's copy of the project on this machine.
+const relocationFixture = (buildDirectoryOnDisk = false) =>
+  createFixture({
+    fileHashes: {
+      '/repo/packages/ui/src/Button.stories.tsx': 'S',
+      '/repo/packages/ui/src/Button.tsx': 'B',
+      '/repo/node_modules/react/index.js': 'R',
+    },
+    isAbsent: (candidate) =>
+      (!buildDirectoryOnDisk && candidate.startsWith('/build/')) || syntheticAbsent(candidate),
+  });
+
 describe('serializeManifest', () => {
   it('converts the manifest maps and sets into JSON-safe objects and arrays', async () => {
     const { input } = createFixture({
@@ -91,6 +139,58 @@ describe('serializeManifest', () => {
     };
 
     await expect(buildManifest(stats, input)).rejects.toThrow('Found no story files');
+  });
+
+  // CI can build Storybook in one directory and run Chromatic with --storybook-build-dir from
+  // another. webpack names modules relative to the build directory, but also writes absolute
+  // `nameForCondition` paths that only exist there.
+  it('reads stats built in another directory like stats built in this one (CAP-6194)', async () => {
+    const inPlace = serializeManifest(
+      await buildManifest(relocatableWebpackStats('/repo'), relocationFixture().input)
+    );
+    const elsewhere = serializeManifest(
+      await buildManifest(relocatableWebpackStats('/build'), relocationFixture().input)
+    );
+
+    expect(Object.keys(inPlace.storyFiles)).toEqual(['./src/Button.stories.tsx']);
+    expect(inPlace.files['./src/Button.tsx'].hash).not.toBe('<skipped>');
+    expect(inPlace.files['../../node_modules/react/index.js'].hash).not.toBe('<skipped>');
+    expect(elsewhere).toEqual(inPlace);
+    // A build directory still on this machine is another copy, not the checkout under test.
+    const stillOnDisk = serializeManifest(
+      await buildManifest(relocatableWebpackStats('/build'), relocationFixture(true).input)
+    );
+    expect(stillOnDisk).toEqual(inPlace);
+  });
+
+  // A Storybook built from the repository root names its modules from there, so the build
+  // directory differs from the project root even though nothing moved.
+  it('keeps the absolute paths of stats built in place from the repository root', async () => {
+    const stats: Stats = {
+      modules: [
+        {
+          id: 0,
+          name: './storybook-config-entry.js',
+          nameForCondition: '/repo/storybook-config-entry.js',
+          reasons: [],
+        },
+        {
+          id: 1,
+          name: './packages/ui/src/Button.stories.tsx',
+          nameForCondition: '/repo/packages/ui/src/Button.stories.tsx',
+          reasons: [{ moduleName: './storybook-stories.js' }],
+        },
+      ],
+    };
+    const { input } = createFixture({
+      fileHashes: { '/repo/packages/ui/src/Button.stories.tsx': 'S' },
+      // The fake disk has a file wherever a move from `/repo` would land, too, so this also checks
+      // that a file at the original path keeps the stats as built.
+      isAbsent: syntheticAbsent,
+    });
+    const manifest = serializeManifest(await buildManifest(stats, input));
+
+    expect(Object.keys(manifest.storyFiles)).toEqual(['./src/Button.stories.tsx']);
   });
 
   it("asks for the Yarn Plug'n'Play runtime when the stats list files in its archives", async () => {
