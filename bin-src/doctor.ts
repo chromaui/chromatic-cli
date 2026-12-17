@@ -170,8 +170,10 @@ export async function main(argv: string[]) {
     throw noProject(cwd, found.targets[0].directory, mainFlags);
   }
   // Without a terminal to ask which project, doctor checks one; --apply needs one to apply to.
+  // --yes promises not to stop for questions, so it doesn't ask which project either.
   if (
     (!interactive && found.targets.length !== 1) ||
+    (flags.yes && found.targets.length > 1) ||
     (apply.length > 0 && found.targets.length === 0)
   ) {
     throw projectRequired(cwd, found);
