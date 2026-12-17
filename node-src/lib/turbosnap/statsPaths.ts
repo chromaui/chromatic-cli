@@ -5,11 +5,12 @@ import { posix } from '../posix';
 
 // Helpers that read module paths from a Storybook's stats file, shared by TurboSnap v1 and v2.
 
-// For any path in node_modules, return the package name, including scope prefix if any.
+// For any path in node_modules, return the package name, including scope prefix if any. A name
+// can hold dots (`chart.js`) but can't start with one, which skips `.pnpm` and `.vite`.
 export const getPackageName = (modulePath: string) => {
-  const [, scopedName] = modulePath.match(/\/node_modules\/(@[\w-]+\/[\w-]+)\//) || [];
+  const [, scopedName] = modulePath.match(/\/node_modules\/(@[^/]+\/[^/.][^/]*)\//) || [];
   if (scopedName) return scopedName;
-  const [, unscopedName] = modulePath.match(/\/node_modules\/([\w-]+)\//) || [];
+  const [, unscopedName] = modulePath.match(/\/node_modules\/([^/.@][^/]*)\//) || [];
   return unscopedName;
 };
 
