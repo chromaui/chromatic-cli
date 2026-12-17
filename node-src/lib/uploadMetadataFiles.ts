@@ -78,9 +78,17 @@ export async function uploadMetadataFiles(ctx: Context) {
           return contentLength && { contentLength, localPath, targetPath };
         })
       );
-      const files = unfilteredFiles
-        .filter((f): f is FileDesc => !!f)
-        .sort((a, b) => a.targetPath.localeCompare(b.targetPath, 'en', { numeric: true }));
+      // Declare one file per target path, keeping the first, or the index could sign the upload
+      // for one file's size and receive the other file.
+      const filesByTargetPath = new Map<string, FileDesc>();
+      for (const file of unfilteredFiles) {
+        if (file && !filesByTargetPath.has(file.targetPath)) {
+          filesByTargetPath.set(file.targetPath, file);
+        }
+      }
+      const files = [...filesByTargetPath.values()].sort((a, b) =>
+        a.targetPath.localeCompare(b.targetPath, 'en', { numeric: true })
+      );
 
       if (files.length === 0) {
         ctx.log.warn('No metadata files found, skipping metadata upload.');

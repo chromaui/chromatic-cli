@@ -99,7 +99,9 @@ describe('uploadMetadataFiles', () => {
     expect(logResumeCallOrder).toBeGreaterThan(uploadFilesCallOrder);
   });
 
-  it('uploads the first file when two metadata files share a target path', async () => {
+  it('declares and uploads only the first file when two metadata files share a target path', async () => {
+    vi.mocked(stat).mockImplementation(((filePath: string, callback: any) =>
+      callback(null, { size: filePath === 'second/build.log' ? 999 : 100 })) as any);
     const target = { filePath: '.chromatic/build.log', formAction: 'https://s3', formFields: {} };
     const ctx = {
       ...baseContext,
@@ -114,6 +116,11 @@ describe('uploadMetadataFiles', () => {
     };
 
     await uploadMetadataFiles(ctx);
+
+    const declared = ctx.client.runQuery.mock.calls[0][1].files;
+    expect(declared.filter((file: any) => file.filePath === target.filePath)).toEqual([
+      expect.objectContaining({ contentLength: 100 }),
+    ]);
 
     const [[, logCopy]] = vi.mocked(copyFileSync).mock.calls;
     expect(copyFileSync).toHaveBeenCalledWith('first/build.log', expect.any(String));
