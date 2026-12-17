@@ -102,6 +102,16 @@ function table(head, base) {
   ];
 }
 
+function fileList(label, types) {
+  const lines = ['', `Files read, ${label}:`];
+  for (const type of types) {
+    lines.push('', `\`${type.name}\`: ${type.task}`);
+    for (const { file, tokens } of type.perFile)
+      lines.push(`- ${k(tokens)} \`${file}\` (${kind(file)})`);
+  }
+  return lines;
+}
+
 const args = process.argv.slice(2);
 let baseReference;
 let showFiles = false;
@@ -132,19 +142,8 @@ try {
     : undefined;
   const lines = table(head, base);
   if (showFiles) {
-    for (const [label, types] of base
-      ? [
-          [baseReference, base],
-          ['this checkout', head],
-        ]
-      : [['this checkout', head]]) {
-      lines.push('', `Files read, ${label}:`);
-      for (const type of types) {
-        lines.push('', `\`${type.name}\`: ${type.task}`);
-        for (const { file, tokens } of type.perFile)
-          lines.push(`- ${k(tokens)} \`${file}\` (${kind(file)})`);
-      }
-    }
+    if (base) lines.push(...fileList(baseReference, base));
+    lines.push(...fileList('this checkout', head));
   }
   console.log(lines.join('\n'));
 } catch (error) {
