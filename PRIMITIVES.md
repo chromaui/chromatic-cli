@@ -4,11 +4,14 @@ The building blocks of the Chromatic CLI: the pieces you compose to build a feat
 
 ## Using this file
 
-- Before writing code, name the primitive the change composes. Most changes compose or expand one: of the 241 PRs that changed shipped code from June to December 2026, 129 touched no more than one primitive outside a surface.
-- In the PR description, say whether the change composes, expands, combines or adds a primitive. Adding one, or a second way to do what a primitive below does, needs its reason in the PR.
+- Before writing code, name the primitives the change touches and classify the change to each one, and state those classifications in your plan:
+  - **compose**: wires existing primitives together without changing them. A new instance of an existing primitive is a compose, such as a new doctor `Check`, a new message, or a new step built on `runTask`.
+  - **extend**: changes a primitive's behavior, contract or shape.
+  - **add**: introduces something no entry here describes, such as a new way to run a process or a new kind of state on `Context`.
+- Look for a compose first, then an extend. Most changes touch one primitive: of the 241 PRs that changed shipped code from June to December 2026, 129 touched no more than one outside a surface. A PR that adds a primitive, or a second way to do what one below does, says so in its description, names the compose and extend options it rejected and why, and adds the primitive to this file.
 - A **Target** line points to a design ticket. Build on today's code; don't start the target shape inside a feature PR.
 - A **Gap** line names a known copy that bypasses the primitive. Don't add another, and don't copy from one.
-- Update this file in the same PR when you add, remove, merge or move a primitive. Leave it alone for ordinary feature work.
+- Update this file in the same PR when you add, remove, merge or move a primitive. Leave it alone for ordinary feature work. The `maintain-verification-skill` pass checks it against source and fixes drift.
 
 ## How it is organized
 

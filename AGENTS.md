@@ -67,7 +67,7 @@ No check catches these:
 
 ## Primitives
 
-[`PRIMITIVES.md`](PRIMITIVES.md) lists the building blocks the CLI is made of, such as the git runner, `HTTPClient`, `runCommand`, `runTask` and `setExitCode`, and the known copies that bypass them. Before adding code that runs a process, calls the network, reads git or the environment, resolves an option, prints, or sets an exit code, find the primitive that does it there and compose it.
+[`PRIMITIVES.md`](PRIMITIVES.md) lists the building blocks the CLI is made of, such as the git runner, `HTTPClient`, `runCommand`, `runTask` and `setExitCode`, and the known copies that bypass them. Before adding code that runs a process, calls the network, reads git or the environment, resolves an option, prints, or sets an exit code, find the primitive that does it there and compose it. Before you write code, classify the change to each primitive it touches as compose, extend or add, as that file defines them, and look for a compose or extend before you add one.
 
 ## Service map
 
