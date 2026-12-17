@@ -1,3 +1,71 @@
+# v19.0.1 (Thu Dec 17 2026)
+
+### Release Notes
+
+#### Find story files in TurboSnap 2.0 for a Storybook built in another directory ([#1906](https://github.com/chromaui/chromatic-cli/pull/1906))
+
+**TurboSnap 2.0 now properly locates your stories when your Storybook is built in a different directory than the one Chromatic runs in.**
+
+#### Name an outdated builder-vite when TurboSnap 2.0 bails on a configuration change ([#1867](https://github.com/chromaui/chromatic-cli/pull/1867))
+
+**The CLI now says when an older Storybook is why TurboSnap 2.0 ran a full build.** Storybook's Vite builder before 10.6.8 leaves some modules out of the stats TurboSnap reads, so a change to a file behind one of them makes TurboSnap 2.0 run a full build. When that happens, the "TurboSnap 2.0 disabled" warning now names your installed `@storybook/builder-vite` version. Upgrade Storybook to 10.6.8 or later to fix it. What your builds capture doesn't change.
+
+#### Time out each upload attempt ([#1892](https://github.com/chromaui/chromatic-cli/pull/1892))
+
+A stalled upload to Chromatic's storage now times out and retries after about a minute, plus extra time for large files, instead of waiting for the operating system to drop the connection, which could take around 16 minutes. If uploads from your network are slow enough to hit the timeout, raise the base with the `CHROMATIC_UPLOAD_TIMEOUT` environment variable, in milliseconds (default `60000`).
+
+#### Run at most 2 git show at once in the TurboSnap 1.0 package-file fallback ([#1857](https://github.com/chromaui/chromatic-cli/pull/1857))
+
+**TurboSnap no longer recaptures every story by mistake in some large repositories.** When TurboSnap can't read your dependency changes from the lockfile, it compares your `package.json` files against earlier builds instead. In repositories with many packages and many earlier builds, some of those comparisons timed out, and TurboSnap treated each timeout as a dependency change. The CLI now runs fewer comparisons at once, so they finish, and in our tests this step's peak memory dropped by about 70%, from 1.3 GB to 400 MB.
+
+---
+
+#### 🐛 Bug Fix
+
+- Find story files in TurboSnap 2.0 for a Storybook built in another directory [#1906](https://github.com/chromaui/chromatic-cli/pull/1906) ([@codykaup](https://github.com/codykaup))
+- Return --patch-build to its starting branch without git checkout - [#1885](https://github.com/chromaui/chromatic-cli/pull/1885) ([@codykaup](https://github.com/codykaup))
+- Name an outdated builder-vite when TurboSnap 2.0 bails on a configuration change [#1867](https://github.com/chromaui/chromatic-cli/pull/1867) ([@codykaup](https://github.com/codykaup))
+- Time out each upload attempt [#1892](https://github.com/chromaui/chromatic-cli/pull/1892) ([@jmhobbs](https://github.com/jmhobbs))
+- Log the network error when an upload retries [#1891](https://github.com/chromaui/chromatic-cli/pull/1891) ([@jmhobbs](https://github.com/jmhobbs))
+- Warn in doctor when a script's --only-changed overrides onlyChanged: false [#1871](https://github.com/chromaui/chromatic-cli/pull/1871) ([@codykaup](https://github.com/codykaup))
+- Keep error messages in debug output and log files [#1882](https://github.com/chromaui/chromatic-cli/pull/1882) ([@codykaup](https://github.com/codykaup))
+- Name the stats flag a build adds in doctor's build command check [#1872](https://github.com/chromaui/chromatic-cli/pull/1872) ([@codykaup](https://github.com/codykaup))
+- Keep the git-not-installed error out of Sentry [#1832](https://github.com/chromaui/chromatic-cli/pull/1832) ([@codykaup](https://github.com/codykaup))
+- Check that every file webpack built reaches the TurboSnap 2.0 manifest [#1880](https://github.com/chromaui/chromatic-cli/pull/1880) ([@codykaup](https://github.com/codykaup))
+- Name the git command that timed out [#1881](https://github.com/chromaui/chromatic-cli/pull/1881) ([@codykaup](https://github.com/codykaup))
+- Ignore Storybook major updates in Dependabot [#1879](https://github.com/chromaui/chromatic-cli/pull/1879) ([@codykaup](https://github.com/codykaup))
+- Add a verify recipe for npm lockfile changes in a nested workspace [#1884](https://github.com/chromaui/chromatic-cli/pull/1884) ([@codykaup](https://github.com/codykaup))
+- Add a fan-out count and an equivalence run for behavior-preserving changes [#1873](https://github.com/chromaui/chromatic-cli/pull/1873) ([@codykaup](https://github.com/codykaup))
+- Add a Node API recipe to verify-chromatic-cli [#1887](https://github.com/chromaui/chromatic-cli/pull/1887) ([@codykaup](https://github.com/codykaup))
+- Merge pull request #1889 from chromaui/codykaup/cap-6055 [#1889](https://github.com/chromaui/chromatic-cli/pull/1889) ([@codykaup](https://github.com/codykaup))
+- Delete dead internal code in tasks, uploadZip and verify [#1883](https://github.com/chromaui/chromatic-cli/pull/1883) ([@codykaup](https://github.com/codykaup))
+- Merge pull request #1898 from chromaui/codykaup/cap-6192-greptile-auto-approve [#1898](https://github.com/chromaui/chromatic-cli/pull/1898) ([@codykaup](https://github.com/codykaup))
+- Merge pull request #1886 from chromaui/codykaup/cap-6142 [#1886](https://github.com/chromaui/chromatic-cli/pull/1886) ([@codykaup](https://github.com/codykaup))
+- Tell contributors about CodeRabbit's `coderabbit` label [#1897](https://github.com/chromaui/chromatic-cli/pull/1897) ([@codykaup](https://github.com/codykaup))
+- Add a verify-chromatic-cli recipe for the GitHub Action [#1888](https://github.com/chromaui/chromatic-cli/pull/1888) ([@codykaup](https://github.com/codykaup))
+- Add a Greptile review config for the CLI [#1895](https://github.com/chromaui/chromatic-cli/pull/1895) ([@codykaup](https://github.com/codykaup))
+- Run the Capture review check on pull_request [#1896](https://github.com/chromaui/chromatic-cli/pull/1896) ([@codykaup](https://github.com/codykaup))
+- Let CodeRabbit approve Capture's pull requests [#1890](https://github.com/chromaui/chromatic-cli/pull/1890) ([@codykaup](https://github.com/codykaup))
+- Bump @antfu/ni from 0.21.12 to 30.6.0 [#1813](https://github.com/chromaui/chromatic-cli/pull/1813) ([@dependabot[bot]](https://github.com/dependabot[bot]) [@codykaup](https://github.com/codykaup))
+- Share one module-key lookup across the TurboSnap 2.0 stats graph [#1854](https://github.com/chromaui/chromatic-cli/pull/1854) ([@codykaup](https://github.com/codykaup))
+- Run at most 2 git show at once in the TurboSnap 1.0 package-file fallback [#1857](https://github.com/chromaui/chromatic-cli/pull/1857) ([@codykaup](https://github.com/codykaup))
+- Stop reporting TurboSnap 1.0 bails to Sentry [#1870](https://github.com/chromaui/chromatic-cli/pull/1870) ([@codykaup](https://github.com/codykaup))
+- Bump the npm_and_yarn group across 7 directories with 2 updates [#1839](https://github.com/chromaui/chromatic-cli/pull/1839) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump eslint-plugin-jsdoc from 62.9.0 to 65.7.2 [#1875](https://github.com/chromaui/chromatic-cli/pull/1875) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump eslint-plugin-simple-import-sort from 12.1.1 to 14.0.0 [#1876](https://github.com/chromaui/chromatic-cli/pull/1876) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Offer doctor's Storybook build when a chromatic script passes -d [#1858](https://github.com/chromaui/chromatic-cli/pull/1858) ([@codykaup](https://github.com/codykaup))
+- Keep the React Native --only-changed failure out of Sentry [#1853](https://github.com/chromaui/chromatic-cli/pull/1853) ([@codykaup](https://github.com/codykaup))
+- Keep connection failures to the index out of Sentry [#1861](https://github.com/chromaui/chromatic-cli/pull/1861) ([@codykaup](https://github.com/codykaup))
+- End auto's release notes at the first HTML comment [#1868](https://github.com/chromaui/chromatic-cli/pull/1868) ([@codykaup](https://github.com/codykaup))
+
+#### Authors: 3
+
+- [@dependabot[bot]](https://github.com/dependabot[bot])
+- Cody Kaup ([@codykaup](https://github.com/codykaup))
+- John Hobbs ([@jmhobbs](https://github.com/jmhobbs))
+
+---
+
 # v19.0.0 (Mon Dec 14 2026)
 
 ### Release Notes
