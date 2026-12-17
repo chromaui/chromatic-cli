@@ -71,7 +71,8 @@ const createGitFileReader = (ctx: GitDeps): GitFileReader => {
     const key = `${commit}:${fileName}`;
     let read = reads.get(key);
     if (!read) {
-      read = limit(() => execGitCommand(ctx, ['git', 'show', key]));
+      // A lockfile can be tens of MB, so log only the command, not the file.
+      read = limit(() => execGitCommand(ctx, ['git', 'show', key], { logResult: false }));
       if (commit === 'HEAD') reads.set(key, read);
     }
     return read;
