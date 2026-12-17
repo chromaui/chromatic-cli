@@ -65,6 +65,10 @@ No check catches these:
 - Pass a git call the user's actual options (`ctx` or `{ log, options }`) when they're in scope, not `options: {}`. `Options.gitTimeout` is milliseconds; the config file's is seconds.
 - Before deleting a guard that `@typescript-eslint/no-unnecessary-condition` flags, check the type against runtime data: where GraphQL or JSON input can be `null` or missing, add `| null` or `?` to the type and keep the guard. `eslint-suppressions.json` counts old hits per file, so a new hit in a file that lost an old one still passes `yarn lint`. After removing a hit, run `yarn lint --prune-suppressions`, and never suppress new ones.
 
+## Primitives
+
+[`PRIMITIVES.md`](PRIMITIVES.md) lists the building blocks the CLI is made of, such as the git runner, `HTTPClient`, `runCommand`, `runTask` and `setExitCode`, and the known copies that bypass them. Before adding code that runs a process, calls the network, reads git or the environment, resolves an option, prints, or sets an exit code, find the primitive that does it there and compose it.
+
 ## Service map
 
 The CLI talks to three things in the Chromatic stack: the index's GraphQL API, the S3 buckets the index hands it upload URLs for, and the notify service. After the CLI publishes a build, the backend runs extract, capture, and diff on the uploaded Storybook. The CLI never calls those services.
