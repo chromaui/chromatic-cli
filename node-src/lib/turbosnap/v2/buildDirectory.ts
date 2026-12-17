@@ -14,17 +14,36 @@ import { AbsolutePath, Module, Stats } from '../../../types';
  * `nameForCondition` ends with. The longest common trailing segments of the build directory and
  * `statsRoot` are dropped, so a monorepo's hoisted `node_modules` above the project moves too:
  * `/build/packages/ui` against `/repo/packages/ui` moves every path under `/build` to `/repo`.
- * Stats built in place, or without such a module, are returned unchanged.
+ *
+ * The move is applied only when it lands that module on a file here. A module with no file at
+ * either path, such as Storybook's generated stories entry, says nothing and the next one is read.
+ * A file at the original path alone means the stats were built in place, even from a directory
+ * other than `statsRoot` such as the repository root, so they are returned unchanged, as are stats
+ * with no such module.
  *
  * @param stats The stats file.
  * @param statsRoot The absolute directory relative stats paths are named from.
+ * @param isFile Whether a file exists at an absolute path in this checkout.
  *
  * @returns The stats, with `nameForCondition` paths under the build directory moved to this one.
  */
-export function rebaseBuildDirectory(stats: Stats, statsRoot: AbsolutePath): Stats {
-  const buildRoot = findBuildRoot(stats);
-  if (!buildRoot || path.resolve(buildRoot) === path.resolve(statsRoot)) return stats;
+export function rebaseBuildDirectory(
+  stats: Stats,
+  statsRoot: AbsolutePath,
+  isFile: (absolutePath: AbsolutePath) => boolean
+): Stats {
+  for (const { absolute, tail } of anchors(stats)) {
+    const move = buildDirectoryMove(absolute.slice(0, -tail.length), statsRoot);
+    const moved = move(absolute);
+    if (moved !== absolute && isFile(moved)) return applyMove(stats, move);
+    if (isFile(path.resolve(absolute))) return stats;
+  }
+  return stats;
+}
 
+// Maps a POSIX path under the build directory to the same file under this checkout, and leaves
+// every other path unchanged.
+function buildDirectoryMove(buildRoot: string, statsRoot: AbsolutePath) {
   const from = buildRoot.split('/');
   const to = path.resolve(statsRoot).split(path.sep);
   while (from.length > 2 && to.length > 2 && from.at(-1) === to.at(-1)) {
@@ -33,11 +52,16 @@ export function rebaseBuildDirectory(stats: Stats, statsRoot: AbsolutePath): Sta
   }
   const fromPrefix = `${from.join('/')}/`;
   const toRoot = to.join(path.sep) || path.sep;
+  return (absolute: string) =>
+    absolute.startsWith(fromPrefix)
+      ? path.join(toRoot, absolute.slice(fromPrefix.length))
+      : absolute;
+}
+
+function applyMove(stats: Stats, move: (absolute: string) => string): Stats {
   const rebase = <T extends Pick<Module, 'nameForCondition'>>(named: T): T => {
     const absolute = posixNameForCondition(named);
-    return absolute?.startsWith(fromPrefix)
-      ? { ...named, nameForCondition: path.join(toRoot, absolute.slice(fromPrefix.length)) }
-      : named;
+    return absolute ? { ...named, nameForCondition: move(absolute) } : named;
   };
   return {
     ...stats,
@@ -48,19 +72,16 @@ export function rebaseBuildDirectory(stats: Stats, statsRoot: AbsolutePath): Sta
   };
 }
 
-// The build directory, as a POSIX path, from the first module whose `nameForCondition` spells its
-// plain relative `name` from there.
-function findBuildRoot(stats: Stats): string | undefined {
+// Every module whose `nameForCondition`, as a POSIX path, ends with its plain relative `name`; the
+// part before that `tail` is the build directory.
+function* anchors(stats: Stats): Generator<{ absolute: string; tail: string }> {
   for (const module of stats.modules) {
     for (const named of [module, ...(module.modules ?? [])]) {
       const absolute = posixNameForCondition(named);
       const tail = named.name.startsWith('./') ? named.name.slice(1) : undefined;
-      if (absolute && tail && absolute.endsWith(tail)) {
-        return absolute.slice(0, -tail.length);
-      }
+      if (absolute && tail && absolute.endsWith(tail)) yield { absolute, tail };
     }
   }
-  return undefined;
 }
 
 // A module's `nameForCondition` with forward slashes, when it is an absolute path. webpack writes

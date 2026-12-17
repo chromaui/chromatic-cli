@@ -15,6 +15,13 @@ import { buildManifest, getManifestPath, serializeManifest, writeManifest } from
 // webpack stats of a Storybook at packages/ui, built under `buildRoot` (CAP-6194).
 const relocatableWebpackStats = (buildRoot: string): Stats => ({
   modules: [
+    // Storybook's generated config entry, which has no file on disk.
+    {
+      id: 0,
+      name: './storybook-config-entry.js',
+      nameForCondition: `${buildRoot}/packages/ui/storybook-config-entry.js`,
+      reasons: [],
+    },
     {
       id: 1,
       name: './src/Button.stories.tsx + 1 modules',
@@ -147,6 +154,36 @@ describe('serializeManifest', () => {
     expect(inPlace.files['./src/Button.tsx'].hash).not.toBe('<skipped>');
     expect(inPlace.files['../../node_modules/react/index.js'].hash).not.toBe('<skipped>');
     expect(elsewhere).toEqual(inPlace);
+  });
+
+  // A Storybook built from the repository root names its modules from there, so the build
+  // directory differs from the project root even though nothing moved.
+  it('keeps the absolute paths of stats built in place from the repository root', async () => {
+    const stats: Stats = {
+      modules: [
+        {
+          id: 0,
+          name: './storybook-config-entry.js',
+          nameForCondition: '/repo/storybook-config-entry.js',
+          reasons: [],
+        },
+        {
+          id: 1,
+          name: './packages/ui/src/Button.stories.tsx',
+          nameForCondition: '/repo/packages/ui/src/Button.stories.tsx',
+          reasons: [{ moduleName: './storybook-stories.js' }],
+        },
+      ],
+    };
+    const { input } = createFixture({
+      fileHashes: { '/repo/packages/ui/src/Button.stories.tsx': 'S' },
+      // Nothing exists under the project root spelled twice, where a move from `/repo` would land.
+      isAbsent: (candidate) =>
+        candidate.includes('/packages/ui/packages/') || syntheticAbsent(candidate),
+    });
+    const manifest = serializeManifest(await buildManifest(stats, input));
+
+    expect(Object.keys(manifest.storyFiles)).toEqual(['./src/Button.stories.tsx']);
   });
 
   it("asks for the Yarn Plug'n'Play runtime when the stats list files in its archives", async () => {
