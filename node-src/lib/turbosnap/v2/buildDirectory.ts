@@ -1,0 +1,73 @@
+import path from 'path';
+
+import { AbsolutePath, Module, Stats } from '../../../types';
+
+/**
+ * Moves the absolute `nameForCondition` paths of a Storybook built in another directory onto this
+ * checkout. webpack names a module twice: `name` relative to the directory Storybook was built in,
+ * and `nameForCondition` as an absolute path. When CI builds Storybook in one directory and runs
+ * Chromatic with `--storybook-build-dir` from another, the absolute paths name files that don't
+ * exist here, while the relative names still resolve. `nameForCondition` can't simply be dropped,
+ * because rspack's concatenated children and webpack's match resources name their file only there.
+ *
+ * The build directory is read from a module whose `name` is a plain `./` path that its
+ * `nameForCondition` ends with. The longest common trailing segments of the build directory and
+ * `statsRoot` are dropped, so a monorepo's hoisted `node_modules` above the project moves too:
+ * `/build/packages/ui` against `/repo/packages/ui` moves every path under `/build` to `/repo`.
+ * Stats built in place, or without such a module, are returned unchanged.
+ *
+ * @param stats The stats file.
+ * @param statsRoot The absolute directory relative stats paths are named from.
+ *
+ * @returns The stats, with `nameForCondition` paths under the build directory moved to this one.
+ */
+export function rebaseBuildDirectory(stats: Stats, statsRoot: AbsolutePath): Stats {
+  const buildRoot = findBuildRoot(stats);
+  if (!buildRoot || path.resolve(buildRoot) === path.resolve(statsRoot)) return stats;
+
+  const from = buildRoot.split('/');
+  const to = path.resolve(statsRoot).split(path.sep);
+  while (from.length > 2 && to.length > 2 && from.at(-1) === to.at(-1)) {
+    from.pop();
+    to.pop();
+  }
+  const fromPrefix = `${from.join('/')}/`;
+  const toRoot = to.join(path.sep) || path.sep;
+  const rebase = <T extends Pick<Module, 'nameForCondition'>>(named: T): T => {
+    const absolute = posixNameForCondition(named);
+    return absolute?.startsWith(fromPrefix)
+      ? { ...named, nameForCondition: path.join(toRoot, absolute.slice(fromPrefix.length)) }
+      : named;
+  };
+  return {
+    ...stats,
+    modules: stats.modules.map((module) => ({
+      ...rebase(module),
+      ...(module.modules && { modules: module.modules.map((inner) => rebase(inner)) }),
+    })),
+  };
+}
+
+// The build directory, as a POSIX path, from the first module whose `nameForCondition` spells its
+// plain relative `name` from there.
+function findBuildRoot(stats: Stats): string | undefined {
+  for (const module of stats.modules) {
+    for (const named of [module, ...(module.modules ?? [])]) {
+      const absolute = posixNameForCondition(named);
+      const tail = named.name.startsWith('./') ? named.name.slice(1) : undefined;
+      if (absolute && tail && absolute.endsWith(tail)) {
+        return absolute.slice(0, -tail.length);
+      }
+    }
+  }
+  return undefined;
+}
+
+// A module's `nameForCondition` with forward slashes, when it is an absolute path. webpack writes
+// `null` for a module that names no file, such as a require-context.
+function posixNameForCondition(named: Pick<Module, 'nameForCondition'>): string | undefined {
+  const name = named.nameForCondition;
+  return typeof name === 'string' && path.isAbsolute(name)
+    ? name.replaceAll(path.sep, '/')
+    : undefined;
+}

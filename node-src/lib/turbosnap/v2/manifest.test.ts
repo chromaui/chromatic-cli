@@ -12,6 +12,45 @@ import {
 } from './__fixtures__/manifestFixtures';
 import { buildManifest, getManifestPath, serializeManifest, writeManifest } from './manifest';
 
+// webpack stats of a Storybook at packages/ui, built under `buildRoot` (CAP-6194).
+const relocatableWebpackStats = (buildRoot: string): Stats => ({
+  modules: [
+    {
+      id: 1,
+      name: './src/Button.stories.tsx + 1 modules',
+      nameForCondition: `${buildRoot}/packages/ui/src/Button.stories.tsx`,
+      modules: [
+        {
+          name: './src/Button.stories.tsx',
+          nameForCondition: `${buildRoot}/packages/ui/src/Button.stories.tsx`,
+        },
+        // rspack names a concatenated child's file only in `nameForCondition`.
+        {
+          name: './src/Button.stories.tsx + 1 modules',
+          nameForCondition: `${buildRoot}/packages/ui/src/Button.tsx`,
+        },
+      ],
+      reasons: [{ moduleName: './storybook-stories.js' }],
+    },
+    {
+      id: 2,
+      // Hoisted above the project, so only a move of the whole build directory finds it.
+      name: '../../node_modules/react/index.js',
+      nameForCondition: `${buildRoot}/node_modules/react/index.js`,
+      reasons: [{ moduleName: './src/Button.stories.tsx + 1 modules' }],
+    },
+  ],
+});
+const relocationFixture = () =>
+  createFixture({
+    fileHashes: {
+      '/repo/packages/ui/src/Button.stories.tsx': 'S',
+      '/repo/packages/ui/src/Button.tsx': 'B',
+      '/repo/node_modules/react/index.js': 'R',
+    },
+    isAbsent: (candidate) => candidate.startsWith('/build/') || syntheticAbsent(candidate),
+  });
+
 describe('serializeManifest', () => {
   it('converts the manifest maps and sets into JSON-safe objects and arrays', async () => {
     const { input } = createFixture({
@@ -91,6 +130,23 @@ describe('serializeManifest', () => {
     };
 
     await expect(buildManifest(stats, input)).rejects.toThrow('Found no story files');
+  });
+
+  // CI can build Storybook in one directory and run Chromatic with --storybook-build-dir from
+  // another. webpack names modules relative to the build directory, but also writes absolute
+  // `nameForCondition` paths that only exist there.
+  it('reads stats built in another directory like stats built in this one (CAP-6194)', async () => {
+    const inPlace = serializeManifest(
+      await buildManifest(relocatableWebpackStats('/repo'), relocationFixture().input)
+    );
+    const elsewhere = serializeManifest(
+      await buildManifest(relocatableWebpackStats('/build'), relocationFixture().input)
+    );
+
+    expect(Object.keys(inPlace.storyFiles)).toEqual(['./src/Button.stories.tsx']);
+    expect(inPlace.files['./src/Button.tsx'].hash).not.toBe('<skipped>');
+    expect(inPlace.files['../../node_modules/react/index.js'].hash).not.toBe('<skipped>');
+    expect(elsewhere).toEqual(inPlace);
   });
 
   it("asks for the Yarn Plug'n'Play runtime when the stats list files in its archives", async () => {

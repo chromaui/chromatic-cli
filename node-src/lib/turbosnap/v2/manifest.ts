@@ -2,6 +2,7 @@ import path from 'path';
 import xxHashWasm from 'xxhash-wasm';
 
 import { AbsolutePath, Stats } from '../../../types';
+import { rebaseBuildDirectory } from './buildDirectory';
 import { FileHash, FilePath, hasContentHash, hashEntryIdentities, TurboSnapFile } from './graph';
 import { ManifestInput } from './manifestInput';
 import {
@@ -140,6 +141,17 @@ type IndexedStoriesInput = Pick<
  * @throws {Error} When the stats hold no stories entry we recognize; see the checks below.
  */
 export async function buildManifest(
+  stats: Stats,
+  input: ManifestInput
+): Promise<TurboSnapManifest> {
+  // A Storybook built in another directory names its files there; see `rebaseBuildDirectory`.
+  return buildManifestFromStats(
+    rebaseBuildDirectory(stats, input.statsRoot ?? input.projectRoot),
+    input
+  );
+}
+
+async function buildManifestFromStats(
   stats: Stats,
   input: ManifestInput
 ): Promise<TurboSnapManifest> {
