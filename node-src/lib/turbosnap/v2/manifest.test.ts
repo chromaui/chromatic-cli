@@ -48,14 +48,16 @@ const relocatableWebpackStats = (buildRoot: string): Stats => ({
     },
   ],
 });
-const relocationFixture = () =>
+// `buildDirectoryOnDisk` keeps the build directory's copy of the project on this machine.
+const relocationFixture = (buildDirectoryOnDisk = false) =>
   createFixture({
     fileHashes: {
       '/repo/packages/ui/src/Button.stories.tsx': 'S',
       '/repo/packages/ui/src/Button.tsx': 'B',
       '/repo/node_modules/react/index.js': 'R',
     },
-    isAbsent: (candidate) => candidate.startsWith('/build/') || syntheticAbsent(candidate),
+    isAbsent: (candidate) =>
+      (!buildDirectoryOnDisk && candidate.startsWith('/build/')) || syntheticAbsent(candidate),
   });
 
 describe('serializeManifest', () => {
@@ -154,6 +156,11 @@ describe('serializeManifest', () => {
     expect(inPlace.files['./src/Button.tsx'].hash).not.toBe('<skipped>');
     expect(inPlace.files['../../node_modules/react/index.js'].hash).not.toBe('<skipped>');
     expect(elsewhere).toEqual(inPlace);
+    // A build directory still on this machine is another copy, not the checkout under test.
+    const stillOnDisk = serializeManifest(
+      await buildManifest(relocatableWebpackStats('/build'), relocationFixture(true).input)
+    );
+    expect(stillOnDisk).toEqual(inPlace);
   });
 
   // A Storybook built from the repository root names its modules from there, so the build

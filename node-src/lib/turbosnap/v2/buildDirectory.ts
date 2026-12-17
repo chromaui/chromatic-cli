@@ -15,14 +15,17 @@ import { AbsolutePath, Module, Stats } from '../../../types';
  * `statsRoot` are dropped, so a monorepo's hoisted `node_modules` above the project moves too:
  * `/build/packages/ui` against `/repo/packages/ui` moves every path under `/build` to `/repo`.
  *
- * A file at that module's original path means the stats were built in place, even from a
- * directory other than `statsRoot` such as the repository root, so they are returned unchanged.
+ * A file at that module's original path inside the git repository means the stats were built in
+ * place, even from a directory other than `statsRoot` such as the repository root, so they are
+ * returned unchanged. A build directory outside the repository that still exists on this machine
+ * is another copy of the project, so its stats are still moved.
  * Otherwise the move is applied when it lands the module on a file here. A module with no file at
  * either path, such as Storybook's generated entries, says nothing and the next one is read. Stats
  * with no such module are returned unchanged.
  *
  * @param stats The stats file.
  * @param statsRoot The absolute directory relative stats paths are named from.
+ * @param gitRoot The absolute root of the git repository Chromatic runs in.
  * @param isFile Whether a file exists at an absolute path in this checkout.
  *
  * @returns The stats, with `nameForCondition` paths under the build directory moved to this one.
@@ -30,15 +33,22 @@ import { AbsolutePath, Module, Stats } from '../../../types';
 export function rebaseBuildDirectory(
   stats: Stats,
   statsRoot: AbsolutePath,
+  gitRoot: AbsolutePath,
   isFile: (absolutePath: AbsolutePath) => boolean
 ): Stats {
   for (const { absolute, tail } of anchors(stats)) {
     const move = buildDirectoryMove(absolute.slice(0, -tail.length), statsRoot);
     const moved = move(absolute);
-    if (isFile(path.resolve(absolute))) return stats;
+    const original = path.resolve(absolute);
+    if (isInside(gitRoot, original) && isFile(original)) return stats;
     if (moved !== absolute && isFile(moved)) return applyMove(stats, move);
   }
   return stats;
+}
+
+function isInside(directory: AbsolutePath, absolutePath: AbsolutePath): boolean {
+  const relative = path.relative(directory, absolutePath);
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
 // Maps a POSIX path under the build directory to the same file under this checkout, and leaves

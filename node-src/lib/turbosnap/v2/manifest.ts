@@ -146,8 +146,11 @@ export async function buildManifest(
 ): Promise<TurboSnapManifest> {
   // A Storybook built in another directory names its files there; see `rebaseBuildDirectory`.
   return buildManifestFromStats(
-    rebaseBuildDirectory(stats, input.statsRoot ?? input.projectRoot, (absolutePath) =>
-      input.projectFiles.isFile(absolutePath)
+    rebaseBuildDirectory(
+      stats,
+      input.statsRoot ?? input.projectRoot,
+      input.gitRoot,
+      (absolutePath) => input.projectFiles.isFile(absolutePath)
     ),
     input
   );
