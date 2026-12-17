@@ -15,11 +15,11 @@ import { AbsolutePath, Module, Stats } from '../../../types';
  * `statsRoot` are dropped, so a monorepo's hoisted `node_modules` above the project moves too:
  * `/build/packages/ui` against `/repo/packages/ui` moves every path under `/build` to `/repo`.
  *
- * The move is applied only when it lands that module on a file here. A module with no file at
- * either path, such as Storybook's generated stories entry, says nothing and the next one is read.
- * A file at the original path alone means the stats were built in place, even from a directory
- * other than `statsRoot` such as the repository root, so they are returned unchanged, as are stats
- * with no such module.
+ * A file at that module's original path means the stats were built in place, even from a
+ * directory other than `statsRoot` such as the repository root, so they are returned unchanged.
+ * Otherwise the move is applied when it lands the module on a file here. A module with no file at
+ * either path, such as Storybook's generated entries, says nothing and the next one is read. Stats
+ * with no such module are returned unchanged.
  *
  * @param stats The stats file.
  * @param statsRoot The absolute directory relative stats paths are named from.
@@ -35,8 +35,8 @@ export function rebaseBuildDirectory(
   for (const { absolute, tail } of anchors(stats)) {
     const move = buildDirectoryMove(absolute.slice(0, -tail.length), statsRoot);
     const moved = move(absolute);
-    if (moved !== absolute && isFile(moved)) return applyMove(stats, move);
     if (isFile(path.resolve(absolute))) return stats;
+    if (moved !== absolute && isFile(moved)) return applyMove(stats, move);
   }
   return stats;
 }

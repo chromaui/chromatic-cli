@@ -177,9 +177,9 @@ describe('serializeManifest', () => {
     };
     const { input } = createFixture({
       fileHashes: { '/repo/packages/ui/src/Button.stories.tsx': 'S' },
-      // Nothing exists under the project root spelled twice, where a move from `/repo` would land.
-      isAbsent: (candidate) =>
-        candidate.includes('/packages/ui/packages/') || syntheticAbsent(candidate),
+      // The fake disk has a file wherever a move from `/repo` would land, too, so this also checks
+      // that a file at the original path keeps the stats as built.
+      isAbsent: syntheticAbsent,
     });
     const manifest = serializeManifest(await buildManifest(stats, input));
 
