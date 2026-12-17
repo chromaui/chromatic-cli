@@ -33,6 +33,8 @@ jobs:
       # Reads who pushed to the pull request's branch.
       contents: read
       pull-requests: read
+      # Reruns this workflow's failed run once a Capture member approves.
+      actions: write
     steps:
       # A pull request joins the merge queue only after this check passed on it.
       - if: github.event_name == 'merge_group'
@@ -99,3 +101,23 @@ jobs:
 
           echo "::error::Approval from @chromaui/capture required. Request a review from that team to move forward."
           exit 1
+
+      # The merge gate reads the latest `pull_request` run of this check, so its failure from before
+      # the approval still blocks the merge after this `pull_request_review` run passes. Rerunning
+      # it reads the reviews again and passes. Runs only after the step above passed. A fork's
+      # review runs get a read-only token, so a fork still needs a manual rerun.
+      - if: >-
+          github.event_name == 'pull_request_review' &&
+          github.event.review.state == 'approved' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          run_id="$(gh api "repos/$REPO/actions/workflows/capture-review.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=1" \
+            --jq '.workflow_runs[0] | select(.conclusion == "failure") | .id')"
+          if [[ -n "$run_id" ]]; then
+            echo "Rerunning run $run_id, which failed before the approval."
+            gh api -X POST "repos/$REPO/actions/runs/$run_id/rerun-failed-jobs"
+          fi
