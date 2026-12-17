@@ -1,4 +1,5 @@
 import { InitialContext } from '.';
+import type { RestorePoint } from './git/git';
 import GraphQLClient from './io/graphqlClient';
 import HTTPClient from './io/httpClient';
 import type { AnalyticsClient } from './lib/analytics';
@@ -556,6 +557,8 @@ export interface Context {
   /** Which TurboSnap decided what this build captures. Set by the prepare task. */
   turboSnapOutcome?: TurboSnapOutcome;
   mergeBase?: string;
+  /** Where `--patch-build` returns the workspace to after the build. Set with `mergeBase`. */
+  restorePoint?: RestorePoint;
   onlyStoryFiles?: string[];
   untracedFiles?: UntracedFile[];
   rebuildForBuildId?: string;

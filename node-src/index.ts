@@ -371,12 +371,12 @@ async function runBuild(ctx: Context) {
       }
       throw rewriteErrorMessage(err, taskError(task, err));
     } finally {
-      if (ctx.mergeBase) {
+      if (ctx.restorePoint) {
         try {
           // Always restore the original branch, even if the pipeline above failed partway
           // through or set ctx.skip — called directly rather than through the render pipeline so
           // it can't itself be short-circuited by ctx.skip.
-          await runRestoreWorkspace(ctx);
+          await runRestoreWorkspace(ctx, ctx.restorePoint);
         } catch (restoreError) {
           // Never let a restore failure mask the original pipeline error, but the user does need
           // to know their workspace may still be checked out on the merge base commit.

@@ -337,7 +337,8 @@ vi.mock('./git/git', () => ({
   getUpdateMessage: vi.fn(),
   findMergeBase: vi.fn(),
   checkout: vi.fn(),
-  checkoutPrevious: vi.fn(),
+  getRestorePoint: vi.fn(),
+  restoreCheckout: vi.fn(),
   discardChanges: vi.fn(),
   getCloneDepth: () => Promise.resolve('full'),
   getCloneFilter: () => Promise.resolve('full'),
@@ -359,7 +360,8 @@ const isClean = vi.mocked(git.isClean);
 const isUpToDate = vi.mocked(git.isUpToDate);
 const findMergeBase = vi.mocked(git.findMergeBase);
 const checkout = vi.mocked(git.checkout);
-const checkoutPrevious = vi.mocked(git.checkoutPrevious);
+const getRestorePoint = vi.mocked(git.getRestorePoint);
+const restoreCheckout = vi.mocked(git.restoreCheckout);
 const expectSkipNoProjectToken = (ctx: ReturnType<typeof getContext>) => {
   expect(ctx.exitCode).toBe(0);
   expect(ctx.testLogger.warnings[0]).toMatch(
@@ -417,7 +419,8 @@ beforeEach(() => {
   isUpToDate.mockResolvedValue(true);
   findMergeBase.mockResolvedValue('mergebasesha');
   checkout.mockResolvedValue('');
-  checkoutPrevious.mockResolvedValue('');
+  getRestorePoint.mockResolvedValue({ branch: 'feature' });
+  restoreCheckout.mockResolvedValue('');
 });
 afterEach(() => {
   process.env = processEnvironment;
@@ -715,7 +718,7 @@ describe('with patch builds', () => {
     await runAll(ctx);
 
     expect(checkout).toHaveBeenCalledWith(expect.anything(), 'mergebasesha');
-    expect(checkoutPrevious).toHaveBeenCalled();
+    expect(restoreCheckout).toHaveBeenCalledWith(expect.anything(), { branch: 'feature' });
   });
 });
 

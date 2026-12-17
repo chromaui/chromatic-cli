@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 import { execFileSync } from 'child_process';
-import { existsSync, mkdtempSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,7 @@ import {
 } from '../lib/turbosnap/v1/errors';
 import * as execGit from './execGit';
 import {
+  checkout,
   checkoutFile,
   commitExists,
   commitsExist,
@@ -26,6 +27,7 @@ import {
   getCommittedFileCount,
   getNumberOfCommitters,
   getRepositoryCreationDate,
+  getRestorePoint,
   getShallowBoundaryCommits,
   getSlug,
   getStorybookCreationDate,
@@ -34,6 +36,7 @@ import {
   getVersion,
   getVisitedCommitDetails,
   hasPreviousCommit,
+  restoreCheckout,
   trackedFiles,
 } from './git';
 import { MissingReferenceError } from './revisions';
@@ -423,6 +426,83 @@ describe('findMergeBase', () => {
     git('merge', '-q', '--no-ff', '-m', 'merge main', mainCommit);
 
     expect([featureCommit, mainCommit]).toContain(await findMergeBase(ctx, 'feature', 'main'));
+  });
+});
+
+describe('getRestorePoint and restoreCheckout', () => {
+  let repository: string;
+  const git = (...args: string[]) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
+      { cwd: repository, encoding: 'utf8' }
+    ).trim();
+  // `HEAD` when detached. Not `git branch --show-current`, which git 2.15 doesn't have.
+  const head = () => ({
+    reference: git('rev-parse', '--symbolic-full-name', 'HEAD'),
+    commit: git('rev-parse', 'HEAD'),
+  });
+
+  beforeEach(async () => {
+    const actualExecGit = await vi.importActual<typeof execGit>('./execGit');
+    repository = mkdtempSync(path.join(os.tmpdir(), 'chromatic-git-'));
+    execGitCommand.mockImplementation((deps, command, options) =>
+      actualExecGit.execGitCommand(deps, command, { ...options, cwd: repository })
+    );
+    // Without a reflog, `git checkout -` has no earlier checkout to return to.
+    git('init', '-q');
+    git('config', 'core.logAllRefUpdates', 'false');
+    rmSync(path.join(repository, '.git', 'logs'), { recursive: true, force: true });
+    git('checkout', '-q', '-b', 'main');
+    git('commit', '-q', '--allow-empty', '-m', 'merge base');
+    git('checkout', '-q', '-b', 'feature');
+    git('commit', '-q', '--allow-empty', '-m', 'feature');
+  });
+
+  afterEach(() => {
+    execGitCommand.mockReset();
+    rmSync(repository, { recursive: true, force: true });
+  });
+
+  it('returns to the starting branch, even with a tag named like it', async () => {
+    git('tag', 'feature', 'main');
+    const start = head();
+
+    const point = await getRestorePoint(ctx);
+    await checkout(ctx, git('rev-parse', 'main'));
+    await restoreCheckout(ctx, point);
+
+    expect(point).toEqual({ branch: 'feature' });
+    expect(head()).toEqual(start);
+  });
+
+  it('returns to the starting commit when HEAD was detached', async () => {
+    git('checkout', '-q', '--detach');
+    const start = head();
+
+    const point = await getRestorePoint(ctx);
+    await checkout(ctx, git('rev-parse', 'main'));
+    await restoreCheckout(ctx, point);
+
+    expect(point).toEqual({ commit: start.commit });
+    expect(head()).toEqual({ reference: 'HEAD', commit: start.commit });
+  });
+
+  it('fails instead of checking out a file when the branch is gone', async () => {
+    writeFileSync(path.join(repository, 'feature'), 'a file, not a branch');
+    git('add', 'feature');
+    git('commit', '-q', '-m', 'add a file named like the branch');
+    const point = await getRestorePoint(ctx);
+    await checkout(ctx, git('rev-parse', 'main'));
+    git('branch', '-D', 'feature');
+
+    await expect(restoreCheckout(ctx, point)).rejects.toThrow('invalid reference: feature');
+  });
+
+  it('rethrows a failure that does not mean HEAD is detached', async () => {
+    execGitCommand.mockRejectedValueOnce(new Error('Command timed out'));
+
+    await expect(getRestorePoint(ctx)).rejects.toThrow('Command timed out');
   });
 });
 

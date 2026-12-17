@@ -11,6 +11,8 @@ vi.mock('../git/git');
 vi.mock('../lib/installDependencies');
 
 const checkout = vi.mocked(git.checkout);
+const getRestorePoint = vi.mocked(git.getRestorePoint);
+const restoreCheckout = vi.mocked(git.restoreCheckout);
 const isClean = vi.mocked(git.isClean);
 const isUpToDate = vi.mocked(git.isUpToDate);
 const findMergeBase = vi.mocked(git.findMergeBase);
@@ -33,12 +35,20 @@ describe('runPrepareWorkspace', () => {
     isClean.mockResolvedValue(true);
     isUpToDate.mockResolvedValue(true);
     findMergeBase.mockResolvedValue('1234asd');
+    getRestorePoint.mockResolvedValue({ branch: 'head' });
     const deps = makeDeps();
 
     const result = await runPrepareWorkspace(deps, input);
 
-    expect(result).toEqual({ kind: 'continue', output: { mergeBase: '1234asd' } });
+    expect(result).toEqual({
+      kind: 'continue',
+      output: { mergeBase: '1234asd', restorePoint: { branch: 'head' } },
+    });
     expect(checkout).toHaveBeenCalledWith(deps, '1234asd');
+    // Recorded after the checkout, the restore point would be the merge base itself.
+    expect(getRestorePoint.mock.invocationCallOrder[0]).toBeLessThan(
+      checkout.mock.invocationCallOrder[0]
+    );
     expect(installDependencies).toHaveBeenCalled();
   });
 
@@ -102,10 +112,12 @@ describe('runPrepareWorkspace', () => {
     findMergeBase.mockResolvedValue('1234asd');
     const installError = new Error('some error');
     installDependencies.mockRejectedValueOnce(installError);
+    getRestorePoint.mockResolvedValue({ commit: 'abc123' });
     const deps = makeDeps();
 
     const error = await catchError(runPrepareWorkspace(deps, input));
 
+    expect(restoreCheckout).toHaveBeenCalledWith(deps, { commit: 'abc123' });
     expect(error).toBeInstanceOf(TaskFailure);
     expect(error.message).toBe('Failed to install dependencies');
     expect(error.exitCode).toBe(104);

@@ -1,4 +1,12 @@
-import { checkout, findMergeBase, getUpdateMessage, isClean, isUpToDate } from '../git/git';
+import {
+  checkout,
+  findMergeBase,
+  getRestorePoint,
+  getUpdateMessage,
+  isClean,
+  isUpToDate,
+  RestorePoint,
+} from '../git/git';
 import { MissingReferenceError } from '../git/revisions';
 import { installDependencies } from '../lib/installDependencies';
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
@@ -17,6 +25,7 @@ export interface PrepareWorkspaceInput {
 
 export interface PrepareWorkspaceOutput {
   mergeBase: string;
+  restorePoint: RestorePoint;
 }
 
 export const extractPrepareWorkspaceInput = (ctx: Context): PrepareWorkspaceInput => ({
@@ -68,6 +77,7 @@ export const runPrepareWorkspace: TaskFunction<
     });
   }
 
+  const restorePoint = await getRestorePoint(deps);
   deps.report({ output: `Checking out merge base commit '${mergeBase.slice(0, 7)}'` });
   await checkout(deps, mergeBase);
 
@@ -76,16 +86,17 @@ export const runPrepareWorkspace: TaskFunction<
     await installDependencies(); // this might modify a lockfile
   } catch (err) {
     deps.log.error(err);
-    await runRestoreWorkspace(deps); // checkout already happened; don't strand the user
+    await runRestoreWorkspace(deps, restorePoint); // checkout already happened; don't strand the user
     throw new TaskFailure('Failed to install dependencies', {
       exitCode: exitCodes.NPM_INSTALL_FAILED,
       cause: err,
     });
   }
 
-  return { kind: 'continue', output: { mergeBase } };
+  return { kind: 'continue', output: { mergeBase, restorePoint } };
 };
 
 export const applyPrepareWorkspaceOutput = (ctx: Context, output: PrepareWorkspaceOutput) => {
   ctx.mergeBase = output.mergeBase;
+  ctx.restorePoint = output.restorePoint;
 };
