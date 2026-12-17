@@ -3,7 +3,7 @@ import { ExecaError, parseCommandString } from 'execa';
 import stripAnsi from 'strip-ansi';
 
 import { getRedactedSecrets } from './lib/log';
-import { isNotOurBug, TaskFailure } from './lib/setExitCode';
+import { isNotOurBug, markNotOurBug, TaskFailure } from './lib/setExitCode';
 import { scrubSecrets } from './lib/utilities';
 
 /**
@@ -216,6 +216,25 @@ function isProductionIndex(indexUrl: string | undefined) {
 const isCustomerRun =
   process.env.SENTRY_ENVIRONMENT === 'production' &&
   isProductionIndex(process.env.CHROMATIC_INDEX_URL);
+
+// Whatever reads the CLI's output can close it early, such as a CI runner or a pipe into `head`.
+// Later writes then fail with EPIPE, which isn't ours to report, so mark the error as the stream
+// emits it. An `error` listener would change what happens next: Node's console ignores its own
+// failed writes only while a stream has none, so the CLI would crash on the next log line.
+for (const stream of [process.stdout, process.stderr]) {
+  const emit = stream.emit.bind(stream);
+  stream.emit = ((event: string | symbol, ...args: unknown[]) => {
+    const [err] = args;
+    if (
+      event === 'error' &&
+      err instanceof Error &&
+      (err as NodeJS.ErrnoException).code === 'EPIPE'
+    ) {
+      markNotOurBug(err);
+    }
+    return emit(event, ...args);
+  }) as typeof stream.emit;
+}
 
 Sentry.init({
   dsn: 'https://4fa173db2ef3fb073b8ea153a5466d28@o4504181686599680.ingest.us.sentry.io/4507930289373184',
