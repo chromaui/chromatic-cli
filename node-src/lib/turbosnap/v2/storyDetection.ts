@@ -6,7 +6,6 @@ import {
   isContextName,
   LAZY_CONTEXT_MARKER,
   ModuleKeyOf,
-  normalizeStatsPath,
   rootFilePath,
   StatsRoots,
 } from './paths';
@@ -221,18 +220,19 @@ function collectStoryImporters(
   storyImporters: Set<string>;
   contextsExcludingNodeModules: Set<string>;
 } {
-  const { projectRoot, statsRoot } = context;
-  const canonical = (name: string) => normalizeStatsPath(name, projectRoot, statsRoot);
+  const { keyOf } = context;
 
   // The stories entry directly imports stories (Vite), so it is a story importer on its own; the
   // config entry only helps locate the require-context, so it is not. The catalogue holds raw builder
-  // spellings, which anchor at the build's cwd (`statsRoot`), so both sides of the comparison
-  // canonicalise the same way: rsbuild spells the same entry both `storybook-stories.js` and
+  // spellings, so each is looked up as the module key the stats give that name (see `moduleKeys`):
+  // webpack keys a module by its absolute path, which sits outside the project when Storybook was
+  // built from another directory, such as a monorepo's root. A spelling no module has falls back to
+  // resolving it from `statsRoot`: rsbuild spells the same entry both `storybook-stories.js` and
   // `./storybook-stories.js`, and the raw spelling never matched.
   const entryFiles = new Set(
-    [...STORIES_ENTRY_FILES, ...CONFIG_ENTRY_FILES].map((name) => canonical(name))
+    [...STORIES_ENTRY_FILES, ...CONFIG_ENTRY_FILES].map((name) => keyOf(name))
   );
-  const storiesEntries = new Set([...STORIES_ENTRY_FILES].map((name) => canonical(name)));
+  const storiesEntries = new Set([...STORIES_ENTRY_FILES].map((name) => keyOf(name)));
   const storyImporters = new Set(storiesEntries);
   const contextsExcludingNodeModules = new Set<string>();
 

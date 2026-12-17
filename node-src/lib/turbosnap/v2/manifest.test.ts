@@ -48,6 +48,47 @@ const relocatableWebpackStats = (buildRoot: string): Stats => ({
     },
   ],
 });
+
+// webpack stats of a Storybook at packages/ui built from `cwd`, which names the project `project`
+// (CAP-5924).
+const webpackStatsBuiltFrom = (cwd: string, project: string): Stats => {
+  const context = `${project}src lazy ^\\.\\/.*$ include: (?!.*node_modules)(?:\\/src(?:\\/.*)?\\/[^/]*?\\.stories\\.tsx)$ namespace object`;
+  const addonPreview = `${path.posix.relative(cwd, '/repo')}/node_modules/addon/preview.js`;
+  return {
+    modules: [
+      {
+        id: 0,
+        name: './storybook-config-entry.js',
+        nameForCondition: `${cwd}/storybook-config-entry.js`,
+        reasons: [],
+      },
+      {
+        id: 1,
+        name: './storybook-stories.js',
+        nameForCondition: `${cwd}/storybook-stories.js`,
+        reasons: [{ moduleName: './storybook-config-entry.js' }],
+      },
+      { id: 2, name: context, reasons: [{ moduleName: './storybook-stories.js' }] },
+      {
+        id: 3,
+        name: `${project}src/Button.stories.tsx`,
+        nameForCondition: '/repo/packages/ui/src/Button.stories.tsx',
+        reasons: [{ moduleName: context }],
+      },
+      // Loaded for every story by the config entry, and imported by a story too.
+      {
+        id: 4,
+        name: addonPreview.startsWith('.') ? addonPreview : `./${addonPreview}`,
+        nameForCondition: '/repo/node_modules/addon/preview.js',
+        reasons: [
+          { moduleName: './storybook-config-entry.js' },
+          { moduleName: `${project}src/Button.stories.tsx` },
+        ],
+      },
+    ],
+  };
+};
+
 // `buildDirectoryOnDisk` keeps the build directory's copy of the project on this machine.
 const relocationFixture = (buildDirectoryOnDisk = false) =>
   createFixture({
@@ -191,6 +232,31 @@ describe('serializeManifest', () => {
     const manifest = serializeManifest(await buildManifest(stats, input));
 
     expect(Object.keys(manifest.storyFiles)).toEqual(['./src/Button.stories.tsx']);
+  });
+
+  // webpack keys its generated entries by absolute paths in the directory Storybook was built from,
+  // which is outside the project when that is a monorepo's root (CAP-5924).
+  it('reads webpack stats built from the repository root like stats built in the project', async () => {
+    const fileHashes = {
+      '/repo/packages/ui/src/Button.stories.tsx': 'S',
+      '/repo/node_modules/addon/preview.js': 'A',
+      '/repo/packages/ui/.storybook/main.ts': 'M',
+    };
+    const fixture = () =>
+      createFixture({ fileHashes, isAbsent: (candidate) => !(candidate in fileHashes) }).input;
+
+    const inProject = serializeManifest(
+      await buildManifest(webpackStatsBuiltFrom('/repo/packages/ui', './'), fixture())
+    );
+    const fromRoot = serializeManifest(
+      await buildManifest(webpackStatsBuiltFrom('/repo', './packages/ui/'), fixture())
+    );
+
+    expect(Object.keys(inProject.storyFiles)).toEqual(['./src/Button.stories.tsx']);
+    expect(inProject.attribution.storybookGlobals).toContain('../../node_modules/addon/preview.js');
+    expect(fromRoot.storyFiles).toEqual(inProject.storyFiles);
+    expect(fromRoot.storybookConfigHashes).toEqual(inProject.storybookConfigHashes);
+    expect(fromRoot.attribution).toEqual(inProject.attribution);
   });
 
   it("asks for the Yarn Plug'n'Play runtime when the stats list files in its archives", async () => {
