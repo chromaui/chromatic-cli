@@ -83,10 +83,9 @@ export const BuildAutoAccepted = () =>
     start({ ...ctx, build } as Context)
   );
 
-// Broken/failed/canceled builds aren't pipeline-halting throws — they complete via `renderer.succeed`,
-// which renders a green completed frame (the task finishes without throwing, so the `status: 'error'`
-// on these states only drives the `task()` sim in stories). Render them as success frames here to
-// match runtime; a distinct red-failure treatment is deferred to a follow-up PR.
+// Broken/failed/canceled builds return normally through `renderer.succeed`, which renders green.
+// Override their `status: 'error'` here because `captureTask` otherwise dispatches to `renderer.fail`.
+// A distinct red-failure treatment is deferred to a follow-up PR.
 const completed = (state: Task) =>
   make({ ...state, status: 'success' }, start({ ...ctx, build } as Context));
 

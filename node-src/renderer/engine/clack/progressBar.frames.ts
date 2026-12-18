@@ -4,8 +4,8 @@ import { clackProgressBarRenderer } from './progressRenderer';
 
 // Node-side proof-of-concept scenarios for the progress-bar renderer. The `?clack` Vite plugin runs
 // this module in Node, renders each export through the real Clack progress bar, and hands the
-// resulting ANSI strings to the browser story (`progressBar.stories.ts`). These use synthetic
-// `Task` states — real upload/snapshot stories arrive when those tasks migrate.
+// resulting ANSI strings to the browser story (`progressBar.stories.ts`). These scenarios use
+// synthetic `Task` states to exercise the renderer independently of individual pipeline tasks.
 
 const make = (state: Task, starting?: Task) =>
   captureTask(state, starting, clackProgressBarRenderer);
