@@ -366,9 +366,8 @@ export interface Deps {
   sessionId: string;
   packageJson: Record<string, any>;
   /**
-   * Push a mid-task UI update from inside the task body. The base `buildDeps` provides a no-op;
-   * `runTask` overrides it with a renderer-aware reporter that fans out to the active renderer and
-   * the public `experimental_onTaskProgress` hook.
+   * Push a mid-task UI update from inside the task body. `runTask` supplies a renderer-aware
+   * reporter that fans out to the active renderer and the public `experimental_onTaskProgress` hook.
    */
   report: TaskReporter;
 }
