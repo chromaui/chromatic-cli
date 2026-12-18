@@ -416,7 +416,9 @@ export async function uploadBuild(
     uploadedFiles += targets.length;
   } catch (err) {
     const target = targets.find((target) => target.localPath === err.message);
-    if (target) ctx.log.error(uploadFailed({ target }, ctx.log.getLevel() === 'debug'));
+    if (target) {
+      ctx.log.error(uploadFailed({ target, cause: err.cause }, ctx.log.getLevel() === 'debug'));
+    }
     options.onError?.(err, target?.localPath);
   }
 
