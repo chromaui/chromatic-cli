@@ -1,3 +1,44 @@
+# v19.0.2 (Fri Dec 18 2026)
+
+### Release Notes
+
+#### Trace dependency bumps in packages with a dot in their name ([#1917](https://github.com/chromaui/chromatic-cli/pull/1917))
+
+**Upgrading a dependency with a dot in its name, such as `chart.js` or `lodash.merge`, now retests the stories that import it.** Before, TurboSnap could miss the upgrade and skip the build, so those stories weren't captured.
+
+#### Ask for --project instead of waiting at doctor's picker under --yes ([#1915](https://github.com/chromaui/chromatic-cli/pull/1915))
+
+**`chromatic doctor --yes` no longer waits for an answer when it finds several projects.** At a monorepo root with more than one project set up with Chromatic, `doctor --yes` now lists the projects and exits with code 2, as it does in CI. Pass `--project <directory>` to choose which project to check.
+
+---
+
+#### 🐛 Bug Fix
+
+- Trace dependency bumps in packages with a dot in their name [#1917](https://github.com/chromaui/chromatic-cli/pull/1917) ([@codykaup](https://github.com/codykaup))
+- Add a verify recipe for TurboSnap 1.0's package-file fallback [#1920](https://github.com/chromaui/chromatic-cli/pull/1920) ([@codykaup](https://github.com/codykaup))
+- Render the JUnit report step with Clack [#1923](https://github.com/chromaui/chromatic-cli/pull/1923) ([@codykaup](https://github.com/codykaup))
+- Merge pull request #1921 from chromaui/cody/cap-6098-doctor-yes-journeys [#1921](https://github.com/chromaui/chromatic-cli/pull/1921) ([@codykaup](https://github.com/codykaup))
+- Keep package files out of the TurboSnap 1.0 debug log [#1918](https://github.com/chromaui/chromatic-cli/pull/1918) ([@codykaup](https://github.com/codykaup))
+- Fix `--untraced` and `--externals` globs named like `constructor` or `toString` matching every file [#1916](https://github.com/chromaui/chromatic-cli/pull/1916) ([@codykaup](https://github.com/codykaup))
+- Declare one metadata file per target path [#1914](https://github.com/chromaui/chromatic-cli/pull/1914) ([@codykaup](https://github.com/codykaup))
+- Ask for --project instead of waiting at doctor's picker under --yes [#1915](https://github.com/chromaui/chromatic-cli/pull/1915) ([@codykaup](https://github.com/codykaup))
+- Merge pull request #1919 from chromaui/codykaup/cap-6119-recipe [#1919](https://github.com/chromaui/chromatic-cli/pull/1919) ([@codykaup](https://github.com/codykaup))
+- Merge pull request #1913 from chromaui/codykaup/cap-6013 [#1913](https://github.com/chromaui/chromatic-cli/pull/1913) ([@codykaup](https://github.com/codykaup))
+- Merge pull request #1911 from chromaui/codykaup/cap-6211 [#1911](https://github.com/chromaui/chromatic-cli/pull/1911) ([@codykaup](https://github.com/codykaup))
+- Rerun the failed Capture review run when a Capture member approves [#1910](https://github.com/chromaui/chromatic-cli/pull/1910) ([@codykaup](https://github.com/codykaup))
+- Bump the storybook group across 1 directory with 4 updates [#1903](https://github.com/chromaui/chromatic-cli/pull/1903) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump eslint from 9.39.4 to 10.16.0 [#1905](https://github.com/chromaui/chromatic-cli/pull/1905) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Bump semver from 7.8.5 to 7.8.6 [#1902](https://github.com/chromaui/chromatic-cli/pull/1902) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- Move fanout's --files listing into a function [#1908](https://github.com/chromaui/chromatic-cli/pull/1908) ([@codykaup](https://github.com/codykaup))
+- Bump prettier from 3.10.1 to 3.10.2 [#1904](https://github.com/chromaui/chromatic-cli/pull/1904) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+
+#### Authors: 2
+
+- [@dependabot[bot]](https://github.com/dependabot[bot])
+- Cody Kaup ([@codykaup](https://github.com/codykaup))
+
+---
+
 # v19.0.1 (Thu Dec 17 2026)
 
 ### Release Notes
