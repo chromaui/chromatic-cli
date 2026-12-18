@@ -1,8 +1,8 @@
 import envCi from 'env-ci';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { GitTimeout, openRepository } from '../git';
 import * as git from '../git/git';
-import type { Context } from '../types';
 import getCommitAndBranch from './getCommitAndBranch';
 import TestLogger from './testLogger';
 
@@ -14,7 +14,12 @@ const getCommit = vi.mocked(git.getCommit);
 const hasPreviousCommit = vi.mocked(git.hasPreviousCommit);
 
 const log = new TestLogger();
-const ctx = { log } as unknown as Context;
+
+const getInfo = (options?: Parameters<typeof getCommitAndBranch>[1]) =>
+  getCommitAndBranch(
+    { log, repository: openRepository({ log, timeout: GitTimeout.default() }) },
+    options
+  );
 
 beforeEach(() => {
   // clear out the CI environment variables we use
@@ -70,10 +75,17 @@ const commitInfo = {
 };
 
 describe('getCommitAndBranch', () => {
+  it('fails with the commit lookup when both it and the branch lookup fail', async () => {
+    getCommit.mockRejectedValue(new Error('git log failed'));
+    getBranch.mockRejectedValue(new Error('git branch failed'));
+
+    await expect(getInfo()).rejects.toThrow('git log failed');
+  });
+
   it('returns commit and branch info', async () => {
     vi.stubEnv('GITHUB_EVENT_NAME', 'push');
 
-    const info = await getCommitAndBranch(ctx);
+    const info = await getInfo();
     expect(info).toMatchObject({
       branch: 'main',
       commit: '48e0c83fadbf504c191bc868040b7a969a4f1feb',
@@ -93,7 +105,7 @@ describe('getCommitAndBranch', () => {
     getCommit.mockImplementation((_, commit) =>
       Promise.resolve({ commit: commit as string, ...commitInfo })
     );
-    const info = await getCommitAndBranch(ctx);
+    const info = await getInfo();
     expect(info).toMatchObject({
       branch: 'HEAD',
       fromCI: false,
@@ -114,7 +126,7 @@ describe('getCommitAndBranch', () => {
     getCommit.mockImplementation((_, commit) =>
       Promise.resolve({ commit: commit as string, ...commitInfo })
     );
-    const info = await getCommitAndBranch(ctx);
+    const info = await getInfo();
     expect(info).toMatchObject({
       branch: 'ci-branch',
       commit: 'ci-commit',
@@ -132,7 +144,7 @@ describe('getCommitAndBranch', () => {
       prBranch: 'ci-pr-branch',
     });
     getBranch.mockResolvedValue('HEAD');
-    const info = await getCommitAndBranch(ctx);
+    const info = await getInfo();
     expect(info).toMatchObject({ branch: 'ci-pr-branch' });
   });
 
@@ -140,20 +152,20 @@ describe('getCommitAndBranch', () => {
     vi.stubEnv('GITHUB_EVENT_NAME', 'push');
 
     getBranch.mockResolvedValue('origin/main');
-    const info = await getCommitAndBranch(ctx);
+    const info = await getInfo();
     expect(info).toMatchObject({ branch: 'main' });
   });
 
   it('throws when there is only one commit, CI', async () => {
     envCi.mockReturnValue({ isCi: true });
     hasPreviousCommit.mockResolvedValue(false);
-    await expect(getCommitAndBranch(ctx)).rejects.toThrow('Found only one commit');
+    await expect(getInfo()).rejects.toThrow('Found only one commit');
   });
 
   it('does NOT throw when there is only one commit, non-CI', async () => {
     envCi.mockReturnValue({ isCi: false });
     hasPreviousCommit.mockResolvedValue(false);
-    const info = await getCommitAndBranch(ctx);
+    const info = await getInfo();
     expect(info).toMatchObject({});
   });
 
@@ -161,14 +173,14 @@ describe('getCommitAndBranch', () => {
     it('uses provided branchName as branch', async () => {
       vi.stubEnv('GITHUB_EVENT_NAME', 'push');
 
-      const info = await getCommitAndBranch(ctx, { branchName: 'foobar' });
+      const info = await getInfo({ branchName: 'foobar' });
       expect(info).toMatchObject({ branch: 'foobar' });
     });
 
     it('does not remove origin/ prefix in branch name', async () => {
       vi.stubEnv('GITHUB_EVENT_NAME', 'push');
 
-      const info = await getCommitAndBranch(ctx, { branchName: 'origin/foobar' });
+      const info = await getInfo({ branchName: 'origin/foobar' });
       expect(info).toMatchObject({ branch: 'origin/foobar' });
     });
   });
@@ -177,14 +189,14 @@ describe('getCommitAndBranch', () => {
     it('uses provided patchBaseRef as branch', async () => {
       vi.stubEnv('GITHUB_EVENT_NAME', 'push');
 
-      const info = await getCommitAndBranch(ctx, { patchBaseRef: 'foobar' });
+      const info = await getInfo({ patchBaseRef: 'foobar' });
       expect(info).toMatchObject({ branch: 'foobar' });
     });
 
     it('prefers branchName over patchBaseRef', async () => {
       vi.stubEnv('GITHUB_EVENT_NAME', 'push');
 
-      const info = await getCommitAndBranch(ctx, { branchName: 'foo', patchBaseRef: 'bar' });
+      const info = await getInfo({ branchName: 'foo', patchBaseRef: 'bar' });
       expect(info).toMatchObject({ branch: 'foo' });
     });
   });
@@ -197,7 +209,7 @@ describe('getCommitAndBranch', () => {
       getCommit.mockImplementation((_, commit) =>
         Promise.resolve({ commit: commit as string, ...commitInfo })
       );
-      const info = await getCommitAndBranch(ctx);
+      const info = await getInfo();
       expect(info).toMatchObject({
         branch: 'feature',
         commit: 'f78db92d',
@@ -217,7 +229,7 @@ describe('getCommitAndBranch', () => {
         .mockRejectedValueOnce(
           new Error('fatal: bad object 48e0c83fadbf504c191bc868040b7a969a4f1feb')
         );
-      const info = await getCommitAndBranch(ctx);
+      const info = await getInfo();
       expect(info).toMatchObject({ branch: 'feature', commit: 'f78db92d' });
       expect(log.warn).toHaveBeenCalledWith(expect.stringMatching('Commit f78db92 does not exist'));
     });
@@ -225,7 +237,7 @@ describe('getCommitAndBranch', () => {
     it('does not remove origin/ prefix in branch name', async () => {
       vi.stubEnv('CHROMATIC_SHA', 'f78db92d');
       vi.stubEnv('CHROMATIC_BRANCH', 'origin/feature');
-      const info = await getCommitAndBranch(ctx);
+      const info = await getInfo();
       expect(info).toMatchObject({ branch: 'origin/feature' });
     });
   });
@@ -237,8 +249,8 @@ describe('getCommitAndBranch', () => {
       vi.stubEnv('GITHUB_REPOSITORY', 'chromaui/github');
       vi.stubEnv('GITHUB_SHA', '3276c796');
       getCommit.mockResolvedValue({ commit: 'c11da9a9', ...commitInfo });
-      const info = await getCommitAndBranch(ctx);
-      expect(getCommit).toHaveBeenCalledWith(ctx, 'github');
+      const info = await getInfo();
+      expect(getCommit).toHaveBeenCalledWith(expect.objectContaining({ log }), 'github');
       expect(info).toMatchObject({
         branch: 'github',
         commit: 'c11da9a9',
@@ -251,10 +263,10 @@ describe('getCommitAndBranch', () => {
       vi.stubEnv('GITHUB_EVENT_NAME', 'pull_request');
       vi.stubEnv('GITHUB_HEAD_REF', 'github');
       vi.stubEnv('GITHUB_SHA', '');
-      await expect(getCommitAndBranch(ctx)).rejects.toThrow('Missing GitHub environment variable');
+      await expect(getInfo()).rejects.toThrow('Missing GitHub environment variable');
       vi.stubEnv('GITHUB_HEAD_REF', '');
       vi.stubEnv('GITHUB_SHA', '3276c796');
-      await expect(getCommitAndBranch(ctx)).rejects.toThrow('Missing GitHub environment variable');
+      await expect(getInfo()).rejects.toThrow('Missing GitHub environment variable');
     });
 
     it('throws on cross-fork PR (where refs are equal)', async () => {
@@ -262,7 +274,7 @@ describe('getCommitAndBranch', () => {
       vi.stubEnv('GITHUB_BASE_REF', 'github');
       vi.stubEnv('GITHUB_HEAD_REF', 'github');
       vi.stubEnv('GITHUB_SHA', '3276c796');
-      await expect(getCommitAndBranch(ctx)).rejects.toThrow('Cross-fork PR builds unsupported');
+      await expect(getInfo()).rejects.toThrow('Cross-fork PR builds unsupported');
     });
   });
 
@@ -275,7 +287,7 @@ describe('getCommitAndBranch', () => {
       getCommit.mockImplementation((_, commit) =>
         Promise.resolve({ commit: commit as string, ...commitInfo })
       );
-      const info = await getCommitAndBranch(ctx);
+      const info = await getInfo();
       expect(info).toMatchObject({
         branch: 'travis',
         commit: 'ef765ac7',
@@ -287,7 +299,7 @@ describe('getCommitAndBranch', () => {
     it('throws on missing variable', async () => {
       vi.stubEnv('TRAVIS_EVENT_TYPE', 'pull_request');
       vi.stubEnv('TRAVIS_PULL_REQUEST_SHA', 'ef765ac7');
-      await expect(getCommitAndBranch(ctx)).rejects.toThrow('Missing Travis environment variable');
+      await expect(getInfo()).rejects.toThrow('Missing Travis environment variable');
     });
   });
 
@@ -295,7 +307,7 @@ describe('getCommitAndBranch', () => {
     it('passes the merge queue branch name through unchanged', async () => {
       const mergeQueueBranch =
         'gh-readonly-queue/main/pr-4-48e0c83fadbf504c191bc868040b7a969a4f1feb';
-      const info = await getCommitAndBranch(ctx, { branchName: mergeQueueBranch });
+      const info = await getInfo({ branchName: mergeQueueBranch });
       expect(info).toMatchObject({ branch: mergeQueueBranch });
     });
   });

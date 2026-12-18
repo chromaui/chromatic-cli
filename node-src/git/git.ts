@@ -181,7 +181,7 @@ export async function getBranch(deps: GitDeps) {
  *
  * @param deps Function dependencies.
  * @param ignoredFiles More files the CLI writes, such as a configured log file, in addition to the
- * default ones. Paths are absolute or relative to the current directory.
+ * default ones. Paths are absolute or relative to where git runs.
  *
  * @returns The uncommited hash, if available.
  */
@@ -220,9 +220,11 @@ export async function getUncommittedHash(deps: GitDeps, ignoredFiles: (string | 
       DEFAULT_DIAGNOSTICS_FILE,
       DEFAULT_STORYBOOK_LOG_FILE,
       ...ignoredFiles,
-    ].flatMap((file) =>
-      file ? [path.relative(repositoryRoot, path.resolve(file)).split(path.sep).join('/')] : []
-    )
+    ].flatMap((file) => {
+      if (!file) return [];
+      const absolutePath = path.resolve(deps.cwd ?? '', file);
+      return [path.relative(repositoryRoot, absolutePath).split(path.sep).join('/')];
+    })
   );
   // Combine file listings into one path per line, stripping empty lines (including trailing
   // newlines from each output).
@@ -897,7 +899,11 @@ export async function getShallowBoundaryCommits(deps: GitDeps): Promise<string[]
   if (!/\.git[/\\]shallow$/.test(shallowFilePath.trim())) {
     throw new Error(`Unexpected shallow file path: ${shallowFilePath}`);
   }
-  const contents = await readFile(shallowFilePath.trim(), 'utf8').catch(() => '');
+  // Git prints the path relative to where it ran.
+  const contents = await readFile(
+    path.resolve(deps.cwd ?? '', shallowFilePath.trim()),
+    'utf8'
+  ).catch(() => '');
   return contents.split(newline).filter(Boolean);
 }
 

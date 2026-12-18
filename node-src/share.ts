@@ -3,6 +3,7 @@ import { v4 as uuid } from 'uuid';
 
 import { InitialContext } from '.';
 import { setupContext } from './context';
+import { GitTimeout, openRepository } from './git';
 import getEnvironment from './lib/getEnvironment';
 import getOptions from './lib/getOptions';
 import { createLogger } from './lib/log';
@@ -13,7 +14,7 @@ import { runSteps } from './renderer/steps';
 import { buildStep } from './tasks/build';
 import { prepareStep } from './tasks/prepare';
 import { uploadShareStep } from './tasks/uploadShare';
-import { Context, Options } from './types';
+import { Context, Options, PublicContext } from './types';
 
 export interface ShareOptions {
   userToken: string;
@@ -116,7 +117,10 @@ async function setupShareContext(shareOptions: ShareOptions): Promise<Context> {
     userToken,
     ...(abortSignal && { experimental_abortSignal: abortSignal }),
     ...(onProgress && {
-      experimental_onTaskProgress: (_ctx: Context, status: { progress: number; total: number }) => {
+      experimental_onTaskProgress: (
+        _ctx: PublicContext,
+        status: { progress: number; total: number }
+      ) => {
         onProgress(status.progress, status.total);
       },
     }),
@@ -150,6 +154,7 @@ async function setupShareContext(shareOptions: ShareOptions): Promise<Context> {
   initialContext = await setupContext(initialContext);
   const ctx = initialContext as Context;
   ctx.options = getOptions(initialContext);
+  ctx.repository = openRepository({ log, timeout: GitTimeout.fromOptions(ctx.options) });
   ctx.options.logFile = logFile;
   ctx.log.setSecrets(getSecrets(ctx));
   ctx.log.setLogFile(ctx.options.logFile);

@@ -1,4 +1,5 @@
 import { InitialContext } from '.';
+import type { Repository } from './git';
 import type { RestorePoint } from './git/git';
 import GraphQLClient from './io/graphqlClient';
 import HTTPClient from './io/httpClient';
@@ -136,7 +137,7 @@ export interface Options extends Omit<Configuration, 'gitTimeout'> {
   patchBaseRef: string;
 
   /** A callback that is called at the start of each task */
-  experimental_onTaskStart?: (ctx: Context) => void;
+  experimental_onTaskStart?: (ctx: PublicContext) => void;
 
   /** A callback that is called if a task fails */
   experimental_onTaskError?: (
@@ -145,10 +146,10 @@ export interface Options extends Omit<Configuration, 'gitTimeout'> {
   ) => void;
 
   /** A callback that is called during tasks that have incremental progress */
-  experimental_onTaskProgress?: (ctx: Context, status: TaskProgress) => void;
+  experimental_onTaskProgress?: (ctx: PublicContext, status: TaskProgress) => void;
 
   /** A callback that is called at the completion of each task */
-  experimental_onTaskComplete?: (ctx: Context) => void;
+  experimental_onTaskComplete?: (ctx: PublicContext) => void;
 
   /** An AbortSignal that terminates the build if aborted */
   experimental_abortSignal?: AbortSignal;
@@ -358,6 +359,7 @@ export interface Deps {
   log: Logger;
   client: GraphQLClient;
   http: HTTPClient;
+  repository: Repository;
   env: Environment;
   options: Readonly<Options>;
   runtime: Runtime;
@@ -400,6 +402,14 @@ export interface BuildTest {
   };
 }
 
+/**
+ * The context `chromatic/node` callers see, which leaves out fields only the CLI uses.
+ *
+ * TODO: On the next major release, replace this `Omit` with an explicit public type that lists
+ * only the fields Node API callers read, so internal fields stop reaching `chromatic/node`.
+ */
+export type PublicContext = Omit<Context, 'repository'>;
+
 export interface Context {
   env: Environment;
   log: Logger;
@@ -441,6 +451,8 @@ export interface Context {
 
   http: HTTPClient;
   client: GraphQLClient;
+  /** The checkout the build runs git in, opened once options are parsed. */
+  repository: Repository;
 
   git: Git;
   storybook: Storybook;
