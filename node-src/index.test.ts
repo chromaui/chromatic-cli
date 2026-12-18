@@ -522,6 +522,29 @@ it('passes options error to experimental_onTaskError', async () => {
   );
 });
 
+it('leaves options.env out of the error passed to experimental_onTaskError', async () => {
+  const ctx = getContext([]);
+  const onTaskError = vi.fn();
+  ctx.extraOptions = {
+    env: {
+      CHROMATIC_PROJECT_TOKEN: 'chpt_secret_env_token',
+      HTTPS_PROXY: 'http://user:secret-proxy-pw@proxy.example',
+      SOME_OTHER_SECRET: 'secret-under-any-key',
+    } as unknown as Context['env'],
+    projectId: 'kept-project-id',
+    experimental_onTaskError: onTaskError,
+  };
+
+  ctx.env.CHROMATIC_PROJECT_TOKEN = '';
+  await runAll(ctx);
+
+  const [[, { formattedError }]] = onTaskError.mock.calls;
+  expect(formattedError).toContain('kept-project-id');
+  expect(formattedError).not.toContain('chpt_secret_env_token');
+  expect(formattedError).not.toContain('secret-proxy-pw');
+  expect(formattedError).not.toContain('secret-under-any-key');
+});
+
 it('runs no report task on a dry run, which tests no build', async () => {
   const ctx = getContext(['--project-token=asdf1234', '--junit-report', '--dry-run']);
   const onTaskStart = vi.fn();
