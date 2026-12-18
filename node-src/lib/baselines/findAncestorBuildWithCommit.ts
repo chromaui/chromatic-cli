@@ -1,9 +1,9 @@
 import gql from 'fake-tag';
 
-import { isNetworkError, NetworkError, ReplacementFailedError } from '../lib/turbosnap/v1/errors';
-import { Deps } from '../types';
-import { GitDeps } from './execGit';
-import { commitExists } from './git';
+import { GitDeps } from '../../git/execGit';
+import { commitExists } from '../../git/git';
+import { Deps } from '../../types';
+import { isNetworkError, NetworkError, ReplacementFailedError } from '../turbosnap/v1/errors';
 
 const AncestorBuildsQuery = gql`
   query AncestorBuildsQuery($buildNumber: Int!, $skip: Int!, $limit: Int!) {

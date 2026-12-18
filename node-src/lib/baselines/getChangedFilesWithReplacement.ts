@@ -1,8 +1,8 @@
-import { AncestorMissingError, BaselineDirtyError } from '../lib/turbosnap/v1/errors';
-import { Deps } from '../types';
-import { GitDeps } from './execGit';
+import { GitDeps } from '../../git/execGit';
+import { getChangedFiles } from '../../git/git';
+import { Deps } from '../../types';
+import { AncestorMissingError, BaselineDirtyError } from '../turbosnap/v1/errors';
 import { findAncestorBuildWithCommit } from './findAncestorBuildWithCommit';
-import { getChangedFiles } from './git';
 
 export interface BuildWithCommitInfo {
   id: string;

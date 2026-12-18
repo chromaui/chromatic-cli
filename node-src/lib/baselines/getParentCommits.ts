@@ -1,10 +1,10 @@
 import gql from 'fake-tag';
 
-import { localBuildsSpecifier } from '../lib/localBuildsSpecifier';
-import { Deps, Git, VisitedCommit } from '../types';
-import { execGitCommand, GitDeps } from './execGit';
-import { commitExists, commitsExist, getVisitedCommitDetails } from './git';
-import { isCommitSha } from './revisions';
+import { execGitCommand, GitDeps } from '../../git/execGit';
+import { commitExists, commitsExist, getVisitedCommitDetails } from '../../git/git';
+import { isCommitSha } from '../../git/revisions';
+import { Deps, Git, VisitedCommit } from '../../types';
+import { localBuildsSpecifier } from '../localBuildsSpecifier';
 
 const FETCH_N_INITIAL_BUILD_COMMITS = 20;
 

@@ -24,8 +24,8 @@
     "!**/__fixtures__/**!",
     "!**/__mocks__/**!",
     "!**/*.fake.ts!",
-    "!node-src/git/mocks/**!",
-    "!node-src/git/generateGitRepository.ts!",
+    "!node-src/lib/baselines/mocks/**!",
+    "!node-src/lib/baselines/generateGitRepository.ts!",
     "!node-src/git/pin/repository.ts!",
     "!node-src/lib/{testLogger,testUtilities}.ts!",
     // The harness that renders `*.frames.ts` and the stories.

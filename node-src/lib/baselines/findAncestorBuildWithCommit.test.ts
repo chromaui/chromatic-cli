@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { HTTPClientError } from '../io/httpClient';
-import TestLogger from '../lib/testLogger';
-import { NetworkError, ReplacementFailedError } from '../lib/turbosnap/v1/errors';
+import * as gitModule from '../../git/git';
+import { HTTPClientError } from '../../io/httpClient';
+import TestLogger from '../testLogger';
+import { NetworkError, ReplacementFailedError } from '../turbosnap/v1/errors';
 import {
   AncestorBuildsQueryResult,
   findAncestorBuildWithCommit,
 } from './findAncestorBuildWithCommit';
-import * as gitModule from './git';
 
-vi.mock('./git', () => ({
+vi.mock('../../git/git', () => ({
   commitExists: vi.fn((_, hash) => hash.match(/exists/)),
 }));
 

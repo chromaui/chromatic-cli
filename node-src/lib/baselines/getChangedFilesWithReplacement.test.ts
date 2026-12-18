@@ -1,15 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import TestLogger from '../lib/testLogger';
-import {
-  AncestorMissingError,
-  BaselineDirtyError,
-  GitCommandError,
-} from '../lib/turbosnap/v1/errors';
+import * as gitModule from '../../git/git';
+import TestLogger from '../testLogger';
+import { AncestorMissingError, BaselineDirtyError, GitCommandError } from '../turbosnap/v1/errors';
 import { getChangedFilesWithReplacement } from './getChangedFilesWithReplacement';
-import * as gitModule from './git';
 
-vi.mock('./git', () => ({
+vi.mock('../../git/git', () => ({
   getChangedFiles: vi.fn((_: unknown, hash: string) => {
     if (/exists/.test(hash)) return ['changed', 'files'];
     throw new AncestorMissingError(hash, { cause: new Error(`fatal: bad object ${hash}`) });

@@ -1,13 +1,13 @@
 import envCi from 'env-ci';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import TestLogger from '../lib/testLogger';
+import * as git from '../git/git';
 import type { Context } from '../types';
 import getCommitAndBranch from './getCommitAndBranch';
-import * as git from './git';
+import TestLogger from './testLogger';
 
 vi.mock('env-ci');
-vi.mock('./git');
+vi.mock('../git/git');
 
 const getBranch = vi.mocked(git.getBranch);
 const getCommit = vi.mocked(git.getCommit);
