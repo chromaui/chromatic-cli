@@ -203,7 +203,7 @@ const MAIN_OPTIONS: [heading: string, options: OptionSpec[]][] = [
       ],
       [
         '--storybook-log-file [filepath]',
-        'Write Storybook build output to a file. Disable via --no-storybook-log-file. [storybook-build.log]',
+        'Write Storybook build output to a file. Disable via --no-storybook-log-file. [build-storybook.log, or build-archive.log for E2E builds]',
       ],
       [
         '--junit-report [filepath]',
