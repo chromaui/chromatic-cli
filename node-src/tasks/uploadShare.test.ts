@@ -1,10 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { uploadFiles } from '../lib/uploadFiles';
-import uploadShare from './uploadShare';
+import { extractUploadShareInput, uploadShareProject } from './uploadShare';
 
-// Runs the share upload task the way the pipeline does.
-const uploadShareFiles = (ctx: any) => uploadShare(ctx).task(ctx, {} as any);
+// Runs the share upload task the way the render engine does, fanning progress reports out to
+// experimental_onTaskProgress as makeReporter does.
+const uploadShareFiles = (ctx: any) => {
+  const report = (update: { progress?: any }) => {
+    if (update.progress) ctx.options.experimental_onTaskProgress?.({ ...ctx }, update.progress);
+  };
+  const deps = { env: ctx.env, options: ctx.options, report } as any;
+  return uploadShareProject(deps, extractUploadShareInput(ctx));
+};
 
 vi.mock('../lib/uploadFiles');
 
@@ -23,7 +30,11 @@ const shareTarget = {
 
 describe('uploadShareFiles', () => {
   it('uploads index.html in a separate phase after all other files', async () => {
-    uploadFilesMock.mockResolvedValue(undefined);
+    // Hold the other files' upload open, so index.html starting early would show up below.
+    let finishAssets: (() => void) | undefined;
+    uploadFilesMock
+      .mockImplementationOnce(() => new Promise((resolve) => (finishAssets = resolve)))
+      .mockResolvedValue(undefined);
 
     const ctx = {
       share: { shareUrl: 'https://chromatic.com/share/abc', target: shareTarget },
@@ -41,7 +52,13 @@ describe('uploadShareFiles', () => {
       },
     } as any;
 
-    await uploadShareFiles(ctx);
+    const upload = uploadShareFiles(ctx);
+    await vi.waitFor(() => expect(uploadFilesMock).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(uploadFilesMock).toHaveBeenCalledTimes(1);
+
+    finishAssets?.();
+    await upload;
 
     expect(uploadFilesMock).toHaveBeenCalledTimes(2);
 

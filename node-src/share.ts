@@ -1,4 +1,3 @@
-import Listr from 'listr';
 import { readPackageUp } from 'read-package-up';
 import { v4 as uuid } from 'uuid';
 
@@ -7,13 +6,12 @@ import { setupContext } from './context';
 import getEnvironment from './lib/getEnvironment';
 import getOptions from './lib/getOptions';
 import { createLogger } from './lib/log';
-import NonTTYRenderer from './lib/nonTTYRenderer';
 import parseArguments from './lib/parseArguments';
 import { confirmShare, ConfirmShareStatus, reserveShare } from './lib/share';
 import { getSecrets } from './lib/utilities';
 import { renderBuild } from './renderer/build';
 import { renderPrepare } from './renderer/prepare';
-import { runShare } from './tasks';
+import { renderUploadShare } from './renderer/uploadShare';
 import { Context, Options } from './types';
 
 export interface ShareOptions {
@@ -159,19 +157,10 @@ async function setupShareContext(shareOptions: ShareOptions): Promise<Context> {
 }
 
 async function runShareTasks(ctx: Context): Promise<void> {
-  // `log` isn't on Listr's type but is consumed by the renderer.
-  const listrOptions: any = {
-    log: ctx.log,
-    renderer: NonTTYRenderer,
-  };
-
   try {
     await renderBuild(ctx);
     await renderPrepare(ctx);
-    await new Listr(
-      runShare.map((task) => task(ctx)),
-      listrOptions
-    ).run(ctx);
+    await renderUploadShare(ctx);
     ctx.log.debug('Tasks completed');
   } finally {
     ctx.log.flush();
