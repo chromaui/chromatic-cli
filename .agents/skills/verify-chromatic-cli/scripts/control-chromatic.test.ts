@@ -1121,7 +1121,10 @@ it('keeps every secret input, CLI token flag, project token and proxy password o
   );
   expect(leaked().stdout).toBe('');
   // A debug log copied into the evidence after its drive.
-  writeFileSync(join(root, 'runs/test/evidence/secrets-cli/chromatic.log'), env.HTTPS_PROXY);
+  writeFileSync(
+    join(root, 'runs/test/evidence/secrets-cli/chromatic.log'),
+    `${env.HTTPS_PROXY} ${env.CHROMATIC_PROJECT_TOKEN}`
+  );
   const cleanup = helperRun(['cleanup'], env);
   expect(cleanup.status, cleanup.stderr).toBe(0);
   // Nor did the helper print them.
