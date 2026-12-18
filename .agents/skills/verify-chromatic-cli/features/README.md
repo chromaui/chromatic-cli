@@ -61,4 +61,4 @@ Keep implementation details out of the map. Name only user paths, stable handles
 
 Not covered: the surfaces SKILL.md lists as not covered yet. A change to only the `--help` text of `generate-manifest` or `react-native-build` is covered: run `$S fixture`, then `$S run <label> --cwd "$FIXTURE" -- <command> --help`, and check the text and exit code `0`.
 
-Covered, but no recipe yet: dependency (lockfile) changes beyond `ts-dependency-scope` and `ts-npm-nested-lockfile` on a real TurboSnap build, `COMPONENTOWNERS` upload, and the `CHROMATIC_TURBOSNAP_*` environment variables. Build these from the fixtures and helper commands above, and say in the report which steps follow no recipe.
+Covered, but no recipe yet: dependency (lockfile) changes beyond `ts-dependency-scope`, `ts-npm-nested-lockfile` and `ts-package-file-fallback` on a real TurboSnap build, `COMPONENTOWNERS` upload, and the `CHROMATIC_TURBOSNAP_*` environment variables. Build these from the fixtures and helper commands above, and say in the report which steps follow no recipe.
