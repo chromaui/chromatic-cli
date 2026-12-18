@@ -517,11 +517,13 @@ is_e2e_node_drive() {
   return 1
 }
 
-# run <label> [--cwd DIR] [--cli BUNDLE] [--action|--node|--share] -- <cli args...>
+# run <label> [--cwd DIR] [--cli BUNDLE] [--action|--node|--git-info|--share] -- <cli args...>
 # --action drives the Action bundle built beside the CLI bundle (action/register.cjs next to dist/) for a push
 # of --cwd's HEAD; its args are inputs, such as skip=true or projectToken=chpt_0000000000000000.
 # --node calls run() from the chromatic/node bundle beside it (dist/node.cjs) through scripts/node-api.cjs;
 # its args are flags=<json>, options=<json> and argv=<json>, and what run() gave back lands in node-api.json.
+# --git-info calls getGitInfo() from the same bundle through scripts/git-info-api.cjs, with only a logger or with
+# options=<json>; what it resolved or rejected with, and every log line, land in git-info.json.
 # --close-stdout pipes stdout into `head -n 1`, which closes the pipe after the first line, as a CI runner or
 # a pipe into `head` can; stdout.txt then holds only that line, and the exit code is still the CLI's.
 # --share calls share() from the same bundle through scripts/share-api.cjs, against a local fake index and S3;
@@ -530,13 +532,14 @@ cmd_run() {
   local label="${1:-}"; shift || true
   [[ -n "$label" ]] || die "run needs a label"
   require_safe_name label "$label"
-  local cwd="$REPO" CLI="$CLI" action=0 node_api=0 share_api=0 close_stdout=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
+  local cwd="$REPO" CLI="$CLI" action=0 node_api=0 git_info=0 share_api=0 close_stdout=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
       --cwd) cwd="$2"; shift 2 ;;
       --cli) CLI="$(cli_path "$2")"; shift 2 ;;
       --action) action=1; shift ;;
       --node) node_api=1; shift ;;
+      --git-info) git_info=1; shift ;;
       --close-stdout) close_stdout=1; shift ;;
       --share) share_api=1; shift ;;
       --sentry-default) SENTRY_DEFAULT=1; shift ;;
@@ -544,21 +547,23 @@ cmd_run() {
     esac
   done
   [[ "${1:-}" == "--" ]] && shift
-  (( action + node_api + share_api > 1 )) && die "run takes one of --action, --node and --share"
+  (( action + node_api + git_info + share_api > 1 )) && die "run takes one of --action, --node, --git-info and --share"
   if (( action )); then CLI="$(cli_path "$(dirname "$CLI")/../action/register.cjs")"; fi
-  if (( node_api || share_api )); then CLI="$(cli_path "$(dirname "$CLI")/node.cjs")"; fi
+  if (( node_api || git_info || share_api )); then CLI="$(cli_path "$(dirname "$CLI")/node.cjs")"; fi
   local out="$EVIDENCE/$label"; mkdir -p "$out"
   # From an earlier drive with this label, so a drive refused below doesn't leave that drive's result behind.
-  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json,node-api.json,share-api.json}
+  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json,node-api.json,git-info.json,share-api.json}
   drive_env "$CLI"
   local start=(node "$CLI") e2e=""
   if (( node_api )); then
     start=(node "$SKILL_DIR/scripts/node-api.cjs" "$CLI" "$out/node-api.json")
     is_e2e_node_drive "$@" && e2e=1
+  elif (( git_info )); then
+    start=(node "$SKILL_DIR/scripts/git-info-api.cjs" "$CLI" "$out/git-info.json")
   elif (( share_api )); then
     start=(node "$SKILL_DIR/scripts/share-api.cjs" "$CLI" "$out/share-api.json")
   elif is_e2e_drive "$@"; then e2e=1; fi
-  local mode=""; (( action )) && mode=" (action inputs)"; (( node_api )) && mode=" (run() via node-api.cjs)"; (( share_api )) && mode=" (share() via share-api.cjs)"
+  local mode=""; (( action )) && mode=" (action inputs)"; (( node_api )) && mode=" (run() via node-api.cjs)"; (( git_info )) && mode=" (getGitInfo() via git-info-api.cjs)"; (( share_api )) && mode=" (share() via share-api.cjs)"
   (( close_stdout )) && mode+=" (stdout piped into head -n 1)"
   record_command "$out" "$cwd" "$mode" "$(printf '%q ' "${start[@]}")" "$@"
   if (( action )); then action_env "$out" "$cwd" "$@"; set --; fi
@@ -583,6 +588,7 @@ cmd_run() {
   if (( action )); then action_outputs "$out"; fi
   if [[ -n "$SINK_PORT" ]]; then report_sink "$out"; fi
   if (( node_api )); then report_node_api "$out/node-api.json"; fi
+  if (( git_info )); then report_git_info "$out/git-info.json"; fi
   if (( share_api )); then report_share_api "$out/share-api.json"; fi
 }
 
@@ -595,6 +601,12 @@ report_share_api() {
     (.checks.unmatchedModes[]? | "   MODE NEVER FIRED: \(.) matched no upload")' "$1"
 }
 
+
+# report_git_info <git-info.json>: print what a run --git-info drive's caller received.
+report_git_info() {
+  [[ -s "$1" ]] || { echo "-- git info: no record, so git-info-api.cjs died before getGitInfo() settled"; return 0; }
+  jq -r '"-- git info: getGitInfo() \(if .returned then "resolved with branch \(.result.branch | tojson), commit \(.result.commit | tojson)" else "rejected with \(.threw.name): \(.threw.message | split("\n")[0])" end), \(.log | length) log lines (\([.log[] | select(.level != "debug")] | length) above debug)  (record: '"$1"')"' "$1"
+}
 
 # report_node_api <node-api.json>: print what a run --node drive's caller received.
 report_node_api() {
