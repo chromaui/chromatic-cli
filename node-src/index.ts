@@ -4,7 +4,6 @@ import * as Sentry from '@sentry/node';
 import { v4 as uuid } from 'uuid';
 
 import { setupContext } from './context';
-import getCommitAndBranch from './git/getCommitAndBranch';
 import {
   getBranch,
   getCloneDepth,
@@ -21,6 +20,7 @@ import checkNodeVersion from './lib/checkNodeVersion';
 import checkPackageJson from './lib/checkPackageJson';
 import { isE2EBuild } from './lib/e2eUtils';
 import { emailHash } from './lib/emailHash';
+import getCommitAndBranch from './lib/getCommitAndBranch';
 import getEnvironment from './lib/getEnvironment';
 import getOptions, { DEFAULT_DIAGNOSTICS_FILE, getPartialOptions } from './lib/getOptions';
 import getRunOutput, { Output } from './lib/getRunOutput';

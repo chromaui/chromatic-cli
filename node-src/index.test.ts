@@ -345,7 +345,7 @@ vi.mock('./git/git', () => ({
   getShallowBoundaryCommits: () => Promise.resolve([]),
 }));
 
-vi.mock('./git/getParentCommits', () => ({
+vi.mock('./lib/baselines/getParentCommits', () => ({
   getParentCommits: () => Promise.resolve({ ancestorCommits: ['baseline'], visitedCommits: [] }),
 }));
 

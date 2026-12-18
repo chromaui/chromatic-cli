@@ -2,10 +2,6 @@
 
 import pLimit from 'p-limit';
 
-import { getBaselineBuilds } from '../git/getBaselineBuilds';
-import { getChangedFilesWithReplacement } from '../git/getChangedFilesWithReplacement';
-import getCommitAndBranch from '../git/getCommitAndBranch';
-import { getParentCommits } from '../git/getParentCommits';
 import {
   getCloneDepth,
   getCloneFilter,
@@ -20,6 +16,10 @@ import {
   getUserEmail,
   getVersion,
 } from '../git/git';
+import { getBaselineBuilds } from '../lib/baselines/getBaselineBuilds';
+import { getChangedFilesWithReplacement } from '../lib/baselines/getChangedFilesWithReplacement';
+import { getParentCommits } from '../lib/baselines/getParentCommits';
+import getCommitAndBranch from '../lib/getCommitAndBranch';
 import { getHasRouter } from '../lib/getHasRouter';
 import matchesBranch from '../lib/matchesBranch';
 import { exitCodes, setExitCode } from '../lib/setExitCode';

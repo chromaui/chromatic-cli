@@ -5,10 +5,10 @@ import tmp from 'tmp-promise';
 import { promisify } from 'util';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import * as execGit from './execGit';
+import * as execGit from '../../git/execGit';
+import { getCommit } from '../../git/git';
 import generateGitRepository from './generateGitRepository';
 import { getParentCommits } from './getParentCommits';
-import { getCommit } from './git';
 import doubleLoopDescription from './mocks/doubleLoop';
 import longLineDescription from './mocks/longLine';
 import longLoopDescription from './mocks/longLoop';

@@ -4,17 +4,17 @@
       "count": 1
     }
   },
-  "node-src/git/generateGitRepository.ts": {
+  "node-src/lib/baselines/generateGitRepository.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }
   },
-  "node-src/git/getChangedFilesWithReplacement.ts": {
+  "node-src/lib/baselines/getChangedFilesWithReplacement.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
     }
   },
-  "node-src/git/getParentCommits.ts": {
+  "node-src/lib/baselines/getParentCommits.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 4
     }
@@ -24,7 +24,7 @@
       "count": 1
     }
   },
-  "node-src/git/mocks/mockIndex.ts": {
+  "node-src/lib/baselines/mocks/mockIndex.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }

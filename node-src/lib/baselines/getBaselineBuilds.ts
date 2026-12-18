@@ -1,7 +1,7 @@
 import gql from 'fake-tag';
 
-import { localBuildsSpecifier } from '../lib/localBuildsSpecifier';
-import { BaselineBuild, Deps, Git } from '../types';
+import { BaselineBuild, Deps, Git } from '../../types';
+import { localBuildsSpecifier } from '../localBuildsSpecifier';
 
 const BaselineCommitsQuery = gql`
   query BaselineCommitsQuery(

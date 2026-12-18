@@ -45,12 +45,12 @@
       "files": [
         "node-src/git/git.ts",
         "node-src/git/execGit.ts",
-        "node-src/git/getParentCommits.ts",
+        "node-src/lib/baselines/getParentCommits.ts",
         "node-src/tasks/gitInfo.ts",
         "node-src/types.ts",
         "node-src/git/git.test.ts",
         "node-src/git/execGit.test.ts",
-        "node-src/git/getParentCommits.test.ts",
+        "node-src/lib/baselines/getParentCommits.test.ts",
         "node-src/tasks/gitInfo.test.ts"
       ]
     },

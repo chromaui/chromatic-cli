@@ -2,11 +2,11 @@
 import * as Sentry from '@sentry/node';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getBaselineBuilds as getBaselineBuildsUnmocked } from '../git/getBaselineBuilds';
-import { getChangedFilesWithReplacement as getChangedFilesWithReplacementUnmocked } from '../git/getChangedFilesWithReplacement';
-import * as getCommitInfo from '../git/getCommitAndBranch';
-import { getParentCommits as getParentCommitsUnmocked } from '../git/getParentCommits';
 import * as git from '../git/git';
+import { getBaselineBuilds as getBaselineBuildsUnmocked } from '../lib/baselines/getBaselineBuilds';
+import { getChangedFilesWithReplacement as getChangedFilesWithReplacementUnmocked } from '../lib/baselines/getChangedFilesWithReplacement';
+import { getParentCommits as getParentCommitsUnmocked } from '../lib/baselines/getParentCommits';
+import * as getCommitInfo from '../lib/getCommitAndBranch';
 import getEnvironment from '../lib/getEnvironment';
 import { getHasRouter as getHasRouterUnmocked } from '../lib/getHasRouter';
 import getOptions from '../lib/getOptions';
@@ -46,11 +46,11 @@ function expectPhase<O extends { phase: string }, P extends O['phase']>(
 vi.mock('@sentry/node', () => ({
   captureException: vi.fn(() => 'fake-sentry-id'),
 }));
-vi.mock('../git/getCommitAndBranch');
+vi.mock('../lib/getCommitAndBranch');
 vi.mock('../git/git');
-vi.mock('../git/getParentCommits');
-vi.mock('../git/getBaselineBuilds');
-vi.mock('../git/getChangedFilesWithReplacement');
+vi.mock('../lib/baselines/getParentCommits');
+vi.mock('../lib/baselines/getBaselineBuilds');
+vi.mock('../lib/baselines/getChangedFilesWithReplacement');
 vi.mock('../lib/getHasRouter');
 
 const getCommitAndBranch = vi.mocked(getCommitInfo.default);
