@@ -522,6 +522,18 @@ it('passes options error to experimental_onTaskError', async () => {
   );
 });
 
+it('runs no report task on a dry run, which tests no build', async () => {
+  const ctx = getContext(['--project-token=asdf1234', '--junit-report', '--dry-run']);
+  const onTaskStart = vi.fn();
+  ctx.extraOptions = { experimental_onTaskStart: onTaskStart };
+  await runAll(ctx);
+
+  expect(ctx.exitCode).toBe(0);
+  expect(onTaskStart).toHaveBeenCalledWith(expect.objectContaining({ task: 'snapshot' }));
+  expect(onTaskStart).not.toHaveBeenCalledWith(expect.objectContaining({ task: 'report' }));
+  expect(ctx.reportPath).toBeUndefined();
+});
+
 it('runs in simple situations', async () => {
   const ctx = getContext(['--project-token=asdf1234']);
   await runAll(ctx);

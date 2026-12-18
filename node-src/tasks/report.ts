@@ -1,10 +1,8 @@
 import reportBuilder, { TestSuite } from 'junit-report-builder';
 import path from 'path';
 
-import { createTask, transitionTo } from '../lib/tasks';
-import { Context } from '../types';
+import { Context, Deps, TaskResult } from '../types';
 import wroteReport from '../ui/messages/info/wroteReport';
-import { initial, pending, success } from '../ui/tasks/report';
 
 interface TestMode {
   name: string;
@@ -77,29 +75,41 @@ interface ReportQueryResult {
   };
 }
 
-/**
- * Generate a JUnit report XML file for a particular run.
- *
- * @param ctx The context for which we're generating a report.
- */
-const generateReport = async (ctx: Context) => {
-  const { log } = ctx;
-  const { junitReport } = ctx.options;
-  const { number: buildNumber } = ctx.build;
+export interface ReportInput {
+  junitReport: Context['options']['junitReport'];
+  build: Pick<Context['build'], 'number' | 'reportToken'>;
+}
 
+export interface ReportOutput {
+  reportPath: string;
+}
+
+/**
+ * Generate a JUnit report XML file for a build.
+ *
+ * @param deps Narrow set of cross-cutting dependencies the task needs.
+ * @param input The report file option and the build to report on.
+ *
+ * @returns A TaskResult carrying the report's path.
+ */
+export async function runReport(
+  deps: Pick<Deps, 'client' | 'log'>,
+  input: ReportInput
+): Promise<TaskResult<ReportOutput>> {
+  const {
+    junitReport,
+    build: { number: buildNumber },
+  } = input;
   const file =
     typeof junitReport === 'boolean' && junitReport
       ? 'chromatic-build-{buildNumber}.xml'
       : junitReport;
+  // `runBuild` runs this task only with `--junit-report`, so this only narrows the type.
+  if (!file) return { kind: 'skip-self' };
 
-  if (!file) {
-    log.debug('junit report not configured, skipping');
-    return;
-  }
+  const reportPath = path.resolve(file.replaceAll('{buildNumber}', String(buildNumber)));
 
-  ctx.reportPath = path.resolve(file.replaceAll('{buildNumber}', String(buildNumber)));
-
-  const build = await queryBuildForReport(ctx);
+  const build = await queryBuildForReport(deps, input.build);
   const buildTime = (build.completedAt || Date.now()) - build.createdAt;
 
   const suite: TestSuite = reportBuilder
@@ -116,18 +126,33 @@ const generateReport = async (ctx: Context) => {
     generateReportTestCase(suite, test);
   }
 
-  reportBuilder.writeTo(ctx.reportPath);
-  log.info(wroteReport(ctx.reportPath, 'JUnit XML'));
+  reportBuilder.writeTo(reportPath);
+  deps.log.info(wroteReport(reportPath, 'JUnit XML'));
+
+  return { kind: 'continue', output: { reportPath } };
+}
+
+export const extractReportInput = (ctx: Context): ReportInput => ({
+  junitReport: ctx.options.junitReport,
+  build: ctx.build,
+});
+
+export const applyReportOutput = (ctx: Context, output: ReportOutput) => {
+  ctx.reportPath = output.reportPath;
 };
 
 /**
  * Query the build for the report and return the build with all the paginated tests.
  *
- * @param ctx The context for which we're generating a report.
+ * @param deps The GraphQL client to query with.
+ * @param reportBuild The build to query.
  *
  * @returns The build with all the tests.
  */
-const queryBuildForReport = async (ctx: Context) => {
+const queryBuildForReport = async (
+  deps: Pick<Deps, 'client'>,
+  reportBuild: ReportInput['build']
+) => {
   const limit = 1000;
   let skip = 0;
   const allTests: VisualTest[] = [];
@@ -135,10 +160,10 @@ const queryBuildForReport = async (ctx: Context) => {
   while (true) {
     const {
       app: { build },
-    } = await ctx.client.runQuery<ReportQueryResult>(
+    } = await deps.client.runQuery<ReportQueryResult>(
       ReportQuery,
-      { buildNumber: ctx.build.number, skip, limit },
-      { headers: { Authorization: `Bearer ${ctx.build.reportToken}` } }
+      { buildNumber: reportBuild.number, skip, limit },
+      { headers: { Authorization: `Bearer ${reportBuild.reportToken}` } }
     );
 
     allTests.push(...build.tests);
@@ -185,20 +210,3 @@ const generateReportTestCase = (suite: TestSuite, test: VisualTest) => {
     }
   }
 };
-
-/**
- * Sets up the Listr task for generating a JUnit report.
- *
- * @param _ The context set when executing the CLI.
- *
- * @returns A Listr task.
- */
-export default function main(_: Context) {
-  return createTask({
-    name: 'report',
-    title: initial.title,
-    // A dry run tests no build, so there is nothing to report.
-    skip: (ctx: Context) => ctx.skip || (ctx.options.dryRun && 'Skipped due to --dry-run'),
-    steps: [transitionTo(pending), generateReport, transitionTo(success, true)],
-  });
-}

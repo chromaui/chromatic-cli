@@ -1,7 +1,6 @@
 import 'any-observable/register/zen';
 
 import * as Sentry from '@sentry/node';
-import Listr from 'listr';
 import { v4 as uuid } from 'uuid';
 
 import { setupContext } from './context';
@@ -26,9 +25,7 @@ import getEnvironment from './lib/getEnvironment';
 import getOptions, { DEFAULT_DIAGNOSTICS_FILE, getPartialOptions } from './lib/getOptions';
 import getRunOutput, { Output } from './lib/getRunOutput';
 import { createLogger } from './lib/log';
-import LoggingRenderer from './lib/loggingRenderer';
 import matchesBranch from './lib/matchesBranch';
-import NonTTYRenderer from './lib/nonTTYRenderer';
 import parseArguments from './lib/parseArguments';
 import { readNearestPackageJson } from './lib/readNearestPackageJson';
 import { exitCodes, setExitCode, TaskFailure } from './lib/setExitCode';
@@ -46,11 +43,11 @@ import { renderGitInfo } from './renderer/gitInfo';
 import { renderInitialize } from './renderer/initialize';
 import { renderPrepare } from './renderer/prepare';
 import { renderPrepareWorkspace } from './renderer/prepareWorkspace';
+import { renderReport } from './renderer/report';
 import { renderSnapshot } from './renderer/snapshot';
 import { renderStorybookInfo } from './renderer/storybookInfo';
 import { renderUpload } from './renderer/upload';
 import { renderVerify } from './renderer/verify';
-import getTasks from './tasks';
 import { runRestoreWorkspace } from './tasks/restoreWorkspace';
 import { CloneDepth, CloneFilter, Context, Flags, Options } from './types';
 import buildCanceled from './ui/messages/errors/buildCanceled';
@@ -310,17 +307,8 @@ async function getBranchForSkip(ctx: InitialContext, partialOptions: Partial<Opt
 async function runBuild(ctx: Context) {
   try {
     try {
-      // This is an `any` because any parameters set here will be passed in as `options` to the
-      // `renderer` class. Therefore, `log` here isn't available on the Listr type but does make it
-      // into the `renderer` constructor.
-      const options: any = {
-        log: ctx.log,
-        renderer: NonTTYRenderer,
-      };
       if (ctx.options.interactive) {
-        // Use an enhanced version of Listr's default renderer, which also logs to a file
-        options.renderer = LoggingRenderer;
-        // Queue up any non-Listr log messages while Listr is running
+        // Hold log messages until the pipeline finishes; the `finally` below flushes them.
         ctx.log.queue();
       }
       // Check out the merge base before the rest of the pipeline runs against it.
@@ -336,7 +324,10 @@ async function runBuild(ctx: Context) {
       await renderUpload(ctx);
       await renderVerify(ctx);
       await renderSnapshot(ctx);
-      await new Listr(getTasks(ctx), options).run(ctx);
+      // A dry run tests no build, so there is nothing to report.
+      if (ctx.options.junitReport && !ctx.options.dryRun) {
+        await renderReport(ctx);
+      }
       ctx.log.debug('Tasks completed');
     } catch (err) {
       Sentry.captureException(err);
@@ -408,7 +399,7 @@ async function runBuild(ctx: Context) {
     }
   } catch (error) {
     // Set the fallback before formatting, so the debug block shows the code the process exits with.
-    // A TaskFailure thrown outside `runTask`, such as by the report step, brings its own exit code.
+    // A TaskFailure thrown outside `runTask` brings its own exit code.
     if (!ctx.exitCode) {
       setExitCode(ctx, error instanceof TaskFailure ? error.exitCode : exitCodes.UNKNOWN_ERROR);
     }
