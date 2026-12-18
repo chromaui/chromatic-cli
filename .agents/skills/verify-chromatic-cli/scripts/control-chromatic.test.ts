@@ -65,6 +65,7 @@ beforeEach(() => {
   copyFileSync(new URL('./sentry-sink.mjs', import.meta.url), join(scripts, 'sentry-sink.mjs'));
   copyFileSync(new URL('./sentry.sh', import.meta.url), join(scripts, 'sentry.sh'));
   copyFileSync(new URL('./node-api.cjs', import.meta.url), join(scripts, 'node-api.cjs'));
+  copyFileSync(new URL('./share-api.cjs', import.meta.url), join(scripts, 'share-api.cjs'));
   writeFileSync(join(root, 'package.json'), '{"private":true,"version":"1.0.0"}\n');
   writeFileSync(join(root, 'yarn.lock'), '# baseline\n');
   git('init', '-q');
@@ -419,6 +420,129 @@ it.each([
   });
   expect(written.stdout).toBe('');
   expect(drive.stdout + drive.stderr).not.toContain('chpt_bad_json_secret');
+});
+
+it('drives share() from the node.cjs beside the bundle with --share against the fake index and S3', () => {
+  const build = helperRun(['build-ref', 'share', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // Stands in for dist/node.cjs: reserves, uploads assets/main.js then index.html, and confirms, as share() does,
+  // passing a failed upload to onError. STUB_BROKEN starts index.html before main.js finishes and calls onUrl late.
+  writeFileSync(
+    join(bundle, '../node.cjs'),
+    `exports.share = async ({ userToken, onUrl, onError }) => {
+      const broken = process.env.STUB_BROKEN === '1';
+      const api = (query, variables) => fetch(process.env.CHROMATIC_INDEX_URL + '/api', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + userToken },
+        body: JSON.stringify({ query, variables }),
+      }).then((r) => r.json());
+      const { data } = await api('mutation UploadShareMutation { uploadStorybookShare { shareId } }');
+      const share = data.uploadStorybookShare;
+      if (!broken) onUrl(share.shareUrl);
+      const upload = (file) => {
+        if (file === 'index.html' && process.env.STUB_SLOW_INDEX === '1') {
+          // index.html starts at once, but its body arrives only after assets/main.js has finished.
+          const boundary = 'stub-boundary';
+          const part = (name, value, extra = '') => '--' + boundary + '\\r\\nContent-Disposition: form-data; name="' + name + '"' + extra + '\\r\\n\\r\\n' + value + '\\r\\n';
+          const head = Object.entries(share.target.formFields).map(([k, v]) => part(k, v)).join('') + part('key', share.target.keyPrefix + '/' + file);
+          const tail = part('file', 'x', '; filename="index.html"') + '--' + boundary + '--\\r\\n';
+          const body = new ReadableStream({
+            async start(controller) {
+              controller.enqueue(new TextEncoder().encode(head));
+              await new Promise((resolve) => setTimeout(resolve, 300));
+              controller.enqueue(new TextEncoder().encode(tail));
+              controller.close();
+            },
+          });
+          return fetch(share.target.formAction, { method: 'POST', body, duplex: 'half', headers: { 'content-type': 'multipart/form-data; boundary=' + boundary } });
+        }
+        const form = new FormData();
+        for (const [k, v] of Object.entries(share.target.formFields)) form.append(k, v);
+        form.append('key', share.target.keyPrefix + '/' + file);
+        form.append('file', new Blob(['x']), file);
+        return fetch(share.target.formAction, { method: 'POST', body: form });
+      };
+      let status = 'complete';
+      const assets = upload('assets/main.js');
+      if (!broken && process.env.STUB_SLOW_INDEX !== '1') await assets;
+      const index = upload('index.html');
+      for (const [file, response] of [['assets/main.js', await assets], ['index.html', await index]]) {
+        if (!response.ok) { status = 'error'; onError(new Error('upload failed: ' + file)); break; }
+      }
+      if (broken) onUrl(share.shareUrl);
+      const confirmed = await api('mutation ConfirmShare($shareId: ID!, $status: ShareStatus!) { x }', { shareId: share.shareId, status });
+      return { shareUrl: share.shareUrl, daysToExpire: confirmed.data.confirmStorybookShare.daysToExpire };
+    };`
+  );
+  const drive = (label: string, modes: string[] = [], env: Record<string, string> = {}) =>
+    helperRun(['run', label, '--cli', bundle, '--share', '--cwd', root, '--', ...modes], env);
+  const evidence = (label: string, file = 'share-api.json') =>
+    readFileSync(join(root, `runs/test/evidence/${label}/${file}`), 'utf8');
+  const record = (label: string) => JSON.parse(evidence(label));
+
+  const ok = drive('share-ok');
+  expect(ok.status, ok.stderr).toBe(0);
+  expect(ok.stdout).toContain(
+    'index.html started after every other upload ended; onUrl before uploads: true'
+  );
+  expect(record('share-ok')).toMatchObject({
+    returned: true,
+    result: { shareUrl: 'https://share.example.invalid/share-1', daysToExpire: 7 },
+    events: [
+      'reserve',
+      'onUrl',
+      'upload-start assets/main.js',
+      'upload-end assets/main.js',
+      'upload-start index.html',
+      'upload-end index.html',
+      'confirm complete',
+    ],
+    checks: { contractViolations: [], unmatchedModes: [] },
+  });
+
+  // fail= matches the file's whole path in the Storybook, not its name alone; callback=throw would reject instead.
+  expect(drive('share-fail', ['fail=assets/main.js']).status).toBe(0);
+  expect(record('share-fail')).toMatchObject({
+    error: { message: 'upload failed: assets/main.js' },
+    confirmStatus: ['error'],
+  });
+
+  // A share() that starts index.html early or calls onUrl late fails the checks, whatever its result.
+  expect(drive('share-broken', [], { STUB_BROKEN: '1' }).status).toBe(0);
+  expect(record('share-broken').checks).toMatchObject({
+    indexHtml: 'started while assets/main.js was still uploading',
+    onUrlBeforeUploads: false,
+  });
+
+  // An index.html whose request arrives early but whose body finishes last still counts as started early.
+  expect(drive('share-slow', [], { STUB_SLOW_INDEX: '1' }).status).toBe(0);
+  expect(record('share-slow').checks.indexHtml).toBe(
+    'started while assets/main.js was still uploading'
+  );
+
+  // A path mode that matches no upload makes the drive prove nothing, so it exits 3.
+  expect(drive('share-unmatched', ['fail=main.js']).status).toBe(0);
+  expect(evidence('share-unmatched', 'exit_code')).toBe('3\n');
+  expect(record('share-unmatched').checks.unmatchedModes).toEqual(['fail=main.js']);
+
+  for (const bad of ['reserve=erorr', 'callback=thorw', 'fial=main.js']) {
+    drive('share-bad', [bad]);
+    expect(evidence('share-bad', 'exit_code'), bad).toBe('2\n');
+  }
+
+  const both = helperRun([
+    'run',
+    'share-both',
+    '--cli',
+    bundle,
+    '--share',
+    '--node',
+    '--cwd',
+    root,
+  ]);
+  expect(both.status).not.toBe(0);
+  expect(both.stderr).toContain('run takes one of --action, --node and --share');
 });
 
 it('refuses to rewrite DSNs when a --sentry build makes no dist/bin.cjs', () => {
