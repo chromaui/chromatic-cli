@@ -42,10 +42,9 @@ Preconditions:
 - The first build on each prepared copy has no ancestor, so stderr has `⚠ TurboSnap disabled due to missing ancestor build` and `⚠ TurboSnap 2.0 disabled`, and every story is captured. That is expected, on both sides of a comparison.
 - The helper drives only a `push` of `--cwd`'s `HEAD` to `my-org/my-app`. `pull_request`, `merge_group` (where `exitZeroOnChanges` defaults to `false` and setting it to `true` warns), `workflow_run`, `workflow_dispatch`, `schedule`, `release` and `issue_comment` events need the helper to write another event first; add that in the PR whose change needs it.
 - `::error::<message>` lines on stdout are `@actions/core` workflow commands. A runner turns them into annotations; locally they're plain text. The process exit code is the build's, so check it against `outputs.json`'s `code`.
-- An invalid `projectToken` input or `CHROMATIC_PROJECT_TOKEN` is printed verbatim in stderr (`✖ Invalid --project-token '<token>'`), and `$S cleanup` doesn't scrub text files. Don't share that evidence.
 - Every output is a string. A count that's missing because no build was created is the string `"undefined"`, not an empty value.
 - `outputs.json` also has `actualTestCount`, which `action.yml` doesn't declare under `outputs:`.
-- Input names are case-insensitive: the helper uppercases them as the runner does, and `command.txt` redacts `projectToken` and `token` in any case.
+- Input names are case-insensitive: the helper uppercases them as the runner does, and the helper replaces `projectToken` and `token` values, in any case, with `REDACTED` in `command.txt` and every other file the drive writes.
 - Pass file inputs such as `diagnosticsFile` as absolute paths under `$EVIDENCE`. The Action changes into `workingDir` before the build, and the fixture is not where evidence belongs.
 - Drives run on the orb's Node (22 or later); `action.yml` runs the Action on `node24` on a runner.
 - Sentry is off for these drives. What the Action sends to Sentry, and whether it arrives before the Action exits, is in [`sentry.md`](sentry.md).
