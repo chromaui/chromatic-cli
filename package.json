@@ -165,7 +165,6 @@
     "execa": "^10.2.1",
     "fake-tag": "^5.0.0",
     "filesize": "^11.0.29",
-    "formdata-node": "^6.0.3",
     "fs-extra": "^11.4.1",
     "globals": "^15.3.0",
     "https-proxy-agent": "^9.1.0",

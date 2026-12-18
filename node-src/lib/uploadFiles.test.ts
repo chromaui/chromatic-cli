@@ -132,6 +132,23 @@ describe('uploadFiles', () => {
     });
   });
 
+  // A body stream that ends while the request fails used to crash the process with "Controller is
+  // already closed" instead of rejecting.
+  it('rejects with the connection error when storage refuses the connection', async () => {
+    const server = await startUploadServer(0);
+    server.close();
+    const ctx = uploadContext({ CHROMATIC_RETRIES: 0, CHROMATIC_UPLOAD_TIMEOUT: 60_000 });
+    const targets = Array.from({ length: 20 }, () => ({
+      ...target,
+      formAction: server.formAction,
+    }));
+
+    await expect(uploadFiles(ctx, targets)).rejects.toMatchObject({
+      message: 'package.json',
+      cause: { code: 'ECONNREFUSED' },
+    });
+  });
+
   it('stops without retrying when the user aborts', async () => {
     const server = await startUploadServer(Infinity);
     const controller = new AbortController();
