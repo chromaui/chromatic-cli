@@ -94,6 +94,16 @@ describe('execGitCommand', () => {
     ).rejects.toThrow(gitNotInstalled({ command: 'git --version' }));
   });
 
+  it('recognizes the not-a-repository error of git before 2.17, which capitalizes it', async () => {
+    execa.mockRejectedValue(
+      new Error('fatal: Not a git repository (or any of the parent directories): .git')
+    );
+
+    await expect(execGitCommand(ctx, ['git', 'some-command'])).rejects.toThrow(
+      gitNotInitialized({ command: 'git some-command' })
+    );
+  });
+
   it('handles no commits yet', async () => {
     execa.mockRejectedValue(new Error('does not have any commits yet'));
 
