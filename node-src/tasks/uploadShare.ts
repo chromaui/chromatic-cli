@@ -1,23 +1,29 @@
 import { contentType as getContentType } from 'mime-types';
 import path from 'path';
 
-import { createTask, transitionTo } from '../lib/tasks';
 import { uploadFiles } from '../lib/uploadFiles';
 import { throttle } from '../lib/utilities';
-import { Context } from '../types';
-import { initial, starting, success } from '../ui/tasks/uploadShare';
+import { Context, Deps, TaskResult } from '../types';
+
+export type UploadShareInput = Pick<Context, 'fileInfo' | 'sourceDir' | 'share'>;
 
 /**
  * Upload Storybook files to the reserved share target. Non-`index.html` files are uploaded first in
  * parallel, then `index.html` is uploaded last so the CDN only serves the share URL once all
  * supporting assets are in place. Progress is reported across both phases without rewinding.
  *
- * @param ctx The context set when executing the CLI.
+ * @param deps Narrow set of cross-cutting dependencies the task needs.
+ * @param input Per-run input extracted from Context at the seam.
+ *
+ * @returns A TaskResult that continues the pipeline once every file is uploaded.
  */
-const uploadShareFiles = async (ctx: Context) => {
-  const { paths = [], lengths = [] } = ctx.fileInfo ?? {};
+export async function uploadShareProject(
+  deps: Deps,
+  input: UploadShareInput
+): Promise<TaskResult<void>> {
+  const { paths = [], lengths = [] } = input.fileInfo ?? {};
 
-  if (!ctx.share) {
+  if (!input.share) {
     throw new Error('Missing share context');
   }
 
@@ -25,7 +31,7 @@ const uploadShareFiles = async (ctx: Context) => {
     throw new Error('Missing index.html — cannot publish without an entry point');
   }
 
-  const { formAction, formFields, keyPrefix } = ctx.share.target;
+  const { formAction, formFields, keyPrefix } = input.share.target;
 
   const lengthsByPath = new Map(
     lengths.map(({ knownAs, contentLength }) => [knownAs, contentLength])
@@ -44,7 +50,7 @@ const uploadShareFiles = async (ctx: Context) => {
       contentType,
       fileKey: '',
       targetPath: filePath,
-      localPath: path.join(ctx.sourceDir, filePath),
+      localPath: path.join(input.sourceDir, filePath),
       contentLength: lengthsByPath.get(filePath) ?? 0,
     };
   };
@@ -83,36 +89,22 @@ const uploadShareFiles = async (ctx: Context) => {
 
     reportedProgress = totalProgress;
 
-    ctx.options.experimental_onTaskProgress?.(
-      { ...ctx },
-      {
-        progress: totalProgress,
-        total: totalBytes,
-        unit: 'bytes',
-      }
-    );
-  }, ctx.env.CHROMATIC_SHARE_PROGRESS_INTERVAL);
+    deps.report({ progress: { progress: totalProgress, total: totalBytes, unit: 'bytes' } });
+  }, deps.env.CHROMATIC_SHARE_PROGRESS_INTERVAL);
 
   // Upload all non-index.html files in parallel, then index.html last
-  await uploadFiles(ctx, nonIndexTargets, onProgress);
+  await uploadFiles(deps, nonIndexTargets, onProgress);
   completedPhaseBytes += phaseProgress;
   phaseProgress = 0;
   if (indexTarget) {
-    await uploadFiles(ctx, [indexTarget], onProgress);
+    await uploadFiles(deps, [indexTarget], onProgress);
   }
-};
 
-/**
- * Sets up the Listr task for uploading the Storybook to a share URL.
- *
- * @param ctx The context set when executing the CLI.
- *
- * @returns A Listr task.
- */
-export default function main(ctx: Context) {
-  return createTask({
-    name: 'share',
-    title: initial(ctx).title,
-    steps: [transitionTo(starting), uploadShareFiles, transitionTo(success, true)],
-  });
+  return { kind: 'continue', output: undefined };
 }
+
+export const extractUploadShareInput = (ctx: Context): UploadShareInput => ({
+  fileInfo: ctx.fileInfo,
+  sourceDir: ctx.sourceDir,
+  share: ctx.share,
+});

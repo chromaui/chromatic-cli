@@ -1,10 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { uploadFiles } from '../lib/uploadFiles';
-import uploadShare from './uploadShare';
+import { extractUploadShareInput, uploadShareProject } from './uploadShare';
 
-// Runs the share upload task the way the pipeline does.
-const uploadShareFiles = (ctx: any) => uploadShare(ctx).task(ctx, {} as any);
+// Runs the share upload task the way the render engine does, fanning progress reports out to
+// experimental_onTaskProgress as makeReporter does.
+const uploadShareFiles = (ctx: any) => {
+  const report = (update: { progress?: any }) => {
+    if (update.progress) ctx.options.experimental_onTaskProgress?.({ ...ctx }, update.progress);
+  };
+  const deps = { env: ctx.env, options: ctx.options, report } as any;
+  return uploadShareProject(deps, extractUploadShareInput(ctx));
+};
 
 vi.mock('../lib/uploadFiles');
 
