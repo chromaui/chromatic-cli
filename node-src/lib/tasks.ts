@@ -37,8 +37,8 @@ export const buildDeps = (ctx: Context): Deps => ({
 });
 
 /**
- * Creates a Listr task that runs its steps in order, for the tasks that still run under Listr
- * (`report` and `share`) rather than the new engine's `runTask`.
+ * Creates a Listr task that runs its steps in order, for `share`, the one task that still runs under
+ * Listr rather than the new engine's `runTask`.
  *
  * @param config The task's name, title, optional `skip`, and steps.
  *

@@ -4686,7 +4686,6 @@ __metadata:
     junit-report-builder: "npm:3.1.0"
     knip: "npm:^6.43.0"
     listr: "npm:0.14.3"
-    listr-update-renderer: "npm:^0.5.0"
     mime-types: "npm:^3.0.2"
     mock-fs: "npm:^5.1.2"
     no-proxy: "npm:^1.0.3"
