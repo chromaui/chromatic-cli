@@ -1,3 +1,19 @@
+# v19.0.3 (Fri Dec 18 2026)
+
+#### 🐛 Bug Fix
+
+- List changed files on git older than 2.28 again [#1925](https://github.com/chromaui/chromatic-cli/pull/1925) ([@codykaup](https://github.com/codykaup))
+- Run the share upload on runTask instead of Listr [#1922](https://github.com/chromaui/chromatic-cli/pull/1922) ([@codykaup](https://github.com/codykaup))
+- Add a verify recipe for share() from chromatic/node [#1924](https://github.com/chromaui/chromatic-cli/pull/1924) ([@codykaup](https://github.com/codykaup))
+- Find TurboSnap 2.0's stories entry when Storybook was built outside the project [#1912](https://github.com/chromaui/chromatic-cli/pull/1912) ([@codykaup](https://github.com/codykaup))
+- Keep writes to a closed stdout or stderr out of Sentry [#1907](https://github.com/chromaui/chromatic-cli/pull/1907) ([@codykaup](https://github.com/codykaup))
+
+#### Authors: 1
+
+- Cody Kaup ([@codykaup](https://github.com/codykaup))
+
+---
+
 # v19.0.2 (Fri Dec 18 2026)
 
 ### Release Notes
