@@ -30,6 +30,9 @@ import { resolveSymlinkAtReference } from './treeAtReference';
 
 const newline = /\r\n|\r|\n/; // Git may return \n even on Windows, so we can't use EOL
 
+// Lists `git diff` paths from the root despite a user's `diff.relative`, on any git (not --no-relative, which needs 2.28).
+const fromRepositoryRoot = ['-c', 'diff.relative=false'] as const;
+
 /**
  * Get the version of Git from the host.
  *
@@ -189,9 +192,9 @@ export async function getUncommittedHash(deps: GitDeps, ignoredFiles: (string | 
     'git',
     '-c',
     'core.quotePath=false',
+    ...fromRepositoryRoot,
     'diff',
     '--name-only',
-    '--no-relative',
     '--diff-filter=d',
   ] as const;
 
@@ -374,9 +377,9 @@ export async function getChangedFiles(deps: GitDeps, baseCommit: string) {
   const command = [
     'git',
     '--no-pager',
+    ...fromRepositoryRoot,
     'diff',
     '--name-only',
-    '--no-relative',
     baseCommit,
   ] as const;
   try {

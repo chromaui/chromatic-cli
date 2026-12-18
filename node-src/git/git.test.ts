@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 import { execFileSync } from 'child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs';
 import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -189,9 +189,9 @@ describe('getUncommittedHash', () => {
     const root = path.dirname(process.cwd());
     const cwd = path.basename(process.cwd());
     const outputs = {
-      'git -c core.quotePath=false diff --name-only --no-relative --diff-filter=d --cached':
+      'git -c core.quotePath=false -c diff.relative=false diff --name-only --diff-filter=d --cached':
         'src/staged.ts\n',
-      'git -c core.quotePath=false diff --name-only --no-relative --diff-filter=d':
+      'git -c core.quotePath=false -c diff.relative=false diff --name-only --diff-filter=d':
         'src/unstaged.ts\nsubmodule\n',
       'git -c core.quotePath=false ls-files --others --exclude-standard --full-name': [
         `${cwd}/chromatic.log`,
@@ -610,6 +610,62 @@ describe('getChangedFiles', () => {
 
     expect(err).toBeInstanceOf(GitCommandError);
     expect(err).toMatchObject({ cause });
+  });
+});
+
+describe('listing changes with diff.relative set', () => {
+  let repository: string;
+  const git = (...args: string[]) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
+      // A sync call blocks Vitest's own timeout, so a stalled git would hang the worker.
+      { cwd: repository, encoding: 'utf8', timeout: 10_000 }
+    ).trim();
+
+  beforeEach(async () => {
+    const actualExecGit = await vi.importActual<typeof execGit>('./execGit');
+    const actualFs = await vi.importActual<typeof import('fs/promises')>('fs/promises');
+    repository = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'chromatic-git-')));
+    // The CLI runs from a package in the repository.
+    execGitCommand.mockImplementation((deps, command, options) =>
+      actualExecGit.execGitCommand(deps, command, {
+        ...options,
+        cwd: path.join(repository, 'packages/ui'),
+      })
+    );
+    stat.mockImplementation(actualFs.stat);
+  });
+
+  afterEach(() => {
+    execGitCommand.mockReset();
+    stat.mockReset();
+    rmSync(repository, { recursive: true, force: true });
+  });
+
+  // Git 2.28 added `diff.relative` along with `--no-relative`, which older git rejects.
+  it('lists paths from the repository root, on every git version', async () => {
+    git('init', '-q');
+    mkdirSync(path.join(repository, 'packages/ui'), { recursive: true });
+    writeFileSync(path.join(repository, 'package.json'), '1');
+    writeFileSync(path.join(repository, 'packages/ui/Button.tsx'), '1');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'base');
+    const base = git('rev-parse', 'HEAD');
+    writeFileSync(path.join(repository, 'package.json'), '2');
+    git('add', 'package.json');
+    writeFileSync(path.join(repository, 'packages/ui/Button.tsx'), '2');
+    git('config', 'diff.relative', 'true');
+    // The CLI hashes the hashes of the changed files, listed without a trailing newline.
+    const fileHashes = git('hash-object', 'package.json', 'packages/ui/Button.tsx');
+    const expectedHash = execFileSync('git', ['hash-object', '--stdin'], {
+      input: fileHashes,
+      encoding: 'utf8',
+      timeout: 10_000,
+    }).trim();
+
+    expect(await getChangedFiles(ctx, base)).toEqual(['package.json', 'packages/ui/Button.tsx']);
+    expect(await getUncommittedHash(ctx)).toBe(expectedHash);
   });
 });
 
