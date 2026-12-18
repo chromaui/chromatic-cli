@@ -441,6 +441,22 @@ it('drives share() from the node.cjs beside the bundle with --share against the 
       const share = data.uploadStorybookShare;
       if (!broken) onUrl(share.shareUrl);
       const upload = (file) => {
+        if (file === 'index.html' && process.env.STUB_SLOW_INDEX === '1') {
+          // index.html starts at once, but its body arrives only after assets/main.js has finished.
+          const boundary = 'stub-boundary';
+          const part = (name, value, extra = '') => '--' + boundary + '\\r\\nContent-Disposition: form-data; name="' + name + '"' + extra + '\\r\\n\\r\\n' + value + '\\r\\n';
+          const head = Object.entries(share.target.formFields).map(([k, v]) => part(k, v)).join('') + part('key', share.target.keyPrefix + '/' + file);
+          const tail = part('file', 'x', '; filename="index.html"') + '--' + boundary + '--\\r\\n';
+          const body = new ReadableStream({
+            async start(controller) {
+              controller.enqueue(new TextEncoder().encode(head));
+              await new Promise((resolve) => setTimeout(resolve, 300));
+              controller.enqueue(new TextEncoder().encode(tail));
+              controller.close();
+            },
+          });
+          return fetch(share.target.formAction, { method: 'POST', body, duplex: 'half', headers: { 'content-type': 'multipart/form-data; boundary=' + boundary } });
+        }
         const form = new FormData();
         for (const [k, v] of Object.entries(share.target.formFields)) form.append(k, v);
         form.append('key', share.target.keyPrefix + '/' + file);
@@ -449,7 +465,7 @@ it('drives share() from the node.cjs beside the bundle with --share against the 
       };
       let status = 'complete';
       const assets = upload('assets/main.js');
-      if (!broken) await assets;
+      if (!broken && process.env.STUB_SLOW_INDEX !== '1') await assets;
       const index = upload('index.html');
       for (const [file, response] of [['assets/main.js', await assets], ['index.html', await index]]) {
         if (!response.ok) { status = 'error'; onError(new Error('upload failed: ' + file)); break; }
@@ -498,6 +514,12 @@ it('drives share() from the node.cjs beside the bundle with --share against the 
     indexHtml: 'started while assets/main.js was still uploading',
     onUrlBeforeUploads: false,
   });
+
+  // An index.html whose request arrives early but whose body finishes last still counts as started early.
+  expect(drive('share-slow', [], { STUB_SLOW_INDEX: '1' }).status).toBe(0);
+  expect(record('share-slow').checks.indexHtml).toBe(
+    'started while assets/main.js was still uploading'
+  );
 
   // A path mode that matches no upload makes the drive prove nothing, so it exits 3.
   expect(drive('share-unmatched', ['fail=main.js']).status).toBe(0);

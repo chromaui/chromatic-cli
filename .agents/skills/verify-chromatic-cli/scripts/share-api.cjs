@@ -77,16 +77,20 @@ const violate = (res, message) => {
 
 const controller = new AbortController();
 
-const handleUpload = (req, res, body) => {
+const handleUpload = (req, res, body, slot) => {
+  const reject = (message) => {
+    record.events[slot] = 'upload-rejected';
+    return violate(res, message);
+  };
   const field = (name) => new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)\\r\\n`).exec(body)?.[1];
   const key = field('key');
-  if (field('bucket') !== 'fake') return violate(res, 'S3 form without the target formFields');
-  if (!key?.startsWith(KEY_PREFIX)) return violate(res, `S3 key outside the share: ${key}`);
-  if (!/name="file"; filename="/.test(body))
-    return violate(res, `S3 form without a file part: ${key}`);
+  if (field('bucket') !== 'fake') return reject('S3 form without the target formFields');
+  if (!key?.startsWith(KEY_PREFIX)) return reject(`S3 key outside the share: ${key}`);
+  if (!/name="file"; filename="/.test(body)) return reject(`S3 form without a file part: ${key}`);
   // The file's path in the Storybook, without the share's key prefix, such as assets/main.js.
   const file = key.slice(KEY_PREFIX.length);
-  record.events.push(`upload-start ${file}`);
+  // Fill in the slot taken when the request arrived, so a slow body can't hide an early start.
+  record.events[slot] = `upload-start ${file}`;
   if (input.abort === file) {
     controller.abort(new Error('share-api: aborted by the caller'));
     return; // Hold the request open; the abort ends it from the client side.
@@ -145,10 +149,12 @@ const handleApi = (req, res, body) => {
 
 const server = http.createServer((req, res) => {
   let body = '';
+  // An upload starts when its request arrives; its file is known only once the form is read.
+  const slot = req.url === '/s3' ? record.events.push('upload-start ?') - 1 : -1;
   req.on('data', (chunk) => (body += chunk));
   req.on('end', () => {
     if (req.method !== 'POST') return violate(res, `${req.method} ${req.url}`);
-    if (req.url === '/s3') return handleUpload(req, res, body);
+    if (req.url === '/s3') return handleUpload(req, res, body, slot);
     if (req.url === '/api') return handleApi(req, res, body);
     violate(res, `POST to ${req.url}`);
   });
