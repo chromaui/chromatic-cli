@@ -1,6 +1,3 @@
-// NOTE: buildDeps currently lives in lib/tasks.ts (the Listr engine). It isn't Listr-specific —
-// it just projects Context into Deps — so when Listr is deleted it should move here. Leaving it
-// alone for now to avoid a noisy diff.
 import { setExitCode, TaskFailure } from '@cli/setExitCode';
 import { buildDeps, setTaskTitle } from '@cli/tasks';
 

@@ -84,9 +84,9 @@ export const BuildAutoAccepted = () =>
   );
 
 // Broken/failed/canceled builds aren't pipeline-halting throws — they complete via `renderer.succeed`,
-// which renders a green completed frame (Listr did the same: it finished the task without throwing, so
-// the `status: 'error'` on these states only ever drove the old `task()` sim). Render them as success
-// frames here to match runtime; a distinct red-failure treatment is deferred to a follow-up PR.
+// which renders a green completed frame (the task finishes without throwing, so the `status: 'error'`
+// on these states only drives the `task()` sim in stories). Render them as success frames here to
+// match runtime; a distinct red-failure treatment is deferred to a follow-up PR.
 const completed = (state: Task) =>
   make({ ...state, status: 'success' }, start({ ...ctx, build } as Context));
 

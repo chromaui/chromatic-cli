@@ -97,8 +97,7 @@ export const invalidReactNative = (
     }
   }
 
-  // Listr will display the last line of the output so we'll set the UI to a generic error message
-  // with all the context above.
+  // End on a one-line summary so the error closes on what went wrong, after the details above.
   lines.push(
     '',
     `Invalid React Native Storybook build in directory ${path.resolve(ctx.sourceDir)}`
