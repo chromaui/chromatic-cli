@@ -56,7 +56,8 @@ export default function fatalError(
       packageVersion: pkg.version,
       ...(storybook ? { storybook } : {}),
       flags,
-      ...(extraOptions && { extraOptions }),
+      // A Node API caller's `env` can hold tokens and proxy passwords under any key name.
+      ...(extraOptions && { extraOptions: { ...extraOptions, env: undefined } }),
       ...(configuration && { configuration }),
       ...('options' in ctx && ctx.options?.isLocalBuild
         ? { isLocalBuild: ctx.options.isLocalBuild }
