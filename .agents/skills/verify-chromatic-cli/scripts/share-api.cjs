@@ -193,8 +193,8 @@ const check = () => {
 
 server.listen(0, '127.0.0.1', async () => {
   process.env.CHROMATIC_INDEX_URL = `http://127.0.0.1:${server.address().port}`;
-  const { share } = require(bundle);
   try {
+    const { share } = require(bundle);
     record.result = await share({
       userToken: USER_TOKEN,
       abortSignal: controller.signal,
