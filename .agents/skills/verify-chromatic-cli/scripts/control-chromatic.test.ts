@@ -1009,7 +1009,7 @@ it('records nothing from an envelope the sink rejects', async () => {
   expect(readFileSync(out, 'utf8')).toBe('{"type":"event","payload":{"message":"kept"}}\n');
 });
 
-it('keeps every secret input, CLI token flag and proxy password out of what the helper writes', () => {
+it('keeps every secret input, CLI token flag, project token and proxy password out of what the helper writes', () => {
   // The Action's secret inputs, read from action.yml so a new one is covered too, plus the
   // removed `token` input (a GitHub token), which workflows may still pass.
   const actionYml = readFileSync(new URL('../../../../action.yml', import.meta.url), 'utf8');
@@ -1027,11 +1027,17 @@ it('keeps every secret input, CLI token flag and proxy password out of what the 
   const schemelessPassword = 'fake/schemeless-password';
   const lowerHttpsPassword = '-fake-lower-https-password';
   // Like the CLI's debug log, and https-proxy-agent's DEBUG output, which prints the parsed URL with
-  // its password percent-encoded (fake.proxy+pa$s%40word).
+  // its password percent-encoded (fake.proxy+pa$s%40word). Like the CLI's `Invalid --project-token`
+  // error, it also prints every token it received, from its arguments and environment (trimmed, as the
+  // Action's getInput does), to both streams and to its diagnostics file.
   writeFileSync(
     join(root, 'bundle.cjs'),
     'const { HTTPS_PROXY, http_proxy, HTTP_PROXY, https_proxy } = process.env;' +
-      'console.log(`Using proxy agent ${HTTPS_PROXY} ${http_proxy} ${HTTP_PROXY} ${https_proxy} ${new URL(HTTPS_PROXY).href}`);'
+      'console.log(`Using proxy agent ${HTTPS_PROXY} ${http_proxy} ${HTTP_PROXY} ${https_proxy} ${new URL(HTTPS_PROXY).href}`);' +
+      "const received = [...process.argv.slice(2).filter((arg) => !arg.includes('://')), ...Object.entries(process.env).filter(([name]) => /TOKEN/.test(name)).map(([, value]) => value?.trim())].join(' ');" +
+      'console.log(`Invalid token ${received}`); console.error(`Invalid token ${received}`);' +
+      "const diagnostics = process.argv.indexOf('--diagnostics-file');" +
+      "if (diagnostics > 0) require('fs').writeFileSync(process.argv[diagnostics + 1], received);"
   );
   const build = helperRun(['build-ref', 'secrets', 'WORKTREE']);
   expect(build.status, build.stderr).toBe(0);
@@ -1044,8 +1050,12 @@ it('keeps every secret input, CLI token flag and proxy password out of what the 
     http_proxy: `http://user:${httpProxyPassword}@127.0.0.1:9`,
     HTTP_PROXY: `user:${schemelessPassword}@127.0.0.1:7`,
     https_proxy: `http://user:${lowerHttpsPassword}@127.0.0.1:6`,
+    // perl must match it literally.
+    CHROMATIC_PROJECT_TOKEN: 'fake-env+secret',
   };
-  const inputs = secretInputs.map((name, index) => `${name}=${fakes[index]}`);
+  const diagnosticsFile = join(root, 'runs/test/evidence/secrets-cli/d.json');
+  // The runner matches input names in any case and trims their values.
+  const inputs = secretInputs.map((name, index) => `${name.toLowerCase()}= ${fakes[index]} `);
   const action = helperRun(
     ['run', 'secrets-action', '--cli', bundle, '--action', '--cwd', root, '--', ...inputs],
     env
@@ -1063,15 +1073,27 @@ it('keeps every secret input, CLI token flag and proxy password out of what the 
       'fake-space-secret',
       '-t',
       'fake-t-secret',
+      '-tfake-glued-secret',
+      '--project-token=fake-equals-secret',
+      '--diagnostics-file',
+      diagnosticsFile,
       '--storybook-url=http://me@example.com:p@fake-url-secret@127.0.0.1:6006/',
     ],
     env
   );
   expect(cli.status, cli.stderr).toBe(0);
-  // A debug log copied into the evidence after its drive.
-  writeFileSync(join(root, 'runs/test/evidence/secrets-cli/chromatic.log'), env.HTTPS_PROXY);
-  const cleanup = helperRun(['cleanup'], env);
-  expect(cleanup.status, cleanup.stderr).toBe(0);
+  // tty drives need tmux, which CI runners may not have.
+  const tmux = spawnSync('tmux', ['-V']).status === 0;
+  if (tmux) {
+    const tty = helperRun(
+      ['tty', 'secrets-tty', '--cli', bundle, '--', '-t', 'fake-tty-secret'],
+      env
+    );
+    expect(tty.status, tty.stderr).toBe(0);
+    expect(readFileSync(join(root, 'runs/test/evidence/secrets-tty/pane.txt'), 'utf8')).toContain(
+      'Invalid token -t REDACTED'
+    );
+  }
   const secrets = [
     ...fakes,
     proxyPassword,
@@ -1082,8 +1104,26 @@ it('keeps every secret input, CLI token flag and proxy password out of what the 
     'fake-cli-secret',
     'fake-space-secret',
     'fake-t-secret',
+    'fake-tty-secret',
+    'fake-glued-secret',
+    'fake-equals-secret',
+    env.CHROMATIC_PROJECT_TOKEN,
     'fake-url-secret',
   ];
+  const leaked = () =>
+    spawnSync('grep', ['-rlF', ...secrets.flatMap((secret) => ['-e', secret]), 'runs'], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+  // The drives did print the tokens, so each one was replaced in the files they left behind.
+  expect(readFileSync(join(root, 'runs/test/evidence/secrets-cli/stderr.txt'), 'utf8')).toContain(
+    'Invalid token --projectToken=REDACTED --projectToken REDACTED -t REDACTED -tREDACTED --project-token=REDACTED'
+  );
+  expect(leaked().stdout).toBe('');
+  // A debug log copied into the evidence after its drive.
+  writeFileSync(join(root, 'runs/test/evidence/secrets-cli/chromatic.log'), env.HTTPS_PROXY);
+  const cleanup = helperRun(['cleanup'], env);
+  expect(cleanup.status, cleanup.stderr).toBe(0);
   // Nor did the helper print them.
   for (const secret of secrets) expect(action.stdout + cli.stdout).not.toContain(secret);
   // The drives did print the proxy URL, with its password replaced.
@@ -1092,11 +1132,7 @@ it('keeps every secret input, CLI token flag and proxy password out of what the 
   ).toContain(
     'http://me@example.com:REDACTED@127.0.0.1:8 http://user:REDACTED@127.0.0.1:9 user:REDACTED@127.0.0.1:7 http://user:REDACTED@127.0.0.1:6 http://me%40example.com:REDACTED@127.0.0.1:8/'
   );
-  const written = spawnSync(
-    'grep',
-    ['-rlF', ...secrets.flatMap((secret) => ['-e', secret]), 'runs'],
-    { cwd: root, encoding: 'utf8' }
-  );
+  const written = leaked();
   expect(written.stdout).toBe('');
   expect(written.status).toBe(1);
 });
