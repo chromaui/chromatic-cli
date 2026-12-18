@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
@@ -17,6 +17,7 @@ vi.mock('@clack/prompts', async (importOriginal) => {
     ...original,
     confirm: vi.fn(),
     note: vi.fn(),
+    password: vi.fn(),
     log: { ...original.log, error: vi.fn(), info: vi.fn(), success: vi.fn(), warn: vi.fn() },
   };
 });
@@ -286,43 +287,54 @@ describe('init without a terminal', () => {
   );
 });
 
+async function initInTerminal(argv: string[]) {
+  write('.gitignore', '.env\nnode_modules\n');
+  write('packages/app/.storybook/main.ts', 'export default {}\n');
+  write(
+    'packages/app/package.json',
+    JSON.stringify({ name: 'app', scripts: { 'build-storybook': 'storybook build' } })
+  );
+  commit();
+  process.chdir(root);
+  vi.stubEnv('CI', '');
+  vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+  const tty = [process.stdin, process.stdout].map((stream) => {
+    const before = stream.isTTY;
+    stream.isTTY = true;
+    return () => (stream.isTTY = before);
+  });
+
+  try {
+    return await main(['--project', 'packages/app', '--framework', 'storybook', ...argv]);
+  } finally {
+    for (const restore of tty) restore();
+  }
+}
+
 describe('init in a terminal', () => {
   it('leaves .gitignore alone when the answer is no', async () => {
-    write('.gitignore', 'node_modules\n');
-    write('packages/app/.storybook/main.ts', 'export default {}\n');
-    write(
-      'packages/app/package.json',
-      JSON.stringify({ name: 'app', scripts: { 'build-storybook': 'storybook build' } })
-    );
-    commit();
-    process.chdir(root);
-    vi.stubEnv('CI', '');
-    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
     vi.mocked(clack.confirm).mockResolvedValue(false);
-    const tty = [process.stdin, process.stdout].map((stream) => {
-      const before = stream.isTTY;
-      stream.isTTY = true;
-      return () => (stream.isTTY = before);
-    });
-
-    try {
-      // The token matches CHROMATIC_PROJECT_TOKEN, so init doesn't ask for one or offer to save it.
-      await main([
-        '--project',
-        'packages/app',
-        '--framework',
-        'storybook',
-        '--project-token',
-        'chpt_test',
-      ]).catch(() => undefined);
-    } finally {
-      for (const restore of tty) restore();
-    }
+    // The token matches CHROMATIC_PROJECT_TOKEN, so init doesn't ask for one or offer to save it.
+    await initInTerminal(['--project-token', 'chpt_test']);
 
     expect(clack.confirm).toHaveBeenCalledWith(
       expect.objectContaining({ message: "Add Chromatic's log files to .gitignore?" })
     );
     expect(changedFiles()).not.toContain('.gitignore');
+  });
+
+  // .env is gitignored, so git status can't show a dry run writing it.
+  it('writes no .env in a dry run, even when the answer to saving a typed token is yes', async () => {
+    // Another token than CHROMATIC_PROJECT_TOKEN, so init offers to save it.
+    vi.mocked(clack.password).mockResolvedValue('chpt_new');
+    vi.mocked(clack.confirm).mockResolvedValue(true);
+    await initInTerminal(['--dry-run']);
+
+    const saved = vi.mocked(clack.log.success).mock.calls.map(([text]) => String(text));
+    expect(saved).toContainEqual(expect.stringContaining('Would save the token to'));
+    expect(existsSync(path.join(root, 'packages/app/.env'))).toBe(false);
+    expect(existsSync(path.join(root, '.env'))).toBe(false);
+    expect(changedFiles()).toBe('');
   });
 });
 
