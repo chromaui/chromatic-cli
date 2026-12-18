@@ -455,10 +455,31 @@ redacted_args() {
   done
 }
 
-# redact_proxy_passwords <out dir>: the CLI reads HTTPS_PROXY and HTTP_PROXY (node-src/lib/getEnvironment.ts) and
-# its debug log prints the proxy URL, so replace their passwords in every file the drive left in <out dir>.
-redact_proxy_passwords() {
-  local var url pw encoded
+# drive_tokens <cli args...>: print, one per line, the project tokens a drive receives: CHROMATIC_PROJECT_TOKEN, and
+# the -t values and run --action projectToken and token inputs that redacted_args hides in command.txt. Tokens in
+# chromatic.config.json, .env or run --node JSON arguments aren't included.
+drive_tokens() {
+  local next=0 a
+  printf '%s\n' "${CHROMATIC_PROJECT_TOKEN:-}"
+  for a in "$@"; do
+    if (( next )); then printf '%s\n' "$a"; next=0; continue; fi
+    if [[ "$a" == *=* && "$(tr '[:lower:]' '[:upper:]' <<< "${a%%=*}")" =~ ^(PROJECT)?TOKEN$ ]]; then
+      printf '%s\n' "${a#*=}"; continue
+    fi
+    case "$a" in
+      -t|--project-token|--projectToken) next=1 ;;
+      -t=*|--project-token=*|--projectToken=*) printf '%s\n' "${a#*=}" ;;
+      -t?*) printf '%s\n' "${a#-t}" ;;
+    esac
+  done
+}
+
+# redact_secrets <out dir> [tokens...]: replace each token, and the passwords in the proxy variables, with REDACTED in
+# every file the drive left in <out dir>. The CLI prints a token the index rejects in full (✖ Invalid --project-token
+# '<token>'), and CLIs before 18.13.1 also write it to chromatic.log and d.json. The CLI reads HTTPS_PROXY and
+# HTTP_PROXY (node-src/lib/getEnvironment.ts) and its debug log prints the proxy URL.
+redact_secrets() {
+  local out="$1" var url pw encoded v; shift
   for var in HTTPS_PROXY HTTP_PROXY https_proxy http_proxy; do
     url="${!var:-}"
     # Up to the last @ before the host: Node takes http://user:p@ss@host as the password p@ss. The user may hold an @ too.
@@ -470,7 +491,13 @@ redact_proxy_passwords() {
     # A parsed URL percent-encodes the password (p@ss becomes p%40ss), and https-proxy-agent's DEBUG output prints it so.
     # -- keeps a password that starts with - from being read as a node option.
     encoded="$(node -e 'const u = new URL("http://user@host"); u.password = process.argv[1]; console.log(u.password)' -- "$pw")"
-    find "$1" -type f -print0 | PW="$pw" ENC="${encoded:-$pw}" xargs -0r perl -pi -e 's/\Q$ENV{PW}\E/REDACTED/g; s/\Q$ENV{ENC}\E/REDACTED/g'
+    set -- "$@" "$pw" "$encoded"
+  done
+  for v in "$@"; do
+    [[ -n "$v" ]] || continue
+    # The Action's getInput trims its inputs, so also replace the value without the spaces around it.
+    find "$out" -type f -print0 | V="$v" xargs -0r perl -pi -e 'BEGIN { ($t = $ENV{V}) =~ s/^\s+|\s+$//g }
+      s/\Q$ENV{V}\E/REDACTED/g; s/\Q$t\E/REDACTED/g if length $t'
   done
 }
 
@@ -561,6 +588,8 @@ cmd_run() {
   local mode=""; (( action )) && mode=" (action inputs)"; (( node_api )) && mode=" (run() via node-api.cjs)"; (( share_api )) && mode=" (share() via share-api.cjs)"
   (( close_stdout )) && mode+=" (stdout piped into head -n 1)"
   record_command "$out" "$cwd" "$mode" "$(printf '%q ' "${start[@]}")" "$@"
+  local tokens=() token
+  while IFS= read -r token; do tokens+=("$token"); done < <(drive_tokens "$@")
   if (( action )); then action_env "$out" "$cwd" "$@"; set --; fi
   [[ -n "$SINK_PORT" ]] && start_sink "$out"
   set +e
@@ -576,7 +605,7 @@ cmd_run() {
   set -e
   stop_sink
   echo "$code" > "$out/exit_code"
-  redact_proxy_passwords "$out"
+  redact_secrets "$out" "${tokens[@]}"
   echo "== $label: exit $code  (evidence: $out)"
   echo "-- stdout ($(wc -l < "$out/stdout.txt") lines, first 40):"; head -40 "$out/stdout.txt"
   echo "-- stderr ($(wc -l < "$out/stderr.txt") lines, first 20):"; head -20 "$out/stderr.txt"
@@ -633,6 +662,8 @@ cmd_tty() {
   local node_path=""; is_e2e_drive "$@" && node_path='NODE_PATH="$PWD/node_modules" '
   drive_env "$CLI"
   record_command "$out" "$cwd" " (tty)" "$(printf '%q ' node "$CLI")" "$@"
+  local tokens=() token
+  while IFS= read -r token; do tokens+=("$token"); done < <(drive_tokens "$@")
   mkdir -p "$RUN_DIR"; echo "$session" >> "$SESSIONS_FILE"
   # Each drive gets its own tmux server (socket named after the session). A new session on
   # an already-running server gets that server's environment, not ours, so a shared server
@@ -646,10 +677,10 @@ cmd_tty() {
   local waited=0
   until "${t[@]}" capture-pane -p -t "$session" -S - | grep -q '__VERIFY_EXIT='; do
     sleep 1; waited=$((waited + 1))
-    (( waited < timeout )) || { "${t[@]}" capture-pane -p -t "$session" -S - > "$out/pane.txt"; redact_proxy_passwords "$out"; die "tty $label timed out after ${timeout}s (pane: $out/pane.txt; attach: tmux -L $session attach)"; }
+    (( waited < timeout )) || { "${t[@]}" capture-pane -p -t "$session" -S - > "$out/pane.txt"; redact_secrets "$out" "${tokens[@]}"; die "tty $label timed out after ${timeout}s (pane: $out/pane.txt; attach: tmux -L $session attach)"; }
   done
   "${t[@]}" capture-pane -p -t "$session" -S - > "$out/pane.txt"
-  redact_proxy_passwords "$out"
+  redact_secrets "$out" "${tokens[@]}"
   grep -o '__VERIFY_EXIT=[0-9]*' "$out/pane.txt" | tail -1 | cut -d= -f2 > "$out/exit_code"
   kill_tmux "$session"
   stop_sink
@@ -703,8 +734,8 @@ cmd_cleanup() {
   fi
   scrub_evidence
   # Files copied into the evidence after a drive, such as a --debug chromatic.log, missed its redaction. This only
-  # covers the proxy variables set in the shell that runs cleanup.
-  [[ -d "$EVIDENCE" ]] && redact_proxy_passwords "$EVIDENCE"
+  # covers the CHROMATIC_PROJECT_TOKEN and proxy variables set in the shell that runs cleanup.
+  [[ -d "$EVIDENCE" ]] && redact_secrets "$EVIDENCE" "${CHROMATIC_PROJECT_TOKEN:-}"
   echo "cleaned RUN_ID=$RUN_ID (removed $WORK; evidence kept)"
   if [[ -d "$EVIDENCE" ]]; then echo "evidence: $EVIDENCE"; ls "$EVIDENCE"; fi
 }
