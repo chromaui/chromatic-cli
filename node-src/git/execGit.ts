@@ -317,7 +317,8 @@ function translateGitError(log: GitDeps['log'], command: string, error: any): Er
 
   log.debug(`execGitCommand error: ${message}`);
 
-  if (message.includes('not a git repository')) {
+  // Git before 2.17 capitalizes it: "fatal: Not a git repository".
+  if (/not a git repository/i.test(message)) {
     return new Error(gitNotInitialized({ command }));
   }
 
