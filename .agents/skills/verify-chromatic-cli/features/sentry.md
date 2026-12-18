@@ -24,7 +24,7 @@ The CLI and the GitHub Action report unexpected failures to Chromatic's Sentry p
 Preconditions:
 
 - `$S fixture` has made `$FIXTURE`. These journeys need only a git repo with a `package.json`.
-- A garbled index: a local server that answers every request with `not json`, and tunnels a proxy's `CONNECT` back into itself for **The default**. Authentication then fails on the answer (exit `255`, `Unexpected token 'o', "not json" is not valid JSON`), which is reported, and no request leaves the machine. The server writes its own PID, so the `kill` stops it however the shell started it. `$S cleanup` leaves it running:
+- A garbled index: a local server that answers every request with `not json`, and tunnels a proxy's `CONNECT` back into itself for **The default**. Authentication then fails on the answer (exit `255`, `Unexpected token 'o', "not json" is not valid JSON`), which is reported, and no request leaves the machine. The server writes its own PID, so after the journeys `kill "$(cat "$WORK/garbled-index.pid")"` stops it however the shell started it. `$S cleanup` leaves it running. Start it with:
 
   ```bash
   rm -f "$WORK/garbled-index-port"
@@ -35,8 +35,6 @@ Preconditions:
   for _ in $(seq 50); do [[ -s "$WORK/garbled-index-port" ]] && break; sleep 0.1; done
   export GARBLED_INDEX="http://127.0.0.1:$(cat "$WORK/garbled-index-port")"
   export CHROMATIC_INDEX_URL="$GARBLED_INDEX"
-  # when done, before $S cleanup:
-  kill "$(cat "$WORK/garbled-index.pid")"
   ```
 
   Export the two variables on separate lines: one `export` expands both values before it sets either, which leaves `CHROMATIC_INDEX_URL` empty. A drive against an empty URL still exits `255` with `1 events`, but its message is `Invalid URL`.
