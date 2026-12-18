@@ -161,6 +161,34 @@ describe('filterErrorEvent', () => {
     expect(filterErrorEvent(event, { originalException: wrapped })).toBeNull();
   });
 
+  it.each([['stdout'], ['stderr']] as const)(
+    'drops a write to a closed %s, adding no listener, and keeps other stream errors',
+    async (name) => {
+      const event = { exception: { values: [{ value: 'write EPIPE' }] } } as Sentry.ErrorEvent;
+      const closed = Object.assign(new Error('write EPIPE'), { code: 'EPIPE', syscall: 'write' });
+      const other = Object.assign(new Error('write EIO'), { code: 'EIO', syscall: 'write' });
+      // Such as a child process's stdin, which the stream never emits.
+      const elsewhere = Object.assign(new Error('write EPIPE'), {
+        code: 'EPIPE',
+        syscall: 'write',
+      });
+      // Node's console ignores its own failed writes only while a stream has no `error` listener,
+      // as in the CLI. Vitest adds one of its own, so take it off while the stream emits.
+      const listeners = process[name].listeners('error') as ((error: Error) => void)[];
+      process[name].removeAllListeners('error');
+      onTestFinished(() => {
+        for (const listener of listeners) process[name].on('error', listener);
+      });
+      await initOptions({});
+      expect(process[name].listenerCount('error')).toBe(0);
+      expect(() => process[name].emit('error', closed)).toThrow(closed);
+      expect(() => process[name].emit('error', other)).toThrow(other);
+      expect(filterErrorEvent(event, { originalException: closed })).toBeNull();
+      expect(filterErrorEvent(event, { originalException: other })).not.toBeNull();
+      expect(filterErrorEvent(event, { originalException: elsewhere })).not.toBeNull();
+    }
+  );
+
   it('drops a git command that fails because git is not installed and keeps other git failures', async () => {
     const event = { exception: { values: [{ value: 'git failed' }] } } as Sentry.ErrorEvent;
     const deps = { log: log.createLogger({}), options: {} };
