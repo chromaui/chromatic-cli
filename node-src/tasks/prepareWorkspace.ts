@@ -10,30 +10,33 @@ import {
 import { MissingReferenceError } from '../git/revisions';
 import { installDependencies } from '../lib/installDependencies';
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
+import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
+import { step } from '../renderer/steps';
 import { Context, Deps, TaskFunction } from '../types';
 import mergeBaseNotFound from '../ui/messages/errors/mergeBaseNotFound';
 import workspaceNotClean from '../ui/messages/errors/workspaceNotClean';
 import workspaceNotUpToDate from '../ui/messages/errors/workspaceNotUpToDate';
+import { initial, pending, success } from '../ui/tasks/prepareWorkspace';
 import { runRestoreWorkspace } from './restoreWorkspace';
 
-export type PrepareWorkspaceDeps = Pick<Deps, 'log' | 'options' | 'report'>;
+type PrepareWorkspaceDeps = Pick<Deps, 'log' | 'options' | 'report'>;
 
-export interface PrepareWorkspaceInput {
+interface PrepareWorkspaceInput {
   patchHeadRef: string;
   patchBaseRef: string;
 }
 
-export interface PrepareWorkspaceOutput {
+interface PrepareWorkspaceOutput {
   mergeBase: string;
   restorePoint: RestorePoint;
 }
 
-export const extractPrepareWorkspaceInput = (ctx: Context): PrepareWorkspaceInput => ({
+const extractPrepareWorkspaceInput = (ctx: Context): PrepareWorkspaceInput => ({
   patchHeadRef: ctx.options.patchHeadRef,
   patchBaseRef: ctx.options.patchBaseRef,
 });
 
-export const runPrepareWorkspace: TaskFunction<
+const runPrepareWorkspace: TaskFunction<
   PrepareWorkspaceInput,
   PrepareWorkspaceOutput,
   PrepareWorkspaceDeps
@@ -96,7 +99,19 @@ export const runPrepareWorkspace: TaskFunction<
   return { kind: 'continue', output: { mergeBase, restorePoint } };
 };
 
-export const applyPrepareWorkspaceOutput = (ctx: Context, output: PrepareWorkspaceOutput) => {
+const applyPrepareWorkspaceOutput = (ctx: Context, output: PrepareWorkspaceOutput) => {
   ctx.mergeBase = output.mergeBase;
   ctx.restorePoint = output.restorePoint;
 };
+
+export const prepareWorkspaceStep = step({
+  name: 'prepareWorkspace',
+  title: initial.title,
+  renderer: clackTaskLogRenderer,
+  // Checks out the merge base before the rest of the pipeline runs against it.
+  when: (ctx) => !!(ctx.options.patchHeadRef && ctx.options.patchBaseRef),
+  transitions: { pending, success },
+  extractInput: extractPrepareWorkspaceInput,
+  run: runPrepareWorkspace,
+  applyOutput: applyPrepareWorkspaceOutput,
+});

@@ -4,11 +4,16 @@ import { TaskFailure } from '@cli/setExitCode';
 import TestLogger from '@cli/testLogger';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { runSteps } from '../../renderer/steps';
 import { AnnouncedBuild, RuntimeMetadata } from '../../types';
 import { announceBuild as announceBuildDefault } from './announceBuild';
 import { gatherEnvironment as gatherEnvironmentDefault } from './gatherEnvironment';
 import { getRuntimeMetadata as getRuntimeMetadataDefault } from './getRuntimeMetadata';
-import { applyInitializeOutput, extractInitializeInput, initialize } from './index';
+import { initializeStep } from './index';
+
+const applyInitializeOutput = initializeStep.applyOutput;
+const extractInitializeInput = initializeStep.extractInput;
+const initialize = initializeStep.run;
 
 vi.mock('../../lib/react-native/validateStorybookVersion', () => ({
   validateStorybookReactNativeVersion: vi.fn().mockResolvedValue(undefined),
@@ -411,5 +416,33 @@ describe('applyInitializeOutput', () => {
         })
       ).rejects.toThrow(validationError);
     });
+  });
+});
+
+const failInitializeWith = async (error: Error) => {
+  const ctx = { env: {}, log: new TestLogger(), options: {} } as any;
+  const failing = {
+    ...initializeStep,
+    extractInput: () => ({}),
+    run: () => Promise.reject(error),
+  };
+  await expect(runSteps(ctx, [failing])).rejects.toBe(error);
+  return vi.mocked(ctx.log.info).mock.calls.map(([line]) => line);
+};
+
+describe('initialize step', () => {
+  it('leaves a user error out of the failed step, since the task logs it', async () => {
+    const lines = await failInitializeWith(
+      new TaskFailure('Remove the flag', { exitCode: 255, userError: true })
+    );
+
+    expect(lines.slice(-1)).toEqual(['Initializing build failed']);
+    expect(lines.join('\n')).not.toContain('Remove the flag');
+  });
+
+  it('shows any other error in the failed step', async () => {
+    const lines = await failInitializeWith(new Error('Unsupported version'));
+
+    expect(lines.slice(-2)).toEqual(['Initializing build failed', '    → Unsupported version']);
   });
 });

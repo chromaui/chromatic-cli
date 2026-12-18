@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { getGitInfo } from '../..';
 import TestLogger from '../../lib/testLogger';
-import { gatherGitInfo, GitInfoInput } from '../../tasks/gitInfo';
+import { GitInfoInput, gitInfoStep } from '../../tasks/gitInfo';
 import {
   createDirectory,
   createRepository,
@@ -61,7 +61,7 @@ const gather = async (
   overrides: Partial<GitInfoInput> = {},
   options: Record<string, unknown> = {}
 ) => {
-  const result = await gatherGitInfo(
+  const result = await gitInfoStep.run(
     {
       log: new TestLogger(),
       client,

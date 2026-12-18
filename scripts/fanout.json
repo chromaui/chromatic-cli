@@ -59,7 +59,7 @@
       "files": [
         "node-src/tasks/snapshot.ts",
         "node-src/ui/tasks/snapshot.ts",
-        "node-src/renderer/snapshot.ts",
+        "node-src/renderer/steps.ts",
         "node-src/renderer/engine/index.ts",
         "node-src/index.ts",
         "node-src/types.ts",
@@ -68,7 +68,6 @@
         "node-src/ui/messages/info/buildSummary.ts",
         "node-src/ui/messages/errors/buildHasChanges.ts",
         "node-src/tasks/snapshot.test.ts",
-        "node-src/renderer/snapshot.test.ts",
         "node-src/lib/waitForBuildToComplete.test.ts",
         ".agents/skills/verify-chromatic-cli/features/publish-build.md"
       ]

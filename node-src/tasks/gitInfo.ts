@@ -1,4 +1,4 @@
-/* eslint max-lines: ["error", 550] */
+/* eslint max-lines: ["error", 575] */
 
 import pLimit from 'p-limit';
 
@@ -26,6 +26,8 @@ import { exitCodes, setExitCode } from '../lib/setExitCode';
 import { resolveOnlyChanged } from '../lib/turbosnap/onlyChanged';
 import { classifyInvalidChangedFilesDetail } from '../lib/turbosnap/v1/classifyBailDetail';
 import { isPackageMetadataFile, matchesFile } from '../lib/utilities';
+import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
+import { step } from '../renderer/steps';
 import {
   BaselineBuild,
   Context,
@@ -43,14 +45,24 @@ import invalidChangedFiles from '../ui/messages/warnings/invalidChangedFiles';
 import isRebuild from '../ui/messages/warnings/isRebuild';
 import turboSnapOffByDefault from '../ui/messages/warnings/turboSnapOffByDefault';
 import undefinedBranchOwner from '../ui/messages/warnings/undefinedBranchOwner';
-import { skipFailed, skippingBuild } from '../ui/tasks/gitInfo';
+import {
+  initial,
+  pending,
+  skipFailed,
+  skippedForCommit,
+  skippedRebuild,
+  skippingBuild,
+  success,
+} from '../ui/tasks/gitInfo';
 import { testType } from '../ui/tasks/utilities';
 
+/** @internal Exported for its unit tests, which build this deps for the task's hooks. */
 export type GitInfoDeps = Pick<
   Deps,
   'log' | 'client' | 'options' | 'runtime' | 'packageJson' | 'report'
 >;
 
+/** @internal Exported for its unit tests, which build this input for the task's hooks. */
 export interface GitInfoInput {
   branchName?: string;
   ownerName?: string;
@@ -71,6 +83,7 @@ export interface GitInfoInput {
 
 type LastBuild = NonNullable<Context['rebuildForBuild']>;
 
+/** @internal Exported for its unit tests, which build this output for the task's hooks. */
 export interface GitInfoOutput {
   git: Git;
   projectMetadata: ProjectMetadata;
@@ -81,7 +94,7 @@ export interface GitInfoOutput {
   rebuildForBuildId?: string;
 }
 
-export type GitInfoPartial =
+type GitInfoPartial =
   | { phase: 'skip-commit'; git: Git; projectMetadata: ProjectMetadata }
   | {
       phase: 'rebuild-noop';
@@ -147,7 +160,7 @@ interface LastBuildQueryResult {
  * state, or a partial outcome (skip-for-commit or rebuild-noop).
  */
 // eslint-disable-next-line complexity, max-statements
-export async function gatherGitInfo(
+async function gatherGitInfo(
   deps: GitInfoDeps,
   input: GitInfoInput
 ): Promise<TaskResult<GitInfoOutput, GitInfoPartial>> {
@@ -492,7 +505,7 @@ export async function gatherGitInfo(
   };
 }
 
-export const extractGitInfoInput = (ctx: Context): GitInfoInput => ({
+const extractGitInfoInput = (ctx: Context): GitInfoInput => ({
   branchName: ctx.options.branchName,
   ownerName: ctx.options.ownerName,
   repositorySlug: ctx.options.repositorySlug,
@@ -514,7 +527,7 @@ export const extractGitInfoInput = (ctx: Context): GitInfoInput => ({
   untraced: ctx.options.untraced,
 });
 
-export const applyGitInfoOutput = (ctx: Context, output: GitInfoOutput) => {
+const applyGitInfoOutput = (ctx: Context, output: GitInfoOutput) => {
   ctx.git = output.git;
   ctx.projectMetadata = output.projectMetadata;
   ctx.isOnboarding = output.isOnboarding;
@@ -526,7 +539,7 @@ export const applyGitInfoOutput = (ctx: Context, output: GitInfoOutput) => {
   if (output.setForceRebuild) ctx.runtime.forceRebuild = true;
 };
 
-export const applyGitInfoPartial = (ctx: Context, partial: GitInfoPartial) => {
+const applyGitInfoPartial = (ctx: Context, partial: GitInfoPartial) => {
   ctx.git = partial.git;
   ctx.projectMetadata = partial.projectMetadata;
   setExitCode(ctx, exitCodes.OK);
@@ -538,3 +551,19 @@ export const applyGitInfoPartial = (ctx: Context, partial: GitInfoPartial) => {
     if (partial.setForceRebuild) ctx.runtime.forceRebuild = true;
   }
 };
+
+export const gitInfoStep = step({
+  name: 'gitInfo',
+  title: initial.title,
+  renderer: clackTaskLogRenderer,
+  transitions: {
+    pending,
+    success,
+    partial: (ctx, partial) =>
+      partial.phase === 'skip-commit' ? skippedForCommit(ctx) : skippedRebuild(),
+  },
+  extractInput: extractGitInfoInput,
+  run: gatherGitInfo,
+  applyOutput: applyGitInfoOutput,
+  applyPartial: applyGitInfoPartial,
+});

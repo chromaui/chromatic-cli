@@ -3,7 +3,7 @@ import path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 
 import TestLogger from '../../lib/testLogger';
-import { runPrepareWorkspace } from '../../tasks/prepareWorkspace';
+import { prepareWorkspaceStep } from '../../tasks/prepareWorkspace';
 import { runRestoreWorkspace } from '../../tasks/restoreWorkspace';
 import { cloneRepository, createRepository, normalize, TestRepository } from './repository';
 
@@ -66,7 +66,7 @@ describe('--patch-build', () => {
     const { clone, names } = patchCheckout();
     const deps = makeDeps();
 
-    const prepared = await runPrepareWorkspace(deps, input);
+    const prepared = await prepareWorkspaceStep.run(deps, input);
     const duringBuild = where(clone);
     if (prepared.kind !== 'continue') throw new Error(`Unexpected ${prepared.kind}`);
     await runRestoreWorkspace(deps, prepared.output.restorePoint);
@@ -157,7 +157,7 @@ describe('--patch-build', () => {
       };
       const deps = makeDeps();
 
-      const prepared = await runPrepareWorkspace(deps, input);
+      const prepared = await prepareWorkspaceStep.run(deps, input);
       const duringBuild = clone.git('rev-parse', 'HEAD');
       if (prepared.kind !== 'continue') throw new Error(`Unexpected ${prepared.kind}`);
       await runRestoreWorkspace(deps, prepared.output.restorePoint);

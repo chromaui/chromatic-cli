@@ -4,9 +4,10 @@ import { fileURLToPath } from 'url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import TestLogger from '../lib/testLogger';
-import { renderReport } from '../renderer/report';
+import { runSteps } from '../renderer/steps';
+import { reportStep } from './report';
 
-const generateReport = (ctx: any) => renderReport(ctx);
+const generateReport = (ctx: any) => runSteps(ctx, [reportStep]);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 

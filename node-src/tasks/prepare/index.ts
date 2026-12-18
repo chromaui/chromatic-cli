@@ -1,11 +1,15 @@
+import { fallbackFailureState } from '../../renderer/engine';
+import { clackTaskLogRenderer } from '../../renderer/engine/clack/taskLogRenderer';
+import { step } from '../../renderer/steps';
 import { Context, Deps, TaskResult } from '../../types';
+import { initial, success, validating } from '../../ui/tasks/prepare';
 import { calculateFileHashes } from './calculateFileHashes';
 import { traceChangedFiles, TraceChangedFilesOutput } from './traceChangedFiles';
 import { validateAndroidArtifact } from './validateAndroidArtifact';
 import { validateFiles } from './validateFiles';
 import { validateIosArtifact } from './validateIosArtifact';
 
-export interface PrepareInput {
+interface PrepareInput {
   isReactNativeApp: boolean;
   sourceDir: string;
   buildLogFile?: string;
@@ -16,7 +20,7 @@ export interface PrepareInput {
   turboSnap?: Context['turboSnap'];
 }
 
-export interface PrepareOutput extends TraceChangedFilesOutput {
+interface PrepareOutput extends TraceChangedFilesOutput {
   fileInfo: NonNullable<Context['fileInfo']>;
   sourceDir: string;
 }
@@ -30,10 +34,7 @@ export interface PrepareOutput extends TraceChangedFilesOutput {
  *
  * @returns A TaskResult conveying the validated file info, source directory, and TurboSnap results.
  */
-export async function prepareProject(
-  deps: Deps,
-  input: PrepareInput
-): Promise<TaskResult<PrepareOutput>> {
+async function prepareProject(deps: Deps, input: PrepareInput): Promise<TaskResult<PrepareOutput>> {
   const browsers = input.announcedBuild?.browsers;
   const { fileInfo, sourceDir } = await validateFiles(deps, {
     isReactNativeApp: input.isReactNativeApp,
@@ -63,7 +64,7 @@ export async function prepareProject(
   return { kind: 'continue', output: { ...traceOutput, fileInfo, sourceDir } };
 }
 
-export const extractPrepareInput = (ctx: Context): PrepareInput => ({
+const extractPrepareInput = (ctx: Context): PrepareInput => ({
   isReactNativeApp: !!ctx.isReactNativeApp,
   sourceDir: ctx.sourceDir,
   buildLogFile: ctx.buildLogFile,
@@ -73,7 +74,7 @@ export const extractPrepareInput = (ctx: Context): PrepareInput => ({
   turboSnap: ctx.turboSnap,
 });
 
-export const applyPrepareOutput = (ctx: Context, output: PrepareOutput) => {
+const applyPrepareOutput = (ctx: Context, output: PrepareOutput) => {
   ctx.fileInfo = output.fileInfo;
   ctx.sourceDir = output.sourceDir;
   ctx.turboSnapOutcome = output.turboSnapOutcome;
@@ -93,3 +94,23 @@ export const applyPrepareOutput = (ctx: Context, output: PrepareOutput) => {
     ctx.git.changedDependencyNames = output.changedDependencyNames;
   }
 };
+
+export const prepareStep = step({
+  name: 'prepare',
+  title: (ctx) => initial(ctx).title,
+  renderer: clackTaskLogRenderer,
+  transitions: {
+    pending: validating,
+    success,
+    failure: (ctx: Context, error: Error) =>
+      fallbackFailureState(
+        ctx.isReactNativeApp
+          ? 'Preparing your built React Native Storybook'
+          : validating(ctx).title,
+        error
+      ),
+  },
+  extractInput: extractPrepareInput,
+  run: prepareProject,
+  applyOutput: applyPrepareOutput,
+});

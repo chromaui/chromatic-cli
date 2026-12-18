@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import TestLogger from '../lib/testLogger';
 import { writeChromaticDiagnostics } from '../lib/writeChromaticDiagnostics';
 import { Context } from '../types';
-import { applyUploadPartial } from './upload';
+import { uploadStep } from './upload';
+
+const applyUploadPartial = uploadStep.applyPartial;
 
 vi.mock('jsonfile');
 vi.mock('fs');

@@ -1,14 +1,22 @@
 import { existsSync } from 'fs';
 import path from 'path';
 
+import { clackSpinnerRenderer } from '../../renderer/engine/clack/spinnerRenderer';
+import { step } from '../../renderer/steps';
 import { Context, Deps, TaskResult } from '../../types';
-import { pendingManifest } from '../../ui/tasks/buildReactNative';
+import { initial, pending, skipped, success } from '../../ui/tasks/build';
+import {
+  pending as reactNativePending,
+  pendingManifest,
+  skipped as reactNativeSkipped,
+  success as reactNativeSuccess,
+} from '../../ui/tasks/buildReactNative';
 import { buildArtifacts, generateManifestStep } from './buildReactNative';
 import { buildStorybook } from './buildStorybook';
 import { setBuildCommand } from './setBuildCommand';
 import { setSourceDirectory } from './setSourceDirectory';
 
-export interface BuildInput {
+interface BuildInput {
   isReactNativeApp: boolean;
   sourceDir?: string;
   storybook?: Context['storybook'];
@@ -20,7 +28,7 @@ export interface BuildInput {
   turboSnap?: Context['turboSnap'];
 }
 
-export interface BuildOutput {
+interface BuildOutput {
   sourceDir: string;
   // The user provided prebuilt artifacts (and, for React Native, a manifest), so no build ran.
   skippedWithPrebuilt: boolean;
@@ -134,16 +142,13 @@ async function buildWebProject(deps: Deps, input: BuildInput): Promise<TaskResul
  *
  * @returns A TaskResult conveying the build artifacts (or the prebuilt skip).
  */
-export async function buildProject(
-  deps: Deps,
-  input: BuildInput
-): Promise<TaskResult<BuildOutput>> {
+async function buildProject(deps: Deps, input: BuildInput): Promise<TaskResult<BuildOutput>> {
   return input.isReactNativeApp
     ? buildReactNativeProject(deps, input)
     : buildWebProject(deps, input);
 }
 
-export const extractBuildInput = (ctx: Context): BuildInput => ({
+const extractBuildInput = (ctx: Context): BuildInput => ({
   isReactNativeApp: !!ctx.isReactNativeApp,
   sourceDir: ctx.sourceDir,
   storybook: ctx.storybook,
@@ -155,7 +160,7 @@ export const extractBuildInput = (ctx: Context): BuildInput => ({
   turboSnap: ctx.turboSnap,
 });
 
-export const applyBuildOutput = (ctx: Context, output: BuildOutput) => {
+const applyBuildOutput = (ctx: Context, output: BuildOutput) => {
   ctx.sourceDir = output.sourceDir;
   if (output.buildCommand) ctx.buildCommand = output.buildCommand;
   if (output.buildLogFile) ctx.buildLogFile = output.buildLogFile;
@@ -163,3 +168,22 @@ export const applyBuildOutput = (ctx: Context, output: BuildOutput) => {
     ctx.reactNativeBuildLogFile = output.reactNativeBuildLogFile;
   }
 };
+
+export const buildStep = step({
+  name: 'build',
+  // Generic until the task starts; the fork-specific copy comes from the transitions below.
+  title: (ctx) => initial(ctx).title,
+  renderer: clackSpinnerRenderer,
+  transitions: {
+    pending: (ctx: Context) => (ctx.isReactNativeApp ? reactNativePending() : pending(ctx)),
+    success: (ctx: Context, output?: BuildOutput) => {
+      if (ctx.isReactNativeApp) {
+        return output?.skippedWithPrebuilt ? reactNativeSkipped() : reactNativeSuccess(ctx);
+      }
+      return output?.skippedWithPrebuilt ? skipped(ctx) : success(ctx);
+    },
+  },
+  extractInput: extractBuildInput,
+  run: buildProject,
+  applyOutput: applyBuildOutput,
+});

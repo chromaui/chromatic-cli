@@ -5,7 +5,10 @@ import storybookInfo from '../lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../lib/getStorybookProjectRoot';
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
 import { Storybook } from '../types';
-import { applyStorybookInfoOutput, setStorybookInfo, StorybookInfoDeps } from './storybookInfo';
+import { StorybookInfoDeps, storybookInfoStep } from './storybookInfo';
+
+const applyStorybookInfoOutput = storybookInfoStep.applyOutput;
+const setStorybookInfo = storybookInfoStep.run;
 
 vi.mock('../lib/getStorybookInfo');
 vi.mock('../lib/getStorybookProjectRoot', async (importOriginal) => ({

@@ -3,9 +3,13 @@ import { trySetComponentOwnersIfPresent } from '@cli/componentowners';
 import { validateStorybookReactNativeVersion } from '@cli/react-native/validateStorybookVersion';
 import { exitCodes, TaskFailure } from '@cli/setExitCode';
 
+import { fallbackFailureState } from '../../renderer/engine';
+import { clackTaskLogRenderer } from '../../renderer/engine/clack/taskLogRenderer';
+import { step } from '../../renderer/steps';
 import { AnnouncedBuild, Context, Deps, RuntimeMetadata, TaskResult } from '../../types';
 import turboSnapNotAvailableForReactNative from '../../ui/messages/errors/turboSnapNotAvailableForReactNative';
 import noAncestorBuild from '../../ui/messages/warnings/noAncestorBuild';
+import { initial, pending, success } from '../../ui/tasks/initialize';
 import { announceBuild, AnnounceBuildInput } from './announceBuild';
 import { gatherEnvironment } from './gatherEnvironment';
 import { getRuntimeMetadata } from './getRuntimeMetadata';
@@ -29,7 +33,7 @@ interface InitializeOutput {
  *
  * @returns A TaskResult conveying the produced announced build and runtime metadata.
  */
-export async function initialize(
+async function initialize(
   deps: InitializeDeps,
   input: InitializeInput
 ): Promise<TaskResult<InitializeOutput>> {
@@ -53,7 +57,7 @@ export async function initialize(
   return { kind: 'continue', output: { runtimeMetadata, announcedBuild } };
 }
 
-export const extractInitializeInput = (ctx: Context): InitializeInput => {
+const extractInitializeInput = (ctx: Context): InitializeInput => {
   const partialAnnounceBuildInput: InitializeInput['partialAnnounceBuildInput'] = {
     git: ctx.git,
     turboSnap: ctx.turboSnap,
@@ -65,7 +69,7 @@ export const extractInitializeInput = (ctx: Context): InitializeInput => {
 };
 
 // eslint-disable-next-line complexity
-export const applyInitializeOutput = async (ctx: Context, output: InitializeOutput) => {
+const applyInitializeOutput = async (ctx: Context, output: InitializeOutput) => {
   ctx.runtimeMetadata = output.runtimeMetadata;
   ctx.announcedBuild = output.announcedBuild;
   // possibly set from LastBuildQuery in gatherGitInfo
@@ -95,7 +99,7 @@ export const applyInitializeOutput = async (ctx: Context, output: InitializeOutp
     const message = turboSnapNotAvailableForReactNative();
     // A user error prints no fatal-error block, and the interactive renderer shows only the failed
     // step's title, so log the fix at error level, which every log level but silent shows. The
-    // failed step leaves it out (see renderInitialize), and the error keeps it for Node API callers.
+    // failed step leaves it out (see initializeStep below), and the error keeps it for Node API callers.
     ctx.log.error(message);
     throw new TaskFailure(message, {
       exitCode: exitCodes.UNKNOWN_ERROR,
@@ -107,3 +111,21 @@ export const applyInitializeOutput = async (ctx: Context, output: InitializeOutp
     ctx.log.warn(noAncestorBuild(ctx));
   }
 };
+
+export const initializeStep = step({
+  name: 'initialize',
+  title: initial.title,
+  renderer: clackTaskLogRenderer,
+  transitions: {
+    pending,
+    success,
+    // A user error logs its own message, so the failed step shows only its title.
+    failure: (_ctx: Context, error: Error) =>
+      error instanceof TaskFailure && error.userError
+        ? { status: 'error', title: `${pending().title} failed` }
+        : fallbackFailureState(pending().title, error),
+  },
+  extractInput: extractInitializeInput,
+  run: initialize,
+  applyOutput: applyInitializeOutput,
+});
