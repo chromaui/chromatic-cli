@@ -1,11 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
 import { Module } from '../../types';
-import { isNodeModulesPath, moduleFileNames } from './statsPaths';
+import { getPackageName, isNodeModulesPath, moduleFileNames } from './statsPaths';
 
 function module(module: Partial<Module>): Module {
   return { id: 0, name: '', ...module };
 }
+
+describe('getPackageName', () => {
+  it.each([
+    ['./node_modules/chart.js/dist/chart.js', 'chart.js'],
+    ['./node_modules/lodash.merge/index.js', 'lodash.merge'],
+    ['./node_modules/@scope/pkg.name/index.js', '@scope/pkg.name'],
+    ['./node_modules/.pnpm/chart.js@4.4.0/node_modules/chart.js/dist/chart.js', 'chart.js'],
+    ['./node_modules/.pnpm/@scope+a@1.0.0/node_modules/@scope/a/index.js', '@scope/a'],
+    ['./node_modules/a/node_modules/@scope/b/index.js', '@scope/b'],
+    ['./node_modules/legacy~name/index.js', 'legacy~name'],
+    ['./node_modules/.vite/deps/chart__js.js', undefined],
+    ['./node_modules/@scope/index.js', undefined],
+  ])('reads %s as %s', (modulePath, packageName) => {
+    expect(getPackageName(modulePath)).toBe(packageName);
+  });
+});
 
 describe('moduleFileNames', () => {
   it('names a plain module by itself', () => {

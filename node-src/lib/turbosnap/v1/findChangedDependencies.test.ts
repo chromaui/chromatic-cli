@@ -703,7 +703,7 @@ describe('findChangedDependencies with stats', () => {
     await expect(
       findChangedDependencies(
         getStatsContext(),
-        stats(...uiModules, './../../node_modules/lodash.debounce/index.js')
+        stats(...uiModules, './../../node_modules/.vite/deps/lodash_debounce.js')
       )
     ).resolves.toEqual([]);
   });
