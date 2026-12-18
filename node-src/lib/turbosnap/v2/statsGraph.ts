@@ -144,7 +144,7 @@ export async function readStatsGraph(
     hashes,
     storyFiles,
     foundStoriesEntry,
-    globalRoots: detectGlobalRoots(files, roots),
+    globalRoots: detectGlobalRoots(files, keyOf),
     skippedFiles,
     untracedSubtrees,
   };
@@ -251,21 +251,19 @@ function wallOffUntracedFiles(
  *
  * @param files The unpruned canonical graph. Composition roots are usually synthetic and therefore
  * absent from the content hashes, but they are retained in this graph.
- * @param roots The filesystem roots used to resolve builder-specific module names; see
- * `StatsRoots`.
+ * @param keyOf The module keys of the stats file, which name each builder-specific module by the
+ * same key as its graph node; see `moduleKeys`.
  *
  * @returns The canonical paths of the global composition roots present in the graph.
  */
-function detectGlobalRoots(files: Map<FilePath, TurboSnapFile>, roots: StatsRoots): Set<FilePath> {
+function detectGlobalRoots(files: Map<FilePath, TurboSnapFile>, keyOf: ModuleKeyOf): Set<FilePath> {
   // The config entry loads the preview annotations on webpack/rspack, so it is a global root here
   // as well as the locator of the story require-context in story detection. The Vite roots load
   // preview annotations only, so they stay out of story detection and the two sets are not merged.
   //
-  // Normalize the known builder-specific names the same way as every other stats path before
-  // comparing them with the graph's canonical keys.
-  const known = [...CONFIG_ENTRY_FILES, ...VITE_COMPOSITION_ROOTS].map((name) =>
-    normalizeStatsPath(name, roots.projectRoot, roots.statsRoot)
-  );
+  // Look the known builder-specific names up as the keys of the modules the stats give them, which
+  // is what the graph keys them by, even when Storybook was built outside the project.
+  const known = [...CONFIG_ENTRY_FILES, ...VITE_COMPOSITION_ROOTS].map((name) => keyOf(name));
   return new Set(known.filter((filePath) => files.has(filePath)));
 }
 
