@@ -19,15 +19,12 @@ import {
   NetworkError,
   ReplacementFailedError,
 } from '../lib/turbosnap/v1/errors';
-import {
-  applyGitInfoOutput,
-  applyGitInfoPartial,
-  extractGitInfoInput,
-  gatherGitInfo,
-  GitInfoDeps,
-  GitInfoInput,
-  GitInfoOutput,
-} from './gitInfo';
+import { GitInfoDeps, GitInfoInput, GitInfoOutput, gitInfoStep } from './gitInfo';
+
+const applyGitInfoOutput = gitInfoStep.applyOutput;
+const applyGitInfoPartial = gitInfoStep.applyPartial;
+const extractGitInfoInput = gitInfoStep.extractInput;
+const gatherGitInfo = gitInfoStep.run;
 
 // Helper that `expect`s a result kind and asserts on the kind to type narrow the result,
 // allowing later lines to access other result properties without casting

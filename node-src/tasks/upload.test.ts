@@ -6,8 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import makeZipFile from '../lib/compress';
 import TestLogger from '../lib/testLogger';
+import { runSteps } from '../renderer/steps';
 import buildFullyTurboSnapped from '../ui/messages/info/buildFullyTurboSnapped';
-import { applyUploadOutput, extractUploadInput, uploadProject } from './upload';
+import { uploadStep } from './upload';
+
+const applyUploadOutput = uploadStep.applyOutput;
+const extractUploadInput = uploadStep.extractInput;
+const uploadProject = uploadStep.run;
 
 vi.mock('@sentry/node');
 vi.mock('form-data');
@@ -1485,5 +1490,28 @@ describe('sentinel handling', () => {
       expect.any(Object),
       expect.any(Object)
     );
+  });
+});
+
+describe('upload step', () => {
+  it('does not log the pending title after a TurboSnap-skipped build', async () => {
+    const ctx = { env: {}, log: new TestLogger(), options: {} } as any;
+
+    const turboSnapped = {
+      ...uploadStep,
+      run: async (deps: any) => {
+        deps.log.info('This build was skipped');
+        return { kind: 'partial', output: {} } as const;
+      },
+    };
+
+    await runSteps(ctx, [turboSnapped]);
+
+    const lines = vi.mocked(ctx.log.info).mock.calls.map(([line]) => line);
+    expect(lines.slice(lines.indexOf('This build was skipped'))).toEqual([
+      'This build was skipped',
+      'Publish skipped',
+    ]);
+    expect(ctx.skip).toBe(true);
   });
 });

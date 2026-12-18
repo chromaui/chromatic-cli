@@ -31,9 +31,11 @@ export interface TaskRenderer {
  * `transitions` are the ctx -> Task functions from `ui/tasks/*`.
  * `extractInput` / `run` / `applyOutput` are the business-logic hooks defined in `tasks/*`.
  */
-export interface TaskConfig<TInput, TOutput, TPartial = never> {
+// `TDeps` is the part of `Deps` the task's `run` reads, so tests can pass only that part.
+export interface TaskConfig<TInput, TOutput, TPartial = never, TDeps = Deps> {
   name: TaskName;
-  title: string;
+  // The title before the task starts. A function when it depends on ctx, such as the build type.
+  title: string | ((ctx: Context) => string);
   transitions: {
     pending: (ctx: Context) => Task;
     success: (ctx: Context, output?: TOutput) => Task;
@@ -43,7 +45,7 @@ export interface TaskConfig<TInput, TOutput, TPartial = never> {
     skipped?: (ctx: Context) => Task;
   };
   extractInput: (ctx: Context) => TInput;
-  run: TaskFunction<TInput, TOutput, Deps, TPartial>;
+  run: TaskFunction<TInput, TOutput, TDeps, TPartial>;
   applyOutput?: (ctx: Context, output: TOutput) => void | Promise<void>;
   applyPartial?: (ctx: Context, partial: TPartial) => void | Promise<void>;
 }
@@ -70,7 +72,8 @@ export async function runTask<TInput, TOutput, TPartial = never>(
   }
 
   ctx.task = config.name;
-  setTaskTitle(ctx, config.title);
+  const title = typeof config.title === 'function' ? config.title(ctx) : config.title;
+  setTaskTitle(ctx, title);
   ctx.startedAt = Number.isInteger(ctx.now) ? ctx.now : Date.now();
   ctx.options.experimental_abortSignal?.throwIfAborted();
   ctx.options.experimental_onTaskStart?.({ ...ctx });
@@ -80,7 +83,7 @@ export async function runTask<TInput, TOutput, TPartial = never>(
 
   try {
     const input = config.extractInput(ctx);
-    const deps = buildDeps(ctx, makeReporter(ctx, renderer, config.title));
+    const deps = buildDeps(ctx, makeReporter(ctx, renderer, title));
     const result = await config.run(deps, input);
     await applyResult(ctx, config, result, renderer);
   } catch (error) {

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { TaskFailure } from '../lib/setExitCode';
-import { AuthDeps, AuthInput, runAuth } from './auth';
+import { AuthDeps, AuthInput, authStep } from './auth';
+
+const runAuth = authStep.run;
 
 const buildDeps = (overrides: Partial<AuthDeps> = {}): AuthDeps => ({
   client: { runQuery: vi.fn(), setAuthorization: vi.fn() } as any,

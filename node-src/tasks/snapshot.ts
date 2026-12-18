@@ -9,13 +9,15 @@ import * as Sentry from '@sentry/node';
 
 import { exitCodes, setExitCode } from '../lib/setExitCode';
 import { delay, throttle } from '../lib/utilities';
+import { clackProgressBarRenderer } from '../renderer/engine/clack/progressRenderer';
+import { step } from '../renderer/steps';
 import { Context, Deps, TaskResult } from '../types';
 import { testLabel } from '../ui/components/testLabel';
 import buildHasChanges from '../ui/messages/errors/buildHasChanges';
 import buildHasErrors from '../ui/messages/errors/buildHasErrors';
 import buildSummaryMessage, { summaryListsTests } from '../ui/messages/info/buildSummary';
 import speedUpCI from '../ui/messages/info/speedUpCI';
-import { pending } from '../ui/tasks/snapshot';
+import { dryRun, initial, pending, skipped, success } from '../ui/tasks/snapshot';
 
 // `pendingCount`, `acceptedCount` and `deniedCount` are counted by test status, so IGNORED tests are
 // excluded by construction. `changeCount` is counted by test result and includes ignored tests.
@@ -123,14 +125,14 @@ interface BuildQueryResult {
 // frame itself is chosen by `transitions.success` branching on the completed `ctx.build.status`.
 // `build` carries the polled-to-completion build back to `applyOutput`, which writes it onto
 // Context so the success transition reads the completed status.
-export interface SnapshotOutput {
+interface SnapshotOutput {
   exitCode: number;
   userError: boolean;
   log?: 'passed' | 'changes' | 'errors';
   build: Context['build'];
 }
 
-export interface SnapshotInput {
+interface SnapshotInput {
   build: Context['build'];
   skipSnapshots?: boolean;
   uploadedBytes?: number;
@@ -138,7 +140,7 @@ export interface SnapshotInput {
   turboSnapOutcome?: Context['turboSnapOutcome'];
 }
 
-export type SnapshotDeps = Pick<Deps, 'client' | 'log' | 'env' | 'options' | 'report'>;
+type SnapshotDeps = Pick<Deps, 'client' | 'log' | 'env' | 'options' | 'report'>;
 
 /**
  * Poll Chromatic until the published build finishes, reporting snapshot-count progress, then map the
@@ -151,7 +153,7 @@ export type SnapshotDeps = Pick<Deps, 'client' | 'log' | 'env' | 'options' | 're
  */
 // TODO: refactor this function
 // eslint-disable-next-line complexity
-export async function snapshotProject(
+async function snapshotProject(
   deps: SnapshotDeps,
   input: SnapshotInput
 ): Promise<TaskResult<SnapshotOutput>> {
@@ -342,7 +344,7 @@ async function waitForBuildToCompleteAndHandleErrors(
   }
 }
 
-export const extractSnapshotInput = (ctx: Context): SnapshotInput => ({
+const extractSnapshotInput = (ctx: Context): SnapshotInput => ({
   build: ctx.build,
   skipSnapshots: ctx.skipSnapshots,
   uploadedBytes: ctx.uploadedBytes,
@@ -350,7 +352,7 @@ export const extractSnapshotInput = (ctx: Context): SnapshotInput => ({
   turboSnapOutcome: ctx.turboSnapOutcome,
 });
 
-export const applySnapshotOutput = (ctx: Context, output: SnapshotOutput) => {
+const applySnapshotOutput = (ctx: Context, output: SnapshotOutput) => {
   ctx.build = output.build;
   setExitCode(ctx, output.exitCode, output.userError);
 
@@ -368,3 +370,19 @@ export const applySnapshotOutput = (ctx: Context, output: SnapshotOutput) => {
       return;
   }
 };
+
+export const snapshotStep = step({
+  name: 'snapshot',
+  title: (ctx) => initial(ctx).title,
+  renderer: clackProgressBarRenderer,
+  transitions: {
+    pending,
+    success,
+    // Two self-skip reasons share the one `skipped` transition: an upstream verify decision
+    // (`ctx.skipSnapshots`: publish-only / --list / --exit-once-uploaded) vs. `--dry-run`.
+    skipped: (ctx: Context) => (ctx.skipSnapshots ? skipped(ctx) : dryRun(ctx)),
+  },
+  extractInput: extractSnapshotInput,
+  run: snapshotProject,
+  applyOutput: applySnapshotOutput,
+});

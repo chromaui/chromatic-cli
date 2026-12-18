@@ -3,9 +3,12 @@ import path from 'path';
 
 import { uploadFiles } from '../lib/uploadFiles';
 import { throttle } from '../lib/utilities';
+import { clackProgressBarRenderer } from '../renderer/engine/clack/progressRenderer';
+import { step } from '../renderer/steps';
 import { Context, Deps, TaskResult } from '../types';
+import { initial, starting, success } from '../ui/tasks/uploadShare';
 
-export type UploadShareInput = Pick<Context, 'fileInfo' | 'sourceDir' | 'share'>;
+type UploadShareInput = Pick<Context, 'fileInfo' | 'sourceDir' | 'share'>;
 
 /**
  * Upload Storybook files to the reserved share target. Non-`index.html` files are uploaded first in
@@ -17,10 +20,7 @@ export type UploadShareInput = Pick<Context, 'fileInfo' | 'sourceDir' | 'share'>
  *
  * @returns A TaskResult that continues the pipeline once every file is uploaded.
  */
-export async function uploadShareProject(
-  deps: Deps,
-  input: UploadShareInput
-): Promise<TaskResult<void>> {
+async function uploadShareProject(deps: Deps, input: UploadShareInput): Promise<TaskResult<void>> {
   const { paths = [], lengths = [] } = input.fileInfo ?? {};
 
   if (!input.share) {
@@ -103,8 +103,17 @@ export async function uploadShareProject(
   return { kind: 'continue', output: undefined };
 }
 
-export const extractUploadShareInput = (ctx: Context): UploadShareInput => ({
+const extractUploadShareInput = (ctx: Context): UploadShareInput => ({
   fileInfo: ctx.fileInfo,
   sourceDir: ctx.sourceDir,
   share: ctx.share,
+});
+
+export const uploadShareStep = step({
+  name: 'share',
+  title: (ctx) => initial(ctx).title,
+  renderer: clackProgressBarRenderer,
+  transitions: { pending: starting, success },
+  extractInput: extractUploadShareInput,
+  run: uploadShareProject,
 });

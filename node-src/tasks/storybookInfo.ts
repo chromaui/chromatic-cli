@@ -4,27 +4,30 @@ import { isE2EBuild } from '../lib/e2eUtils';
 import getStorybookInfo from '../lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../lib/getStorybookProjectRoot';
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
+import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
+import { step } from '../renderer/steps';
 import { AbsolutePath, Context, Deps, Storybook, TaskFunction } from '../types';
 import missingBuildScriptName from '../ui/messages/errors/missingBuildScriptName';
+import { initial, pending, success } from '../ui/tasks/storybookInfo';
 
 export type StorybookInfoDeps = Pick<Deps, 'log' | 'options' | 'env' | 'packageJson'>;
 
-export interface StorybookInfoInput {
+interface StorybookInfoInput {
   gitRootPath?: AbsolutePath;
   isReactNativeApp: boolean;
 }
 
-export const extractStorybookInfoInput = (ctx: Context): StorybookInfoInput => ({
+const extractStorybookInfoInput = (ctx: Context): StorybookInfoInput => ({
   // git.rootPath is truly optional here, so we don't need to verify that it's present
   gitRootPath: ctx.git?.rootPath,
   isReactNativeApp: ctx.isReactNativeApp ?? false,
 });
 
-export interface StorybookInfoOutput {
+interface StorybookInfoOutput {
   storybook: Storybook;
 }
 
-export const setStorybookInfo: TaskFunction<
+const setStorybookInfo: TaskFunction<
   StorybookInfoInput,
   StorybookInfoOutput,
   StorybookInfoDeps
@@ -64,7 +67,7 @@ export const setStorybookInfo: TaskFunction<
 };
 
 // extracted so we can test it more easily
-export const applyStorybookInfoOutput = (ctx: Context, { storybook }: StorybookInfoOutput) => {
+const applyStorybookInfoOutput = (ctx: Context, { storybook }: StorybookInfoOutput) => {
   ctx.storybook = storybook;
   if (storybook.version) {
     Sentry.setTag('storybookVersion', storybook.version);
@@ -77,3 +80,14 @@ export const applyStorybookInfoOutput = (ctx: Context, { storybook }: StorybookI
   } = storybook;
   Sentry.setContext('storybook', metadata);
 };
+
+export const storybookInfoStep = step({
+  name: 'storybookInfo',
+  // The title varies by build type (Storybook vs E2E test suite).
+  title: (ctx) => initial(ctx).title,
+  renderer: clackTaskLogRenderer,
+  transitions: { pending, success },
+  extractInput: extractStorybookInfoInput,
+  run: setStorybookInfo,
+  applyOutput: applyStorybookInfoOutput,
+});

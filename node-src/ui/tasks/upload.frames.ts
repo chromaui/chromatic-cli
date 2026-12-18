@@ -108,7 +108,7 @@ export const Failed = () =>
   );
 
 // A generic upload failure on a React Native app: the error is not RN-specific, but the headline
-// still forks to the RN title (the `ctx.isReactNativeApp` branch in renderer/upload.ts).
+// still forks to the RN title (the `ctx.isReactNativeApp` branch in uploadStep in tasks/upload.ts).
 export const FailedReactNative = () =>
   make(
     fallbackFailureState(

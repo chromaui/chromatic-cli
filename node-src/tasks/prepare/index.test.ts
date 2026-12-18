@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { applyPrepareOutput, prepareProject } from '.';
+import { prepareStep } from '.';
 import { calculateFileHashes } from './calculateFileHashes';
 import { traceChangedFiles } from './traceChangedFiles';
 import { validateAndroidArtifact } from './validateAndroidArtifact';
 import { validateFiles } from './validateFiles';
 import { validateIosArtifact } from './validateIosArtifact';
+
+const applyPrepareOutput = prepareStep.applyOutput;
+const prepareProject = prepareStep.run;
 
 vi.mock('./calculateFileHashes');
 vi.mock('./traceChangedFiles');

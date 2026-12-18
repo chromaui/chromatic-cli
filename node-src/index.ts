@@ -37,18 +37,19 @@ import {
   writeChromaticDiagnostics,
 } from './lib/writeChromaticDiagnostics';
 import { intro as clackIntro } from './renderer';
-import { renderAuth } from './renderer/auth';
-import { renderBuild } from './renderer/build';
-import { renderGitInfo } from './renderer/gitInfo';
-import { renderInitialize } from './renderer/initialize';
-import { renderPrepare } from './renderer/prepare';
-import { renderPrepareWorkspace } from './renderer/prepareWorkspace';
-import { renderReport } from './renderer/report';
-import { renderSnapshot } from './renderer/snapshot';
-import { renderStorybookInfo } from './renderer/storybookInfo';
-import { renderUpload } from './renderer/upload';
-import { renderVerify } from './renderer/verify';
+import { runSteps } from './renderer/steps';
+import { authStep } from './tasks/auth';
+import { buildStep } from './tasks/build';
+import { gitInfoStep } from './tasks/gitInfo';
+import { initializeStep } from './tasks/initialize';
+import { prepareStep } from './tasks/prepare';
+import { prepareWorkspaceStep } from './tasks/prepareWorkspace';
+import { reportStep } from './tasks/report';
 import { runRestoreWorkspace } from './tasks/restoreWorkspace';
+import { snapshotStep } from './tasks/snapshot';
+import { storybookInfoStep } from './tasks/storybookInfo';
+import { uploadStep } from './tasks/upload';
+import { verifyStep } from './tasks/verify';
 import { CloneDepth, CloneFilter, Context, Flags, Options } from './types';
 import buildCanceled from './ui/messages/errors/buildCanceled';
 import fatalError from './ui/messages/errors/fatalError';
@@ -311,23 +312,19 @@ async function runBuild(ctx: Context) {
         // Hold log messages until the pipeline finishes; the `finally` below flushes them.
         ctx.log.queue();
       }
-      // Check out the merge base before the rest of the pipeline runs against it.
-      if (ctx.options.patchHeadRef && ctx.options.patchBaseRef) {
-        await renderPrepareWorkspace(ctx);
-      }
-      await renderAuth(ctx);
-      await renderGitInfo(ctx);
-      await renderStorybookInfo(ctx);
-      await renderInitialize(ctx);
-      await renderBuild(ctx);
-      await renderPrepare(ctx);
-      await renderUpload(ctx);
-      await renderVerify(ctx);
-      await renderSnapshot(ctx);
-      // A dry run tests no build, so there is nothing to report.
-      if (ctx.options.junitReport && !ctx.options.dryRun) {
-        await renderReport(ctx);
-      }
+      await runSteps(ctx, [
+        prepareWorkspaceStep,
+        authStep,
+        gitInfoStep,
+        storybookInfoStep,
+        initializeStep,
+        buildStep,
+        prepareStep,
+        uploadStep,
+        verifyStep,
+        snapshotStep,
+        reportStep,
+      ]);
       ctx.log.debug('Tasks completed');
     } catch (err) {
       Sentry.captureException(err);

@@ -1,14 +1,17 @@
 import { exitCodes, setExitCode } from '../../lib/setExitCode';
+import { clackSpinnerRenderer } from '../../renderer/engine/clack/spinnerRenderer';
+import { step } from '../../renderer/steps';
 import { Context, Deps, TaskResult } from '../../types';
+import { dryRun, initial, pending, success } from '../../ui/tasks/verify';
 import { publishBuild } from './publishBuild';
 import { verifyBuild, VerifyBuildInput } from './verifyBuild';
 
 // `publishBuild` returns the Storybook URL that `verifyBuild` takes, so it isn't an input here.
-export type VerifyInput = Omit<VerifyBuildInput, 'storybookUrl'> & {
+type VerifyInput = Omit<VerifyBuildInput, 'storybookUrl'> & {
   replacementBuildIds?: Context['git']['replacementBuildIds'];
 };
 
-export interface VerifyOutput {
+interface VerifyOutput {
   announcedBuild: Context['announcedBuild'];
   storybookUrl: string;
   build: Context['build'];
@@ -27,10 +30,7 @@ export interface VerifyOutput {
  *
  * @returns A TaskResult conveying the verified build, or a self-skip for `--dry-run`.
  */
-export async function verifyProject(
-  deps: Deps,
-  input: VerifyInput
-): Promise<TaskResult<VerifyOutput>> {
+async function verifyProject(deps: Deps, input: VerifyInput): Promise<TaskResult<VerifyOutput>> {
   if (deps.options.dryRun) {
     return { kind: 'skip-self' };
   }
@@ -61,7 +61,7 @@ export async function verifyProject(
   };
 }
 
-export const extractVerifyInput = (ctx: Context): VerifyInput => ({
+const extractVerifyInput = (ctx: Context): VerifyInput => ({
   announcedBuild: ctx.announcedBuild,
   build: ctx.build,
   replacementBuildIds: ctx.git.replacementBuildIds,
@@ -73,7 +73,7 @@ export const extractVerifyInput = (ctx: Context): VerifyInput => ({
   isReactNativeApp: ctx.isReactNativeApp,
 });
 
-export const applyVerifyOutput = (ctx: Context, output: VerifyOutput) => {
+const applyVerifyOutput = (ctx: Context, output: VerifyOutput) => {
   ctx.announcedBuild = output.announcedBuild;
   ctx.storybookUrl = output.storybookUrl;
   ctx.build = output.build;
@@ -89,3 +89,13 @@ export const applyVerifyOutput = (ctx: Context, output: VerifyOutput) => {
     ctx.skipSnapshots = true;
   }
 };
+
+export const verifyStep = step({
+  name: 'verify',
+  title: (ctx) => initial(ctx).title,
+  renderer: clackSpinnerRenderer,
+  transitions: { pending, success, skipped: dryRun },
+  extractInput: extractVerifyInput,
+  run: verifyProject,
+  applyOutput: applyVerifyOutput,
+});

@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { exitCodes } from '../../lib/setExitCode';
-import { applyVerifyOutput, verifyProject } from './index';
+import { verifyStep } from './index';
+
+const applyVerifyOutput = verifyStep.applyOutput;
+const verifyProject = verifyStep.run;
 
 vi.mock('./publishBuild');
 vi.mock('./verifyBuild');

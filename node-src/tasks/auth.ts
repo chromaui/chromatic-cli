@@ -1,8 +1,11 @@
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
+import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
+import { step } from '../renderer/steps';
 import { Context, Deps, TaskFunction } from '../types';
 import invalidProjectId from '../ui/messages/errors/invalidProjectId';
 import invalidProjectToken from '../ui/messages/errors/invalidProjectToken';
 import missingProjectToken from '../ui/messages/errors/missingProjectToken';
+import { authenticated, authenticating, initial } from '../ui/tasks/auth';
 
 const CreateCLITokenMutation = `
   mutation CreateCLITokenMutation($projectId: String!) {
@@ -32,13 +35,15 @@ const AppInfoQuery = `
   }
 `;
 
+/** @internal Exported for its unit tests, which build this deps for the task's hooks. */
 export type AuthDeps = Pick<Deps, 'client' | 'env' | 'log'>;
 
+/** @internal Exported for its unit tests, which build this input for the task's hooks. */
 export type AuthInput =
   | { mode: 'cli'; projectId: string; userToken: string; projectToken: string }
   | { mode: 'app'; projectToken: string };
 
-export interface AuthOutput {
+interface AuthOutput {
   isReactNativeApp: boolean;
 }
 
@@ -86,7 +91,7 @@ const getToken = async (deps: AuthDeps, input: AuthInput): Promise<string> => {
 };
 
 /* eslint-disable-next-line complexity */
-export const runAuth: TaskFunction<AuthInput, AuthOutput, AuthDeps> = async (deps, input) => {
+const runAuth: TaskFunction<AuthInput, AuthOutput, AuthDeps> = async (deps, input) => {
   try {
     const token = await getToken(deps, input);
     deps.client.setAuthorization(token);
@@ -127,11 +132,11 @@ export const runAuth: TaskFunction<AuthInput, AuthOutput, AuthDeps> = async (dep
   return { kind: 'continue', output: { isReactNativeApp } };
 };
 
-export const applyAuthOutput = (ctx: Context, output: AuthOutput) => {
+const applyAuthOutput = (ctx: Context, output: AuthOutput) => {
   ctx.isReactNativeApp = output.isReactNativeApp;
 };
 
-export const extractInput = (ctx: Context): AuthInput => {
+const extractInput = (ctx: Context): AuthInput => {
   const { projectId, projectToken, userToken } = ctx.options;
   if (projectId && userToken) {
     return { mode: 'cli', projectId, userToken, projectToken };
@@ -141,3 +146,13 @@ export const extractInput = (ctx: Context): AuthInput => {
   }
   return { mode: 'app', projectToken };
 };
+
+export const authStep = step({
+  name: 'auth',
+  title: initial.title,
+  renderer: clackTaskLogRenderer,
+  transitions: { pending: authenticating, success: authenticated },
+  extractInput,
+  run: runAuth,
+  applyOutput: applyAuthOutput,
+});

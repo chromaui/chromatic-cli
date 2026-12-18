@@ -5,7 +5,9 @@ import { MissingReferenceError } from '../git/revisions';
 import { installDependencies as unmockedInstallDependencies } from '../lib/installDependencies';
 import { TaskFailure } from '../lib/setExitCode';
 import TestLogger from '../lib/testLogger';
-import { runPrepareWorkspace } from './prepareWorkspace';
+import { prepareWorkspaceStep } from './prepareWorkspace';
+
+const runPrepareWorkspace = prepareWorkspaceStep.run;
 
 vi.mock('../git/git');
 vi.mock('../lib/installDependencies');

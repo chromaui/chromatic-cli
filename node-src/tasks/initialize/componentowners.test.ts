@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AnnouncedBuild } from '../../types';
 import { announceBuild } from './announceBuild';
-import { initialize } from './index';
+import { initializeStep } from './index';
+
+const initialize = initializeStep.run;
 
 vi.mock('./announceBuild');
 vi.mock('./gatherEnvironment');

@@ -10,13 +10,13 @@ import * as Sentry from '@sentry/node';
 import { describe, expect, it, vi } from 'vitest';
 
 import TestLogger from '../lib/testLogger';
+import { runSteps } from '../renderer/steps';
 import { buildTests } from '../ui/components/__fixtures__/buildTests';
-import {
-  applySnapshotOutput,
-  extractSnapshotInput,
-  SnapshotOutput,
-  snapshotProject,
-} from './snapshot';
+import { snapshotStep } from './snapshot';
+
+const applySnapshotOutput = snapshotStep.applyOutput;
+const extractSnapshotInput = snapshotStep.extractInput;
+const snapshotProject = snapshotStep.run;
 
 vi.mock('@sentry/node', () => ({
   captureException: vi.fn(),
@@ -643,36 +643,13 @@ describe('snapshotProject', () => {
       expect.objectContaining({ progress: { progress: 5, total: 5, unit: 'snapshots' } })
     );
   });
-
-  it('self-skips for --dry-run without polling', async () => {
-    const build = { app: {}, number: 1, features: {} };
-    const ctx = { ...createBaseTestContext(), options: { dryRun: true }, build } as any;
-
-    const { result } = await runSnapshot(ctx);
-
-    expect(result.kind).toBe('skip-self');
-    expect(ctx.client.runQuery).not.toHaveBeenCalled();
-    expect(ctx.exitCode).toBeUndefined();
-  });
-
-  it('self-skips when ctx.skipSnapshots is set without polling', async () => {
-    const build = { app: {}, number: 1, features: {} };
-    const ctx = { ...createBaseTestContext(), skipSnapshots: true, build } as any;
-
-    const { result } = await runSnapshot(ctx);
-
-    expect(result.kind).toBe('skip-self');
-    expect(ctx.client.runQuery).not.toHaveBeenCalled();
-  });
 });
 
 describe('applySnapshotOutput', () => {
   it('sets the exit code, writes the build onto ctx, and logs the passed message', () => {
     const build = { number: 1, changeCount: 0, webUrl: 'https://x' } as any;
     const ctx = { log, options: {} } as any;
-    const output: SnapshotOutput = { exitCode: 0, userError: false, log: 'passed', build };
-
-    applySnapshotOutput(ctx, output);
+    applySnapshotOutput(ctx, { exitCode: 0, userError: false, log: 'passed', build });
 
     expect(ctx.build).toBe(build);
     expect(ctx.exitCode).toBe(0);
@@ -682,9 +659,7 @@ describe('applySnapshotOutput', () => {
   it('sets the changes exit code as a user error and logs the changes message', () => {
     const build = { number: 1, changeCount: 2, webUrl: 'https://x' } as any;
     const ctx = { log, options: {} } as any;
-    const output: SnapshotOutput = { exitCode: 1, userError: true, log: 'changes', build };
-
-    applySnapshotOutput(ctx, output);
+    applySnapshotOutput(ctx, { exitCode: 1, userError: true, log: 'changes', build });
 
     expect(ctx.exitCode).toBe(1);
     expect(ctx.userError).toBe(true);
@@ -694,16 +669,80 @@ describe('applySnapshotOutput', () => {
   it('logs the completed-build summary for a pending build', () => {
     const build = { number: 1, changeCount: 2, status: 'PENDING', webUrl: 'https://x' } as any;
     const ctx = { log, options: {} } as any;
-    const output: SnapshotOutput = {
+    applySnapshotOutput(ctx, {
       exitCode: 0,
       userError: false,
       log: 'passed',
       build,
-    };
-
-    applySnapshotOutput(ctx, output);
+    });
 
     expect(ctx.exitCode).toBe(0);
     expect(ctx.log.info).toHaveBeenCalledWith(expect.stringContaining('View Build 1: https://x'));
+  });
+});
+
+// A fresh logger per test, and `actualTestCount: 0` keeps the `pending` transition off the stats
+// path. The task self-skips before it polls.
+const createSkipContext = (overrides: any): any => ({
+  ...createBaseTestContext(),
+  log: new TestLogger(),
+  build: { actualTestCount: 0 },
+  ...overrides,
+});
+
+describe('snapshot step skip frames', () => {
+  it('renders the dry-run frame and does not set an exit code', async () => {
+    const ctx = createSkipContext({ options: { dryRun: true } });
+
+    await runSteps(ctx, [snapshotStep]);
+
+    expect(ctx.log.info).toHaveBeenCalledWith(expect.stringContaining('Skipped due to --dry-run'));
+    expect(ctx.client.runQuery).not.toHaveBeenCalled();
+    expect(ctx.exitCode).toBeUndefined();
+  });
+
+  it('renders the dry-run frame when ctx.build is undefined', async () => {
+    const ctx = createSkipContext({ options: { dryRun: true }, build: undefined });
+
+    await expect(runSteps(ctx, [snapshotStep])).resolves.toBeUndefined();
+
+    expect(ctx.log.info).toHaveBeenCalledWith(expect.stringContaining('Skipped due to --dry-run'));
+    expect(ctx.exitCode).toBeUndefined();
+  });
+
+  it('renders a generic pending frame when ctx.build is the TurboSnap baseline build', async () => {
+    // With --only-changed, gitInfo stores the baseline build, which has no test counts, and a dry
+    // run never replaces it.
+    const ctx = createSkipContext({
+      options: { dryRun: true },
+      build: { id: 'baseline', number: 1, status: 'PASSED', webUrl: 'https://example.com' },
+      onlyStoryFiles: ['./src/Button.stories.tsx'],
+    });
+
+    await runSteps(ctx, [snapshotStep]);
+
+    expect(ctx.log.info).toHaveBeenNthCalledWith(1, 'Test your stories');
+  });
+
+  it('renders the publish-only skip frame when ctx.skipSnapshots is set', async () => {
+    const ctx = createSkipContext({ skipSnapshots: true, isPublishOnly: true });
+
+    await runSteps(ctx, [snapshotStep]);
+
+    expect(ctx.log.info).toHaveBeenCalledWith(
+      expect.stringContaining('No UI tests or UI review enabled')
+    );
+    expect(ctx.exitCode).toBeUndefined();
+  });
+
+  it('renders the --exit-once-uploaded skip frame when ctx.skipSnapshots is set', async () => {
+    const ctx = createSkipContext({ skipSnapshots: true });
+
+    await runSteps(ctx, [snapshotStep]);
+
+    expect(ctx.log.info).toHaveBeenCalledWith(
+      expect.stringContaining('Skipped due to --exit-once-uploaded')
+    );
+    expect(ctx.client.runQuery).not.toHaveBeenCalled();
   });
 });

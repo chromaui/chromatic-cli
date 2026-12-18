@@ -1,8 +1,11 @@
 import reportBuilder, { TestSuite } from 'junit-report-builder';
 import path from 'path';
 
+import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
+import { step } from '../renderer/steps';
 import { Context, Deps, TaskResult } from '../types';
 import wroteReport from '../ui/messages/info/wroteReport';
+import { initial, pending, success } from '../ui/tasks/report';
 
 interface TestMode {
   name: string;
@@ -75,12 +78,12 @@ interface ReportQueryResult {
   };
 }
 
-export interface ReportInput {
+interface ReportInput {
   junitReport: Context['options']['junitReport'];
   build: Pick<Context['build'], 'number' | 'reportToken'>;
 }
 
-export interface ReportOutput {
+interface ReportOutput {
   reportPath: string;
 }
 
@@ -92,7 +95,7 @@ export interface ReportOutput {
  *
  * @returns A TaskResult carrying the report's path.
  */
-export async function runReport(
+async function runReport(
   deps: Pick<Deps, 'client' | 'log'>,
   input: ReportInput
 ): Promise<TaskResult<ReportOutput>> {
@@ -132,12 +135,12 @@ export async function runReport(
   return { kind: 'continue', output: { reportPath } };
 }
 
-export const extractReportInput = (ctx: Context): ReportInput => ({
+const extractReportInput = (ctx: Context): ReportInput => ({
   junitReport: ctx.options.junitReport,
   build: ctx.build,
 });
 
-export const applyReportOutput = (ctx: Context, output: ReportOutput) => {
+const applyReportOutput = (ctx: Context, output: ReportOutput) => {
   ctx.reportPath = output.reportPath;
 };
 
@@ -210,3 +213,15 @@ const generateReportTestCase = (suite: TestSuite, test: VisualTest) => {
     }
   }
 };
+
+export const reportStep = step({
+  name: 'report',
+  title: initial.title,
+  renderer: clackTaskLogRenderer,
+  // A dry run tests no build, so there is nothing to report.
+  when: (ctx) => !!ctx.options.junitReport && !ctx.options.dryRun,
+  transitions: { pending, success },
+  extractInput: extractReportInput,
+  run: runReport,
+  applyOutput: applyReportOutput,
+});

@@ -1,7 +1,11 @@
 import { existsSync as existsSyncDefault } from 'fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { applyBuildOutput, buildProject, extractBuildInput } from './index';
+import { buildStep } from './index';
+
+const applyBuildOutput = buildStep.applyOutput;
+const buildProject = buildStep.run;
+const extractBuildInput = buildStep.extractInput;
 
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();

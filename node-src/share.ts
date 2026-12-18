@@ -9,9 +9,10 @@ import { createLogger } from './lib/log';
 import parseArguments from './lib/parseArguments';
 import { confirmShare, ConfirmShareStatus, reserveShare } from './lib/share';
 import { getSecrets } from './lib/utilities';
-import { renderBuild } from './renderer/build';
-import { renderPrepare } from './renderer/prepare';
-import { renderUploadShare } from './renderer/uploadShare';
+import { runSteps } from './renderer/steps';
+import { buildStep } from './tasks/build';
+import { prepareStep } from './tasks/prepare';
+import { uploadShareStep } from './tasks/uploadShare';
 import { Context, Options } from './types';
 
 export interface ShareOptions {
@@ -158,9 +159,7 @@ async function setupShareContext(shareOptions: ShareOptions): Promise<Context> {
 
 async function runShareTasks(ctx: Context): Promise<void> {
   try {
-    await renderBuild(ctx);
-    await renderPrepare(ctx);
-    await renderUploadShare(ctx);
+    await runSteps(ctx, [buildStep, prepareStep, uploadShareStep]);
     ctx.log.debug('Tasks completed');
   } finally {
     ctx.log.flush();

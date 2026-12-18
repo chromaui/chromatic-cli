@@ -4,13 +4,26 @@ import { TaskFailure } from '../lib/setExitCode';
 import { uploadBuild, UploadBuildContext, UploadBuildResult } from '../lib/upload';
 import { throttle } from '../lib/utilities';
 import { waitForSentinel } from '../lib/waitForSentinel';
+import { fallbackFailureState } from '../renderer/engine';
+import { clackProgressBarRenderer } from '../renderer/engine/clack/progressRenderer';
+import { step } from '../renderer/steps';
 import { Context, Deps, FileDesc, TaskResult } from '../types';
 import buildFullyTurboSnapped from '../ui/messages/info/buildFullyTurboSnapped';
 import { turboSnapBypassed } from '../ui/messages/info/turboSnapEnabled';
 import deduplicationFailed from '../ui/messages/warnings/deduplicationFailed';
-import { failed, finalizing, invalid, uploading } from '../ui/tasks/upload';
+import {
+  dryRun,
+  failed,
+  finalizing,
+  initial,
+  invalid,
+  starting,
+  success,
+  turboSnapped,
+  uploading,
+} from '../ui/tasks/upload';
 
-export interface UploadInput extends Pick<
+interface UploadInput extends Pick<
   Context,
   | 'fileInfo'
   | 'sourceDir'
@@ -23,7 +36,7 @@ export interface UploadInput extends Pick<
   announcedBuild: UploadBuildContext['announcedBuild'];
 }
 
-export type UploadOutput = UploadBuildResult;
+type UploadOutput = UploadBuildResult;
 
 const buildFileList = (deps: Deps, input: UploadInput, withHashes: boolean): FileDesc[] => {
   const { fileInfo, sourceDir } = input;
@@ -113,7 +126,7 @@ const skipTurboSnapped = (
  *
  * @returns A TaskResult conveying the upload tallies, or a self-skip for `--dry-run`.
  */
-export async function uploadProject(
+async function uploadProject(
   deps: Deps,
   input: UploadInput
 ): Promise<TaskResult<UploadOutput, UploadOutput>> {
@@ -138,7 +151,7 @@ export async function uploadProject(
     : { kind: 'continue', output };
 }
 
-export const extractUploadInput = (ctx: Context): UploadInput => ({
+const extractUploadInput = (ctx: Context): UploadInput => ({
   fileInfo: ctx.fileInfo,
   sourceDir: ctx.sourceDir,
   buildLogFile: ctx.buildLogFile,
@@ -149,15 +162,36 @@ export const extractUploadInput = (ctx: Context): UploadInput => ({
   turboSnapOutcome: ctx.turboSnapOutcome,
 });
 
-export const applyUploadOutput = (ctx: Context, output: UploadOutput) => {
+const applyUploadOutput = (ctx: Context, output: UploadOutput) => {
   ctx.sentinelUrls = output.sentinelUrls;
   ctx.uploadedBytes = output.uploadedBytes;
   ctx.uploadedFiles = output.uploadedFiles;
 };
 
-export const applyUploadPartial = (ctx: Context, output: UploadOutput) => {
+const applyUploadPartial = (ctx: Context, output: UploadOutput) => {
   // A bypassed build halts the pipeline here, so verify never runs to populate a full build object.
   // Apply the fields we queried from the skipped build so the index.ts outputs block reads them.
   ctx.build = { ...ctx.build, ...output.skippedBuild };
   ctx.ancestorBuild = output.ancestorBuild;
 };
+
+export const uploadStep = step({
+  name: 'upload',
+  title: (ctx) => initial(ctx).title,
+  renderer: clackProgressBarRenderer,
+  transitions: {
+    pending: starting,
+    success,
+    skipped: dryRun,
+    partial: turboSnapped,
+    failure: (ctx: Context, error: Error) =>
+      fallbackFailureState(
+        ctx.isReactNativeApp ? 'Publishing your built React Native Storybook' : starting(ctx).title,
+        error
+      ),
+  },
+  extractInput: extractUploadInput,
+  run: uploadProject,
+  applyOutput: applyUploadOutput,
+  applyPartial: applyUploadPartial,
+});

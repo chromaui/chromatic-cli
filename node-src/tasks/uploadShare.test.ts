@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { uploadFiles } from '../lib/uploadFiles';
-import { extractUploadShareInput, uploadShareProject } from './uploadShare';
+import { uploadShareStep } from './uploadShare';
+
+const extractUploadShareInput = uploadShareStep.extractInput;
+const uploadShareProject = uploadShareStep.run;
 
 // Runs the share upload task the way the render engine does, fanning progress reports out to
 // experimental_onTaskProgress as makeReporter does.
