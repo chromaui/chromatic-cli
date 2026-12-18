@@ -44,6 +44,14 @@ describe('matchesFile', () => {
   it('matches ./ prefix', () => {
     expect(matchesFile('src/*', './src/file.js')).toStrictEqual(true);
   });
+
+  it.each(['constructor', 'toString', '__proto__'])(
+    'matches a glob named like an Object.prototype key (%s) only against that name',
+    (glob) => {
+      expect(matchesFile(glob, 'src/a.ts')).toStrictEqual(false);
+      expect(matchesFile(glob, glob)).toStrictEqual(true);
+    }
+  );
 });
 
 describe('groupUntracedFilesByGlob', () => {

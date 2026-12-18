@@ -55,10 +55,15 @@ export const rewriteErrorMessage = (err: Error, message: string) => {
   }
 };
 
-const fileMatchers: Record<string, Matcher> = {};
+// A Map, not a plain object, so globs such as `constructor` don't read inherited properties.
+const fileMatchers = new Map<string, Matcher>();
 export const matchesFile = (glob: string, filepath: string) => {
-  if (!fileMatchers[glob]) fileMatchers[glob] = picomatch(glob, { dot: true });
-  return fileMatchers[glob](filepath.replace(/^\.\//, ''));
+  let matcher = fileMatchers.get(glob);
+  if (!matcher) {
+    matcher = picomatch(glob, { dot: true });
+    fileMatchers.set(glob, matcher);
+  }
+  return matcher(filepath.replace(/^\.\//, ''));
 };
 
 export const groupUntracedFilesByGlob = (untracedFiles: NonNullable<Context['untracedFiles']>) => {

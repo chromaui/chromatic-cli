@@ -104,11 +104,6 @@
       "count": 1
     }
   },
-  "node-src/lib/utilities.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "node-src/lib/waitForBuildToComplete.test.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
