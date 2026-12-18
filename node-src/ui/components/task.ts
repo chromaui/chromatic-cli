@@ -3,7 +3,7 @@ import { dedent } from 'ts-dedent';
 
 import { error, info, success, warning } from './icons';
 
-// Renders the Listr-era task states in stories. The CLI renders tasks with Clack instead.
+// Renders task states as plain lines in stories. The CLI renders tasks with Clack instead.
 const arrowDown = `↓`;
 const arrowRight = `→`;
 const chevronRight = `›`;

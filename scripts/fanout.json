@@ -60,7 +60,7 @@
         "node-src/tasks/snapshot.ts",
         "node-src/ui/tasks/snapshot.ts",
         "node-src/renderer/snapshot.ts",
-        "node-src/tasks/index.ts",
+        "node-src/renderer/engine/index.ts",
         "node-src/index.ts",
         "node-src/types.ts",
         "node-src/lib/tasks.ts",

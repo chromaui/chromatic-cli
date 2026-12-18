@@ -164,9 +164,8 @@ export const skipped = (ctx: Context) => {
   };
 };
 
-// The snapshot task's terminal frame: `runTask` always drives the `continue` result through
-// `renderer.succeed`, so all five build outcomes (including the broken/failed/canceled ones, which
-// carry `status: 'error'` and render as red failure frames) branch from here on the completed status.
+// The snapshot task's terminal state. All completed build outcomes return through
+// `renderer.succeed`, including broken/failed/canceled builds whose state has `status: 'error'`.
 export const success = (ctx: Context) => {
   switch (ctx.build.status) {
     case 'PASSED':

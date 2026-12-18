@@ -78,8 +78,8 @@ export const BuildAutoAccepted = () =>
     start({ ...ctx, build } as Context)
   );
 
-// See snapshot.frames.ts: these complete via `renderer.succeed` (green), matching Listr; the red-frame
-// treatment is deferred to a follow-up PR.
+// See snapshot.frames.ts: these complete via `renderer.succeed` (green), matching runtime; the
+// red-frame treatment is deferred to a follow-up PR.
 const completed = (state: Task) =>
   make({ ...state, status: 'success' }, start({ ...ctx, build } as Context));
 
