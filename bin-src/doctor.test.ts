@@ -670,15 +670,21 @@ async function inTerminal<T>(run: () => Promise<T>) {
 }
 
 describe('doctor at a monorepo root', () => {
-  it('asks no question with --ci, even in a terminal', async () => {
-    writePackage('ui', true);
-    writePackage('web', true);
-    commit();
-    process.chdir(root);
-    vi.stubEnv('CI', '');
+  it.each([[['--ci']], [['--yes']], [['--fix', '--yes']]])(
+    'requires --project with %j, even in a terminal',
+    async (flags) => {
+      writePackage('ui', true);
+      writePackage('web', true);
+      commit();
+      process.chdir(root);
+      vi.stubEnv('CI', '');
 
-    await expect(inTerminal(() => main(['--ci']))).rejects.toMatchObject({ exitCode: 2 });
-  });
+      await expect(inTerminal(() => main(flags))).rejects.toMatchObject({
+        exitCode: 2,
+        message: 'Found 2 projects with Chromatic set up. Pass --project <directory> to check one.',
+      });
+    }
+  );
 
   it('asks no question with --debug, even in a terminal where it would offer to build Storybook', async () => {
     writePackage('ui', false);
