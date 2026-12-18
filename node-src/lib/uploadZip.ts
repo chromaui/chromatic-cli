@@ -1,6 +1,6 @@
 import retry from 'async-retry';
 import { filesize } from 'filesize';
-import { FormData } from 'formdata-node';
+import { FormData } from 'node-fetch';
 
 import { Context, TargetInfo } from '../types';
 import { FileReaderBlob } from './fileReaderBlob';
@@ -41,6 +41,7 @@ export async function uploadZip(
       for (const [k, v] of Object.entries(formFields)) {
         formData.append(k, v);
       }
+      // @ts-expect-error - node-fetch's types want a full Blob, but it accepts this Blob-like file.
       formData.append('file', blob);
 
       // The zip uploads alone, so it gets the whole link.
@@ -50,7 +51,6 @@ export async function uploadZip(
         await ctx.http.fetch(
           formAction,
           {
-            // @ts-expect-error -  TS is not correctly resolving FormData in the types, but it is supported.
             body: formData,
             method: 'POST',
             signal: AbortSignal.any([signal, timeout].filter((each) => each !== undefined)),

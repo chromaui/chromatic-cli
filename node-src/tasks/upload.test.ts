@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 import * as Sentry from '@sentry/node';
-import { FormData } from 'formdata-node';
 import { createReadStream } from 'fs';
+import { FormData } from 'node-fetch';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import makeZipFile from '../lib/compress';
