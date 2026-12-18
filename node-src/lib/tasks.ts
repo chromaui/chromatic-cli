@@ -1,6 +1,6 @@
 import pluralize from 'pluralize';
 
-import { Context, Deps } from '../types';
+import { Context } from '../types';
 
 // The title of the task running on each context, or of the last one that ran, which error
 // messages name ("Failed to authenticate"). It's kept off `Context`, which `chromatic/node` exports.
@@ -9,21 +9,6 @@ const taskTitles = new WeakMap<Context, string>();
 export const setTaskTitle = (ctx: Context, title: string) => taskTitles.set(ctx, title);
 
 export const getTaskTitle = (ctx: Context) => taskTitles.get(ctx) ?? '';
-
-export const buildDeps = (ctx: Context): Deps => ({
-  log: ctx.log,
-  client: ctx.client,
-  http: ctx.http,
-  env: ctx.env,
-  options: ctx.options,
-  runtime: ctx.runtime,
-  analytics: ctx.analytics,
-  pkg: ctx.pkg,
-  sessionId: ctx.sessionId,
-  packageJson: ctx.packageJson,
-  // No-op by default; `runTask` overrides this with a renderer-aware reporter.
-  report: () => {},
-});
 
 export const getDuration = (ctx: Context) => {
   const now = (Number.isInteger(ctx.now) ? ctx.now : Date.now()) as number;

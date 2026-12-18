@@ -35,7 +35,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// The deps `buildDeps` takes from ctx, plus the given reporter.
+// The deps the render engine's `buildDeps` takes from ctx, plus the given reporter.
 const depsFor = (ctx: any, report: any = vi.fn()) =>
   ({
     log: ctx.log,

@@ -1,5 +1,5 @@
 import { setExitCode, TaskFailure } from '@cli/setExitCode';
-import { buildDeps, setTaskTitle } from '@cli/tasks';
+import { setTaskTitle } from '@cli/tasks';
 
 import { Context, Deps, Task, TaskFunction, TaskName, TaskReporter, TaskResult } from '../../types';
 
@@ -80,7 +80,7 @@ export async function runTask<TInput, TOutput, TPartial = never>(
 
   try {
     const input = config.extractInput(ctx);
-    const deps = { ...buildDeps(ctx), report: makeReporter(ctx, renderer, config.title) };
+    const deps = buildDeps(ctx, makeReporter(ctx, renderer, config.title));
     const result = await config.run(deps, input);
     await applyResult(ctx, config, result, renderer);
   } catch (error) {
@@ -92,6 +92,30 @@ export async function runTask<TInput, TOutput, TPartial = never>(
   }
 
   ctx.options.experimental_onTaskComplete?.({ ...ctx });
+}
+
+/**
+ * Build the `Deps` a task's `run` receives: the parts of the context a task body may use.
+ *
+ * @param ctx The CLI context.
+ * @param report The reporter for the running task, from `makeReporter`.
+ *
+ * @returns The task's dependencies.
+ */
+function buildDeps(ctx: Context, report: TaskReporter): Deps {
+  return {
+    log: ctx.log,
+    client: ctx.client,
+    http: ctx.http,
+    env: ctx.env,
+    options: ctx.options,
+    runtime: ctx.runtime,
+    analytics: ctx.analytics,
+    pkg: ctx.pkg,
+    sessionId: ctx.sessionId,
+    packageJson: ctx.packageJson,
+    report,
+  };
 }
 
 /**
