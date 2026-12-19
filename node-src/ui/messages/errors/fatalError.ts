@@ -71,6 +71,8 @@ export default function fatalError(
       errorMessage: stripAnsi(errors[0].message.split('\n')[0].trim()),
       ...(build && { build: buildFields(build) }),
     },
+    // A Node API caller's `originalArgv` can hold a `--project-token` value.
+    'originalArgv',
     'projectToken',
     'reportToken',
     'userToken'
