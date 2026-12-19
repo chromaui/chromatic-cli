@@ -5,8 +5,13 @@ import pLimit from 'p-limit';
 import path from 'path';
 import semver from 'semver';
 
-import { checkoutFile, findFilesFromRepositoryRoot, getRepositoryRoot } from '../../../git/git';
-import { pathExistsAtReference } from '../../../git/treeAtReference';
+import {
+  copyFileAt,
+  findFilesFromRepositoryRoot,
+  getRepositoryRoot,
+  pathExistsAt,
+  Reference,
+} from '../../../git';
 import { Stats } from '../../../types';
 import { matchesFile, SUPPORTED_LOCK_FILES } from '../../utilities';
 import { getStatsProjectRoot } from '../statsPaths';
@@ -41,13 +46,13 @@ export const findChangedDependencies = async (ctx: TurboSnapV1Input, stats: Stat
     `Finding changed dependencies for ${packageMetadataChanges?.length} baselines`
   );
 
-  const rootPath = (await getRepositoryRoot(ctx)) || '';
+  const rootPath = (await getRepositoryRoot(ctx.repository)) || '';
 
   // List every manifest and lockfile, at the root and in nested packages (monorepos), with one
   // call, since each call reads the whole git index. Paths use forward slashes, even on Windows.
   const metadataFiles =
     (await findFilesFromRepositoryRoot(
-      ctx,
+      ctx.repository,
       rootPath,
       ...[PACKAGE_JSON, ...SUPPORTED_LOCK_FILES].flatMap((file) => [file, `**/${file}`])
     )) || [];
@@ -352,8 +357,8 @@ async function getBaselineChanges(
   const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), 'chromatic'));
   try {
     const [manifestCheckout, lockfileCheckout] = await Promise.allSettled([
-      checkoutFile(ctx, reference, manifestPath, tmpdir),
-      checkoutFile(ctx, reference, lockfilePath, tmpdir),
+      copyFileAt(ctx.repository, reference, manifestPath, tmpdir),
+      copyFileAt(ctx.repository, reference, lockfilePath, tmpdir),
     ]);
     if (manifestCheckout.status === 'rejected') {
       // Only a manifest git confirms is missing counts as added. Any other failure bails. A bail
@@ -365,9 +370,10 @@ async function getBaselineChanges(
       // A manifest added to a folder that already existed can change what that folder resolves
       // to, which the tracer can't see, so only a new folder counts as an added workspace. When
       // git can't tell, bail rather than guess.
-      const directoryExisted = await pathExistsAtReference(
-        ctx,
-        reference,
+      // The checkouts above already failed for a reference that starts with `-`.
+      const directoryExisted = await pathExistsAt(
+        ctx.repository,
+        Reference.from(reference),
         path.posix.dirname(manifestPath)
       ).catch(() => true);
       if (directoryExisted) throw reason;

@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { GitTimeout, openRepository } from '../../../git';
 import * as execGit from '../../../git/execGit';
 import TestLogger from '../../testLogger';
 import { findChangedPackageFiles } from './findChangedPackageFiles';
 
 vi.mock('../../../git/execGit');
 
-const ctx = { log: new TestLogger(), options: {} };
+const log = new TestLogger();
+const ctx = { repository: openRepository({ log, timeout: GitTimeout.default() }) };
 const execGitCommand = vi.mocked(execGit.execGitCommand);
 
 const mockFileContents = (packagesCommitsByFile) => {
@@ -167,6 +169,28 @@ describe('findChangedPackageFiles', () => {
       files.map((file) => `HEAD:${file}`).sort()
     );
     expect(reads).toHaveLength(commits.length * files.length + files.length);
+  });
+
+  it("gives each repository its own 2 git show, so one build doesn't wait on another", async () => {
+    let running = 0;
+    let maxRunning = 0;
+    execGitCommand.mockImplementation(async () => {
+      running++;
+      maxRunning = Math.max(maxRunning, running);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      running--;
+      return '{}';
+    });
+    const changes = ['A', 'B', 'C'].map((commit) => ({ commit, changedFiles: ['package.json'] }));
+    await Promise.all(
+      ['first', 'second'].map(() =>
+        findChangedPackageFiles(
+          { repository: openRepository({ log, timeout: GitTimeout.default() }) },
+          changes
+        )
+      )
+    );
+    expect(maxRunning).toBe(4);
   });
 
   it('considers the file changed if it fails to parse', async () => {

@@ -9,7 +9,7 @@ import { realProjectFiles } from '@cli/turbosnap/v2/projectFiles';
 import { existsSync } from 'fs';
 import path from 'path';
 
-import { getRepositoryRoot } from '../node-src/git/git';
+import { getRepositoryRoot, GitTimeout, openRepository } from '../node-src/git';
 import { getStorybookProjectRoot } from '../node-src/lib/getStorybookProjectRoot';
 import { createLogger } from '../node-src/lib/log';
 import { parseCommand } from '../node-src/lib/parseCommand';
@@ -48,7 +48,8 @@ export async function main(argv: string[]) {
   // the only thing on stdout.
   const log = createLogger({}, { logPrefix: '', logLevel: 'error' });
 
-  const gitRoot = await getRepositoryRoot({ log, options: {} });
+  const repository = openRepository({ log, timeout: GitTimeout.default() });
+  const gitRoot = await getRepositoryRoot(repository);
   const projectRoot = getStorybookProjectRoot({
     storybookBaseDir: flags.storybookBaseDir,
     gitRootPath: gitRoot,
@@ -63,7 +64,7 @@ export async function main(argv: string[]) {
   }
 
   const e2ePackage = getE2EPackage({ vitest: flags.vitest });
-  const projectFiles = realProjectFiles({ log, options: {} });
+  const projectFiles = realProjectFiles({ log, repository });
   const manifest = await buildManifest(await readStatsFile(statsPath), {
     log,
     projectRoot,

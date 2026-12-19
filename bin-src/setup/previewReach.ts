@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
+import { GitTimeout, openRepository } from '../../node-src/git';
 import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
 import { createLogger } from '../../node-src/lib/log';
 import { buildManifest } from '../../node-src/lib/turbosnap/v2/manifest';
@@ -269,7 +270,10 @@ async function readManifest(
     configDir: input.storybookConfigDirectory,
     staticDirs: [],
     externals: options.externals ?? [],
-    projectFiles: realProjectFiles({ log, options }),
+    projectFiles: realProjectFiles({
+      log,
+      repository: openRepository({ log, timeout: GitTimeout.fromOptions(options) }),
+    }),
   });
 }
 

@@ -15,7 +15,10 @@ import { isStatsFlagSupported } from '../build/setBuildCommand';
 // These are the special characters that need to be escaped in the filename
 // because they are used as special characters in picomatch
 const SPECIAL_CHARS_REGEXP = /([$()*+?[\]^])/g;
-type TraceChangedFilesDeps = Pick<Deps, 'log' | 'options' | 'env' | 'client' | 'report'>;
+type TraceChangedFilesDeps = Pick<
+  Deps,
+  'log' | 'options' | 'env' | 'client' | 'repository' | 'report'
+>;
 
 export type TraceChangedFilesInput = Omit<TurboSnapInput, keyof TraceChangedFilesDeps>;
 
@@ -33,7 +36,7 @@ export interface TraceChangedFilesOutput {
  * Traces which story files are affected by recent changes using TurboSnap.
  * Analyzes changed files to determine which stories need to be tested.
  *
- * @param deps - Logger, options, environment, GraphQL client, and the mid-task reporter.
+ * @param deps - Logger, options, environment, GraphQL client, repository, and the mid-task reporter.
  * @param input - The build, its stats file, and the git and Storybook state TurboSnap reads.
  *
  * @returns Which TurboSnap decides the build and the 1.0 trace results. `onlyStoryFiles` holds
@@ -47,11 +50,11 @@ export async function traceChangedFiles(
   deps: TraceChangedFilesDeps,
   input: TraceChangedFilesInput
 ): Promise<TraceChangedFilesOutput> {
-  const { log, options, env, client } = deps;
+  const { log, options, env, client, repository } = deps;
 
   try {
     const result = await turbosnap.traceChangedFiles(
-      { ...input, log, options, env, client },
+      { ...input, log, options, env, client, repository },
       { onTraceWithV1: () => deps.report(tracing({ git: input.git, options })) }
     );
     const output = toOutput(result);

@@ -1,7 +1,5 @@
-import pLimit from 'p-limit';
-
-import { execGitCommand, GitDeps } from '../../../git/execGit';
-import { assertNotOption } from '../../../git/revisions';
+import { readFileAt, Reference } from '../../../git';
+import { Deps } from '../../../types';
 import { isPackageMetadataFile } from '../../utilities';
 
 // TODO: refactor this function
@@ -52,27 +50,21 @@ const arePackageDependenciesEqual = (
   packageJsonB: Record<string, unknown>
 ) => dependencyFields.every((field) => isEqual(packageJsonA[field], packageJsonB[field]));
 
-// Each `git show` is its own process, and a lockfile can be tens of MB, so starting one per file per
-// baseline at once can exhaust memory and push reads past the git timeout.
-const GIT_SHOW_CONCURRENCY = 2;
-
-// Reads `git show` output at most `GIT_SHOW_CONCURRENCY` at a time. It caches the pending HEAD
-// read, so baselines comparing against the same HEAD manifest share one read instead of each
+// Reads files with `readFileAt`, which runs at most two `git show` at once. It caches the pending
+// HEAD read, so baselines comparing against the same HEAD manifest share one read instead of each
 // starting their own before the first finishes. A failed HEAD read stays cached on purpose: the
 // failed comparison already counts the file as changed, so a retry can't change the result.
 // Baseline copies aren't cached, so each can be garbage-collected once its comparison is done.
 type GitFileReader = (fileName: string, commit?: string) => Promise<string>;
 
-const createGitFileReader = (ctx: GitDeps): GitFileReader => {
-  const limit = pLimit(GIT_SHOW_CONCURRENCY);
+const createGitFileReader = ({ repository }: Pick<Deps, 'repository'>): GitFileReader => {
   const reads = new Map<string, Promise<string>>();
   return (fileName, commit = 'HEAD') => {
-    assertNotOption(commit);
+    const revision = Reference.from(commit);
     const key = `${commit}:${fileName}`;
     let read = reads.get(key);
     if (!read) {
-      // A lockfile can be tens of MB, so log only the command, not the file.
-      read = limit(() => execGitCommand(ctx, ['git', 'show', key], { logResult: false }));
+      read = readFileAt(repository, revision, fileName);
       if (commit === 'HEAD') reads.set(key, read);
     }
     return read;
@@ -111,7 +103,7 @@ const getManifestFilesWithChangedDependencies = async (
 
 // Yields a list of package.json files with dependency-related changes compared to the baseline.
 export const findChangedPackageFiles = async (
-  ctx: GitDeps,
+  ctx: Pick<Deps, 'repository'>,
   packageMetadataChanges: { changedFiles: string[]; commit: string }[]
 ) => {
   const readGitFile = createGitFileReader(ctx);

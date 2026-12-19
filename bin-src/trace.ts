@@ -1,7 +1,7 @@
 import { getDependentStoryFiles } from '@cli/turbosnap/v1';
 import path from 'path';
 
-import { getRepositoryRoot } from '../node-src/git/git';
+import { getRepositoryRoot, GitTimeout, openRepository } from '../node-src/git';
 import { createLogger } from '../node-src/lib/log';
 import { parseCommand } from '../node-src/lib/parseCommand';
 import { posix } from '../node-src/lib/posix';
@@ -44,7 +44,7 @@ export async function main(argv: string[]) {
   const { flags, input } = parseCommand(createTraceCommand(), argv);
 
   const log = createLogger({}, { logPrefix: '', logLevel: 'info' });
-  const gitRoot = await getRepositoryRoot({ log, options: {} });
+  const gitRoot = await getRepositoryRoot(openRepository({ log, timeout: GitTimeout.default() }));
   const projectRoot = path.resolve(gitRoot, flags.storybookBaseDir);
   const ctx: Context = {
     log,
