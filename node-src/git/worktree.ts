@@ -10,6 +10,7 @@ import {
   RestorePoint as RecordedHead,
 } from './git';
 import { gitDeps, Repository } from './repository';
+import type { Sha } from './revisions';
 
 // Not exported, so code outside this file can't build a restore point from scratch, only pass on
 // (or copy) one that `checkoutMergeBase` returned.
@@ -67,7 +68,7 @@ export function getUpdateMessage(repository: Repository): Promise<string> {
  */
 export async function checkoutMergeBase(
   repository: Repository,
-  target: string
+  target: Sha
 ): Promise<RestorePoint> {
   const deps = gitDeps(repository);
   // Recorded after the checkout, the restore point would be the merge base itself.
