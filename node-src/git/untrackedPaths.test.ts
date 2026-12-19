@@ -1,55 +1,54 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import path from 'path';
+import { describe, expect, it } from 'vitest';
 
 import TestLogger from '../lib/testLogger';
-import * as execGit from './execGit';
-import { GitTimeout, openRepository } from './repository';
-import { getUntrackedPaths } from './untrackedPaths';
+import { getUntrackedPaths, GitTimeout, NoTrackedFilesError, openRepository } from '.';
+import { createRepository } from './pin/repository';
 
-vi.mock('./execGit');
-
-const execGitCommand = vi.mocked(execGit.execGitCommand);
-const execGitCommandEntries = vi.mocked(execGit.execGitCommandEntries);
-
-const repository = openRepository({ log: new TestLogger(), timeout: GitTimeout.default() });
-
-afterEach(() => {
-  vi.clearAllMocks();
-});
+const open = (cwd: string) =>
+  openRepository({ log: new TestLogger(), timeout: GitTimeout.default(), cwd });
 
 describe('getUntrackedPaths', () => {
-  // The index has at least one entry, so the untracked listing is trusted.
-  beforeEach(() => {
-    execGitCommandEntries.mockImplementationOnce(async function* () {
-      yield 'src/Button.tsx';
-    });
-  });
-
   it('answers by absolute path, covering everything under a wholly untracked directory', async () => {
-    // first call from getRepositoryRoot()
-    execGitCommand.mockResolvedValueOnce('/root');
-    execGitCommandEntries.mockImplementationOnce(async function* () {
-      yield* ['generated/', 'debug.log', 'node_modules/'];
+    const repository = createRepository();
+    repository.commit('first', { 'src/Button.tsx': 'button', '.gitignore': 'node_modules\n' });
+    repository.write({
+      'generated/schema.ts': '1',
+      'generated/deep/schema.ts': '1',
+      'debug.log': '1',
+      'node_modules/react/index.js': '1',
     });
-    const untracked = await getUntrackedPaths(repository);
+    const inRoot = (file: string) => path.join(repository.root, file);
 
-    expect(untracked.has('/root/generated/schema.ts')).toBe(true);
-    expect(untracked.has('/root/generated/deep/schema.ts')).toBe(true);
-    expect(untracked.has('/root/debug.log')).toBe(true);
-    expect(untracked.has('/root/node_modules/react/index.js')).toBe(true);
+    const untracked = await getUntrackedPaths(open(repository.root));
 
-    expect(untracked.has('/root/src/Button.tsx')).toBe(false);
-    expect(untracked.has('/root/generated-docs/index.md')).toBe(false);
-    expect(untracked.has('/elsewhere/generated/schema.ts')).toBe(false);
+    expect(untracked.has(inRoot('generated/schema.ts'))).toBe(true);
+    expect(untracked.has(inRoot('generated/deep/schema.ts'))).toBe(true);
+    expect(untracked.has(inRoot('debug.log'))).toBe(true);
+    // Ignored files are untracked too.
+    expect(untracked.has(inRoot('node_modules/react/index.js'))).toBe(true);
+
+    expect(untracked.has(inRoot('src/Button.tsx'))).toBe(false);
+    expect(untracked.has(inRoot('generated-docs/index.md'))).toBe(false);
+    expect(untracked.has(path.join(path.dirname(repository.root), 'generated/schema.ts'))).toBe(
+      false
+    );
   });
 
-  it('reports nothing when git lists nothing', async () => {
-    execGitCommand.mockResolvedValueOnce('/root');
-    execGitCommandEntries.mockImplementationOnce(async function* () {
-      yield* [];
-    });
+  it('reports nothing when nothing is untracked', async () => {
+    const repository = createRepository();
+    repository.commit('first', { 'src/Button.tsx': 'button' });
 
-    const untracked = await getUntrackedPaths(repository);
+    const untracked = await getUntrackedPaths(open(repository.root));
 
-    expect(untracked.has('/root/src/Button.tsx')).toBe(false);
+    expect(untracked.has(path.join(repository.root, 'src/Button.tsx'))).toBe(false);
+  });
+
+  it('refuses to list when git tracks no files', async () => {
+    const repository = createRepository();
+    repository.commit('empty');
+    repository.write({ 'src/Button.tsx': 'button' });
+
+    await expect(getUntrackedPaths(open(repository.root))).rejects.toThrow(NoTrackedFilesError);
   });
 });

@@ -2,15 +2,17 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GitTimeout, openRepository } from '../git';
-import * as git from '../git/git';
+import * as git from '../git';
 import { checkStorybookBaseDirectory } from './checkStorybookBaseDirectory';
 import { exitCodes } from './setExitCode';
 import TestLogger from './testLogger';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-vi.mock('../git/git');
+vi.mock('../git', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../git')>()),
+  getRepositoryRoot: vi.fn(),
+}));
 
 const getRepositoryRoot = vi.mocked(git.getRepositoryRoot);
 
@@ -26,7 +28,7 @@ const getContext: any = (storybookBaseDirectory?: string) => {
   return {
     log,
     options: { storybookBaseDir: storybookBaseDirectory },
-    repository: openRepository({ log, timeout: GitTimeout.default() }),
+    repository: git.openRepository({ log, timeout: git.GitTimeout.default() }),
   };
 };
 
