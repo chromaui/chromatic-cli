@@ -70,6 +70,7 @@ export async function commitExists(repository: Repository, commit: Sha): Promise
     await runGit(settingsOf(repository), ['git', 'cat-file', '-e', `${commit}^{commit}`]);
     return true;
   } catch {
+    // eslint-disable-next-line no-restricted-syntax -- Callers treat a commit git can't check like a missing one, and look further back for a baseline.
     return false;
   }
 }
@@ -327,6 +328,7 @@ export async function getVisitedCommitDetails(
     settingsOf(repository).log.debug(
       `Failed to retrieve visited commit details, skipping: ${error}`
     );
+    // eslint-disable-next-line no-restricted-syntax -- Diagnostics only: the list never changes a build, and a failure here must never fail one.
     return [];
   }
   if (!result.trim()) return [];
