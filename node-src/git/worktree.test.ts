@@ -8,6 +8,7 @@ import {
   openRepository,
   RestorePoint,
   restoreWorkspace,
+  Sha,
 } from '.';
 import { createDirectory, createRepository } from './pin/repository';
 
@@ -28,7 +29,7 @@ describe('checkoutMergeBase and restoreWorkspace', () => {
     };
 
     const before = await commit();
-    const point = await checkoutMergeBase(repository, first);
+    const point = await checkoutMergeBase(repository, first as Sha);
     const onMergeBase = await commit();
     await restoreWorkspace(repository, point);
 

@@ -271,7 +271,7 @@ async function gatherGitInfo(
   }
 
   const { ancestorCommits: parentCommits, visitedCommits } = await getParentCommits(
-    { log, client, options },
+    { log, client, options, repository },
     {
       git,
       ignoreLastBuildOnBranch: git.matchesBranch(ignoreLastBuildOnBranch || false),
@@ -400,7 +400,7 @@ async function gatherGitInfo(
         baselineBuilds.map((build) =>
           limitDiffs(async () => {
             const changedFilesWithReplacement = await getChangedFilesWithReplacement(
-              { log, client, options },
+              { log, client, repository },
               build
             );
             return { build, ...changedFilesWithReplacement };

@@ -204,7 +204,7 @@ vi.mock('node-fetch', async (importOriginal) => ({
                   id: 'build-id',
                   number: 1,
                   status: 'PASSED',
-                  commit: 'baseline',
+                  commit: 'ba5e11', // A SHA, so the CLI diffs against it rather than looking for a replacement
                   committedAt: 1234,
                   completedAt: 12_345,
                   changeCount: 1,

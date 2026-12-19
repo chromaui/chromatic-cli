@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import * as gitModule from '../../git/git';
+import { GitTimeout, openRepository } from '../../git';
+import * as history from '../../git/history';
 import { HTTPClientError } from '../../io/httpClient';
 import TestLogger from '../testLogger';
 import { NetworkError, ReplacementFailedError } from '../turbosnap/v1/errors';
@@ -9,19 +10,22 @@ import {
   findAncestorBuildWithCommit,
 } from './findAncestorBuildWithCommit';
 
-vi.mock('../../git/git', () => ({
-  commitExists: vi.fn((_, hash) => hash.match(/exists/)),
+// Commits are SHAs, as the index sends them. The mocked repository has only `c0ffee`.
+vi.mock('../../git/history', async (importOriginal) => ({
+  ...(await importOriginal()),
+  commitExists: vi.fn(async (_: unknown, commit: string) => commit === 'c0ffee'),
 }));
 
-const commitExists = vi.mocked(gitModule.commitExists);
+const commitExists = vi.mocked(history.commitExists);
 
-const ctx = { log: new TestLogger(), options: {} };
+const log = new TestLogger();
+const ctx = { repository: openRepository({ log, timeout: GitTimeout.default() }) };
 
 type Build = AncestorBuildsQueryResult['app']['build']['ancestorBuilds'][0];
 const makeBuild = (build: Partial<Build> = {}): Build => ({
   id: 'id',
   number: 1,
-  commit: 'missing',
+  commit: 'deadbeef',
   uncommittedHash: '',
   isLocalBuild: false,
   ...build,
@@ -37,7 +41,7 @@ describe('findAncestorBuildWithCommit', () => {
   });
 
   it('returns a result in the first list of results', async () => {
-    const toFind = makeBuild({ number: 3, commit: 'exists' });
+    const toFind = makeBuild({ number: 3, commit: 'c0ffee' });
     client.runQuery.mockReturnValue(makeResult([makeBuild(), makeBuild(), toFind]));
 
     expect(await findAncestorBuildWithCommit({ ...ctx, client }, 1)).toEqual(toFind);
@@ -47,7 +51,7 @@ describe('findAncestorBuildWithCommit', () => {
 
   it('does not return a local build with uncommitted changes', async () => {
     client.runQuery.mockReturnValue(
-      makeResult([makeBuild({ commit: 'exists', uncommittedHash: 'abc123', isLocalBuild: true })])
+      makeResult([makeBuild({ commit: 'c0ffee', uncommittedHash: 'abc123', isLocalBuild: true })])
     );
 
     expect(
@@ -57,18 +61,18 @@ describe('findAncestorBuildWithCommit', () => {
 
   it('DOES return a CI build with uncommitted changes', async () => {
     client.runQuery.mockReturnValue(
-      makeResult([makeBuild({ commit: 'exists', uncommittedHash: 'abc123' })])
+      makeResult([makeBuild({ commit: 'c0ffee', uncommittedHash: 'abc123' })])
     );
 
     expect(
       await findAncestorBuildWithCommit({ ...ctx, client }, 1, { page: 1, limit: 1 })
     ).toMatchObject({
-      commit: 'exists',
+      commit: 'c0ffee',
     });
   });
 
   it('passes skip and limit and recurse', async () => {
-    const toFind = makeBuild({ number: 3, commit: 'exists' });
+    const toFind = makeBuild({ number: 3, commit: 'c0ffee' });
     client.runQuery
       .mockReturnValueOnce(makeResult([makeBuild(), makeBuild()]))
       .mockReturnValueOnce(makeResult([makeBuild(), toFind]));
@@ -108,7 +112,7 @@ const buildContext = () => {
   const runQuery = vi.fn();
   return {
     client: { runQuery },
-    log: new TestLogger(),
+    repository: ctx.repository,
   } as any;
 };
 
