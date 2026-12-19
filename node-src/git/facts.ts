@@ -1,27 +1,25 @@
 import type { Logger } from '../lib/log';
 import type { CloneDepth, CloneFilter } from '../types';
-import type { GitDeps } from './execGit';
 import {
   getBranch,
-  getCloneDepth,
-  getCloneFilter,
-  getCommit,
-  getCommittedFileCount,
-  getNumberOfCommitters,
-  getRepositoryCreationDate,
-  getRepositoryRoot as getRepositoryRootWithDeps,
-  getShallowBoundaryCommits,
+  getRepositoryRoot,
   getSlug,
-  getStorybookCreationDate,
   getUncommittedHash,
   getUserEmail,
   getVersion,
   hasPreviousCommit,
-} from './git';
-import { gitDeps, Repository, settingsOf } from './repository';
-
-/** The latest commit's SHA, date in milliseconds, and author. */
-export type Commit = Awaited<ReturnType<typeof getCommit>>;
+} from './checkoutFacts';
+import { type Commit, getCommit } from './history';
+import {
+  getCloneDepth,
+  getCloneFilter,
+  getCommittedFileCount,
+  getNumberOfCommitters,
+  getRepositoryCreationDate,
+  getShallowBoundaryCommits,
+  getStorybookCreationDate,
+} from './metadataFacts';
+import { Repository, settingsOf } from './repository';
 
 /** Everything `describeCheckout` can tell about a checkout. */
 interface CheckoutFacts {
@@ -77,55 +75,55 @@ export type Described<R extends FactRequest> = {
 } & { failures: Partial<Record<FactName, unknown>> };
 
 interface FactDefinition<T> {
-  read: (deps: GitDeps, parameters: FactParameters, repository: Repository) => Promise<T>;
+  read: (repository: Repository, parameters: FactParameters) => Promise<T>;
   /** The parameters the fact reads, so a request with others doesn't reuse its memoized value. */
   key?: (parameters: FactParameters) => string;
   /** How an optional fact reports that it failed. Without this, it fails silently. */
   logFailure?: (log: Logger, error: unknown) => void;
 }
 
-// Each fact's reader, and how its failure is reported, is written once here. The commands, and the
-// metadata facts' failure handling, live in `git.ts` until the last step of the refactor moves them
-// into this module.
+// Each fact's reader, and how its failure is reported, is written once here. The commands are in
+// `checkoutFacts.ts` and `metadataFacts.ts`, and `getCommit` in `history.ts`.
 const FACTS: { [K in FactName]: FactDefinition<CheckoutFacts[K]> } = {
-  version: { read: (deps) => getVersion(deps) },
-  commit: { read: (deps) => getCommit(deps) },
-  branch: { read: (deps) => getBranch(deps) },
-  hasPreviousCommit: { read: (deps) => hasPreviousCommit(deps) },
+  version: { read: (repository) => getVersion(repository) },
+  commit: { read: (repository) => getCommit(repository) },
+  branch: { read: (repository) => getBranch(repository) },
+  hasPreviousCommit: { read: (repository) => hasPreviousCommit(repository) },
   userEmail: {
-    read: (deps) => getUserEmail(deps),
+    read: (repository) => getUserEmail(repository),
     logFailure: (log, error) => log.debug('Failed to retrieve Git user email', error),
   },
   uncommittedHash: {
-    read: (deps, { ignoredFiles }) => getUncommittedHash(deps, ignoredFiles),
+    read: (repository, { ignoredFiles }) => getUncommittedHash(repository, ignoredFiles),
     key: ({ ignoredFiles }) => JSON.stringify(ignoredFiles),
     logFailure: (log, error) => log.warn('Failed to retrieve uncommitted files hash', error),
   },
-  rootPath: { read: (deps) => getRepositoryRootWithDeps(deps) },
-  repositoryCreatedAt: { read: (deps) => getRepositoryCreationDate(deps) },
+  rootPath: { read: (repository) => getRepositoryRoot(repository) },
+  repositoryCreatedAt: { read: (repository) => getRepositoryCreationDate(repository) },
   storybookCreatedAt: {
-    read: (deps, { storybookConfigDir }) =>
-      getStorybookCreationDate({ ...deps, options: { ...deps.options, storybookConfigDir } }),
+    read: (repository, { storybookConfigDir }) =>
+      getStorybookCreationDate(repository, storybookConfigDir),
     key: ({ storybookConfigDir }) => JSON.stringify(storybookConfigDir),
   },
-  committerCount: { read: (deps) => getNumberOfCommitters(deps) },
+  committerCount: { read: (repository) => getNumberOfCommitters(repository) },
   appFileCount: {
-    read: (deps) => getCommittedFileCount(deps, ['page', 'screen'], ['js', 'jsx', 'ts', 'tsx']),
+    read: (repository) =>
+      getCommittedFileCount(repository, ['page', 'screen'], ['js', 'jsx', 'ts', 'tsx']),
   },
-  slug: { read: (deps) => getSlug(deps) },
+  slug: { read: (repository) => getSlug(repository) },
   cloneDepth: {
-    read: (deps) => getCloneDepth(deps),
+    read: (repository) => getCloneDepth(repository),
     logFailure: (log, error) => log.debug({ err: error }, 'Failed to detect clone depth'),
   },
   cloneFilter: {
-    read: (deps) => getCloneFilter(deps),
+    read: (repository) => getCloneFilter(repository),
     logFailure: (log, error) => log.debug({ err: error }, 'Failed to detect clone filter'),
   },
   shallowBoundaryCommits: {
     // Only a shallow clone has a boundary, so a full clone, or one whose depth is unknown, runs no git.
-    read: async (deps, parameters, repository) =>
+    read: async (repository, parameters) =>
       (await readFact(repository, 'cloneDepth', parameters).catch(() => undefined)) === 'shallow'
-        ? getShallowBoundaryCommits(deps)
+        ? getShallowBoundaryCommits(repository)
         : [],
     logFailure: (log, error) =>
       log.debug({ err: error }, 'Failed to retrieve shallow boundary commits'),
@@ -161,7 +159,7 @@ function memoizedFact(repository: Repository, name: FactName, parameters: FactPa
   }
   let memoized = facts.get(key);
   if (!memoized) {
-    memoized = { value: (async () => fact.read(gitDeps(repository), parameters, repository))() };
+    memoized = { value: (async () => fact.read(repository, parameters))() };
     facts.set(key, memoized);
   }
   return memoized;
@@ -207,16 +205,4 @@ export async function describeCheckout<R extends FactRequest>(
     }
   }
   return { ...described, failures } as Described<R>;
-}
-
-/**
- * The repository's root directory, with `git rev-parse --show-toplevel`. Unlike `describeCheckout`'s
- * `rootPath`, it isn't memoized: git runs on every call.
- *
- * @param repository The repository.
- *
- * @returns The absolute path of the root.
- */
-export function getRepositoryRoot(repository: Repository): Promise<string> {
-  return getRepositoryRootWithDeps(gitDeps(repository));
 }

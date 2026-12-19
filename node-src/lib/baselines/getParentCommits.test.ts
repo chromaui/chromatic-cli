@@ -6,7 +6,7 @@ import { promisify } from 'util';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { getCommit, GitTimeout, openRepository } from '../../git';
-import * as execGit from '../../git/execGit';
+import * as runner from '../../git/runner';
 import generateGitRepository from './generateGitRepository';
 import { getParentCommits } from './getParentCommits';
 import doubleLoopDescription from './mocks/doubleLoop';
@@ -877,13 +877,13 @@ describe('getParentCommits', () => {
           : result;
       };
       const gitArguments: string[] = [];
-      const { execGitCommand } = execGit;
+      const { runGit } = runner;
       onTestFinished(() => {
         vi.restoreAllMocks();
       });
-      vi.spyOn(execGit, 'execGitCommand').mockImplementation(async (deps, command, options) => {
+      vi.spyOn(runner, 'runGit').mockImplementation(async (settings, command, options) => {
         gitArguments.push(...command);
-        return execGitCommand(deps, command, options);
+        return runGit(settings, command, options);
       });
       const git = { branch: 'main', ...(await getCommit(checkout)) };
 
@@ -1065,9 +1065,9 @@ describe('getParentCommits with unusual git output', () => {
     //  A -[B]-(C)- D - F  [main], with an extra line in front of every rev-list result
     const repository = repositories.simpleLoop;
     await checkoutCommit('C', 'main', repository);
-    const { execGitCommand } = execGit;
-    vi.spyOn(execGit, 'execGitCommand').mockImplementation(async (deps, command, options) => {
-      const output = await execGitCommand(deps, command, options);
+    const { runGit } = runner;
+    vi.spyOn(runner, 'runGit').mockImplementation(async (settings, command, options) => {
+      const output = await runGit(settings, command, options);
       return command[1] === 'rev-list' ? `warning: something\n${output}` : output;
     });
     const client = createClient({ repository, builds: [['B', 'main']] });

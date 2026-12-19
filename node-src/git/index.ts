@@ -1,5 +1,7 @@
 // Everything git can do for the CLI. This file only re-exports.
-export { describeCheckout, getRepositoryRoot } from './facts';
+export { getRepositoryRoot } from './checkoutFacts';
+export { DEFAULT_GIT_TIMEOUT_SECONDS, MINIMUM_GIT_TIMEOUT_SECONDS } from './constants';
+export { describeCheckout } from './facts';
 export {
   copyFileAt,
   findFilesFromRepositoryRoot,
@@ -17,7 +19,7 @@ export {
   listCommits,
 } from './history';
 export { GitTimeout, openRepository, type Repository } from './repository';
-export { Reference, Sha } from './revisions';
+export { MissingReferenceError, Reference, Sha } from './revisions';
 export { getUntrackedPaths, NoTrackedFilesError, type UntrackedPaths } from './untrackedPaths';
 export {
   checkoutMergeBase,

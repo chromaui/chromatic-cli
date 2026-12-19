@@ -4,10 +4,10 @@ import {
   getUpdateMessage,
   isUpToDate,
   isWorkspaceClean,
+  MissingReferenceError,
   Reference,
   RestorePoint,
 } from '../git';
-import { MissingReferenceError } from '../git/revisions';
 import { installDependencies } from '../lib/installDependencies';
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
 import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';

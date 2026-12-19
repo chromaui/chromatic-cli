@@ -2,24 +2,28 @@ import envCi from 'env-ci';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GitTimeout, openRepository } from '../git';
-import * as git from '../git/git';
+import * as checkoutFacts from '../git/checkoutFacts';
+import * as history from '../git/history';
 import getCommitAndBranch from './getCommitAndBranch';
 import TestLogger from './testLogger';
 
 vi.mock('env-ci');
-vi.mock('../git/git');
+// The readers describeCheckout and getCommit run, so the facts come from the mocks.
+vi.mock('../git/checkoutFacts');
+vi.mock('../git/history');
 
-const getBranch = vi.mocked(git.getBranch);
-const getCommit = vi.mocked(git.getCommit);
-const hasPreviousCommit = vi.mocked(git.hasPreviousCommit);
+const getBranch = vi.mocked(checkoutFacts.getBranch);
+const getCommit = vi.mocked(history.getCommit);
+const hasPreviousCommit = vi.mocked(checkoutFacts.hasPreviousCommit);
 
 const log = new TestLogger();
+let repository = openRepository({ log, timeout: GitTimeout.default() });
 
-const getInfo = (options?: Parameters<typeof getCommitAndBranch>[1]) =>
-  getCommitAndBranch(
-    { log, repository: openRepository({ log, timeout: GitTimeout.default() }) },
-    options
-  );
+const getInfo = (options?: Parameters<typeof getCommitAndBranch>[1]) => {
+  // A new repository for each build, as each build opens one, so no fact is remembered across tests.
+  repository = openRepository({ log, timeout: GitTimeout.default() });
+  return getCommitAndBranch({ log, repository }, options);
+};
 
 beforeEach(() => {
   // clear out the CI environment variables we use
@@ -250,10 +254,8 @@ describe('getCommitAndBranch', () => {
       vi.stubEnv('GITHUB_SHA', '3276c796');
       getCommit.mockResolvedValue({ commit: 'c11da9a9', ...commitInfo });
       const info = await getInfo();
-      expect(getCommit).toHaveBeenCalledWith(
-        { log, options: { gitTimeout: GitTimeout.default() } },
-        'github'
-      );
+      expect(getCommit).toHaveBeenLastCalledWith(repository, 'github');
+      expect(getCommit.mock.lastCall?.[0]).toBe(repository);
       expect(info).toMatchObject({
         branch: 'github',
         commit: 'c11da9a9',
