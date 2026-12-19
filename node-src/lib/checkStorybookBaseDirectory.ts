@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import pLimit from 'p-limit';
 import path from 'path';
 
-import { getRepositoryRoot } from '../git/git';
+import { getRepositoryRoot } from '../git';
 import { Context, Stats } from '../types';
 import { invalidStorybookBaseDirectory } from '../ui/messages/errors/invalidStorybookBaseDirectory';
 import { turboSnapDisabledVitest } from '../ui/messages/errors/turboSnapDisabledVitest';
@@ -13,17 +13,17 @@ const invalidOptions = { exitCode: exitCodes.INVALID_OPTIONS, userError: true };
 /**
  * Ensure the base directory for Storybook is setup correctly before running TurboSnap.
  *
- * @param ctx The logger and options.
+ * @param ctx The logger, options and repository.
  * @param stats The stats file information from the project's builder (Webpack, for example).
  *
  * @throws {TaskFailure} With `INVALID_OPTIONS`, when the Vitest run produced no source modules or
  * none of the source modules exist under the Storybook base directory.
  */
 export async function checkStorybookBaseDirectory(
-  ctx: Pick<Context, 'log' | 'options'>,
+  ctx: Pick<Context, 'log' | 'options' | 'repository'>,
   stats: Stats
 ) {
-  const repositoryRoot = await getRepositoryRoot(ctx);
+  const repositoryRoot = await getRepositoryRoot(ctx.repository);
 
   if (!repositoryRoot) {
     throw new Error('Failed to determine repository root');

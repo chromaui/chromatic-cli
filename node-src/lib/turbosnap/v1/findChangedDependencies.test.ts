@@ -13,9 +13,10 @@ import { getPnpmLockfileParser, parsePnpmWorkspaceProject } from 'snyk-nodejs-lo
 import snyk from 'snyk-nodejs-plugin';
 import { afterEach, beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 
-import { Context } from '../../..';
+import { GitTimeout, openRepository } from '../../../git';
 import * as git from '../../../git/git';
 import * as treeAtReference from '../../../git/treeAtReference';
+import { Context } from '../../../types';
 import getEnvironment from '../../getEnvironment';
 import TestLogger from '../../testLogger';
 import {
@@ -101,6 +102,7 @@ const getContext = (
     log: new TestLogger(),
     options: {},
     env: getEnvironment(),
+    repository: openRepository({ log: new TestLogger(), timeout: GitTimeout.default() }),
     ...input,
   }) as Context;
 

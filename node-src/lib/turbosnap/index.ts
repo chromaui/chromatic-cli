@@ -238,7 +238,7 @@ async function runTurboSnapV2(
       ctx.log.debug('Tracing changed files with TurboSnap 2.0');
 
       const e2ePackage = getE2EPackage(ctx.options);
-      const projectFiles = realProjectFiles({ log: ctx.log, options: ctx.options });
+      const projectFiles = realProjectFiles({ log: ctx.log, repository: ctx.repository });
       const result = await traceChangedFilesV2({
         log: ctx.log,
         failureLogLevel,

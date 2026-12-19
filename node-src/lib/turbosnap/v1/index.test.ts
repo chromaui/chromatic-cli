@@ -5,6 +5,7 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { GitTimeout, openRepository } from '../../../git';
 import { Module } from '../../../types';
 import { exitCodes } from '../../setExitCode';
 import TestLogger from '../../testLogger';
@@ -41,6 +42,7 @@ const captureException = vi.mocked(Sentry.captureException);
 
 const environment = { CHROMATIC_RETRIES: 2, CHROMATIC_OUTPUT_INTERVAL: 0 };
 const log = new TestLogger();
+const repository = openRepository({ log, timeout: GitTimeout.default() });
 const http = { fetch: vi.fn() };
 const statsPath = '/static/preview-stats.json';
 const stats = {
@@ -75,6 +77,7 @@ describe('traceChangedFiles', () => {
     const ctx = {
       env: environment,
       log,
+      repository,
       http,
       options: {},
       sourceDir: '/static/',
@@ -143,6 +146,7 @@ describe('traceChangedFiles', () => {
       const ctx = {
         env: environment,
         log,
+        repository,
         http,
         options: {},
         sourceDir: '/static/',
@@ -172,6 +176,7 @@ describe('traceChangedFiles', () => {
     const ctx = {
       env: environment,
       log,
+      repository,
       http,
       options: {},
       sourceDir: '/static/',
@@ -197,6 +202,7 @@ describe('traceChangedFiles', () => {
       ({
         env: environment,
         log,
+        repository,
         http,
         options,
         sourceDir: '/static/',
@@ -269,6 +275,7 @@ describe('traceChangedFiles', () => {
     const ctx = {
       env: environment,
       log,
+      repository,
       http,
       options: { storybookBaseDir: '/wrong' },
       sourceDir: '/static/',
@@ -297,6 +304,7 @@ describe('traceChangedFiles', () => {
     const ctx = {
       env: environment,
       log,
+      repository,
       http,
       options: {},
       sourceDir: '/static/',
@@ -329,6 +337,7 @@ describe('traceChangedFiles', () => {
     const ctx = {
       env: environment,
       log,
+      repository,
       http,
       options: {},
       sourceDir: '/static/',
@@ -356,6 +365,7 @@ describe('traceChangedFiles', () => {
     const ctx = {
       env: environment,
       log,
+      repository,
       http,
       options: {},
       sourceDir: '/static/',
@@ -383,6 +393,7 @@ describe('traceChangedFiles', () => {
     const ctx = {
       env: environment,
       log,
+      repository,
       http,
       options: {},
       sourceDir: '/static/',
@@ -420,6 +431,7 @@ describe('traceChangedFiles', () => {
         {
           env: environment,
           log,
+          repository,
           http,
           options: {},
           storybook: { projectRoot, configDir: path.join(projectRoot, 'config/sb') },

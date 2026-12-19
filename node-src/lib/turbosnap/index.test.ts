@@ -4,6 +4,7 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { GitTimeout, openRepository } from '../../git';
 import { readStatsFile } from '../../tasks/readStatsFile';
 import TestLogger from '../testLogger';
 import { traceChangedFiles } from '.';
@@ -52,8 +53,10 @@ const v1Traced = { ...v1Result, outcome: { mechanism: 'v1', bailed: false } };
 const notUsed = { status: 'skipped', outcome: { mechanism: 'none' } };
 
 function makeInput() {
+  const log = new TestLogger();
   return {
-    log: new TestLogger(),
+    log,
+    repository: openRepository({ log, timeout: GitTimeout.default() }),
     turboSnap: {},
     options: { untraced: ['**/*.md'] },
     env: {},
@@ -212,8 +215,8 @@ describe('traceChangedFiles', () => {
 
     expect(readStatsFile).toHaveBeenCalledOnce();
     expect(readStatsFile).toHaveBeenCalledWith(input.statsPath);
-    // The adapter runs git, so it needs the options the git timeout is read from, not just the log.
-    expect(realProjectFiles).toHaveBeenCalledWith({ log: input.log, options: input.options });
+    // The adapter runs git, so it needs the repository, which carries the git timeout, not just the log.
+    expect(realProjectFiles).toHaveBeenCalledWith({ log: input.log, repository: input.repository });
     expect(traceChangedFilesV2).toHaveBeenCalledWith({
       log: input.log,
       failureLogLevel: 'error',
