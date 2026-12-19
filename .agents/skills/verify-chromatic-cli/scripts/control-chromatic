@@ -145,17 +145,67 @@ write_fixture_package_json() {
 EOF
 }
 
-# fixture [--ci <shape>]
+# Stand-ins for Expo, Gradle and @storybook/react-native, so react-native-build (Android) and
+# generate-manifest run to their end without a native toolchain. Drive with
+# PATH="$FIXTURE/.stub-bin:$PATH"; FAKE_APK=file|dir|none picks what gradlew leaves behind.
+write_react_native_stubs() {
+  mkdir -p "$1/.stub-bin" "$1/android" "$1/.rnstorybook" "$1/node_modules/@storybook/react-native"
+  cat > "$1/.stub-bin/npx" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  "expo config --json") echo '{"name":"my-app","slug":"my-app","platforms":["android","ios"]}' ;;
+  "expo prebuild --platform android"|"expo prebuild --platform ios") echo "stub expo prebuild" ;;
+  *) echo "stub npx: unexpected arguments: $*" >&2; exit 1 ;;
+esac
+EOF
+  cat > "$1/android/gradlew" <<'EOF'
+#!/usr/bin/env bash
+out=app/build/outputs/apk/release
+rm -rf "$out"; mkdir -p "$out"
+case "${FAKE_APK:-file}" in
+  file) echo "stub apk" > "$out/app-release.apk" ;;
+  dir) mkdir "$out/app-release.apk" ;;
+  none) ;;
+  *) echo "stub gradlew: FAKE_APK must be file, dir or none" >&2; exit 1 ;;
+esac
+EOF
+  chmod +x "$1/.stub-bin/npx" "$1/android/gradlew"
+  cat > "$1/node_modules/@storybook/react-native/package.json" <<'EOF'
+{ "name": "@storybook/react-native", "version": "10.0.0", "exports": { "./node": "./node.js" } }
+EOF
+  cat > "$1/node_modules/@storybook/react-native/node.js" <<'EOF'
+// Doesn't read the config folder, unlike the real package. It writes the configPath it was given
+// (Storybook 10's option; 9's configDir goes to another export) to build-index-config.txt in the
+// working directory, and returns one story and one docs entry.
+exports.buildIndex = async (options) => {
+  require('fs').writeFileSync('build-index-config.txt', `${options.configPath}\n`);
+  return {
+    entries: {
+      'button--primary': { type: 'story', id: 'button--primary', name: 'Primary', importPath: './Button.stories.tsx', title: 'Button' },
+      'button--docs': { type: 'docs', id: 'button--docs', name: 'Docs', importPath: './Button.stories.tsx', title: 'Button' },
+    },
+  };
+};
+EOF
+}
+
+# fixture [--ci <shape> | --react-native]
 cmd_fixture() {
+  local react_native=0
   if [[ $# -gt 0 ]]; then
-    [[ "$1" == --ci && $# -eq 2 ]] || die "usage: fixture [--ci <shape>] (shapes: $CI_SHAPES)"
-    ci_fixture "$2"
-    return
+    if [[ "$1" == --react-native && $# -eq 1 ]]; then
+      react_native=1
+    else
+      [[ "$1" == --ci && $# -eq 2 ]] || die "usage: fixture [--ci <shape> | --react-native] (shapes: $CI_SHAPES)"
+      ci_fixture "$2"
+      return
+    fi
   fi
   # A disposable JS project + git repo, so CLI side files (chromatic.log, diagnostics,
   # chromatic.config.json) never land in the chromatic-cli checkout.
   rm -rf "$FIXTURE"; mkdir -p "$FIXTURE"
   write_fixture_package_json "$FIXTURE"
+  (( react_native )) && write_react_native_stubs "$FIXTURE"
   git -C "$FIXTURE" init -q
   git -C "$FIXTURE" -c user.email=verify@example.invalid -c user.name=verify add -A
   git -C "$FIXTURE" -c user.email=verify@example.invalid -c user.name=verify -c commit.gpgsign=false \
