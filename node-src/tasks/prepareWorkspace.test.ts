@@ -1,28 +1,33 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { Repository, RestorePoint } from '../git';
 import * as git from '../git/git';
 import { MissingReferenceError } from '../git/revisions';
+import * as worktree from '../git/worktree';
 import { installDependencies as unmockedInstallDependencies } from '../lib/installDependencies';
 import { TaskFailure } from '../lib/setExitCode';
 import TestLogger from '../lib/testLogger';
-import { prepareWorkspaceStep } from './prepareWorkspace';
+import { Context } from '../types';
+import { getPatchBuildRestorePoint, prepareWorkspaceStep } from './prepareWorkspace';
 
 const runPrepareWorkspace = prepareWorkspaceStep.run;
 
 vi.mock('../git/git');
+vi.mock('../git/worktree');
 vi.mock('../lib/installDependencies');
 
-const checkout = vi.mocked(git.checkout);
-const getRestorePoint = vi.mocked(git.getRestorePoint);
-const restoreCheckout = vi.mocked(git.restoreCheckout);
-const isClean = vi.mocked(git.isClean);
-const isUpToDate = vi.mocked(git.isUpToDate);
+const checkoutMergeBase = vi.mocked(worktree.checkoutMergeBase);
+const restoreWorkspace = vi.mocked(worktree.restoreWorkspace);
+const isClean = vi.mocked(worktree.isWorkspaceClean);
+const isUpToDate = vi.mocked(worktree.isUpToDate);
 const findMergeBase = vi.mocked(git.findMergeBase);
 const installDependencies = vi.mocked(unmockedInstallDependencies);
 
 const log = new TestLogger();
 const input = { patchHeadRef: 'head', patchBaseRef: 'base' };
-const makeDeps = () => ({ log, options: input, report: vi.fn() }) as any;
+const restorePoint = { branch: 'head' } as RestorePoint;
+const repository = {} as Repository;
+const makeDeps = () => ({ log, options: input, repository, report: vi.fn() }) as any;
 
 const catchError = (promise: Promise<unknown>) =>
   promise.then(
@@ -37,20 +42,16 @@ describe('runPrepareWorkspace', () => {
     isClean.mockResolvedValue(true);
     isUpToDate.mockResolvedValue(true);
     findMergeBase.mockResolvedValue('1234asd');
-    getRestorePoint.mockResolvedValue({ branch: 'head' });
+    checkoutMergeBase.mockResolvedValue(restorePoint);
     const deps = makeDeps();
 
     const result = await runPrepareWorkspace(deps, input);
 
     expect(result).toEqual({
       kind: 'continue',
-      output: { mergeBase: '1234asd', restorePoint: { branch: 'head' } },
+      output: { mergeBase: '1234asd', restorePoint },
     });
-    expect(checkout).toHaveBeenCalledWith(deps, '1234asd');
-    // Recorded after the checkout, the restore point would be the merge base itself.
-    expect(getRestorePoint.mock.invocationCallOrder[0]).toBeLessThan(
-      checkout.mock.invocationCallOrder[0]
-    );
+    expect(checkoutMergeBase).toHaveBeenCalledWith(repository, '1234asd');
     expect(installDependencies).toHaveBeenCalled();
   });
 
@@ -114,17 +115,26 @@ describe('runPrepareWorkspace', () => {
     findMergeBase.mockResolvedValue('1234asd');
     const installError = new Error('some error');
     installDependencies.mockRejectedValueOnce(installError);
-    getRestorePoint.mockResolvedValue({ commit: 'abc123' });
+    checkoutMergeBase.mockResolvedValue(restorePoint);
     const deps = makeDeps();
 
     const error = await catchError(runPrepareWorkspace(deps, input));
 
-    expect(restoreCheckout).toHaveBeenCalledWith(deps, { commit: 'abc123' });
+    expect(restoreWorkspace).toHaveBeenCalledWith(repository, restorePoint);
     expect(error).toBeInstanceOf(TaskFailure);
     expect(error.message).toBe('Failed to install dependencies');
     expect(error.exitCode).toBe(104);
     expect(error.userError).toBe(false);
     // Sentry drops the failure by its cause, see `isNotOurBug`.
     expect(error.cause).toBe(installError);
+  });
+
+  it('keeps the restore point for the build to restore after it', async () => {
+    const ctx = {} as Context;
+
+    await prepareWorkspaceStep.applyOutput(ctx, { mergeBase: '1234asd', restorePoint });
+
+    expect(getPatchBuildRestorePoint(ctx)).toBe(restorePoint);
+    expect(getPatchBuildRestorePoint({} as Context)).toBeUndefined();
   });
 });

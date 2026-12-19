@@ -34,7 +34,7 @@ import { buildStep } from './tasks/build';
 import { gitInfoStep } from './tasks/gitInfo';
 import { initializeStep } from './tasks/initialize';
 import { prepareStep } from './tasks/prepare';
-import { prepareWorkspaceStep } from './tasks/prepareWorkspace';
+import { getPatchBuildRestorePoint, prepareWorkspaceStep } from './tasks/prepareWorkspace';
 import { reportStep } from './tasks/report';
 import { runRestoreWorkspace } from './tasks/restoreWorkspace';
 import { snapshotStep } from './tasks/snapshot';
@@ -358,12 +358,13 @@ async function runBuild(ctx: Context) {
       }
       throw rewriteErrorMessage(err, taskError(task, err));
     } finally {
-      if (ctx.restorePoint) {
+      const restorePoint = getPatchBuildRestorePoint(ctx);
+      if (restorePoint) {
         try {
           // Always restore the original branch, even if the pipeline above failed partway
           // through or set ctx.skip — called directly rather than through the render pipeline so
           // it can't itself be short-circuited by ctx.skip.
-          await runRestoreWorkspace(ctx, ctx.restorePoint);
+          await runRestoreWorkspace(ctx, restorePoint);
         } catch (restoreError) {
           // Never let a restore failure mask the original pipeline error, but the user does need
           // to know their workspace may still be checked out on the merge base commit.
