@@ -130,10 +130,12 @@ describe('getSlug', () => {
 
 // The hash of the files' hashes, as `git hash-object` prints them for the paths in this order.
 function hashOf(root: string, paths: string[]) {
-  const hashes = execFileSync('git', ['hash-object', ...paths], { cwd: root, encoding: 'utf8' });
+  // A sync call blocks Vitest's own timeout, so a stalled git would hang the worker.
+  const options = { encoding: 'utf8', timeout: 10_000 } as const;
+  const hashes = execFileSync('git', ['hash-object', ...paths], { cwd: root, ...options });
   return execFileSync('git', ['hash-object', '--stdin'], {
     input: hashes.trim(),
-    encoding: 'utf8',
+    ...options,
   }).trim();
 }
 

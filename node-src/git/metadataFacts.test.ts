@@ -73,7 +73,8 @@ describe('getNumberOfCommitters', () => {
           '-m',
           name,
         ],
-        { cwd: repository.root }
+        // A sync call blocks Vitest's own timeout, so a stalled git would hang the worker.
+        { cwd: repository.root, timeout: 10_000 }
       );
     }
 
