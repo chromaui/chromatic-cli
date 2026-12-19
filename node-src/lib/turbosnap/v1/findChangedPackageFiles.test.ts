@@ -1,18 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GitTimeout, openRepository } from '../../../git';
-import * as execGit from '../../../git/execGit';
+import * as runner from '../../../git/runner';
 import TestLogger from '../../testLogger';
 import { findChangedPackageFiles } from './findChangedPackageFiles';
 
-vi.mock('../../../git/execGit');
+// Below readFileAt, so the tests see each `git show` its concurrency limit lets through.
+vi.mock('../../../git/runner');
 
 const log = new TestLogger();
 const ctx = { repository: openRepository({ log, timeout: GitTimeout.default() }) };
-const execGitCommand = vi.mocked(execGit.execGitCommand);
+const runGit = vi.mocked(runner.runGit);
 
 const mockFileContents = (packagesCommitsByFile) => {
-  execGitCommand.mockImplementation(async (_, input) => {
+  runGit.mockImplementation(async (_, input) => {
     const regexResults = /show\s([^:]*):(.*)/g.exec(input.join(' '));
     if (!regexResults) return '';
 
@@ -26,7 +27,7 @@ const mockFileContents = (packagesCommitsByFile) => {
 };
 
 beforeEach(() => {
-  execGitCommand.mockReset();
+  runGit.mockReset();
 });
 
 describe('findChangedPackageFiles', () => {
@@ -145,7 +146,7 @@ describe('findChangedPackageFiles', () => {
     let running = 0;
     let maxRunning = 0;
     const reads: string[] = [];
-    execGitCommand.mockImplementation(async (_, input) => {
+    runGit.mockImplementation(async (_, input) => {
       const key = input[2];
       reads.push(key);
       running++;
@@ -174,7 +175,7 @@ describe('findChangedPackageFiles', () => {
   it("gives each repository its own 2 git show, so one build doesn't wait on another", async () => {
     let running = 0;
     let maxRunning = 0;
-    execGitCommand.mockImplementation(async () => {
+    runGit.mockImplementation(async () => {
       running++;
       maxRunning = Math.max(maxRunning, running);
       await new Promise((resolve) => setTimeout(resolve, 1));

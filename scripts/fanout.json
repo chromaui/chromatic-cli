@@ -43,15 +43,12 @@
     "git-call": {
       "task": "Change one git call, such as its arguments, timeout or failure handling",
       "files": [
-        "node-src/git/git.ts",
-        "node-src/git/execGit.ts",
+        "node-src/git/history.ts",
+        "node-src/git/runner.ts",
         "node-src/lib/baselines/getParentCommits.ts",
-        "node-src/tasks/gitInfo.ts",
-        "node-src/types.ts",
-        "node-src/git/git.test.ts",
-        "node-src/git/execGit.test.ts",
-        "node-src/lib/baselines/getParentCommits.test.ts",
-        "node-src/tasks/gitInfo.test.ts"
+        "node-src/git/history.test.ts",
+        "node-src/git/runner.test.ts",
+        "node-src/lib/baselines/getParentCommits.test.ts"
       ]
     },
     "pipeline-step": {

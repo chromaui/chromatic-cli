@@ -11,7 +11,10 @@ import { Readable } from 'stream';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { getGitInfo, run, runAll, shouldUploadMetadata } from '.';
-import * as git from './git/git';
+import type { RestorePoint, Sha } from './git';
+import * as checkoutFacts from './git/checkoutFacts';
+import * as history from './git/history';
+import * as worktree from './git/worktree';
 import * as checkPackageJson from './lib/checkPackageJson';
 import getEnvironment from './lib/getEnvironment';
 import parseArguments from './lib/parseArguments';
@@ -318,31 +321,40 @@ vi.mock('fs', async (importOriginal) => {
   };
 });
 
-vi.mock('./git/git', () => ({
+// The functions that run git, so no test runs it.
+vi.mock('./git/checkoutFacts', () => ({
   hasPreviousCommit: () => Promise.resolve(true),
-  getCommit: vi.fn(),
   getBranch: vi.fn(() => Promise.resolve('branch')),
   getSlug: vi.fn(),
   getVersion: () => Promise.resolve('2.24.1'),
-  getChangedFiles: () => Promise.resolve(['src/foo.stories.js']),
   getRepositoryRoot: () => Promise.resolve(process.cwd()),
   getUncommittedHash: vi.fn(() => Promise.resolve('abc123')),
   getUserEmail: () => Promise.resolve('test@test.com'),
+}));
+
+vi.mock('./git/metadataFacts', () => ({
   getRepositoryCreationDate: () => Promise.resolve(new Date('2024-11-01')),
   getStorybookCreationDate: () => Promise.resolve(new Date('2025-11-01')),
   getNumberOfComitters: () => Promise.resolve(17),
   getCommittedFileCount: () => Promise.resolve(100),
-  isClean: vi.fn(),
-  isUpToDate: vi.fn(),
-  getUpdateMessage: vi.fn(),
-  findMergeBase: vi.fn(),
-  checkout: vi.fn(),
-  getRestorePoint: vi.fn(),
-  restoreCheckout: vi.fn(),
-  discardChanges: vi.fn(),
   getCloneDepth: () => Promise.resolve('full'),
   getCloneFilter: () => Promise.resolve('full'),
   getShallowBoundaryCommits: () => Promise.resolve([]),
+}));
+
+vi.mock('./git/history', () => ({
+  getCommit: vi.fn(),
+  getChangedFilesSince: () => Promise.resolve(['src/foo.stories.js']),
+  findMergeBase: vi.fn(),
+}));
+
+vi.mock('./git/worktree', () => ({
+  isWorkspaceClean: vi.fn(),
+  isUpToDate: vi.fn(),
+  getUpdateMessage: vi.fn(),
+  checkoutMergeBase: vi.fn(),
+  restoreWorkspace: vi.fn(),
+  discardChanges: vi.fn(),
 }));
 
 vi.mock('./lib/baselines/getParentCommits', () => ({
@@ -353,15 +365,14 @@ vi.mock('./lib/installDependencies', () => ({
   installDependencies: vi.fn(() => Promise.resolve('')),
 }));
 
-const getCommit = vi.mocked(git.getCommit);
-const getBranch = vi.mocked(git.getBranch);
-const getSlug = vi.mocked(git.getSlug);
-const isClean = vi.mocked(git.isClean);
-const isUpToDate = vi.mocked(git.isUpToDate);
-const findMergeBase = vi.mocked(git.findMergeBase);
-const checkout = vi.mocked(git.checkout);
-const getRestorePoint = vi.mocked(git.getRestorePoint);
-const restoreCheckout = vi.mocked(git.restoreCheckout);
+const getCommit = vi.mocked(history.getCommit);
+const getBranch = vi.mocked(checkoutFacts.getBranch);
+const getSlug = vi.mocked(checkoutFacts.getSlug);
+const isClean = vi.mocked(worktree.isWorkspaceClean);
+const isUpToDate = vi.mocked(worktree.isUpToDate);
+const findMergeBase = vi.mocked(history.findMergeBase);
+const checkoutMergeBase = vi.mocked(worktree.checkoutMergeBase);
+const restoreWorkspace = vi.mocked(worktree.restoreWorkspace);
 const expectSkipNoProjectToken = (ctx: ReturnType<typeof getContext>) => {
   expect(ctx.exitCode).toBe(0);
   expect(ctx.testLogger.warnings[0]).toMatch(
@@ -417,10 +428,9 @@ beforeEach(() => {
   getSlug.mockResolvedValue('user/repo');
   isClean.mockResolvedValue(true);
   isUpToDate.mockResolvedValue(true);
-  findMergeBase.mockResolvedValue('mergebasesha');
-  checkout.mockResolvedValue('');
-  getRestorePoint.mockResolvedValue({ branch: 'feature' });
-  restoreCheckout.mockResolvedValue('');
+  findMergeBase.mockResolvedValue('mergebasesha' as Sha);
+  checkoutMergeBase.mockResolvedValue({ branch: 'feature' } as RestorePoint);
+  restoreWorkspace.mockResolvedValue();
 });
 afterEach(() => {
   process.env = processEnvironment;
@@ -702,9 +712,9 @@ it('reports a canceled build when an index request fails with an HTTP error stat
 describe('with patch builds', () => {
   it('checks out the merge base before gathering git info', async () => {
     const callOrder: string[] = [];
-    checkout.mockImplementation(async () => {
+    checkoutMergeBase.mockImplementation(async () => {
       callOrder.push('checkout');
-      return '';
+      return { branch: 'feature' } as RestorePoint;
     });
     getCommit.mockImplementation(async () => {
       callOrder.push('getCommit');
@@ -719,7 +729,7 @@ describe('with patch builds', () => {
     const ctx = getContext(['--project-token=asdf1234', '--patch-build=feature...main']);
     await runAll(ctx);
 
-    expect(checkout).toHaveBeenCalledWith(expect.anything(), 'mergebasesha');
+    expect(checkoutMergeBase).toHaveBeenCalledWith(expect.anything(), 'mergebasesha');
     expect(callOrder.indexOf('checkout')).toBeLessThan(callOrder.indexOf('getCommit'));
   });
 
@@ -729,8 +739,8 @@ describe('with patch builds', () => {
     const ctx = getContext(['--project-token=asdf1234', '--patch-build=feature...main']);
     await runAll(ctx);
 
-    expect(checkout).toHaveBeenCalledWith(expect.anything(), 'mergebasesha');
-    expect(restoreCheckout).toHaveBeenCalledWith(expect.anything(), { branch: 'feature' });
+    expect(checkoutMergeBase).toHaveBeenCalledWith(expect.anything(), 'mergebasesha');
+    expect(restoreWorkspace).toHaveBeenCalledWith(expect.anything(), { branch: 'feature' });
   });
 });
 
@@ -1238,13 +1248,14 @@ describe('getGitInfo', () => {
 
   it("runs git with the caller's gitTimeout", async () => {
     await getGitInfo({ log: new TestLogger(), options: { gitTimeout: 50 } });
-    expect(getBranch).toHaveBeenCalledWith(
-      expect.objectContaining({ options: { gitTimeout: 50 } })
-    );
+    // The repository getGitInfo opened carries the timeout.
+    expect(getBranch).toHaveBeenCalledWith(expect.objectContaining({ timeout: 50 }));
   });
 
   it('returns an empty uncommitted hash when it cannot be computed', async () => {
-    vi.mocked(git.getUncommittedHash).mockRejectedValueOnce(new Error('Unable to hash nested/'));
+    vi.mocked(checkoutFacts.getUncommittedHash).mockRejectedValueOnce(
+      new Error('Unable to hash nested/')
+    );
     const result = await getGitInfo(getContext([]));
     expect(result).toMatchObject({ branch: 'branch', commit: 'commit', uncommittedHash: '' });
   });

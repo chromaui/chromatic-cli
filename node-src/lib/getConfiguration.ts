@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'fs';
 import JSON5 from 'json5';
 import { z, ZodError } from 'zod';
 
-import { MINIMUM_GIT_TIMEOUT_SECONDS } from '../git/constants';
+import { MINIMUM_GIT_TIMEOUT_SECONDS } from '../git';
 import { invalidConfigurationFile } from '../ui/messages/errors/invalidConfigurationFile';
 import { missingConfigurationFile } from '../ui/messages/errors/missingConfigurationFile';
 import { unparseableConfigurationFile } from '../ui/messages/errors/unparseableConfigurationFile';

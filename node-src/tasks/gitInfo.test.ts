@@ -3,7 +3,8 @@ import * as Sentry from '@sentry/node';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GitTimeout, openRepository } from '../git';
-import * as git from '../git/git';
+import * as checkoutFacts from '../git/checkoutFacts';
+import * as metadataFacts from '../git/metadataFacts';
 import { getBaselineBuilds as getBaselineBuildsUnmocked } from '../lib/baselines/getBaselineBuilds';
 import { getChangedFilesWithReplacement as getChangedFilesWithReplacementUnmocked } from '../lib/baselines/getChangedFilesWithReplacement';
 import { getParentCommits as getParentCommitsUnmocked } from '../lib/baselines/getParentCommits';
@@ -48,7 +49,9 @@ vi.mock('@sentry/node', () => ({
   captureException: vi.fn(() => 'fake-sentry-id'),
 }));
 vi.mock('../lib/getCommitAndBranch');
-vi.mock('../git/git');
+// The readers describeCheckout runs, so the facts come from the mocks.
+vi.mock('../git/checkoutFacts');
+vi.mock('../git/metadataFacts');
 vi.mock('../lib/baselines/getParentCommits');
 vi.mock('../lib/baselines/getBaselineBuilds');
 vi.mock('../lib/baselines/getChangedFilesWithReplacement');
@@ -56,18 +59,18 @@ vi.mock('../lib/getHasRouter');
 
 const getCommitAndBranch = vi.mocked(getCommitInfo.default);
 const getChangedFilesWithReplacement = vi.mocked(getChangedFilesWithReplacementUnmocked);
-const getSlug = vi.mocked(git.getSlug);
-const getVersion = vi.mocked(git.getVersion);
-const getUserEmail = vi.mocked(git.getUserEmail);
-const getRepositoryCreationDate = vi.mocked(git.getRepositoryCreationDate);
-const getRepositoryRoot = vi.mocked(git.getRepositoryRoot);
-const getStorybookCreationDate = vi.mocked(git.getStorybookCreationDate);
-const getNumberOfCommitters = vi.mocked(git.getNumberOfCommitters);
-const getCommittedFileCount = vi.mocked(git.getCommittedFileCount);
-const getUncommittedHash = vi.mocked(git.getUncommittedHash);
-const getCloneDepth = vi.mocked(git.getCloneDepth);
-const getCloneFilter = vi.mocked(git.getCloneFilter);
-const getShallowBoundaryCommits = vi.mocked(git.getShallowBoundaryCommits);
+const getSlug = vi.mocked(checkoutFacts.getSlug);
+const getVersion = vi.mocked(checkoutFacts.getVersion);
+const getUserEmail = vi.mocked(checkoutFacts.getUserEmail);
+const getRepositoryCreationDate = vi.mocked(metadataFacts.getRepositoryCreationDate);
+const getRepositoryRoot = vi.mocked(checkoutFacts.getRepositoryRoot);
+const getStorybookCreationDate = vi.mocked(metadataFacts.getStorybookCreationDate);
+const getNumberOfCommitters = vi.mocked(metadataFacts.getNumberOfCommitters);
+const getCommittedFileCount = vi.mocked(metadataFacts.getCommittedFileCount);
+const getUncommittedHash = vi.mocked(checkoutFacts.getUncommittedHash);
+const getCloneDepth = vi.mocked(metadataFacts.getCloneDepth);
+const getCloneFilter = vi.mocked(metadataFacts.getCloneFilter);
+const getShallowBoundaryCommits = vi.mocked(metadataFacts.getShallowBoundaryCommits);
 const getBaselineBuilds = vi.mocked(getBaselineBuildsUnmocked);
 const getParentCommits = vi.mocked(getParentCommitsUnmocked);
 const getHasRouter = vi.mocked(getHasRouterUnmocked);

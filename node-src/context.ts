@@ -1,5 +1,5 @@
 import { InitialContext } from '.';
-import { DEFAULT_GIT_TIMEOUT_SECONDS } from './git/constants';
+import { DEFAULT_GIT_TIMEOUT_SECONDS } from './git';
 import GraphQLClient from './io/graphqlClient';
 import HTTPClient from './io/httpClient';
 import { getConfiguration } from './lib/getConfiguration';

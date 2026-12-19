@@ -75,9 +75,9 @@ export default [
       '@eslint-community/eslint-comments/no-restricted-disable': ['error', 'max-lines'],
     },
   },
-  // These files were already past 500 lines. They may not grow past 1000; split them before then.
+  // This file was already past 500 lines. It may not grow past 1000; split it before then.
   {
-    files: ['node-src/git/git.ts', 'node-src/types.ts'],
+    files: ['node-src/types.ts'],
     rules: {
       'max-lines': ['error', 1000],
     },

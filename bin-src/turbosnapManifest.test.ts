@@ -7,7 +7,7 @@ import { realProjectFiles } from '@cli/turbosnap/v2/projectFiles';
 import { existsSync } from 'fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getRepositoryRoot } from '../node-src/git/git';
+import { getRepositoryRoot } from '../node-src/git';
 import TestLogger from '../node-src/lib/testLogger';
 import { readStatsFile } from '../node-src/tasks/readStatsFile';
 import { main } from './turbosnapManifest';
@@ -32,7 +32,8 @@ vi.mock('@cli/turbosnap/v2/projectFiles', () => ({
   realProjectFiles: vi.fn(() => projectFiles),
 }));
 
-vi.mock('../node-src/git/git', () => ({
+vi.mock('../node-src/git', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../node-src/git')>()),
   getRepositoryRoot: vi.fn(() => '/repo'),
 }));
 

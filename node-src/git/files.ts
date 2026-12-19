@@ -1,14 +1,26 @@
+import { mkdir } from 'fs/promises';
 import pLimit, { type LimitFunction } from 'p-limit';
+import path from 'path';
 
-import { execGitCommand } from './execGit';
-import {
-  checkoutFile,
-  findFilesFromRepositoryRoot as findFilesWithDeps,
-  trackedFiles,
-} from './git';
-import { gitDeps, Repository } from './repository';
-import type { Revision } from './revisions';
-import { pathExistsAtReference } from './treeAtReference';
+import { BaselineCheckoutFailedError } from '../lib/turbosnap/v1/errors';
+import { NULL_BYTE } from '../lib/utilities';
+import { Repository, settingsOf } from './repository';
+import { assertNotOption, type Revision } from './revisions';
+import { runGit, runGitEntries, runGitToFile } from './runner';
+
+// Tree entry mode git assigns to symbolic links, as printed by `git ls-tree`
+// (regular files are 100644/100755, directories 040000, submodules 160000).
+const SYMLINK_MODE = '120000';
+
+// Infer a scope only from simple paths, including dotted filenames such as "postcss.config.js".
+// Picomatch alternation can escape an apparent directory prefix: "src/a|b" also matches "b".
+function literalGlobPrefix(glob: string): string {
+  if (!/[./]/u.test(glob) || /[^\w./*?-]/u.test(glob)) return '';
+  const parts = glob.replace(/^\.\//u, '').split('/');
+  if (parts.some((part) => !part || part === '.' || part === '..')) return '';
+  const wildcard = parts.findIndex((part) => /[*?]/u.test(part));
+  return wildcard === -1 ? parts.join('/') : parts.slice(0, wildcard).join('/');
+}
 
 /**
  * Stream the paths in the git index, relative to the repository root. A monorepo's index can run
@@ -26,9 +38,22 @@ import { pathExistsAtReference } from './treeAtReference';
 export function listTrackedFiles(
   repository: Repository,
   root: string,
-  globs?: string[]
+  globs: string[] = []
 ): AsyncIterable<string> {
-  return trackedFiles(gitDeps(repository), root, globs);
+  const settings = settingsOf(repository);
+  const prefixes = new Set(globs.filter(Boolean).map((glob) => literalGlobPrefix(glob)));
+  const pathspecs = [...prefixes];
+  // Keep the original listing if any pattern needs the whole tree or the argument list would be too
+  // long on some platforms.
+  if (pathspecs.length > 0 && !prefixes.has('') && pathspecs.join(' ').length <= 4096) {
+    return runGitEntries(settings, ['git', 'ls-files', '--full-name', '-z', '--', ...pathspecs], {
+      cwd: root,
+    });
+  }
+
+  // Run from the root because git lists only the current directory's subtree, and the CLI may run
+  // from a subdirectory.
+  return runGitEntries(settings, ['git', 'ls-files', '--full-name', '-z'], { cwd: root });
 }
 
 /**
@@ -41,12 +66,28 @@ export function listTrackedFiles(
  *
  * @returns The matching paths, relative to the root, in index order.
  */
-export function findFilesFromRepositoryRoot(
+export async function findFilesFromRepositoryRoot(
   repository: Repository,
   root: string,
   ...patterns: string[]
 ): Promise<string[]> {
-  return findFilesWithDeps(gitDeps(repository), root, ...patterns);
+  // Ensure patterns are referenced from the repository root so that running
+  // from within a subdirectory does not skip the directories above
+  // e.g. /root/package.json, /root/**/package.json
+  // Note that this does not use `path.join` to concatenate the file paths because
+  // git uses forward slashes, even on windows
+  const patternsFromRoot = patterns.map((pattern) => `${root}/${pattern}`);
+
+  // Uses `--full-name` to ensure that all files found are relative to the repository root,
+  // not the directory in which this is executed from
+  const files = await runGit(settingsOf(repository), [
+    'git',
+    'ls-files',
+    '--full-name',
+    '-z',
+    ...patternsFromRoot,
+  ]);
+  return files.split(NULL_BYTE).filter(Boolean);
 }
 
 // Each `git show` is its own process, and a lockfile can be tens of MB, so starting one per file per
@@ -60,22 +101,64 @@ const showLanes = new WeakMap<Repository, LimitFunction>();
  *
  * @param repository The repository to read.
  * @param revision The commit or ref.
- * @param path The file's path from the repository root.
+ * @param fileName The file's path from the repository root.
  *
  * @returns The file's contents.
  */
-export function readFileAt(repository: Repository, revision: Revision, path: string) {
+export function readFileAt(repository: Repository, revision: Revision, fileName: string) {
   let limitShows = showLanes.get(repository);
   if (!limitShows) {
     limitShows = pLimit(2);
     showLanes.set(repository, limitShows);
   }
   return limitShows(() =>
-    execGitCommand(gitDeps(repository), ['git', 'show', `${revision}:${path}`], {
-      logResult: false,
-    })
+    runGit(settingsOf(repository), ['git', 'show', `${revision}:${fileName}`], { logResult: false })
   );
 }
+
+/**
+ * Follow committed symlinks at the given revision until reaching a regular file. `git show` on a
+ * symlink outputs the link target string rather than the linked file's contents, which is wrong
+ * for e.g. a `pnpm-lock.yaml` symlinked to a shared lockfile elsewhere in a monorepo.
+ *
+ * @param repository The repository to read.
+ * @param revision The commit or ref to resolve the path at.
+ * @param fileName The repository-relative path to resolve.
+ *
+ * @returns The repository-relative path of the regular file the symlink chain points to, or
+ * undefined when the path itself isn't at the revision.
+ */
+async function resolveSymlinkAt(repository: Repository, revision: string, fileName: string) {
+  assertNotOption(revision);
+  const settings = settingsOf(repository);
+  const visited = new Set<string>();
+  let current = fileName;
+
+  while (!visited.has(current)) {
+    visited.add(current);
+    const entry = await runGit(settings, [
+      'git',
+      'ls-tree',
+      '--full-tree',
+      revision,
+      '--',
+      current,
+    ]);
+    // `ls-tree` prints nothing for a path the tree doesn't have, and fails for a missing revision.
+    // A symlink whose target is missing is a broken file, not an added one.
+    if (!entry.trim() && current === fileName) return undefined;
+    if (!entry.startsWith(SYMLINK_MODE)) {
+      return current;
+    }
+
+    const target = await runGit(settings, ['git', 'show', `${revision}:${current}`]);
+    current = path.posix.join(path.posix.dirname(current), target.trim());
+  }
+
+  throw new Error(`Symbolic link cycle: ${revision}:${fileName}`);
+}
+
+const limitCopies = pLimit(10);
 
 /**
  * Write a file as a revision has it to the same path under a directory, so files copied together
@@ -83,20 +166,41 @@ export function readFileAt(repository: Repository, revision: Revision, path: str
  *
  * @param repository The repository to read.
  * @param revision The commit, usually a baseline's, as the index sent it.
- * @param path The file's path from the repository root.
+ * @param fileName The file's path from the repository root.
  * @param directory The directory to write it under.
  *
  * @returns Once the file is written. Rejects with `BaselineCheckoutFailedError` when git fails,
  * including for a revision that starts with `-`, and sets its `fileMissing` when the revision
  * doesn't have the path. A failure to create the file's directory rejects with that error as is.
  */
-export function copyFileAt(
+export async function copyFileAt(
   repository: Repository,
   revision: string,
-  path: string,
+  fileName: string,
   directory: string
 ): Promise<void> {
-  return checkoutFile(gitDeps(repository), revision, path, directory);
+  const pathspec = `${revision}:${fileName}`;
+
+  await limitCopies(async () => {
+    const targetFileName = path.join(directory, fileName);
+    await mkdir(path.dirname(targetFileName), { recursive: true });
+
+    const settings = settingsOf(repository);
+    settings.log.debug(`Checking out file ${pathspec} at ${targetFileName}`);
+    let fileMissing = false;
+    try {
+      const resolvedFileName = await resolveSymlinkAt(repository, revision, fileName);
+      fileMissing = resolvedFileName === undefined;
+      // A missing file still goes through `git show`, so the error it fails with is unchanged.
+      await runGitToFile(
+        settings,
+        ['git', 'show', `${revision}:${resolvedFileName ?? fileName}`],
+        targetFileName
+      );
+    } catch (error) {
+      throw new BaselineCheckoutFailedError(pathspec, { cause: error, fileMissing });
+    }
+  });
 }
 
 /**
@@ -104,14 +208,23 @@ export function copyFileAt(
  *
  * @param repository The repository to read.
  * @param revision The commit or ref.
- * @param path The path from the repository root.
+ * @param repositoryPath The path from the repository root.
  *
  * @returns True if the tree has the path. Rejects when git can't find the revision.
  */
-export function pathExistsAt(
+export async function pathExistsAt(
   repository: Repository,
   revision: Revision,
-  path: string
+  repositoryPath: string
 ): Promise<boolean> {
-  return pathExistsAtReference(gitDeps(repository), revision, path);
+  assertNotOption(revision);
+  const entry = await runGit(settingsOf(repository), [
+    'git',
+    'ls-tree',
+    '--full-tree',
+    revision,
+    '--',
+    repositoryPath,
+  ]);
+  return entry.trim() !== '';
 }
