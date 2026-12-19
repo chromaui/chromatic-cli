@@ -2,12 +2,12 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
+import { isDirectory } from '../../node-src/lib/pathKind';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import { buildCommandChecks } from './buildCommandChecks';
 import type { Check, Fix } from './checks';
 import { matchesBranch } from './checks';
-import { isDirectory } from './detect';
 import { configFix, DoctorInput } from './doctorInput';
 import { globChecks } from './globChecks';
 import { reactNativeOnlyChangedChecks } from './reactNativeChecks';
@@ -296,6 +296,7 @@ function configDirectoryChecks(input: DoctorInput): Check[] {
       },
     ];
   }
+  // eslint-disable-next-line no-restricted-syntax -- Anything here that isn't a folder is reported as one.
   if (existsSync(input.storybookConfigDirectory)) {
     return [
       {
@@ -354,6 +355,7 @@ function baseDirectoryChecks(input: DoctorInput): Check[] {
       {
         group: 'Values',
         status: 'fail',
+        // eslint-disable-next-line no-restricted-syntax -- Anything here that isn't a folder is reported as one.
         title: `storybookBaseDir ${value} ${existsSync(folder) ? "isn't a folder" : "doesn't exist"}`,
         detail: 'It is relative to the repository root.',
       },

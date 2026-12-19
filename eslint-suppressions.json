@@ -2,6 +2,9 @@
   "node-src/git/runner.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
     }
   },
   "node-src/lib/baselines/generateGitRepository.ts": {
@@ -132,6 +135,9 @@
   "node-src/tasks/build/index.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 4
+    },
+    "no-restricted-syntax": {
+      "count": 1
     }
   },
   "node-src/tasks/build/setBuildCommand.ts": {
@@ -191,6 +197,21 @@
   },
   "node-src/ui/tasks/snapshot.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    }
+  },
+  "bin-src/setup/previewReach.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "bin-src/turbosnapManifest.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "node-src/lib/getConfiguration.ts": {
+    "no-restricted-syntax": {
       "count": 1
     }
   }

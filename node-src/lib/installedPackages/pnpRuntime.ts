@@ -1,9 +1,9 @@
 import * as Sentry from '@sentry/node';
-import { existsSync } from 'fs';
 import { createRequire } from 'module';
 import path from 'path';
 
 import { Logger } from '../log';
+import { isFile } from '../pathKind';
 
 let allowed = false;
 
@@ -75,7 +75,7 @@ export function ensurePnpRuntime(fromDirectory: string, log: Logger): PnpRuntime
 export function findPnpFile(directory: string): string | undefined {
   for (let current = directory; ; current = path.dirname(current)) {
     const pnpFile = path.join(current, '.pnp.cjs');
-    if (existsSync(pnpFile)) return pnpFile;
+    if (isFile(pnpFile)) return pnpFile;
     if (path.dirname(current) === current) return undefined;
   }
 }

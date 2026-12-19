@@ -11,6 +11,7 @@ import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { ensurePnpRuntime, findPnpFile } from '../../node-src/lib/installedPackages';
 import { readInstalledPackage } from '../../node-src/lib/installedPackages/readInstalledVersion';
 import { createLogger } from '../../node-src/lib/log';
+import { isFile } from '../../node-src/lib/pathKind';
 import { runCommand } from '../../node-src/lib/shell/shell';
 import { getStatsFlag } from '../../node-src/tasks/build/setBuildCommand';
 import { SubcommandFailure } from '../subcommandFailure';
@@ -76,7 +77,7 @@ function pnpHooks(cwd: string, nodeOptions: string | undefined) {
   const loader = pnpFile.replace(/\.cjs$/, '.loader.mjs');
   return [
     `--require ${quoteIfNeeded(pnpFile)}`,
-    ...(existsSync(loader) ? [`--experimental-loader ${quoteIfNeeded(loader)}`] : []),
+    ...(isFile(loader) ? [`--experimental-loader ${quoteIfNeeded(loader)}`] : []),
   ].join(' ');
 }
 
@@ -113,6 +114,7 @@ function buildsFromSource({ options, packageJson, storybookConfigDirectory }: Do
   return (
     !options.storybookBuildDir &&
     !options.buildCommand &&
+    // eslint-disable-next-line no-restricted-syntax -- Doctor offers the build for whatever is at the config path, and the build reports what's wrong with it.
     existsSync(storybookConfigDirectory) &&
     !UNBUILDABLE.some((name) => name in declared)
   );
@@ -242,7 +244,7 @@ async function buildStorybookStats(
     clack.cancel('Stopped the Storybook build. Nothing else was changed.');
     throw new SubcommandFailure('Cancelled', { exitCode: 130 });
   }
-  if (!failure && existsSync(statsFile)) {
+  if (!failure && isFile(statsFile)) {
     rmSync(logFile);
     return { statsFile, seconds };
   }

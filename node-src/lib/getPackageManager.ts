@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { getCliCommand, getCommand, LOCKS, parseNa, Runner } from '@antfu/ni';
 
+import { isFile } from './pathKind';
 import { runCommand } from './shell/shell';
 
 type Agent = Parameters<Runner>[0];
@@ -23,7 +23,7 @@ const toSupportedAgent = (agent: Agent): Agent => {
   if (SUPPORTED_AGENTS.has(agent)) return agent;
 
   for (let directory = process.cwd(); ; directory = path.dirname(directory)) {
-    const lock = SUPPORTED_LOCKS.find(([file]) => existsSync(path.join(directory, file)));
+    const lock = SUPPORTED_LOCKS.find(([file]) => isFile(path.join(directory, file)));
     if (lock) return lock[1];
     if (directory === path.dirname(directory)) return 'npm';
   }

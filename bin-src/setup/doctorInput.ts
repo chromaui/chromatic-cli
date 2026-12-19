@@ -10,6 +10,7 @@ import { findBuildScriptName, getPartialOptions } from '../../node-src/lib/getOp
 import { findConfigDirectory, findConfigFlags } from '../../node-src/lib/getStorybookMetadata';
 import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
 import { createLogger } from '../../node-src/lib/log';
+import { isFile } from '../../node-src/lib/pathKind';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { matchesFile } from '../../node-src/lib/utilities';
 import type { StorybookInfoDeps } from '../../node-src/tasks/storybookInfo';
@@ -89,7 +90,7 @@ export interface DoctorInput {
 function nearestPackageJson(cwd: string, stopAt?: string) {
   for (let directory = cwd; ; directory = path.dirname(directory)) {
     const file = path.join(directory, 'package.json');
-    if (existsSync(file)) return file;
+    if (isFile(file)) return file;
     if (directory === stopAt || directory === path.dirname(directory)) return undefined;
   }
 }
@@ -466,6 +467,7 @@ function configEdit(input: DoctorInput, change: (json: Record<string, any>) => v
   );
   change(json);
   const file = input.configFile ?? path.join(input.cwd, 'chromatic.config.json');
+  // eslint-disable-next-line no-restricted-syntax -- Read whatever is at the path, so a folder there fails instead of reading as empty.
   const previous = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
   return { file, content: rewriteJson(json, previous) };
 }

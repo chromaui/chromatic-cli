@@ -69,6 +69,7 @@ async function confirmEdit(
   edit: { file: string; content: string },
   question: string
 ) {
+  // eslint-disable-next-line no-restricted-syntax -- Read whatever is at the path, so a folder there fails instead of reading as empty.
   if (!session.interactive || session.flags.dryRun || !existsSync(edit.file)) return true;
   if (readFileSync(edit.file, 'utf8') === edit.content) return true;
   showEdits(title, [edit], process.cwd(), [], true);

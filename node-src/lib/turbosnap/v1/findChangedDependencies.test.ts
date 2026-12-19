@@ -2,7 +2,6 @@
 import snykGraph from '@snyk/dep-graph';
 import {
   copyFileSync as unMockedCopyFileSync,
-  existsSync as unMockedExistsSync,
   mkdtempSync as unMockedMkdtempSync,
   readFileSync as unMockedReadFileSync,
   statSync as unMockedStatSync,
@@ -17,6 +16,7 @@ import * as git from '../../../git';
 import { GitTimeout, openRepository } from '../../../git';
 import { Context } from '../../../types';
 import getEnvironment from '../../getEnvironment';
+import { isFile as unMockedIsFile } from '../../pathKind';
 import TestLogger from '../../testLogger';
 import {
   BaselineCheckoutFailedError,
@@ -37,6 +37,7 @@ vi.mock('../../../git', async (importOriginal) => ({
   pathExistsAt: vi.fn(),
 }));
 vi.mock('fs');
+vi.mock('../../pathKind');
 
 const tmpdir = '/tmpdir';
 
@@ -49,7 +50,7 @@ copyFileSync.mockReturnValue(undefined);
 const mkdtempSync = unMockedMkdtempSync as Mock;
 mkdtempSync.mockReturnValue(tmpdir);
 
-const existsSync = unMockedExistsSync as Mock;
+const isFile = unMockedIsFile as Mock;
 
 const readFileSync = unMockedReadFileSync as Mock;
 readFileSync.mockReturnValue('');
@@ -685,11 +686,11 @@ describe('findChangedDependencies with stats', () => {
 
   // Every first-party file the stats name exists unless a test says otherwise.
   beforeEach(() => {
-    existsSync.mockReturnValue(true);
+    isFile.mockReturnValue(true);
   });
 
   afterEach(() => {
-    existsSync.mockReset();
+    isFile.mockReset();
     readFileSync.mockReset();
     readFileSync.mockReturnValue('');
     parsePnpmProject.mockReset();
@@ -843,7 +844,7 @@ describe('findChangedDependencies with stats', () => {
     ],
     ['a module the bundler named after no file', './__generated__/remote-entry.js', false],
   ])('reports a change to a hoisted package imported by %s', async (_, importer, onDisk) => {
-    if (!onDisk) existsSync.mockImplementation((file: string) => file.endsWith('src/Button.tsx'));
+    if (!onDisk) isFile.mockImplementation((file: string) => file.endsWith('src/Button.tsx'));
     // ui and the root declare their own react, but the importer may resolve the copy backend bumps.
     mockWorkspace({
       '.': { name: 'root', head: ['react@19.0.1'] },

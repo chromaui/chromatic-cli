@@ -1,13 +1,14 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { isE2EBuild } from '../../node-src/lib/e2eUtils';
+import { isDirectory, isFile } from '../../node-src/lib/pathKind';
 import { getInstalledStorybookReactNativeVersion } from '../../node-src/lib/react-native/validateStorybookVersion';
 import { validateFiles, ValidateFilesInput } from '../../node-src/tasks/prepare/validateFiles';
 import type { StorybookInfoDeps } from '../../node-src/tasks/storybookInfo';
 import type { Options } from '../../node-src/types';
-import { isDirectory, isReactNativeStorybook, RN_STORYBOOK_DIRECTORY } from './detect';
+import { isReactNativeStorybook, RN_STORYBOOK_DIRECTORY } from './detect';
 
 // A build command builds a web Storybook, and a prebuilt folder with iframe.html is one, even in a
 // package that also has React Native Storybook. So is a prebuilt folder uploaded with TurboSnap,
@@ -17,7 +18,7 @@ const webBuildOptions = (cwd: string, options: Partial<Options>) => {
   if (buildCommand) return true;
   if (!storybookBuildDir) return false;
   const folder = path.resolve(cwd, storybookBuildDir);
-  if (existsSync(path.join(folder, 'iframe.html'))) return true;
+  if (isFile(path.join(folder, 'iframe.html'))) return true;
   // externals, untraced and traceChanged need onlyChanged.
   return !!options.onlyChanged && appPlatforms(folder).length === 0;
 };
@@ -86,6 +87,7 @@ export async function reactNativeDetails(deps: StorybookInfoDeps) {
 async function reactNativeBuildError(deps: StorybookInfoDeps, buildDirectory: string) {
   const browsers = appPlatforms(buildDirectory);
   if (browsers.length === 0) return 'It has neither storybook.apk nor storybook.app.';
+  // eslint-disable-next-line no-restricted-syntax -- Matches the build, which skips generating manifest.json when anything is there (node-src/tasks/build/index.ts).
   if (!existsSync(path.resolve(buildDirectory, 'manifest.json'))) return undefined;
   return validationError(deps, { isReactNativeApp: true, sourceDir: buildDirectory, browsers });
 }
@@ -101,10 +103,8 @@ function appPlatforms(buildDirectory: string) {
   // The upload needs the files inside storybook.app, not just the folder, and storybook.apk itself.
   const app = path.resolve(buildDirectory, 'storybook.app');
   const hasApp = isDirectory(app) && readdirSync(app).length > 0;
-  const apk = statSync(path.resolve(buildDirectory, 'storybook.apk'), { throwIfNoEntry: false });
-  return [apk?.isFile() && 'android', hasApp && 'ios'].filter(
-    (platform) => typeof platform === 'string'
-  );
+  const hasApk = isFile(path.resolve(buildDirectory, 'storybook.apk'));
+  return [hasApk && 'android', hasApp && 'ios'].filter((platform) => typeof platform === 'string');
 }
 
 /**

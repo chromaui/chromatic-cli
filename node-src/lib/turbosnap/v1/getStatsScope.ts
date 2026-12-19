@@ -1,7 +1,7 @@
-import fs from 'fs';
 import path from 'path';
 
 import { AbsolutePath, Module, Stats } from '../../../types';
+import { isFile } from '../../pathKind';
 import {
   getPackageName,
   isNodeModulesPath,
@@ -112,7 +112,7 @@ export function getStatsScope(
       // Yarn PnP patches `fs` to serve workspaces with peer dependencies from virtual paths under
       // `.yarn/`, which don't say which workspace they are.
       !filePath.split('/').includes('.yarn') &&
-      fs.existsSync(path.join(rootPath, filePath));
+      isFile(path.join(rootPath, filePath));
     const workspace = firstParty ? findWorkspace(filePath) : undefined;
     // A loader chain (`…css-loader…!./src/Button.css`) and a non-script file import runtimes the
     // builder resolves, so they can't vouch for the copy they get.

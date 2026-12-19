@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import * as clack from '@clack/prompts';
@@ -6,6 +5,7 @@ import { execa } from 'execa';
 import semver from 'semver';
 
 import { getPackageManagerName } from '../../node-src/lib/getPackageManager';
+import { isFile } from '../../node-src/lib/pathKind';
 import type { Check } from './checks';
 import { git, readJson } from './shared';
 
@@ -30,13 +30,13 @@ const LOCKFILES: [string, string][] = [
 function yarnFlavor(name: string, directory: string): PackageManager {
   const major = /^yarn@(\d+)/.exec(name)?.[1];
   if (major) return major === '1' ? 'yarn-classic' : 'yarn';
-  return existsSync(path.join(directory, '.yarnrc.yml')) ? 'yarn' : 'yarn-classic';
+  return isFile(path.join(directory, '.yarnrc.yml')) ? 'yarn' : 'yarn-classic';
 }
 
 // The package manager a folder's packageManager field or lockfile names, if any.
 const namedIn = (directory: string) =>
   (readJson(path.join(directory, 'package.json'))?.packageManager as string | undefined) ??
-  LOCKFILES.find(([file]) => existsSync(path.join(directory, file)))?.[1];
+  LOCKFILES.find(([file]) => isFile(path.join(directory, file)))?.[1];
 
 /**
  * Reads the package manager from the closest packageManager field or lockfile, from the project

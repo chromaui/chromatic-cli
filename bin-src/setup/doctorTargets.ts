@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import * as clack from '@clack/prompts';
 
+import { isDirectory, isFile } from '../../node-src/lib/pathKind';
 import type { Flags } from '../../node-src/types';
 import { SubcommandFailure } from '../subcommandFailure';
 import {
@@ -10,7 +11,6 @@ import {
   findProjects,
   findTestConfig,
   hasConfigFile,
-  isDirectory,
   listProjectFiles,
   Project,
   RN_STORYBOOK_DIRECTORY,
@@ -61,6 +61,7 @@ export function hasProject(directory: string, mainFlags: Flags) {
   if (isDirectory(path.join(directory, RN_STORYBOOK_DIRECTORY))) return true;
   // A script's -c counts even as a file, so doctor reports it; .storybook only as a folder.
   const named = scriptConfigDirectory(directory);
+  // eslint-disable-next-line no-restricted-syntax -- A file or a folder at a script's -c counts.
   return named ? existsSync(named) : hasStorybookFolder(directory);
 }
 
@@ -117,7 +118,7 @@ const within = (folder: string, file: string) =>
 function packageDirectory(directory: string, gitRoot: string) {
   for (let current = directory; current !== gitRoot; current = path.dirname(current)) {
     if (!within(gitRoot, current)) break;
-    if (existsSync(path.join(current, 'package.json'))) return current;
+    if (isFile(path.join(current, 'package.json'))) return current;
   }
   return gitRoot;
 }
@@ -169,6 +170,7 @@ export async function chooseTargets(cwd: string, flags: Record<string, any>, mai
     hasConfigFile(cwd) ||
     hasStorybookFolder(cwd) ||
     // A .storybook file the build script names is this project's, so doctor reports it here.
+    // eslint-disable-next-line no-restricted-syntax -- Anything at a script's -c counts, as in hasProject.
     (existsSync(dotStorybook) && scriptConfigDirectory(cwd) === dotStorybook)
   ) {
     return here(cwd);

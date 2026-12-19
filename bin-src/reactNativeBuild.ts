@@ -130,6 +130,7 @@ async function buildPlatforms(
     info(`Building for ${platformNames[platform]}`);
     if (platform === 'android') {
       const outputPath = path.join(artifactDirectory, 'storybook.apk');
+      // eslint-disable-next-line no-restricted-syntax -- A file or a folder at the output path is in the build's way.
       if (!overwrite && existsSync(outputPath)) {
         throw new Error(
           `Output file ${outputPath} already exists. Use --overwrite to overwrite existing files.`
@@ -139,6 +140,7 @@ async function buildPlatforms(
       artifacts.push({ platform: 'Android', path: outputPath, duration });
     } else if (platform === 'ios') {
       const outputPath = path.join(artifactDirectory, 'storybook.app');
+      // eslint-disable-next-line no-restricted-syntax -- A file or a folder at the output path is in the build's way.
       if (!overwrite && existsSync(outputPath)) {
         throw new Error(
           `Output file ${outputPath} already exists. Use --overwrite to overwrite existing files.`

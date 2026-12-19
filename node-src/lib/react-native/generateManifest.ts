@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync, writeFileSync } from 'fs';
 import { createRequire } from 'module';
 import path from 'path';
 import picomatch from 'picomatch';
 import { pathToFileURL } from 'url';
 
 import { Deps } from '../../types';
+import { isDirectory } from '../pathKind';
 import { exitCodes, TaskFailure } from '../setExitCode';
 
 type GenerateManifestDeps = Pick<Deps, 'options' | 'log'>;
@@ -53,7 +54,7 @@ async function buildStoryIndex(deps: GenerateManifestDeps): Promise<StoryIndex> 
   const configPath = deps.options.storybookConfigDir ?? '.rnstorybook';
   const fullConfigPath = path.join(process.cwd(), configPath);
 
-  if (!existsSync(fullConfigPath)) {
+  if (!isDirectory(fullConfigPath)) {
     throw new Error(
       `React Native Storybook config directory not found at "${fullConfigPath}". Please specify the correct path with --storybook-config-dir.`
     );

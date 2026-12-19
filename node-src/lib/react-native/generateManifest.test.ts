@@ -3,6 +3,7 @@ import * as sbReactNative from '@storybook/react-native/node';
 import path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { isDirectory as isDirectoryMock } from '../pathKind';
 import TestLogger from '../testLogger';
 import { generateManifest } from './generateManifest';
 
@@ -23,20 +24,21 @@ vi.mock('@storybook/react-native/node', () => ({
 
 const mockBuildIndex = vi.mocked(sbReactNative.buildIndex);
 
+vi.mock('../pathKind', () => ({ isDirectory: vi.fn() }));
+
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
   return {
     ...actual,
     mkdirSync: vi.fn(),
     writeFileSync: vi.fn(),
-    existsSync: vi.fn(),
   };
 });
 
 const fs = await import('fs');
 const mkdirSync = vi.mocked(fs.mkdirSync);
 const writeFileSync = vi.mocked(fs.writeFileSync);
-const existsFileSync = vi.mocked(fs.existsSync);
+const isDirectory = vi.mocked(isDirectoryMock);
 
 const sourceDirectory = '/tmp/chromatic';
 
@@ -68,7 +70,7 @@ beforeEach(() => {
 });
 
 describe('generateManifest', () => {
-  existsFileSync.mockReturnValue(true);
+  isDirectory.mockReturnValue(true);
 
   it('writes manifest to sourceDirectory/manifest.json with correct story shape', async () => {
     mockBuildIndex.mockResolvedValue({
@@ -303,7 +305,7 @@ describe('generateManifest', () => {
   });
 
   it('should throw if the config directory does not exist', async () => {
-    existsFileSync.mockReturnValue(false);
+    isDirectory.mockReturnValue(false);
 
     await expect(() => generateManifest(getDeps(), input)).rejects.toThrow(
       /React Native Storybook config directory not found at ".*\.rnstorybook"\. Please specify the correct path with --storybook-config-dir\./

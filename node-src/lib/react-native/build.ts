@@ -1,8 +1,9 @@
 import { execa } from 'execa';
-import { existsSync, mkdtempSync, renameSync, rmSync, type WriteStream } from 'fs';
+import { mkdtempSync, renameSync, rmSync, type WriteStream } from 'fs';
 import os from 'os';
 import path from 'path';
 
+import { isDirectory, isFile } from '../pathKind';
 import { sanitizedName } from './expoConfig';
 
 /**
@@ -74,7 +75,7 @@ export async function execWithBuildEnvironment(
  */
 function validateOutputPath(outputPath: string) {
   const parentDirectory = path.dirname(outputPath);
-  if (!existsSync(parentDirectory)) {
+  if (!isDirectory(parentDirectory)) {
     throw new Error(`Output directory does not exist: ${parentDirectory}`);
   }
 }
@@ -118,7 +119,7 @@ export async function buildAndroid(
 
   const apkPath = path.resolve('android/app/build/outputs/apk/release/app-release.apk');
 
-  if (!existsSync(apkPath)) {
+  if (!isFile(apkPath)) {
     throw new Error(`Expected APK not found at ${apkPath}`);
   }
 
@@ -189,7 +190,7 @@ export async function buildIos(name: string, outputPath: string, logStream: Writ
       },
       logStream
     );
-    if (!existsSync(appPath)) {
+    if (!isDirectory(appPath)) {
       throw new Error(`Expected .app bundle not found at ${appPath}`);
     }
 

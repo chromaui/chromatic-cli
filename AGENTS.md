@@ -62,6 +62,7 @@ No check catches these:
 - Write release notes as the [`open-pull-requests`](.agents/skills/open-pull-requests/SKILL.md) skill says.
 - Keep private customer details out of public places ([This repository is public](#this-repository-is-public)).
 - Verify behavior and output changes in the real CLI ([Verify changes in the real CLI](#verify-changes-in-the-real-cli)).
+- Disable the `existsSync` lint only where anything at the path counts: an output path a build won't overwrite, a file read before it is rewritten (so a folder there fails instead of reading as empty), a lookup that must find what a build's own `existsSync`, or doctor's own lookup by name, finds, a path a build script's `-c` names, which doctor reports whatever is there, or a check that reports anything but a folder as "isn't a folder". Say why in the disable comment.
 - Pass a git call the user's actual options (`ctx` or `{ log, options }`) when they're in scope, not `options: {}`. `Options.gitTimeout` is milliseconds; the config file's is seconds.
 - Before deleting a guard that `@typescript-eslint/no-unnecessary-condition` flags, check the type against runtime data: where GraphQL or JSON input can be `null` or missing, add `| null` or `?` to the type and keep the guard. `eslint-suppressions.json` counts old hits per file, so a new hit in a file that lost an old one still passes `yarn lint`. After removing a hit, run `yarn lint --prune-suppressions`, and never suppress new ones.
 

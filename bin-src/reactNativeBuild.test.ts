@@ -13,6 +13,9 @@ vi.mock('../node-src/lib/logFile', () => ({
   openLogFileStream: vi.fn(),
 }));
 
+// The build's parent folders and intermediate outputs are there, so validateOutputPath passes.
+vi.mock('../node-src/lib/pathKind', () => ({ isDirectory: () => true, isFile: () => true }));
+
 vi.mock('fs', async () => {
   const actual = await vi.importActual<typeof import('fs')>('fs');
   const existsSync = vi.fn();
@@ -63,8 +66,7 @@ beforeEach(() => {
     write: vi.fn(),
     end: vi.fn((callback: () => void) => callback()),
   } as any);
-  // Default: output artifacts don't exist yet (clean build), but parent dirs and
-  // intermediate build outputs do exist (so validateOutputPath passes).
+  // Default: output artifacts don't exist yet (clean build).
   mockedExistsSync.mockImplementation((filePath: PathLike) => {
     if (String(filePath).endsWith('storybook.apk') || String(filePath).endsWith('storybook.app')) {
       return false;

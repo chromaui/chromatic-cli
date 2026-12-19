@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -8,6 +7,7 @@ import HTTPClient from '../../node-src/io/httpClient';
 import { fetchReleases } from '../../node-src/lib/checkForUpdates';
 import getEnvironment from '../../node-src/lib/getEnvironment';
 import { ensurePnpRuntime, readInstalledVersion } from '../../node-src/lib/installedPackages';
+import { isFile } from '../../node-src/lib/pathKind';
 import pkg from '../../package.json';
 import type { Check, Fix, FixChoice } from './checks';
 import { type DoctorInput, silentLog } from './doctorInput';
@@ -66,7 +66,7 @@ function installedVersion(directory: string) {
   const manifest = createRequire(path.join(directory, 'package.json'))
     .resolve.paths('chromatic')
     ?.map((parent) => path.join(parent, 'chromatic', 'package.json'))
-    .find((file) => existsSync(file));
+    .find((file) => isFile(file));
   const version = manifest && readJson(manifest)?.version;
   return typeof version === 'string'
     ? version
