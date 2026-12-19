@@ -250,7 +250,10 @@ describe('getCommitAndBranch', () => {
       vi.stubEnv('GITHUB_SHA', '3276c796');
       getCommit.mockResolvedValue({ commit: 'c11da9a9', ...commitInfo });
       const info = await getInfo();
-      expect(getCommit).toHaveBeenCalledWith(expect.objectContaining({ log }), 'github');
+      expect(getCommit).toHaveBeenCalledWith(
+        { log, options: { gitTimeout: GitTimeout.default() } },
+        'github'
+      );
       expect(info).toMatchObject({
         branch: 'github',
         commit: 'c11da9a9',
