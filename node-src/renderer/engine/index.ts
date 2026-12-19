@@ -110,6 +110,7 @@ function buildDeps(ctx: Context, report: TaskReporter): Deps {
     log: ctx.log,
     client: ctx.client,
     http: ctx.http,
+    repository: ctx.repository,
     env: ctx.env,
     options: ctx.options,
     runtime: ctx.runtime,

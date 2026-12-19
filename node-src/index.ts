@@ -4,16 +4,7 @@ import * as Sentry from '@sentry/node';
 import { v4 as uuid } from 'uuid';
 
 import { setupContext } from './context';
-import {
-  getBranch,
-  getCloneDepth,
-  getCloneFilter,
-  getCommit,
-  getRepositoryRoot,
-  getSlug,
-  getUncommittedHash,
-  getUserEmail,
-} from './git/git';
+import { describeCheckout, GitTimeout, openRepository } from './git';
 import { HTTPClientError } from './io/httpClient';
 import checkForUpdates from './lib/checkForUpdates';
 import checkNodeVersion from './lib/checkNodeVersion';
@@ -50,7 +41,7 @@ import { snapshotStep } from './tasks/snapshot';
 import { storybookInfoStep } from './tasks/storybookInfo';
 import { uploadStep } from './tasks/upload';
 import { verifyStep } from './tasks/verify';
-import { CloneDepth, CloneFilter, Context, Flags, Options } from './types';
+import { CloneDepth, CloneFilter, Context, Flags, Options, PublicContext } from './types';
 import buildCanceled from './ui/messages/errors/buildCanceled';
 import fatalError from './ui/messages/errors/fatalError';
 import fetchError from './ui/messages/errors/fetchError';
@@ -65,11 +56,11 @@ import skipNoProjectToken from './ui/messages/warnings/skipNoProjectToken';
 // Make keys of `T` outside of `R` optional.
 type AtLeast<T, R extends keyof T> = Partial<T> & Pick<T, R>;
 
-export type { Configuration, Context, Flags, Options, TaskName } from './types';
+export type { Configuration, PublicContext as Context, Flags, Options, TaskName } from './types';
 
 export type InitialContext = Omit<
   AtLeast<
-    Context,
+    PublicContext,
     | 'argv'
     | 'flags'
     | 'help'
@@ -182,6 +173,10 @@ export async function runAll(initialContext: InitialContext) {
     ctx = initialContext as Context;
     ctx.options = getOptions(ctx, partialOptions);
     ctx.runtime = { forceRebuild: ctx.options.forceRebuild };
+    ctx.repository = openRepository({
+      log: ctx.log,
+      timeout: GitTimeout.fromOptions(ctx.options),
+    });
     ctx.log.setSecrets(getSecrets(ctx));
     ctx.log.setLogFile(ctx.options.logFile);
 
@@ -246,7 +241,7 @@ function shouldWriteDiagnosticsFile(ctx: Context): boolean {
  *
  * @returns True if metadata files should be uploaded.
  */
-export function shouldUploadMetadata(ctx: Context): boolean {
+export function shouldUploadMetadata(ctx: PublicContext): boolean {
   // Don't upload if we don't have a valid URL to S3
   if (!ctx.build?.storybookUrl) {
     return false;
@@ -255,7 +250,7 @@ export function shouldUploadMetadata(ctx: Context): boolean {
   return ctx.options.uploadMetadata ?? isTurboSnapEnabled(ctx);
 }
 
-function isTurboSnapEnabled(ctx: Context): boolean {
+function isTurboSnapEnabled(ctx: PublicContext): boolean {
   return !!ctx.turboSnap;
 }
 
@@ -287,8 +282,12 @@ async function shouldSkipWithoutProjectToken(
 
 async function getBranchForSkip(ctx: InitialContext, partialOptions: Partial<Options>) {
   try {
+    const repository = openRepository({
+      log: ctx.log,
+      timeout: GitTimeout.fromOptions(partialOptions),
+    });
     const { branch } = await getCommitAndBranch(
-      { log: ctx.log, options: partialOptions },
+      { log: ctx.log, repository },
       {
         branchName: partialOptions.branchName,
         patchBaseRef: partialOptions.patchBaseRef,
@@ -444,39 +443,41 @@ export async function getGitInfo(
   deps: Pick<Context, 'log'> & { options?: { gitTimeout?: number } }
 ): Promise<GitInfo> {
   // Callers of this public API may pass only a logger; git then runs with the default timeout.
-  const ctx = { log: deps.log, options: { ...deps.options } };
-  let slug: string;
-  try {
-    slug = await getSlug(ctx);
-  } catch {
-    slug = '';
-  }
-  const branch = (await getBranch(ctx)) || '';
-  const commitInfo = await getCommit(ctx);
-  const userEmail = (await getUserEmail(ctx)) || '';
-  const userEmailHash = emailHash(userEmail);
-  const repositoryRootDirectory = (await getRepositoryRoot(ctx)) || '';
+  const repository = openRepository({
+    log: deps.log,
+    timeout: GitTimeout.fromPublicOptions(deps.options),
+  });
+  // Outside a repository, the first command to fail is `git rev-parse --abbrev-ref HEAD`, the last
+  // way `branch` tries, so it names that command.
+  const facts = await describeCheckout(repository, {
+    facts: {
+      slug: 'optional',
+      branch: 'required',
+      commit: 'required',
+      userEmail: 'required',
+      rootPath: 'required',
+      // A failure leaves the hash empty, as in the publish path, rather than failing the whole call.
+      uncommittedHash: 'optional',
+      cloneDepth: 'required',
+      cloneFilter: 'required',
+    },
+  });
+  const slug = facts.slug ?? '';
+  const userEmail = facts.userEmail || '';
 
   const [ownerName, repoName, ...rest] = slug ? slug.split('/') : [];
   const isValidSlug = !!ownerName && !!repoName && rest.length === 0;
 
-  // A failure leaves the hash empty, as in the publish path, rather than failing the whole call.
-  const uncommittedHash = await getUncommittedHash(ctx).catch((err) => {
-    ctx.log.warn('Failed to retrieve uncommitted files hash', err);
-    return '';
-  });
-  const cloneDepth = await getCloneDepth(ctx);
-  const cloneFilter = await getCloneFilter(ctx);
   return {
     slug: isValidSlug ? slug : '',
-    branch,
-    ...commitInfo,
-    uncommittedHash,
+    branch: facts.branch || '',
+    ...facts.commit,
+    uncommittedHash: facts.uncommittedHash ?? '',
     userEmail,
-    userEmailHash,
-    repositoryRootDir: repositoryRootDirectory,
-    cloneDepth,
-    cloneFilter,
+    userEmailHash: emailHash(userEmail),
+    repositoryRootDir: facts.rootPath || '',
+    cloneDepth: facts.cloneDepth,
+    cloneFilter: facts.cloneFilter,
   };
 }
 

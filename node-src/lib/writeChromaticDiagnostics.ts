@@ -2,7 +2,7 @@ import { mkdirSync, rmSync } from 'fs';
 import jsonfile from 'jsonfile';
 import path from 'path';
 
-import { Context } from '..';
+import { Context } from '../types';
 import wroteReport from '../ui/messages/info/wroteReport';
 import { getSecrets, redact, scrubSecrets } from './utilities';
 
@@ -58,7 +58,7 @@ function getDiagnostics(ctx: Context) {
   // Drop some fields that are not useful to have and redact sensitive fields. The analytics
   // client holds the authenticated GraphQL client, and originalArgv may contain a raw token.
   // Tokens can also appear inside other strings, such as a package.json script.
-  const { analytics, argv, client, env, help, http, log, pkg, ...rest } = ctx;
+  const { analytics, argv, client, env, help, http, log, pkg, repository, ...rest } = ctx;
   const data = scrubSecrets(
     redact(rest, 'originalArgv', 'projectToken', 'reportToken', 'userToken'),
     getSecrets(ctx)

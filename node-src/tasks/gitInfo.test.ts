@@ -2,6 +2,7 @@
 import * as Sentry from '@sentry/node';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { GitTimeout, openRepository } from '../git';
 import * as git from '../git/git';
 import { getBaselineBuilds as getBaselineBuildsUnmocked } from '../lib/baselines/getBaselineBuilds';
 import { getChangedFilesWithReplacement as getChangedFilesWithReplacementUnmocked } from '../lib/baselines/getChangedFilesWithReplacement';
@@ -90,6 +91,7 @@ const client = { runQuery: vi.fn(), setAuthorization: vi.fn() };
 const buildDeps = (overrides: Partial<GitInfoDeps> = {}): GitInfoDeps => ({
   log,
   client: client as any,
+  repository: openRepository({ log, timeout: GitTimeout.default() }),
   options: {} as any,
   runtime: {} as any,
   packageJson: {},
@@ -147,6 +149,17 @@ describe('gatherGitInfo', () => {
     const result = await gatherGitInfo(buildDeps(), buildInput({ isLocalBuild: true }));
     expectKind(result, 'continue');
     expect(result.output.git).toMatchObject({ gitUserEmail: 'user@email.com' });
+  });
+
+  it('continues without an email when git has none, unless the build is local', async () => {
+    getUserEmail.mockRejectedValue(new Error('no user.email'));
+
+    const result = await gatherGitInfo(buildDeps(), buildInput());
+    expectKind(result, 'continue');
+    expect(result.output.git.gitUserEmail).toBeUndefined();
+    await expect(gatherGitInfo(buildDeps(), buildInput({ isLocalBuild: true }))).rejects.toThrow(
+      "Failed to find the current git user's email"
+    );
   });
 
   it('supports overriding the owner name in the slug', async () => {
