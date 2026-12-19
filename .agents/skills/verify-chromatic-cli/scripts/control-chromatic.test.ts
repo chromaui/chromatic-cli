@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -67,6 +68,8 @@ beforeEach(() => {
   copyFileSync(new URL('./node-api.cjs', import.meta.url), join(scripts, 'node-api.cjs'));
   copyFileSync(new URL('./git-info-api.cjs', import.meta.url), join(scripts, 'git-info-api.cjs'));
   copyFileSync(new URL('./share-api.cjs', import.meta.url), join(scripts, 'share-api.cjs'));
+  mkdirSync(join(scripts, 'git-record'));
+  copyFileSync(new URL('./git-record/git', import.meta.url), join(scripts, 'git-record/git'));
   writeFileSync(join(root, 'package.json'), '{"private":true,"version":"1.0.0"}\n');
   writeFileSync(join(root, 'yarn.lock'), '# baseline\n');
   git('init', '-q');
@@ -433,6 +436,78 @@ it('drives getGitInfo() from the node.cjs beside the bundle with --git-info', ()
   const rejected = helperRun(['run', 'git-info-fail', '--cli', bundle, '--git-info']);
   expect(rejected.stdout).toContain('getGitInfo() rejected with Error: not a git repository');
   expect(evidence('git-info-fail', 'exit_code')).toBe('1\n');
+});
+
+it('records every git call of a --record-git drive and runs the git the caller would', () => {
+  const build = helperRun(['build-ref', 'git', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // Stands in for a CLI that pipes input into git and reads a failing git's exit code, from two directories.
+  writeFileSync(
+    bundle,
+    `const { spawnSync } = require('node:child_process');
+    const hash = spawnSync('git', ['hash-object', '--stdin'], { input: 'piped', encoding: 'utf8' });
+    const missing = spawnSync('git', ['rev-parse', '--verify', '-q', 'no such ref'], { cwd: 'sub' });
+    console.log(hash.stdout.trim(), missing.status);`
+  );
+  mkdirSync(join(root, 'sub'));
+  // A git the caller put first on PATH, as node-api.md's timeout journey does, is the one that runs.
+  const realGit = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  writeFileSync(
+    join(root, 'bin/git'),
+    `#!/bin/sh\necho "$@" >> "${join(root, 'caller-git')}"\nexec ${realGit} "$@"\n`,
+    { mode: 0o755 }
+  );
+  const expectedHash = spawnSync('git', ['hash-object', '--stdin'], {
+    input: 'piped',
+    encoding: 'utf8',
+  }).stdout.trim();
+
+  const drive = helperRun(['run', 'git-record', '--cli', bundle, '--record-git']);
+  expect(drive.stdout).toContain('-- git calls: 2 recorded in');
+  const evidence = join(root, 'runs/test/evidence/git-record');
+  expect(readFileSync(join(evidence, 'stdout.txt'), 'utf8')).toBe(`${expectedHash} 1\n`);
+  const calls = readFileSync(join(evidence, 'git.jsonl'), 'utf8').trim().split('\n');
+  expect(calls.map((line) => JSON.parse(line))).toEqual([
+    { cwd: realpathSync(root), argv: ['hash-object', '--stdin'] },
+    { cwd: realpathSync(join(root, 'sub')), argv: ['rev-parse', '--verify', '-q', 'no such ref'] },
+  ]);
+  expect(readFileSync(join(root, 'caller-git'), 'utf8')).toBe(
+    'hash-object --stdin\nrev-parse --verify -q no such ref\n'
+  );
+});
+
+it('names a sibling branch after the copy e2e-fixture prepared, and refuses any other repo', () => {
+  mkdirSync(join(root, 'e2e/fixtures/demo'), { recursive: true });
+  // Stands in for `yarn fixture demo <dir>`: a repo with one commit.
+  writeFileSync(
+    join(root, 'bin/yarn'),
+    '#!/bin/sh\ngit init -q "$3" && git -C "$3" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q --allow-empty -m fixture\n',
+    { mode: 0o755 }
+  );
+  const prepared = helperRun(['e2e-fixture', 'demo', 'pair']);
+  expect(prepared.status, prepared.stderr).toBe(0);
+  const fixture = prepared.stdout.trim().split('\n').at(-1) ?? '';
+  const inFixture = (...args: string[]) =>
+    spawnSync('git', args, { cwd: fixture, encoding: 'utf8' }).stdout.trim();
+  const copyBranch = inFixture('branch', '--show-current');
+  expect(copyBranch).toMatch(/^vcc-test-demo\.pair-[0-9a-f]+$/);
+  const baseline = inFixture('rev-parse', 'HEAD');
+  writeFileSync(join(fixture, 'later.txt'), 'later\n');
+  expect(helperRun(['commit', fixture, 'later']).status).toBe(0);
+
+  const sibling = helperRun(['branch', fixture, 'main', baseline]);
+  expect(sibling.status, sibling.stderr).toBe(0);
+  expect(sibling.stdout).toBe(`${copyBranch}-main\n`);
+  expect(inFixture('branch', '--show-current')).toBe(`${copyBranch}-main`);
+  expect(inFixture('rev-parse', 'HEAD')).toBe(baseline);
+
+  // The developer's own checkout gets no branch.
+  const branches = git('branch', '--list');
+  const refused = helperRun(['branch', root, 'main']);
+  expect(refused.status).toBe(2);
+  expect(refused.stderr).toContain('is not a copy e2e-fixture prepared');
+  expect(git('branch', '--list')).toBe(branches);
 });
 
 it.each([

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# The git that `control-chromatic run --record-git` puts first on PATH. It appends one JSON line per call,
+# {"cwd": <working directory>, "argv": [<arguments>]}, to $VCC_GIT_RECORD, then runs the real git ($VCC_REAL_GIT)
+# in its place, so git gets the same arguments, stdin and environment and the caller gets git's output and exit code.
+# jq -n leaves stdin alone: the CLI pipes input into some git calls, such as the commits it has visited.
+jq -cn --arg cwd "$PWD" '{cwd: $cwd, argv: $ARGS.positional}' --args -- "$@" >> "$VCC_GIT_RECORD"
+exec "$VCC_REAL_GIT" "$@"
