@@ -141,6 +141,16 @@ interface MemoizedFact {
 // Facts don't change while the checkout doesn't, so each repository reads each one once.
 const memo = new WeakMap<Repository, Map<string, MemoizedFact>>();
 
+/**
+ * Forget the facts read so far, after something changed the checkout, such as checking out
+ * another commit.
+ *
+ * @param repository The repository whose checkout changed.
+ */
+export function forgetFacts(repository: Repository) {
+  memo.delete(repository);
+}
+
 function memoizedFact(repository: Repository, name: FactName, parameters: FactParameters) {
   const fact: FactDefinition<unknown> = FACTS[name];
   const key = fact.key ? `${name}:${fact.key(parameters)}` : name;
