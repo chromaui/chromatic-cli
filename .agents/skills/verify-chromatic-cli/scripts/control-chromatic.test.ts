@@ -476,6 +476,17 @@ it('records every git call of a --record-git drive and runs the git the caller w
     'hash-object --stdin\nrev-parse --verify -q no such ref\n'
   );
 
+  // A git found through a relative PATH entry still runs once the drive changes into --cwd.
+  mkdirSync(join(root, 'sub/sub'));
+  const relative = helperRun(
+    ['run', 'git-record-relative', '--cli', bundle, '--record-git', '--cwd', join(root, 'sub')],
+    { PATH: `bin:${process.env.PATH}` }
+  );
+  expect(relative.stdout).toContain('-- git calls: 2 recorded in');
+  expect(
+    readFileSync(join(root, 'runs/test/evidence/git-record-relative/stdout.txt'), 'utf8')
+  ).toBe(`${expectedHash} 1\n`);
+
   // Without the wrapper, the drive would record nothing, so it refuses to run at all.
   rmSync(join(root, '.agents/skills/verify-chromatic-cli/scripts/git-record/git'));
   const refused = helperRun(['run', 'git-record-missing', '--cli', bundle, '--record-git']);

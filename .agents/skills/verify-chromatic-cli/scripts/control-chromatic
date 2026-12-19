@@ -575,6 +575,8 @@ cmd_run() {
   if (( record_git )); then
     # The git this shell would run, so a git the caller put first on PATH, such as one that never answers, still runs.
     local real_git; real_git="$(command -v git)" || die "--record-git needs git on PATH"
+    # A relative PATH entry gives a relative path, which would stop resolving once the drive changes into --cwd.
+    [[ "$real_git" == /* ]] || real_git="$PWD/$real_git"
     # Without it, PATH falls through to the real git and the drive records nothing.
     [[ -x "$SKILL_DIR/scripts/git-record/git" ]] || die "$SKILL_DIR/scripts/git-record/git is missing or not executable"
     : > "$out/git.jsonl"
