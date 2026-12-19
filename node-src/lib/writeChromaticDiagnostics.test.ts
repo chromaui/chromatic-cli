@@ -3,6 +3,8 @@ import jsonfile from 'jsonfile';
 import path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { RestorePoint } from '../git';
+import { prepareWorkspaceStep } from '../tasks/prepareWorkspace';
 import { createLogger } from './log';
 import { removeChromaticDiagnostics, writeChromaticDiagnostics } from './writeChromaticDiagnostics';
 
@@ -25,6 +27,20 @@ describe('diagnostics file contents', () => {
   it('writes the context object', async () => {
     const ctx = { build: { number: 1 } };
     expect(await writtenDiagnostics(ctx)).toEqual({ ...ctx, options: { diagnosticsFile } });
+  });
+
+  it('records where --patch-build restores the workspace to', async () => {
+    const ctx = { log: createLogger(), options: { diagnosticsFile } } as any;
+    const restorePoint = { branch: 'feature' } as RestorePoint;
+    await prepareWorkspaceStep.applyOutput(ctx, { mergeBase: 'abc1234', restorePoint });
+
+    await writeChromaticDiagnostics(ctx);
+
+    expect(vi.mocked(jsonfile.writeFile).mock.lastCall?.[1]).toEqual({
+      mergeBase: 'abc1234',
+      options: { diagnosticsFile },
+      restorePoint: { branch: 'feature' },
+    });
   });
 
   it('omits certain fields', async () => {

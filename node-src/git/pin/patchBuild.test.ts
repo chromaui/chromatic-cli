@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import TestLogger from '../../lib/testLogger';
 import { prepareWorkspaceStep } from '../../tasks/prepareWorkspace';
 import { runRestoreWorkspace } from '../../tasks/restoreWorkspace';
+import { GitTimeout, openRepository } from '..';
 import { cloneRepository, createRepository, normalize, TestRepository } from './repository';
 
 // Installing stands in for the package manager by changing the lockfile, as an install can.
@@ -51,7 +52,11 @@ function patchCheckout() {
   return { origin, clone, names };
 }
 
-const makeDeps = () => ({ log: new TestLogger(), options: {}, report: vi.fn() }) as any;
+const makeDeps = () => {
+  const log = new TestLogger();
+  const repository = openRepository({ log, timeout: GitTimeout.default() });
+  return { log, options: {}, repository, report: vi.fn() } as any;
+};
 
 // Where the checkout is: the branch or detached commit, the lockfile, and what git reports.
 const where = (clone: TestRepository) => ({
