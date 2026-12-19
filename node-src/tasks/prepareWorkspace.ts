@@ -1,11 +1,12 @@
 import {
   checkoutMergeBase,
+  findMergeBase,
   getUpdateMessage,
   isUpToDate,
   isWorkspaceClean,
+  Reference,
   RestorePoint,
 } from '../git';
-import { findMergeBase } from '../git/git';
 import { MissingReferenceError } from '../git/revisions';
 import { installDependencies } from '../lib/installDependencies';
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
@@ -66,7 +67,11 @@ const runPrepareWorkspace: TaskFunction<
 
   // Get the merge base commit hash.
   let missingReference: string | undefined;
-  const mergeBase = await findMergeBase(deps, patchHeadRef, patchBaseRef).catch((err) => {
+  const mergeBase = await findMergeBase(
+    deps.repository,
+    Reference.from(patchHeadRef),
+    Reference.from(patchBaseRef)
+  ).catch((err) => {
     if (!(err instanceof MissingReferenceError)) throw err;
     missingReference = err.ref;
     return undefined;
