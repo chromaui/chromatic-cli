@@ -3,7 +3,7 @@ import { Context, TurboSnap, TurboSnapOutcome, UntracedFile } from '../../../typ
 /** What TurboSnap 1.0 reads to trace changed files. */
 export type TurboSnapV1Input = Pick<
   Context,
-  'log' | 'options' | 'env' | 'git' | 'storybook' | 'turboSnap'
+  'log' | 'options' | 'env' | 'repository' | 'git' | 'storybook' | 'turboSnap'
 >;
 
 /** What the TurboSnap dispatcher reads to run both generations. */

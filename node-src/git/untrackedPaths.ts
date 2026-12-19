@@ -3,6 +3,7 @@ import path from 'path';
 
 import { execGitCommandEntries, GitDeps } from './execGit';
 import { getRepositoryRoot, trackedFiles } from './git';
+import { gitDeps, Repository } from './repository';
 
 // Stay well below the command-line limit on Windows. Wider builds use the whole repository.
 const MAX_SCOPES = 128;
@@ -155,7 +156,7 @@ export interface UntrackedPaths {
  * directories hold: a directory with nothing tracked beneath it comes back as one entry, so
  * `node_modules` is one line, not a hundred thousand, which beats one git call per path.
  *
- * @param deps Function dependencies.
+ * @param repository The repository to list.
  * @param realPaths When given, list only the areas holding these real files; the listing's `has`
  * then throws for any other path inside the repository.
  *
@@ -164,9 +165,10 @@ export interface UntrackedPaths {
  * @throws {NoTrackedFilesError} When git lists no tracked files.
  */
 export async function getUntrackedPaths(
-  deps: GitDeps,
+  repository: Repository,
   realPaths?: Iterable<string>
 ): Promise<UntrackedPaths> {
+  const deps = gitDeps(repository);
   const repositoryRoot = await getRepositoryRoot(deps);
 
   // `--others` means "not in the index", so with an empty index (nothing committed yet, or a Docker

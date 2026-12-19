@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/node';
 
-import { NoTrackedFilesError } from '../../../git/untrackedPaths';
+import { NoTrackedFilesError } from '../../../git';
 import GraphQLClient from '../../../io/graphqlClient';
 import type { AbsolutePath, HashBasedTurboSnap, Stats } from '../../../types';
 import missingStorybookConfig from '../../../ui/messages/warnings/missingStorybookConfig';
