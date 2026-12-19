@@ -20,6 +20,7 @@ import {
   unlockedFixesMessage,
 } from './setup/apply';
 import { statsFlagOptions } from './setup/buildCommandChecks';
+import { canAsk } from './setup/canAsk';
 import { Check, runChecks } from './setup/checks';
 import { readCliVersions } from './setup/cliVersion';
 import { describeProject } from './setup/detect';
@@ -146,15 +147,9 @@ export async function main(argv: string[]) {
   const { flags, mainFlags } = parseDoctorArguments(argv);
 
   const cwd = process.cwd();
-  // Prompts only when someone can answer them; in CI a prompt would hold the job forever. As in a
-  // build, --debug implies --no-interactive.
-  const interactive =
-    !!process.stdin.isTTY &&
-    !!process.stdout.isTTY &&
-    !process.env.CI &&
-    !mainFlags.ci &&
-    !mainFlags.debug &&
-    mainFlags.interactive !== false;
+  // Questions go by ask. Under --yes someone may still be at the terminal, so fixes show diffs.
+  const terminal = canAsk(mainFlags);
+  const ask = canAsk({ ...mainFlags, yes: flags.yes });
 
   // Same frame title as the main command, with what this command does on the line below.
   clack.intro(`Chromatic CLI v${pkg.version}`);
@@ -169,18 +164,18 @@ export async function main(argv: string[]) {
   if (found.targets.length === 1 && !hasProject(found.targets[0].directory, mainFlags)) {
     throw noProject(cwd, found.targets[0].directory, mainFlags);
   }
-  // Without a terminal to ask which project, doctor checks one; --apply needs one to apply to.
-  // --yes promises not to stop for questions, so it doesn't ask which project either.
+  // When doctor can't ask which project, it checks one; --apply needs one to apply to. In a
+  // terminal, a run that finds none reports the projects not set up instead.
   if (
-    (!interactive && found.targets.length !== 1) ||
-    (flags.yes && found.targets.length > 1) ||
+    (!ask && found.targets.length > 1) ||
+    (!terminal && found.targets.length === 0) ||
     (apply.length > 0 && found.targets.length === 0)
   ) {
     throw projectRequired(cwd, found);
   }
-  // Like init, ask which project to check when there's a terminal.
+  // Like init, ask which project to check when it can ask.
   const targets =
-    interactive && found.targets.length > 1
+    ask && found.targets.length > 1
       ? [
           answered(
             await clack.select({
@@ -223,7 +218,7 @@ export async function main(argv: string[]) {
       (statsFile) => collectChecks(target.directory, argvFor(target), undefined, statsFile),
       {
         build: !!flags.buildStorybook,
-        ask: interactive && !flags.yes && apply.length === 0,
+        ask: ask && apply.length === 0,
         rerun: doctorCommand(hintArgv, ['--build-storybook']),
       }
     );
@@ -243,13 +238,13 @@ export async function main(argv: string[]) {
     const pending = notOffered ? apply : pendingIds(checks, apply);
     const fixing = apply.length === 0 || pending.length > 0 || flags.yes;
     if (fix && fixing && !notOffered && checks.some((c) => c.fix)) {
-      if (flags.yes || interactive || apply.length > 0) {
+      if (flags.yes || ask || apply.length > 0) {
         clack.log.step(color.bold('Fixes'));
         const before = checks;
         checks = await applyFixes(check, {
           cwd: target.directory,
           yes: !!flags.yes,
-          terminal: interactive,
+          terminal,
           apply: new Set(apply),
           applyCommand,
         });

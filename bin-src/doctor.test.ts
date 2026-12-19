@@ -706,10 +706,15 @@ describe('doctor at a monorepo root', () => {
     expect(clack.confirm).not.toHaveBeenCalled();
   });
 
-  // --apply previews the fix it names on its own path, so it needs the same check.
-  it.each([[['--fix', '--yes']], [['--apply', 'onlyChanged.setBoolean']]])(
-    'shows fixes by file name only with --ci, even in a terminal, with %j',
-    async (flags) => {
+  // --apply previews the fix it names on its own path, so it needs the same check. --yes asks no
+  // question, but someone is still at the terminal, so the diff shows.
+  it.each([
+    [['--ci', '--fix', '--yes'], false],
+    [['--ci', '--apply', 'onlyChanged.setBoolean'], false],
+    [['--fix', '--yes'], true],
+  ])(
+    'shows fixes as a diff in a terminal with %j: %s, and by file name only with --ci',
+    async (flags, diff) => {
       writePackage('ui', false);
       const ui = path.join(root, 'packages', 'ui');
       writeFileSync(
@@ -735,15 +740,15 @@ describe('doctor at a monorepo root', () => {
       });
 
       try {
-        await inTerminal(() => main(['--project', 'packages/ui', '--ci', ...flags]));
+        await inTerminal(() => main(['--project', 'packages/ui', ...flags]));
       } finally {
         write.mockRestore();
       }
       const output = written.join('');
       expect(output).toContain('Applied: ');
-      // The preview box still names the file, on a line of its own.
+      // The preview box names the file on a line of its own, with the diff below it or nothing.
       expect(stripVTControlCharacters(output)).toMatch(/^\S {2}chromatic\.config\.json +\S$/m);
-      expect(output).not.toContain('neighbour1234');
+      expect(output.includes('neighbour1234')).toBe(diff);
     }
   );
 

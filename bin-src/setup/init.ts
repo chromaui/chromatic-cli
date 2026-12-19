@@ -10,6 +10,7 @@ import { createInitCommand } from '../commands';
 import { collectChecks } from '../doctor';
 import { SubcommandFailure } from '../subcommandFailure';
 import { printFixCommands } from './apply';
+import { canAsk } from './canAsk';
 import type { Check, Fix } from './checks';
 import { chromaticScript } from './chromaticScript';
 import {
@@ -318,8 +319,7 @@ async function installStep(session: Session, project: Project, packageManager: P
 export async function main(argv: string[]) {
   const { flags } = parseCommand(createInitCommand(), argv);
   const startDirectory = process.cwd();
-  const interactive =
-    !flags.yes && !!process.stdin.isTTY && !!process.stdout.isTTY && !process.env.CI;
+  const interactive = canAsk(flags);
 
   // Same frame title as the main command, with what this command does on the line below.
   clack.intro(`Chromatic CLI v${pkg.version}`);

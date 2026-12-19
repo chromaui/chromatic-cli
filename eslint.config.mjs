@@ -40,6 +40,20 @@ const projectTokenRead = {
     "Resolve the token with resolveProjectToken (node-src/lib/projectToken.ts), which ranks --project-token, the config file and the project's .env the way a build does.",
 };
 
+// doctor and init decide in one place, canAsk(), whether they may stop for a question, so a flag
+// that promises no questions can't be missed in one of them.
+// process.stdin, process['stdin'], or a stdin imported from node:process or destructured from process.
+const isStdin = (path) =>
+  `:matches([${path}.name='stdin'], [${path}.property.name='stdin'], [${path}.property.value='stdin'])`;
+const askDecision = {
+  selector: [
+    `MemberExpression:matches([property.name='isTTY'], [property.value='isTTY'])${isStdin('object')}`,
+    `VariableDeclarator${isStdin('init')} > ObjectPattern > Property[key.name='isTTY']`,
+  ].join(', '),
+  message:
+    'Decide whether doctor or init may ask with canAsk() from bin-src/setup/canAsk.ts, which also rules out questions under --yes, CI, --ci, --debug and --no-interactive.',
+};
+
 export default [
   { languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   {
@@ -357,6 +371,13 @@ export default [
       ],
     },
   },
+  // Each block replaces no-restricted-syntax for its files, so the bin-src/*.ts block below repeats
+  // these selectors.
+  {
+    files: ['bin-src/**/*.{js,ts}'],
+    ignores: ['bin-src/**/*.test.*', 'bin-src/setup/canAsk.ts'],
+    rules: { 'no-restricted-syntax': ['error', projectTokenRead, askDecision] },
+  },
   // Subcommands throw, and bin-src/register.js is the only place their failures are handled.
   // main.ts sets the main command's exit code from the build result.
   {
@@ -380,6 +401,7 @@ export default [
             'Throw an Error instead: bin-src/register.js prints only its message, so error objects (env vars, headers) never reach CI logs.',
         },
         projectTokenRead,
+        askDecision,
       ],
     },
   },
