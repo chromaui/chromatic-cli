@@ -102,9 +102,6 @@
     "fetch-blob": "patch:fetch-blob@npm%3A3.2.0#~/.yarn/patches/fetch-blob-npm-3.2.0-28e01becfc.patch"
   },
   "dependenciesMeta": {
-    "@sentry/cli": {
-      "built": true
-    },
     "esbuild": {
       "built": true
     }
@@ -123,7 +120,6 @@
     "@eslint/js": "^9.39.4",
     "@expo/config-plugins": "55.0.8",
     "@expo/config-types": "58.0.3",
-    "@sentry/cli": "^3.8.2",
     "@sentry/node": "^8.30.0",
     "@snyk/dep-graph": "^2.9.0",
     "@storybook/addon-docs": "^10.6.5",
@@ -187,6 +183,7 @@
     "pluralize": "^8.0.0",
     "prettier": "^3.2.5",
     "read-package-up": "^12.0.0",
+    "sentry": "^4.8.0",
     "simple-plist": "^1.4.0",
     "snyk-nodejs-lockfile-parser": "2.10.4",
     "snyk-nodejs-plugin": "2.2.1",

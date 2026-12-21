@@ -51,24 +51,30 @@ async function build(nextVersion) {
   await $`git reset --hard`;
 
   console.info('🌐 Sending sourcemaps to Sentry');
-  await $({ stdout: 'inherit', stderr: 'inherit' })`sentry-cli sourcemaps inject dist action`;
+  // `sentry sourcemap inject` and `upload` take one directory per run.
+  await $({ stdout: 'inherit', stderr: 'inherit' })`sentry sourcemap inject dist`;
+  await $({ stdout: 'inherit', stderr: 'inherit' })`sentry sourcemap inject action`;
+  // In CI, `upload` waits up to five minutes for Sentry to process the files and fails if
+  // processing does. `--no-wait` keeps a slow Sentry from failing the release before npm publish.
   await $({
     stdout: 'inherit',
     stderr: 'inherit',
-  })`sentry-cli sourcemaps upload --release=${nextVersion} --dist=cli dist`;
+  })`sentry sourcemap upload --release=${nextVersion} --dist=cli --no-wait dist`;
   await $({
     stdout: 'inherit',
     stderr: 'inherit',
-  })`sentry-cli sourcemaps upload --release=${nextVersion} --dist=action action`;
+  })`sentry sourcemap upload --release=${nextVersion} --dist=action --no-wait action`;
 
   console.info('🚀 Creating new release in Sentry');
-  await $({ stdout: 'inherit', stderr: 'inherit' })`sentry-cli releases new ${nextVersion}`;
+  await $({ stdout: 'inherit', stderr: 'inherit' })`sentry release create ${nextVersion}`;
 
+  // Without a matching repository integration, `--auto` falls back to the local git history, and
+  // when the previous release's commit is missing it reads the last 20 commits.
   console.info('🔗 Associating commits with release');
   await $({
     stdout: 'inherit',
     stderr: 'inherit',
-  })`sentry-cli releases set-commits --auto ${nextVersion} --ignore-missing`;
+  })`sentry release set-commits ${nextVersion} --auto`;
 
   console.info('🧹 Removing sourcemaps from build');
   await $`yarn clean:sourcemaps`;
