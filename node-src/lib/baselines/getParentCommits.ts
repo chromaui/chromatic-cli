@@ -88,7 +88,7 @@ export interface MergeCommitsQueryResult {
 // commits from the command, filtering out `commitsWith[out]Builds`.
 //
 // However, it's not quite that simple -- because of branching. However,
-// passing commits after `--not` in to `git rev-list` *occludes* all the ancestors
+// excluding commits from `git rev-list` *occludes* all the ancestors
 // of those commits. This is exactly what we need once we find one or more commits
 // that do have builds: a list of the ancestors of HEAD that are not accestors of
 // `commitsWithBuilds`.
