@@ -1,25 +1,31 @@
 import * as Sentry from '@sentry/node';
 import stripAnsi from 'strip-ansi';
 import { describe, expect, it, vi } from 'vitest';
-import { hasYarn } from 'yarn-or-npm';
 
 import checkForUpdates from './checkForUpdates';
-import spawn from './spawn';
+import { runCommand } from './shell/shell';
 import TestLogger from './testLogger';
 
 vi.mock('@sentry/node', () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock('./spawn', () => ({
-  default: vi.fn(),
+// Builds the command for whichever package manager `agent` names, as detection would.
+let agent = 'npm';
+vi.mock('./getPackageManager', () => ({
+  getPackageManagerCommand: async (runner: any, args: string[]) => {
+    const command = runner(agent, args);
+    return [command.command, ...command.args].join(' ');
+  },
 }));
 
-// Whether a yarn binary is on the PATH, as on GitHub's hosted runners, says nothing about the
-// project's package manager.
-vi.mock('yarn-or-npm', () => ({ hasYarn: vi.fn() }));
+vi.mock('./shell/shell', () => ({
+  runCommand: vi.fn(),
+}));
 
-const mockedSpawn = vi.mocked(spawn);
+const mockedRunCommand = vi.mocked(runCommand);
+const resolveRegistry = (registry: string) =>
+  mockedRunCommand.mockResolvedValue({ stdout: `${registry}\n` } as any);
 const http = { fetch: vi.fn() };
 
 const getContext = (skipUpdateCheck = false, version = '13.0.0') => {
@@ -48,25 +54,20 @@ describe('checkForUpdates', () => {
     expect(ctx.http.fetch).not.toHaveBeenCalled();
   });
 
-  it.each([true, false])(
-    'warns about a new major with the same upgrade command when hasYarn is %s',
-    async (yarn) => {
-      const ctx = getContext();
-      mockedSpawn.mockResolvedValue('https://registry.npmjs.org/');
-      http.fetch.mockResolvedValue({ json: async () => ({ 'dist-tags': { latest: '14.0.0' } }) });
-      vi.mocked(hasYarn).mockReturnValue(yarn);
-      await checkForUpdates(ctx as any);
-      const [message] = vi.mocked(ctx.log.warn).mock.calls[0];
-      expect(stripAnsi(message)).toContain('Run npx chromatic@latest doctor --fix to upgrade.');
-    }
-  );
+  it('warns about a new major with the upgrade command', async () => {
+    const ctx = getContext();
+    resolveRegistry('https://registry.npmjs.org/');
+    http.fetch.mockResolvedValue({ json: async () => ({ 'dist-tags': { latest: '14.0.0' } }) });
+    await checkForUpdates(ctx as any);
+    const [message] = vi.mocked(ctx.log.warn).mock.calls[0];
+    expect(stripAnsi(message)).toContain('Run npx chromatic@latest doctor --fix to upgrade.');
+  });
 
   describe('registry url', () => {
     it('defaults to the npm registry on error', async () => {
       const ctx = getContext();
-      mockedSpawn.mockRejectedValue(new Error('spawn error'));
+      mockedRunCommand.mockRejectedValue(new Error('Command failed with exit code 1'));
       await checkForUpdates(ctx as any);
-      expect(spawn).toHaveBeenCalledWith(['config', 'get', 'registry']);
       expect(ctx.http.fetch).toHaveBeenCalledWith(
         'https://registry.npmjs.org/chromatic',
         expect.anything()
@@ -75,9 +76,8 @@ describe('checkForUpdates', () => {
 
     it('uses custom registries', async () => {
       const ctx = getContext();
-      mockedSpawn.mockResolvedValue('https://custom-registry.example.com/');
+      resolveRegistry('https://custom-registry.example.com/');
       await checkForUpdates(ctx as any);
-      expect(spawn).toHaveBeenCalledWith(['config', 'get', 'registry']);
       expect(ctx.log.info).toHaveBeenCalledWith(
         expect.stringContaining('https://custom-registry.example.com/')
       );
@@ -87,20 +87,41 @@ describe('checkForUpdates', () => {
       );
     });
 
+    it.each([
+      ['npm', 'npm'],
+      ['pnpm', 'pnpm'],
+      ['yarn', 'yarn'],
+      // Bun has no `config` command.
+      ['bun', 'npm'],
+    ])('asks %s projects with %s, with a timeout', async (projectAgent, binary) => {
+      agent = projectAgent;
+      try {
+        resolveRegistry('https://registry.npmjs.org/');
+        await checkForUpdates(getContext() as any);
+        expect(runCommand).toHaveBeenLastCalledWith(`${binary} config get registry`, {
+          timeout: 10_000,
+        });
+      } finally {
+        agent = 'npm';
+      }
+    });
+
     it('falls back to the npm registry on Yarn 2 and later, which have no registry setting', async () => {
       const ctx = getContext();
-      mockedSpawn.mockImplementation(async (args) => {
-        if (args.at(-1) === 'registry') throw new Error('Usage Error: no setting named "registry"');
-        return 'https://registry.example.com/api/npm';
-      });
+      mockedRunCommand.mockImplementation(((command: string) => {
+        if (command.endsWith(' registry')) {
+          return Promise.reject(new Error('Usage Error: no setting named "registry"'));
+        }
+        return Promise.resolve({ stdout: 'https://registry.example.com/api/npm' });
+      }) as any);
       await checkForUpdates(ctx as any);
       // npmRegistryServer often needs credentials the lookup doesn't send, so it isn't asked for.
-      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(runCommand).toHaveBeenCalledTimes(1);
       expect(ctx.http.fetch).toHaveBeenCalledWith(
         'https://registry.npmjs.org/chromatic',
         expect.anything()
       );
-      mockedSpawn.mockReset();
+      mockedRunCommand.mockReset();
     });
   });
 
@@ -116,7 +137,7 @@ describe('checkForUpdates', () => {
       ['an aborted response body', rejectBody, new Error('Invalid response body: Premature close')],
     ])('warns without reporting to Sentry on %s', async (_, fail, error) => {
       const ctx = getContext();
-      mockedSpawn.mockResolvedValue('https://registry.npmjs.org/');
+      resolveRegistry('https://registry.npmjs.org/');
       fail(error);
       await checkForUpdates(ctx as any);
       expect(ctx.log.warn).toHaveBeenCalledWith(
@@ -128,7 +149,7 @@ describe('checkForUpdates', () => {
 
     it('warns without reporting to Sentry on an invalid registry URL', async () => {
       const ctx = getContext();
-      mockedSpawn.mockResolvedValue('invalid-url');
+      resolveRegistry('invalid-url');
       await checkForUpdates(ctx as any);
       expect(ctx.http.fetch).not.toHaveBeenCalled();
       expect(ctx.log.warn).toHaveBeenCalledWith(
@@ -141,7 +162,7 @@ describe('checkForUpdates', () => {
       vi.useFakeTimers();
       try {
         const ctx = getContext();
-        mockedSpawn.mockResolvedValue('https://registry.npmjs.org/');
+        resolveRegistry('https://registry.npmjs.org/');
         // The registry sends headers, then never finishes the body.
         http.fetch.mockResolvedValue({ json: () => new Promise(() => {}) });
         const promise = checkForUpdates(ctx as any);

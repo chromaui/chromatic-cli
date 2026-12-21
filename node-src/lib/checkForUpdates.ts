@@ -1,9 +1,28 @@
+import { parseNa } from '@antfu/ni';
 import semver from 'semver';
 
 import { Context } from '..';
 import outdatedPackage from '../ui/messages/warnings/outdatedPackage';
-import spawn from './spawn';
+import { getPackageManagerCommand } from './getPackageManager';
+import { runCommand } from './shell/shell';
 import { withTimeout } from './utilities';
+
+/**
+ * Asks the project's package manager which npm registry it installs from.
+ *
+ * @returns The registry URL the package manager prints.
+ */
+async function getRegistryUrl() {
+  // Bun has no `config` command but reads the same `.npmrc`, so npm answers for it.
+  const command = await getPackageManagerCommand(
+    (agent, args) => parseNa(agent === 'bun' ? 'npm' : agent, args),
+    ['config', 'get', 'registry']
+  );
+  if (!command) throw new Error('No package manager command to read the registry');
+  // Runs beside the build, so a package manager that hangs would otherwise hold the CLI open.
+  const { stdout } = await runCommand(command, { timeout: 10_000 });
+  return String(stdout).trim();
+}
 
 /**
  * Check for a newer version of the CLI.
@@ -51,9 +70,7 @@ export default async function checkForUpdates(ctx: Context) {
  * and when each version was published, as ISO dates by version, if the registry says.
  */
 export async function fetchReleases(ctx: Pick<Context, 'http' | 'log' | 'pkg'>) {
-  const registryUrl = await spawn(['config', 'get', 'registry']).catch(
-    () => 'https://registry.npmjs.org/'
-  );
+  const registryUrl = await getRegistryUrl().catch(() => 'https://registry.npmjs.org/');
   if (!['https://registry.npmjs.org/', 'https://registry.yarnpkg.com'].includes(registryUrl)) {
     ctx.log.info(`Using custom npm registry: ${registryUrl}`);
   }

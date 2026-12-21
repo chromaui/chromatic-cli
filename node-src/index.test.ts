@@ -392,6 +392,7 @@ vi.mock('./lib/getFileHashes', () => ({
 }));
 
 vi.mock('./lib/getPackageManager', () => ({
+  getPackageManagerCommand: (_runner, args) => Promise.resolve(`pnpm ${args.join(' ')}`),
   getPackageManagerName: () => Promise.resolve('pnpm'),
   getPackageManagerRunCommand: (args) => Promise.resolve(`pnpm run ${args.join(' ')}`),
 }));
@@ -408,7 +409,15 @@ vi.mock('./lib/getStorybookInfo', () => ({
 
 vi.mock('./lib/uploadFiles');
 
-vi.mock('./lib/spawn', () => ({ default: () => Promise.resolve('https://npm.example.com') }));
+vi.mock('./lib/shell/shell', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./lib/shell/shell')>();
+  return {
+    runCommand: (command: string, options: any) =>
+      command === 'pnpm config get registry'
+        ? Promise.resolve({ stdout: 'https://npm.example.com' })
+        : actual.runCommand(command, options),
+  };
+});
 
 let processEnvironment;
 beforeEach(() => {

@@ -127,7 +127,6 @@
     "@storybook/html-vite": "^10.6.5",
     "@tsconfig/node16": "^16.1.1",
     "@types/async-retry": "^1.4.3",
-    "@types/cross-spawn": "^6.0.2",
     "@types/fs-extra": "^11.0.4",
     "@types/jsonfile": "^6.0.1",
     "@types/mime-types": "^3.0.1",
@@ -147,7 +146,6 @@
     "commander": "^14.0.3",
     "cpy": "^8.1.2",
     "cross-env": "^10.1.0",
-    "cross-spawn": "^7.0.2",
     "debug": "^4.3.2",
     "dotenv": "^18.0.10",
     "env-ci": "^11.1.0",
@@ -204,7 +202,6 @@
     "wrap-ansi": "^10.0.0",
     "ws": "^8.18.2",
     "xxhash-wasm": "^1.0.2",
-    "yarn-or-npm": "^3.0.1",
     "yazl": "patch:yazl@npm%3A3.3.1#~/.yarn/patches/yazl-npm-3.3.1-2e7f415791.patch",
     "zen-observable": "^0.10.0",
     "zod": "^3.22.2"
