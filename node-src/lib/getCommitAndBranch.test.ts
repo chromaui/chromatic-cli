@@ -2,19 +2,19 @@ import envCi from 'env-ci';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GitTimeout, openRepository } from '../git';
-import * as checkoutFacts from '../git/checkoutFacts';
+import * as checkout from '../git/checkout';
 import * as history from '../git/history';
 import getCommitAndBranch from './getCommitAndBranch';
 import TestLogger from './testLogger';
 
 vi.mock('env-ci');
-// The readers describeCheckout and getCommit run, so the facts come from the mocks.
-vi.mock('../git/checkoutFacts');
+// The getters getCommitAndBranch calls, so their answers come from the mocks.
+vi.mock('../git/checkout');
 vi.mock('../git/history');
 
-const getBranch = vi.mocked(checkoutFacts.getBranch);
+const getBranch = vi.mocked(checkout.getBranch);
 const getCommit = vi.mocked(history.getCommit);
-const hasPreviousCommit = vi.mocked(checkoutFacts.hasPreviousCommit);
+const hasPreviousCommit = vi.mocked(checkout.hasPreviousCommit);
 
 const log = new TestLogger();
 let repository = openRepository({ log, timeout: GitTimeout.default() });

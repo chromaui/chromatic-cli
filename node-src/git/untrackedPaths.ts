@@ -1,7 +1,7 @@
 import pLimit from 'p-limit';
 import path from 'path';
 
-import { getRepositoryRoot } from './checkoutFacts';
+import { getRepositoryRoot } from './checkout';
 import { listTrackedFiles } from './files';
 import { Repository, settingsOf } from './repository';
 import { runGitEntries } from './runner';

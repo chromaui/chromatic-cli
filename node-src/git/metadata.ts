@@ -1,14 +1,14 @@
 /**
- * Facts that only describe the project and its clone to Chromatic: when the repository and its
- * Storybook were created, how many people commit, how many app files there are, and how deep and
- * filtered the clone is. `describeCheckout` reads them; what their failures do is in `facts.ts`.
+ * What only describes the project and its clone to Chromatic: when the repository and its Storybook
+ * were created, how many people commit, how many app files there are, and how deep and filtered the
+ * clone is. A build goes on without any of them, so none of these getters throws.
  */
 import { readFile } from 'fs/promises';
 import path from 'path';
 
 import { CloneDepth, CloneFilter } from '../types';
 import { DEFAULT_METADATA_GIT_TIMEOUT_MILLISECONDS } from './constants';
-import { Repository, settingsOf } from './repository';
+import { orUndefined, Repository, settingsOf } from './repository';
 import { runGitCountLines, runGitFirstLine } from './runner';
 
 const newline = /\r\n|\r|\n/; // Git may return \n even on Windows, so we can't use EOL
@@ -134,20 +134,27 @@ export async function getCommittedFileCount(
 /**
  * Determine whether the current repository has a shallow clone (truncated commit history).
  *
- * Uses `git rev-parse --is-shallow-repository` (available since Git 2.15). Throws on older Git
- * versions or unexpected failures, so callers should handle errors and treat them as unknown.
+ * Uses `git rev-parse --is-shallow-repository` (available since Git 2.15). The depth only
+ * describes the clone and marks shallow boundaries, so a failure is logged instead.
  *
  * @param repository The repository to read.
  *
- * @returns `'shallow'` if the repository has truncated history, `'full'` otherwise.
+ * @returns `'shallow'` if the repository has truncated history, `'full'` otherwise, or undefined
+ * when git fails.
  */
-export async function getCloneDepth(repository: Repository): Promise<CloneDepth> {
-  const result = await runGitFirstLine(settingsOf(repository), [
-    'git',
-    'rev-parse',
-    '--is-shallow-repository',
-  ]);
-  return result.trim() === 'true' ? 'shallow' : 'full';
+export async function getCloneDepth(repository: Repository): Promise<CloneDepth | undefined> {
+  return orUndefined(
+    repository,
+    async () => {
+      const result = await runGitFirstLine(settingsOf(repository), [
+        'git',
+        'rev-parse',
+        '--is-shallow-repository',
+      ]);
+      return result.trim() === 'true' ? 'shallow' : 'full';
+    },
+    (log, error) => log.debug({ err: error }, 'Failed to detect clone depth')
+  );
 }
 
 /**
@@ -156,13 +163,22 @@ export async function getCloneDepth(repository: Repository): Promise<CloneDepth>
  *
  * The file path is resolved via `git rev-parse --git-path shallow` so that git worktrees are
  * handled correctly. If the file does not exist (i.e. the repository is not shallow) an empty
- * array is returned.
+ * array is returned. Callers ask only when `getCloneDepth` says the clone is shallow.
  *
  * @param repository The repository to read.
  *
- * @returns A list of commit SHAs at the shallow boundary, or `[]` for a non-shallow repository.
+ * @returns A list of commit SHAs at the shallow boundary, `[]` for a non-shallow repository, or
+ * undefined when git fails.
  */
-export async function getShallowBoundaryCommits(repository: Repository): Promise<string[]> {
+export async function getShallowBoundaryCommits(repository: Repository) {
+  return orUndefined(
+    repository,
+    () => readShallowBoundaryCommits(repository),
+    (log, error) => log.debug({ err: error }, 'Failed to retrieve shallow boundary commits')
+  );
+}
+
+async function readShallowBoundaryCommits(repository: Repository): Promise<string[]> {
   const settings = settingsOf(repository);
   const shallowFilePath = await runGitFirstLine(settings, [
     'git',

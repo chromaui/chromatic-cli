@@ -16,10 +16,10 @@ const falseOrEmpty = (value) =>
     .join(', ');
 const promiseCatch = "CallExpression[callee.property.name='catch'] > :function";
 // A git failure turned into `false` or `[]` looks like a real answer, such as "no such commit" or
-// "nothing changed", so callers act on it. Let the error throw, or, for a fact a build can go
-// without, give it an `undefined` type and an `orUndefined` reader in node-src/git/facts.ts, where
-// each fact's failure behavior is written once. A return counts only when the catch itself returns
-// it, not a callback inside the catch.
+// "nothing changed", so callers act on it. Let the error throw, or, for a detail a build can go
+// without, wrap its getter in `orUndefined` (node-src/git/repository.ts), which logs the failure and
+// returns `undefined`, so the getter's return type says it can be missing. A return counts only when
+// the catch itself returns it, not a callback inside the catch.
 const swallowedGitFailure = {
   selector: [
     `CatchClause ReturnStatement:matches(${falseOrEmpty('argument')}):not(CatchClause :function ReturnStatement)`,
@@ -27,7 +27,7 @@ const swallowedGitFailure = {
     `${promiseCatch.replace(':function', 'ArrowFunctionExpression')}:matches(${falseOrEmpty('body')})`,
   ].join(', '),
   message:
-    "Don't turn a git failure into `false` or `[]`, which callers can't tell from a real answer. Let it throw, or, for a fact a build can go without, make it `undefined` with `orUndefined` in node-src/git/facts.ts. A deliberate exception disables this rule on its line and says why.",
+    "Don't turn a git failure into `false` or `[]`, which callers can't tell from a real answer. Let it throw, or, for a detail a build can go without, wrap its getter in `orUndefined` from node-src/git/repository.ts, which logs the failure and returns `undefined`. A deliberate exception disables this rule on its line and says why.",
 };
 
 // Builds, init and doctor must agree on which project token wins, so only these two files read the

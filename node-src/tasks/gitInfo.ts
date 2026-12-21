@@ -2,7 +2,20 @@
 
 import pLimit from 'p-limit';
 
-import { describeCheckout } from '../git';
+import {
+  getCloneDepth,
+  getCloneFilter,
+  getCommittedFileCount,
+  getNumberOfCommitters,
+  getRepositoryCreationDate,
+  getRepositoryRoot,
+  getShallowBoundaryCommits,
+  getSlug,
+  getStorybookCreationDate,
+  getUncommittedHash,
+  getUserEmail,
+  getVersion,
+} from '../git';
 import { getBaselineBuilds } from '../lib/baselines/getBaselineBuilds';
 import { getChangedFilesWithReplacement } from '../lib/baselines/getChangedFilesWithReplacement';
 import { getParentCommits } from '../lib/baselines/getParentCommits';
@@ -169,42 +182,33 @@ async function gatherGitInfo(
     untraced,
   } = input;
 
-  // The checkout is described in steps, because the code between them decides what the next one
-  // reads, or fails the build first. That keeps the git commands, and their order, as they were.
-  const { version } = await describeCheckout(repository, { facts: ['version'] });
+  // Git runs one getter at a time, because the code between them decides what the next one reads,
+  // or fails the build first. That keeps the git commands, and their order, as they were.
+  const version = await getVersion(repository);
   const commitAndBranchInfo = await getCommitAndBranch(
     { log, repository },
     { branchName, patchBaseRef, ci: fromCI }
   );
+  const gitUserEmail = await getUserEmail(repository);
+  const uncommittedHash = await getUncommittedHash(repository, [
+    options.logFile,
+    options.diagnosticsFile,
+    options.storybookLogFile,
+  ]);
+  const rootPath = await getRepositoryRoot(repository);
 
-  const facts = await describeCheckout(repository, {
-    facts: [
-      'userEmail',
-      'uncommittedHash',
-      'rootPath',
-      'repositoryCreatedAt',
-      'storybookCreatedAt',
-      'committerCount',
-      'appFileCount',
-    ],
-    ignoredFiles: [options.logFile, options.diagnosticsFile, options.storybookLogFile],
-    storybookConfigDir: options.storybookConfigDir,
-  });
-
-  const git: Git = {
-    version,
-    gitUserEmail: facts.userEmail,
-    uncommittedHash: facts.uncommittedHash,
-    rootPath: facts.rootPath,
-    ...commitAndBranchInfo,
-  };
+  const git: Git = { version, gitUserEmail, uncommittedHash, rootPath, ...commitAndBranchInfo };
 
   const projectMetadata: ProjectMetadata = {
     hasRouter: getHasRouter(packageJson),
-    creationDate: facts.repositoryCreatedAt,
-    storybookCreationDate: facts.storybookCreatedAt,
-    numberOfCommitters: facts.committerCount,
-    numberOfAppFiles: facts.appFileCount,
+    creationDate: await getRepositoryCreationDate(repository),
+    storybookCreationDate: await getStorybookCreationDate(repository, options.storybookConfigDir),
+    numberOfCommitters: await getNumberOfCommitters(repository),
+    numberOfAppFiles: await getCommittedFileCount(
+      repository,
+      ['page', 'screen'],
+      ['js', 'jsx', 'ts', 'tsx']
+    ),
   };
 
   if (isLocalBuild && !git.gitUserEmail) {
@@ -213,7 +217,7 @@ async function gatherGitInfo(
 
   // CI variables, such as GITHUB_REPOSITORY, may already name the slug.
   if (!git.slug) {
-    ({ slug: git.slug } = await describeCheckout(repository, { facts: ['slug'] }));
+    git.slug = await getSlug(repository);
   }
 
   if (ownerName) {
@@ -225,13 +229,13 @@ async function gatherGitInfo(
     git.branch = git.branch.replace(UNDEFINED_BRANCH_PREFIX_REGEXP, '');
   }
 
-  const [{ cloneDepth }, { cloneFilter }] = await Promise.all([
-    describeCheckout(repository, { facts: ['cloneDepth'] }),
-    describeCheckout(repository, { facts: ['cloneFilter'] }),
+  const [cloneDepth, cloneFilter] = await Promise.all([
+    getCloneDepth(repository),
+    getCloneFilter(repository),
   ]);
-  const { shallowBoundaryCommits = [] } = await describeCheckout(repository, {
-    facts: ['shallowBoundaryCommits'],
-  });
+  // Only a shallow clone has a boundary, so a full clone, or one whose depth is unknown, runs no git.
+  const shallowBoundaryCommits =
+    cloneDepth === 'shallow' ? ((await getShallowBoundaryCommits(repository)) ?? []) : [];
 
   log.debug(
     `Git clone type: ${JSON.stringify({

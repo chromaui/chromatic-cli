@@ -3,8 +3,8 @@ import * as Sentry from '@sentry/node';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GitTimeout, openRepository } from '../git';
-import * as checkoutFacts from '../git/checkoutFacts';
-import * as metadataFacts from '../git/metadataFacts';
+import * as checkout from '../git/checkout';
+import * as metadata from '../git/metadata';
 import { getBaselineBuilds as getBaselineBuildsUnmocked } from '../lib/baselines/getBaselineBuilds';
 import { getChangedFilesWithReplacement as getChangedFilesWithReplacementUnmocked } from '../lib/baselines/getChangedFilesWithReplacement';
 import { getParentCommits as getParentCommitsUnmocked } from '../lib/baselines/getParentCommits';
@@ -49,9 +49,9 @@ vi.mock('@sentry/node', () => ({
   captureException: vi.fn(() => 'fake-sentry-id'),
 }));
 vi.mock('../lib/getCommitAndBranch');
-// The readers describeCheckout runs, so the facts come from the mocks.
-vi.mock('../git/checkoutFacts');
-vi.mock('../git/metadataFacts');
+// The getters gatherGitInfo calls, so their answers come from the mocks.
+vi.mock('../git/checkout');
+vi.mock('../git/metadata');
 vi.mock('../lib/baselines/getParentCommits');
 vi.mock('../lib/baselines/getBaselineBuilds');
 vi.mock('../lib/baselines/getChangedFilesWithReplacement');
@@ -59,18 +59,18 @@ vi.mock('../lib/getHasRouter');
 
 const getCommitAndBranch = vi.mocked(getCommitInfo.default);
 const getChangedFilesWithReplacement = vi.mocked(getChangedFilesWithReplacementUnmocked);
-const getSlug = vi.mocked(checkoutFacts.getSlug);
-const getVersion = vi.mocked(checkoutFacts.getVersion);
-const getUserEmail = vi.mocked(checkoutFacts.getUserEmail);
-const getRepositoryCreationDate = vi.mocked(metadataFacts.getRepositoryCreationDate);
-const getRepositoryRoot = vi.mocked(checkoutFacts.getRepositoryRoot);
-const getStorybookCreationDate = vi.mocked(metadataFacts.getStorybookCreationDate);
-const getNumberOfCommitters = vi.mocked(metadataFacts.getNumberOfCommitters);
-const getCommittedFileCount = vi.mocked(metadataFacts.getCommittedFileCount);
-const getUncommittedHash = vi.mocked(checkoutFacts.getUncommittedHash);
-const getCloneDepth = vi.mocked(metadataFacts.getCloneDepth);
-const getCloneFilter = vi.mocked(metadataFacts.getCloneFilter);
-const getShallowBoundaryCommits = vi.mocked(metadataFacts.getShallowBoundaryCommits);
+const getSlug = vi.mocked(checkout.getSlug);
+const getVersion = vi.mocked(checkout.getVersion);
+const getUserEmail = vi.mocked(checkout.getUserEmail);
+const getRepositoryCreationDate = vi.mocked(metadata.getRepositoryCreationDate);
+const getRepositoryRoot = vi.mocked(checkout.getRepositoryRoot);
+const getStorybookCreationDate = vi.mocked(metadata.getStorybookCreationDate);
+const getNumberOfCommitters = vi.mocked(metadata.getNumberOfCommitters);
+const getCommittedFileCount = vi.mocked(metadata.getCommittedFileCount);
+const getUncommittedHash = vi.mocked(checkout.getUncommittedHash);
+const getCloneDepth = vi.mocked(metadata.getCloneDepth);
+const getCloneFilter = vi.mocked(metadata.getCloneFilter);
+const getShallowBoundaryCommits = vi.mocked(metadata.getShallowBoundaryCommits);
 const getBaselineBuilds = vi.mocked(getBaselineBuildsUnmocked);
 const getParentCommits = vi.mocked(getParentCommitsUnmocked);
 const getHasRouter = vi.mocked(getHasRouterUnmocked);
@@ -155,7 +155,7 @@ describe('gatherGitInfo', () => {
   });
 
   it('continues without an email when git has none, unless the build is local', async () => {
-    getUserEmail.mockRejectedValue(new Error('no user.email'));
+    getUserEmail.mockResolvedValue(undefined);
 
     const result = await gatherGitInfo(buildDeps(), buildInput());
     expectKind(result, 'continue');
@@ -791,17 +791,18 @@ describe('gatherGitInfo clone detection', () => {
     expect(result.output.git.cloneFilter).toBe('treeless');
   });
 
-  it('continues when getCloneDepth fails', async () => {
-    getCloneDepth.mockRejectedValue(new Error('unsupported git version'));
+  it('continues without a clone depth, and reads no shallow boundary', async () => {
+    getCloneDepth.mockResolvedValue(undefined);
     const result = await gatherGitInfo(buildDeps(), buildInput());
     expectKind(result, 'continue');
     expect(result.output.git.cloneDepth).toBeUndefined();
     expect(result.output.git.shallowBoundaryCommits).toBeUndefined();
+    expect(getShallowBoundaryCommits).not.toHaveBeenCalled();
   });
 
-  it('continues when getShallowBoundaryCommits fails', async () => {
+  it('continues without shallow boundary commits', async () => {
     getCloneDepth.mockResolvedValue('shallow');
-    getShallowBoundaryCommits.mockRejectedValue(new Error('could not read shallow file'));
+    getShallowBoundaryCommits.mockResolvedValue(undefined);
     const result = await gatherGitInfo(buildDeps(), buildInput());
     expectKind(result, 'continue');
     expect(result.output.git.shallowBoundaryCommits).toBeUndefined();

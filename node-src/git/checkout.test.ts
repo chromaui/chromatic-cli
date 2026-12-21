@@ -10,7 +10,7 @@ import {
   getUserEmail,
   getVersion,
   hasPreviousCommit,
-} from './checkoutFacts';
+} from './checkout';
 import { fakeGit } from './gitBinary.fake';
 import { createDirectory, createRepository } from './pin/repository';
 import { GitTimeout, openRepository } from './repository';

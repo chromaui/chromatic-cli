@@ -1,6 +1,5 @@
 import { EOL } from 'os';
 
-import { forgetFacts } from './facts';
 import { Repository, settingsOf } from './repository';
 import type { Sha } from './revisions';
 import { runGit } from './runner';
@@ -127,7 +126,6 @@ export async function checkoutMergeBase(
   // Recorded after the checkout, the restore point would be the merge base itself.
   const point = await recordHead(repository);
   await runGit(settingsOf(repository), ['git', 'checkout', target]);
-  forgetFacts(repository);
   return point;
 }
 
@@ -145,7 +143,6 @@ export async function restoreWorkspace(repository: Repository, point: RestorePoi
   await ('branch' in point
     ? runGit(settings, ['git', 'checkout', point.branch, '--'])
     : runGit(settings, ['git', 'checkout', '--detach', point.commit]));
-  forgetFacts(repository);
 }
 
 /**

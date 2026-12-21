@@ -1,7 +1,7 @@
 /**
- * The facts the build needs about the checkout: git's version, the branch, the user's email, the
+ * What the build needs to know about the checkout: git's version, the branch, the user's email, the
  * remote's slug, the root, whether there is a commit before HEAD, and a hash of uncommitted files.
- * `describeCheckout` reads them; what their failures do is in `facts.ts`.
+ * Each getter owns its failure: one that returns `undefined` logs the failure, and the others throw.
  */
 import { stat } from 'fs/promises';
 import pLimit from 'p-limit';
@@ -12,7 +12,7 @@ import {
   DEFAULT_LOG_FILE,
   DEFAULT_STORYBOOK_LOG_FILE,
 } from '../lib/getOptions';
-import { Repository, settingsOf } from './repository';
+import { orUndefined, Repository, settingsOf } from './repository';
 import { runGit } from './runner';
 
 const newline = /\r\n|\r|\n/; // Git may return \n even on Windows, so we can't use EOL
@@ -34,10 +34,14 @@ export async function getVersion(repository: Repository) {
  *
  * @param repository The repository to read.
  *
- * @returns The email.
+ * @returns The email, or undefined when git has none, which it reports by exiting 1.
  */
 export async function getUserEmail(repository: Repository) {
-  return runGit(settingsOf(repository), ['git', 'config', 'user.email']);
+  return orUndefined(
+    repository,
+    () => runGit(settingsOf(repository), ['git', 'config', 'user.email']),
+    (log, error) => log.debug('Failed to retrieve Git user email', error)
+  );
 }
 
 /**
@@ -52,9 +56,18 @@ export async function getUserEmail(repository: Repository) {
  *
  * @param repository The repository to read.
  *
- * @returns The slug of the remote URL.
+ * @returns The slug of the remote URL, or undefined when git can't read the URL, such as with no
+ * `origin` remote.
  */
 export async function getSlug(repository: Repository) {
+  return orUndefined(
+    repository,
+    () => readSlug(repository),
+    (log, error) => log.debug('Failed to retrieve Git repository slug', error)
+  );
+}
+
+async function readSlug(repository: Repository) {
   const result = await runGit(settingsOf(repository), [
     'git',
     'config',
@@ -151,8 +164,7 @@ export async function hasPreviousCommit(repository: Repository) {
 }
 
 /**
- * The repository's root directory, with `git rev-parse --show-toplevel`. Unlike `describeCheckout`'s
- * `rootPath`, it isn't memoized: git runs on every call.
+ * The repository's root directory, with `git rev-parse --show-toplevel`.
  *
  * @param repository The repository.
  *
@@ -166,22 +178,30 @@ export async function getRepositoryRoot(repository: Repository) {
 const fromRepositoryRoot = ['-c', 'diff.relative=false'] as const;
 
 /**
- * Retrieve the hash of all uncommitted files, which includes staged, unstaged, and untracked files.
- * It leaves out deleted files, gitignored files, anything that isn't a regular file (such as a
- * submodule or a nested repository), and the files the CLI writes itself, which change on every
- * run. There is no one single Git command to reliably get this information, so we use a
- * combination of commands grouped together.
+ * Retrieve a hash of the uncommitted files: staged and unstaged changes anywhere in the repository,
+ * and untracked files under the directory git runs in. It leaves out deleted files, gitignored
+ * files, anything that isn't a regular file (such as a submodule or a nested repository), and the
+ * files the CLI writes itself, which change on every run. There is no one single Git command to
+ * reliably get this information, so we use a combination of commands grouped together.
  *
  * @param repository The repository to read.
  * @param ignoredFiles More files the CLI writes, such as a configured log file, in addition to the
  * default ones. Paths are absolute or relative to where git runs.
  *
- * @returns The uncommited hash, if available.
+ * @returns The uncommited hash, `''` when nothing is uncommitted, or undefined when git fails.
  */
 export async function getUncommittedHash(
   repository: Repository,
   ignoredFiles: (string | undefined)[] = []
 ) {
+  return orUndefined(
+    repository,
+    () => hashUncommittedFiles(repository, ignoredFiles),
+    (log, error) => log.warn('Failed to retrieve uncommitted files hash', error)
+  );
+}
+
+async function hashUncommittedFiles(repository: Repository, ignoredFiles: (string | undefined)[]) {
   const settings = settingsOf(repository);
   // Without `core.quotePath=false`, git quotes names with non-ASCII characters, which `stat` can't
   // find. Names with quotes, backslashes or control characters are still quoted and left out.
