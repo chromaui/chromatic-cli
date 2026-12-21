@@ -5,6 +5,7 @@ import TestLogger from '../lib/testLogger';
 import {
   getCloneDepth,
   getShallowBoundaryCommits,
+  getSlug,
   getUncommittedHash,
   getUserEmail,
   GitTimeout,
@@ -22,14 +23,22 @@ function outsideRepository() {
 }
 
 describe('a getter a build can go without', () => {
-  it('logs its failure and returns undefined', async () => {
+  it.each([
+    ['getUserEmail', getUserEmail, 'debug', 'Failed to retrieve Git user email'],
+    ['getSlug', getSlug, 'debug', 'Failed to retrieve Git repository slug'],
+    ['getUncommittedHash', getUncommittedHash, 'warn', 'Failed to retrieve uncommitted files hash'],
+    ['getCloneDepth', getCloneDepth, 'debug', 'Failed to detect clone depth'],
+    [
+      'getShallowBoundaryCommits',
+      getShallowBoundaryCommits,
+      'debug',
+      'Failed to retrieve shallow boundary commits',
+    ],
+  ] as const)('%s logs its failure and returns undefined', async (_, get, level, message) => {
     const { log, repository } = outsideRepository();
 
-    expect(await getUserEmail(repository)).toBeUndefined();
-    expect(await getCloneDepth(repository)).toBeUndefined();
-    expect(log.debug.mock.calls.map(([message]) => message)).toContain(
-      'Failed to retrieve Git user email'
-    );
+    expect(await get(repository)).toBeUndefined();
+    expect(log[level].mock.calls.filter((call) => call.includes(message))).toHaveLength(1);
   });
 });
 
