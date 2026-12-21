@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # control-chromatic — drive the locally built Chromatic CLI (dist/bin.cjs) and capture proof.
-# Usage: control-chromatic <setup|rebuild|env|doctor|fixture|e2e-fixture|commit|checkout|checkout-storybook|build-ref|install-published|run|tty|cleanup> [...]
+# Usage: control-chromatic <setup|rebuild|env|doctor|fixture|e2e-fixture|branch|commit|checkout|checkout-storybook|build-ref|install-published|run|tty|cleanup> [...]
 # Every run is scoped by RUN_ID (default: "default"); state lives in $VERIFY_ROOT/$RUN_ID.
 set -euo pipefail
 
@@ -306,6 +306,7 @@ cmd_e2e_fixture() {
     || { tail -30 "$WORK/e2e-$id.log"; die "yarn fixture $name failed (log: $WORK/e2e-$id.log)"; }
   local branch="vcc-$RUN_ID-$id-$(git -C "$dir" rev-parse --short HEAD)"
   git -C "$dir" checkout -q -b "$branch"
+  git -C "$dir" config vcc.branch "$branch" # what `branch` names this copy's other branches after
   # An E2E fixture's archives come from its tests (Vitest or Playwright), which run in Playwright's Chromium.
   if [[ -f "$dir/vitest.config.ts" || -f "$dir/playwright.config.ts" ]]; then
     (cd "$dir" && npx playwright install chromium && npm test) >> "$WORK/e2e-$id.log" 2>&1 \
@@ -314,6 +315,20 @@ cmd_e2e_fixture() {
   fi
   echo "==> $dir is on branch $branch"
   echo "$dir"
+}
+
+# branch <dir> <name> [<start>]: check out a new branch at <start> (default HEAD) in a copy e2e-fixture prepared, and
+# print its name, <copy's branch>-<name>. Sibling branches, such as one per CLI from a baseline commit, then stay unique
+# to this copy: a shorter name such as `base` is shared with every other copy that publishes to the project, and the
+# CLI takes the last build on a branch as a parent even when that build's commit is from another copy's history.
+cmd_branch() {
+  local dir="${1:-}" name="${2:-}" start="${3:-HEAD}"
+  [[ -d "$dir" && -n "$name" ]] || die "usage: branch <dir> <name> [<start>]"
+  require_safe_name name "$name"
+  local base
+  base="$(git -C "$dir" config --local --get vcc.branch)" || die "$dir is not a copy e2e-fixture prepared"
+  git -C "$dir" checkout -q -b "$base-$name" "$start"
+  echo "$base-$name"
 }
 
 # commit <dir> <message>: commit every change in a scratch repo (a prepared fixture or $CHECKOUT) without
@@ -517,7 +532,9 @@ is_e2e_node_drive() {
   return 1
 }
 
-# run <label> [--cwd DIR] [--cli BUNDLE] [--action|--node|--git-info|--share] -- <cli args...>
+# run <label> [--cwd DIR] [--cli BUNDLE] [--action|--node|--git-info|--share] [--record-git] -- <cli args...>
+# --record-git puts scripts/git-record/git first on PATH, so every git call the drive makes, the build's included,
+# lands in git.jsonl as {"cwd", "argv"} before the real git runs it.
 # --action drives the Action bundle built beside the CLI bundle (action/register.cjs next to dist/) for a push
 # of --cwd's HEAD; its args are inputs, such as skip=true or projectToken=chpt_0000000000000000.
 # --node calls run() from the chromatic/node bundle beside it (dist/node.cjs) through scripts/node-api.cjs;
@@ -532,7 +549,7 @@ cmd_run() {
   local label="${1:-}"; shift || true
   [[ -n "$label" ]] || die "run needs a label"
   require_safe_name label "$label"
-  local cwd="$REPO" CLI="$CLI" action=0 node_api=0 git_info=0 share_api=0 close_stdout=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
+  local cwd="$REPO" CLI="$CLI" action=0 node_api=0 git_info=0 share_api=0 close_stdout=0 record_git=0 record_lost=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
       --cwd) cwd="$2"; shift 2 ;;
@@ -541,6 +558,7 @@ cmd_run() {
       --node) node_api=1; shift ;;
       --git-info) git_info=1; shift ;;
       --close-stdout) close_stdout=1; shift ;;
+      --record-git) record_git=1; shift ;;
       --share) share_api=1; shift ;;
       --sentry-default) SENTRY_DEFAULT=1; shift ;;
       *) die "unknown run option $1" ;;
@@ -552,8 +570,21 @@ cmd_run() {
   if (( node_api || git_info || share_api )); then CLI="$(cli_path "$(dirname "$CLI")/node.cjs")"; fi
   local out="$EVIDENCE/$label"; mkdir -p "$out"
   # From an earlier drive with this label, so a drive refused below doesn't leave that drive's result behind.
-  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json,node-api.json,git-info.json,share-api.json}
+  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json,node-api.json,git-info.json,share-api.json,git.jsonl,git.jsonl.incomplete}
   drive_env "$CLI"
+  if (( record_git )); then
+    # The git this shell would run, so a git the caller put first on PATH, such as one that never answers, still runs.
+    local real_git; real_git="$(command -v git)" || die "--record-git needs git on PATH"
+    # A relative PATH entry gives a relative path, which would stop resolving once the drive changes into --cwd.
+    [[ "$real_git" == /* ]] || real_git="$PWD/$real_git"
+    # Without it, PATH falls through to the real git and the drive records nothing.
+    [[ -x "$SKILL_DIR/scripts/git-record/git" ]] || die "$SKILL_DIR/scripts/git-record/git is missing or not executable"
+    command -v jq > /dev/null || die "--record-git needs jq on PATH (the git wrapper writes each record with it)"
+    : > "$out/git.jsonl"
+    DRIVE_ENV+=("PATH=$SKILL_DIR/scripts/git-record:$PATH" "VCC_REAL_GIT=$real_git" "VCC_GIT_RECORD=$out/git.jsonl" "VCC_GIT_RECORD_OWNER=$BASHPID")
+    # The wrapper sends USR1 for a call it couldn't record. Bash runs the trap once the drive ends.
+    trap 'record_lost=1' USR1
+  fi
   local start=(node "$CLI") e2e=""
   if (( node_api )); then
     start=(node "$SKILL_DIR/scripts/node-api.cjs" "$CLI" "$out/node-api.json")
@@ -565,6 +596,7 @@ cmd_run() {
   elif is_e2e_drive "$@"; then e2e=1; fi
   local mode=""; (( action )) && mode=" (action inputs)"; (( node_api )) && mode=" (run() via node-api.cjs)"; (( git_info )) && mode=" (getGitInfo() via git-info-api.cjs)"; (( share_api )) && mode=" (share() via share-api.cjs)"
   (( close_stdout )) && mode+=" (stdout piped into head -n 1)"
+  (( record_git )) && mode+=" (git calls recorded in git.jsonl)"
   record_command "$out" "$cwd" "$mode" "$(printf '%q ' "${start[@]}")" "$@"
   if (( action )); then action_env "$out" "$cwd" "$@"; set --; fi
   [[ -n "$SINK_PORT" ]] && start_sink "$out"
@@ -579,6 +611,11 @@ cmd_run() {
   fi
   local code=$?
   set -e
+  if (( record_git )); then
+    trap - USR1
+    # Without the marker, the drive leaves no exit code, so the comparison still refuses it.
+    if (( record_lost )); then : > "$out/git.jsonl.incomplete" || die "could not mark $out/git.jsonl incomplete"; fi
+  fi
   stop_sink
   echo "$code" > "$out/exit_code"
   redact_proxy_passwords "$out"
@@ -586,6 +623,10 @@ cmd_run() {
   echo "-- stdout ($(wc -l < "$out/stdout.txt") lines, first 40):"; head -40 "$out/stdout.txt"
   echo "-- stderr ($(wc -l < "$out/stderr.txt") lines, first 20):"; head -20 "$out/stderr.txt"
   if (( action )); then action_outputs "$out"; fi
+  if (( record_git )); then
+    if [[ -e "$out/git.jsonl.incomplete" ]]; then echo "-- git calls: INCOMPLETE, a git call could not be recorded, so $out/git.jsonl misses it and the drive's git calls can't be compared"
+    else echo "-- git calls: $(wc -l < "$out/git.jsonl") recorded in $out/git.jsonl"; fi
+  fi
   if [[ -n "$SINK_PORT" ]]; then report_sink "$out"; fi
   if (( node_api )); then report_node_api "$out/node-api.json"; fi
   if (( git_info )); then report_git_info "$out/git-info.json"; fi
@@ -729,6 +770,7 @@ case "$sub" in
   doctor) cmd_doctor ;;
   fixture) cmd_fixture "$@" ;;
   e2e-fixture) cmd_e2e_fixture "$@" ;;
+  branch) cmd_branch "$@" ;;
   commit) cmd_commit "$@" ;;
   checkout) cmd_checkout ;;
   checkout-storybook) cmd_checkout_storybook ;;
