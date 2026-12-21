@@ -1,8 +1,9 @@
-import { existsSync, readFileSync } from 'fs';
+import { readFileSync } from 'fs';
 import { createRequire } from 'module';
 import path from 'path';
 
 import { Logger } from '../log';
+import { isDirectory, isFile } from '../pathKind';
 
 /**
  * Reads a package's installed version from its own `package.json`, resolved from a directory the
@@ -52,7 +53,7 @@ export function readInstalledPackage(
       'Directories checked:',
       requireFromDirectory.resolve
         .paths(`${packageName}/package.json`)
-        ?.map((directory) => (existsSync(directory) ? directory : `${directory} (missing)`))
+        ?.map((directory) => (isDirectory(directory) ? directory : `${directory} (missing)`))
     );
     return undefined;
   }
@@ -80,7 +81,7 @@ function resolvePackageJson(
     const packageJsonPath = requireFromDirectory.resolve
       .paths(packageName)
       ?.map((directory) => path.join(directory, packageName, 'package.json'))
-      .find((candidate) => existsSync(candidate));
+      .find((candidate) => isFile(candidate));
     if (!packageJsonPath) throw error;
     return packageJsonPath;
   }

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { getStatsScope } from './getStatsScope';
 
 // Every file the stats name is in the checkout.
-vi.mock('fs', () => ({ default: { existsSync: () => true } }));
+vi.mock('../../pathKind', () => ({ isFile: () => true }));
 
 // Resolve paths as Node does on Windows, where webpack and rspack can spell stats names with
 // backslashes.

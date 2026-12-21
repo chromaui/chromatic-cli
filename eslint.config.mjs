@@ -54,6 +54,22 @@ const askDecision = {
     'Decide whether doctor or init may ask with canAsk() from bin-src/setup/canAsk.ts, which also rules out questions under --yes, CI, --ci, --debug and --no-interactive.',
 };
 
+// "Something is there" isn't "a file is there". These are in each no-restricted-syntax list for
+// CLI code, because a later config block's list replaces an earlier one's instead of adding to it.
+const pathKindChecks = [
+  {
+    selector:
+      "CallExpression[callee.name='existsSync'], CallExpression[callee.property.name='existsSync']",
+    message:
+      'existsSync is true for a folder where you expect a file, and for a file where you expect a folder. Use isFile() or isDirectory() from node-src/lib/pathKind.ts. Where anything at the path counts, such as before a write, disable this line and say why.',
+  },
+  {
+    selector: "Property[key.name='throwIfNoEntry']",
+    message:
+      'statSync still throws ENOTDIR and ELOOP with throwIfNoEntry: false. Use isFile() or isDirectory() from node-src/lib/pathKind.ts, which return false for them.',
+  },
+];
+
 export default [
   { languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   {
@@ -346,10 +362,29 @@ export default [
     ignores: ['**/*.test.*', 'node-src/lib/projectToken.ts', 'node-src/lib/getEnvironment.ts'],
     rules: { 'no-restricted-syntax': ['error', projectTokenRead] },
   },
+  // CLI code checks what is at a path with pathKind.ts. TurboSnap 2.0 does it through ProjectFiles
+  // (see its block below).
+  {
+    files: ['{action-src,bin-src,node-src}/**/*.{js,ts}'],
+    ignores: [
+      '**/*.test.*',
+      '**/__fixtures__/**',
+      'node-src/lib/pathKind.ts',
+      'node-src/lib/turbosnap/v2/**',
+    ],
+    rules: { 'no-restricted-syntax': ['error', projectTokenRead, ...pathKindChecks] },
+  },
+  // The two files that read the project token keep only the path checks.
+  {
+    files: ['node-src/lib/projectToken.ts', 'node-src/lib/getEnvironment.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...pathKindChecks] },
+  },
   {
     files: ['node-src/git/**/*.ts'],
     ignores: ['**/*.test.ts', '**/*.fake.ts'],
-    rules: { 'no-restricted-syntax': ['error', projectTokenRead, swallowedGitFailure] },
+    rules: {
+      'no-restricted-syntax': ['error', projectTokenRead, swallowedGitFailure, ...pathKindChecks],
+    },
   },
   // node-src/git/index.ts lists everything git can do, so code outside the module imports only it.
   {
@@ -376,7 +411,7 @@ export default [
   {
     files: ['bin-src/**/*.{js,ts}'],
     ignores: ['bin-src/**/*.test.*', 'bin-src/setup/canAsk.ts'],
-    rules: { 'no-restricted-syntax': ['error', projectTokenRead, askDecision] },
+    rules: { 'no-restricted-syntax': ['error', projectTokenRead, askDecision, ...pathKindChecks] },
   },
   // Subcommands throw, and bin-src/register.js is the only place their failures are handled.
   // main.ts sets the main command's exit code from the build result.
@@ -402,6 +437,7 @@ export default [
         },
         projectTokenRead,
         askDecision,
+        ...pathKindChecks,
       ],
     },
   },

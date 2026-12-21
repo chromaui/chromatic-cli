@@ -1,16 +1,15 @@
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
+import { isDirectory } from '../../node-src/lib/pathKind';
 import type { Check } from './checks';
-import {
-  ARCHIVE_DIRECTORIES,
-  findTestConfig,
-  FRAMEWORK_NAMES,
-  isDirectory,
-  TEST_FRAMEWORKS,
-} from './detect';
+import { ARCHIVE_DIRECTORIES, findTestConfig, FRAMEWORK_NAMES, TEST_FRAMEWORKS } from './detect';
 import type { DoctorInput } from './doctorInput';
 import { relativeOrDot } from './shared';
+
+// The same folder under another name, such as a test-results symlink, counts too.
+const sameFolder = (a: string, b: string) =>
+  a === b || (isDirectory(a) && isDirectory(b) && realpathSync(a) === realpathSync(b));
 
 /**
  * Where a Vitest, Playwright or Cypress project's tests run. Each writes its archives next to its
@@ -55,6 +54,7 @@ function archiveChecks(input: DoctorInput): Check[] {
   const location = input.archiveLocation;
   // The tests create a missing folder; a file there leaves the build no archives to read.
   const locationPath = location === undefined ? undefined : path.resolve(cwd, location);
+  // eslint-disable-next-line no-restricted-syntax -- Anything here that isn't a folder is reported as one.
   if (locationPath && existsSync(locationPath) && !isDirectory(locationPath)) {
     return [
       {
@@ -76,9 +76,6 @@ function archiveChecks(input: DoctorInput): Check[] {
   }
   const where =
     runsFrom === gitRoot ? 'the repository root' : relativeOrDot(gitRoot ?? cwd, runsFrom);
-  // The same folder under another name, such as a test-results symlink, counts too.
-  const sameFolder = (a: string, b: string) =>
-    a === b || (existsSync(a) && existsSync(b) && realpathSync(a) === realpathSync(b));
   const found = locationPath !== undefined && sameFolder(locationPath, archives);
   const { storybookBaseDir } = input.options;
   // Without storybookBaseDir, a build names files from the folder it runs in.

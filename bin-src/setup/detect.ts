@@ -1,10 +1,11 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import JSON5 from 'json5';
 
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { findConfigFlags, MAIN_CONFIG_PATTERN } from '../../node-src/lib/getStorybookMetadata';
+import { isDirectory } from '../../node-src/lib/pathKind';
 import type { PackageManager } from './install';
 import { forEachRepoFile, isEditableJson, readJson, relativeOrDot } from './shared';
 
@@ -96,25 +97,6 @@ export function findTestConfig(framework: TestFramework, directory: string, gitR
     if (file) return path.join(folder, file);
   }
   return undefined;
-}
-
-/**
- * Whether a path is a folder. A Storybook config path, such as a build script's -c, can name a
- * file such as README.md, which isn't a Storybook and can't be listed.
- *
- * @param folder The path.
- *
- * @returns True when it's a folder.
- */
-export function isDirectory(folder: string) {
-  try {
-    return !!statSync(folder, { throwIfNoEntry: false })?.isDirectory();
-  } catch (err) {
-    // Early Node 22 releases, such as 22.0.0, throw ENOTDIR for a path under a file. Other errors,
-    // such as EACCES, mean something is there that doctor can't read, so they still stop it.
-    if ((err as NodeJS.ErrnoException).code === 'ENOTDIR') return false;
-    throw err;
-  }
 }
 
 /**
@@ -260,6 +242,11 @@ export function isReactNativeStorybook(directory: string, configDirectory: strin
 
 const CONFIG_FILES = ['chromatic.config.json', 'chromatic.config.jsonc', 'chromatic.config.json5'];
 
+// The config file a build in the folder reads. getConfiguration takes anything at the name, so a
+// folder there is the build's config too, and reading it fails as the build does.
+const configFileIn = (directory: string) =>
+  CONFIG_FILES.map((name) => path.join(directory, name)).find((file) => existsSync(file)); // eslint-disable-line no-restricted-syntax -- Matches getConfiguration's lookup.
+
 /**
  * The config file init edits: the one the main command reads, or a new chromatic.config.json.
  *
@@ -268,11 +255,8 @@ const CONFIG_FILES = ['chromatic.config.json', 'chromatic.config.jsonc', 'chroma
  * @returns The file, its text, and its parsed JSON, which is undefined when init mustn't rewrite it.
  */
 export function existingConfig(directory: string) {
-  const file =
-    ['chromatic.config.json', 'chromatic.config.jsonc', 'chromatic.config.json5']
-      .map((name) => path.join(directory, name))
-      .find((candidate) => existsSync(candidate)) ?? path.join(directory, 'chromatic.config.json');
-  if (!existsSync(file)) return { file, json: {} };
+  const file = configFileIn(directory);
+  if (!file) return { file: path.join(directory, 'chromatic.config.json'), json: {} };
   const previous = readFileSync(file, 'utf8');
   let parsed: Record<string, any> | undefined;
   try {
@@ -292,8 +276,7 @@ export function existingConfig(directory: string) {
  *
  * @returns True when it has one.
  */
-export const hasConfigFile = (directory: string) =>
-  CONFIG_FILES.some((file) => existsSync(path.join(directory, file)));
+export const hasConfigFile = (directory: string) => configFileIn(directory) !== undefined;
 
 /**
  * The Storybook config folder a folder's build script names with -c, as the build resolves it.
@@ -320,7 +303,7 @@ export function scriptConfigDirectory(directory: string) {
  * @returns The config, or an empty object when it has none or it doesn't parse.
  */
 export function readConfig(directory: string): Record<string, any> {
-  const file = CONFIG_FILES.map((name) => path.join(directory, name)).find((f) => existsSync(f));
+  const file = configFileIn(directory);
   if (!file) return {};
   try {
     return JSON5.parse<Record<string, any> | null>(readFileSync(file, 'utf8')) ?? {};
@@ -353,6 +336,7 @@ function storybookMains(gitRoot: string, present: Set<string>) {
     // A -c that names a file, or nothing, isn't a Storybook, and neither is a dangling main config.
     const name = isDirectory(folder)
       ? readdirSync(folder).find(
+          // eslint-disable-next-line no-restricted-syntax -- Matches findMainFile, which reads names.
           (f) => MAIN_CONFIG_PATTERN.test(f) && existsSync(path.join(folder, f))
         )
       : undefined;
@@ -431,7 +415,9 @@ export async function listProjectFiles(gitRoot: string) {
  */
 export function findProjects(gitRoot: string, files: string[]): Project[] {
   const projects: Project[] = [];
-  // git lists deleted files until the deletion is staged.
+  // git lists deleted files until the deletion is staged. Anything at the name counts, because
+  // findTestConfig and the main-config lookups find a config by its name, whatever is there.
+  // eslint-disable-next-line no-restricted-syntax -- Matches findTestConfig, which reads names.
   const present = new Set(files.filter((f) => existsSync(path.join(gitRoot, f))));
 
   for (const [relative, file] of storybookMains(gitRoot, present)) {

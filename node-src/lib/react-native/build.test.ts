@@ -2,6 +2,7 @@ import { execa as execaDefault } from 'execa';
 import { type WriteStream } from 'fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { isDirectory, isFile } from '../pathKind';
 import { buildAndroid, buildIos, execWithBuildEnvironment } from './build';
 
 vi.mock('execa', async (importOriginal) => {
@@ -13,12 +14,13 @@ vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
   return {
     ...actual,
-    existsSync: vi.fn(() => true),
     mkdtempSync: vi.fn((prefix: string) => `${prefix}test`),
     renameSync: vi.fn(),
     rmSync: vi.fn(),
   };
 });
+
+vi.mock('../pathKind', () => ({ isDirectory: vi.fn(() => true), isFile: vi.fn(() => true) }));
 
 const execa = vi.mocked(execaDefault);
 
@@ -174,16 +176,14 @@ describe('buildAndroid', () => {
   });
 
   it('throws when the APK is not found after build', async () => {
-    const { existsSync } = await import('fs');
-    vi.mocked(existsSync).mockReturnValueOnce(true).mockReturnValueOnce(false);
+    vi.mocked(isFile).mockReturnValueOnce(false);
     await expect(buildAndroid('/tmp/out/storybook.apk', makeLogStream())).rejects.toThrow(
       'Expected APK not found at'
     );
   });
 
   it('throws when the output directory does not exist', async () => {
-    const { existsSync } = await import('fs');
-    vi.mocked(existsSync).mockReturnValueOnce(false);
+    vi.mocked(isDirectory).mockReturnValueOnce(false);
     await expect(buildAndroid('/nonexistent/dir/storybook.apk', makeLogStream())).rejects.toThrow(
       'Output directory does not exist'
     );
@@ -246,8 +246,7 @@ describe('buildIos', () => {
 
   it('throws when the .app bundle is not found after build', async () => {
     await mockedProcessPlatform('darwin', async () => {
-      const { existsSync } = await import('fs');
-      vi.mocked(existsSync).mockReturnValueOnce(true).mockReturnValueOnce(false);
+      vi.mocked(isDirectory).mockReturnValueOnce(true).mockReturnValueOnce(false);
       await expect(buildIos('MyApp', '/tmp/out/MyApp.app', makeLogStream())).rejects.toThrow(
         'Expected .app bundle not found at'
       );
@@ -256,8 +255,7 @@ describe('buildIos', () => {
 
   it('throws when the output directory does not exist', async () => {
     await mockedProcessPlatform('darwin', async () => {
-      const { existsSync } = await import('fs');
-      vi.mocked(existsSync).mockReturnValueOnce(false);
+      vi.mocked(isDirectory).mockReturnValueOnce(false);
       await expect(
         buildIos('MyApp', '/nonexistent/dir/MyApp.app', makeLogStream())
       ).rejects.toThrow('Output directory does not exist');

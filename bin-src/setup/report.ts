@@ -144,6 +144,7 @@ export function showEdits(
     .map(({ file, content }) => {
       const name = color.bold(relativeOrDot(cwd, file));
       if (!terminal) return name;
+      // eslint-disable-next-line no-restricted-syntax -- Read whatever is at the path, so a folder there fails instead of reading as empty.
       const before = existsSync(file) ? readFileSync(file, 'utf8') : '';
       // Also the token a build from cwd uses, wherever it appears.
       const hidden = [...secrets, projectEnvironment(cwd).CHROMATIC_PROJECT_TOKEN];

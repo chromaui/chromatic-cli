@@ -1,10 +1,10 @@
-import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import * as clack from '@clack/prompts';
 
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { findConfigFlags } from '../../node-src/lib/getStorybookMetadata';
+import { isDirectory, isFile } from '../../node-src/lib/pathKind';
 import { SubcommandFailure } from '../subcommandFailure';
 import { findMainFile } from './checks';
 import {
@@ -13,7 +13,6 @@ import {
   foldersUp,
   Framework,
   FRAMEWORK_NAMES,
-  isDirectory,
   Project,
   readConfig,
   RN_STORYBOOK_DIRECTORY,
@@ -167,13 +166,13 @@ function checkSetUpHere({ gitRoot }: Session, project: Project) {
       throw ranAbove({ folder, framework, file, what: `${label} runs` }, gitRoot, name);
     }
   }
-  if (existsSync(path.join(project.directory, 'package.json'))) return;
+  if (isFile(path.join(project.directory, 'package.json'))) return;
   clack.log.error(
     `${name} has no package.json, so init has nowhere to add chromatic and a "chromatic" script.`
   );
   const nearest = foldersUp(project.directory, gitRoot)
     .slice(1)
-    .find((folder) => existsSync(path.join(folder, 'package.json')));
+    .find((folder) => isFile(path.join(folder, 'package.json')));
   const move = nearest
     ? `, or move the ${label} config to ${place(nearest)}, the nearest package, and update the paths in it`
     : '';

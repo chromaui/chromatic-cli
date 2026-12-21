@@ -124,6 +124,8 @@ const LS_FILES = ['ls-files', '-z', '--cached', '--others', '--exclude-standard'
 export const forEachRepoFile = (gitRoot: string, visit: (file: string) => void) =>
   forEachGitRecord(gitRoot, LS_FILES, visit);
 
+const readText = (file: string) => (existsSync(file) ? readFileSync(file, 'utf8') : undefined); // eslint-disable-line no-restricted-syntax -- Read whatever is at the path, so a folder there fails instead of reading as empty.
+
 /**
  * The edits that save a project token in a .env and keep git from committing it, or why that isn't
  * safe: git tracks the file, or the user's .gitignore deliberately un-ignores it.
@@ -141,7 +143,7 @@ export function tokenEnvironmentEdits(gitRoot: string, directory: string, token:
       reason: `git tracks ${relativeOrDot(gitRoot, file)}, so the token would be committed`,
     };
   }
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const text = readText(file) ?? '';
   const line = `CHROMATIC_PROJECT_TOKEN=${token}`;
   const edits = [
     {
@@ -166,7 +168,7 @@ export function tokenEnvironmentEdits(gitRoot: string, directory: string, token:
   // Always add the pattern: git just said no existing line ignores the file, even one that looks
   // like it should, such as ./.env.
   const gitignore = path.join(gitRoot, '.gitignore');
-  const ignoreText = existsSync(gitignore) ? readFileSync(gitignore, 'utf8') : '';
+  const ignoreText = readText(gitignore) ?? '';
   return { edits: [...edits, { file: gitignore, content: withSection(ignoreText, [pattern]) }] };
 }
 
@@ -432,7 +434,7 @@ export class FileWriter {
   ) {}
 
   write(file: string, content: string) {
-    if (existsSync(file) && readFileSync(file, 'utf8') === content) return false;
+    if (readText(file) === content) return false;
     if (!this.dryRun) {
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, content);
@@ -467,7 +469,7 @@ export class FileWriter {
  */
 export function gitignoreAdditions(gitRoot: string, wanted: string[]) {
   const file = path.join(gitRoot, '.gitignore');
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const text = readText(file) ?? '';
   const present = new Set(text.split('\n').map((line) => line.trim()));
   // Skip entries an existing pattern already covers, like chromatic.log under *.log.
   const patterns = [...present].filter(

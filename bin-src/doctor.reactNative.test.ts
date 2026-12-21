@@ -261,6 +261,13 @@ describe('doctor on a React Native Storybook', () => {
       status: 'pass',
       title: 'Uploads the app built in build',
     });
+    // As in the build, a manifest.json folder isn't generated over, so the upload's check fails it.
+    mkdirSync(path.join(root, 'build', 'manifest.json'));
+    expect(await findCheck('storybookBuildDir build')).toMatchObject({
+      status: 'fail',
+      title: "storybookBuildDir build isn't an app build",
+    });
+    rmSync(path.join(root, 'build', 'manifest.json'), { recursive: true });
     write('build/manifest.json', '{}');
     expect(await findCheck('built in build')).toMatchObject({ status: 'pass' });
   });

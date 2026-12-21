@@ -321,6 +321,29 @@ describe('tests that run from a folder above the project', () => {
     expect(await collectChecks(root, ['--playwright'])).toContainEqual(failure('package.json'));
   });
 
+  it('keeps a root whose test config is a symlink to a folder, as findTestConfig does', async () => {
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ name: 'root', scripts: { chromatic: 'chromatic --playwright' } })
+    );
+    mkdirSync(path.join(root, 'config-folder'));
+    writeFileSync(path.join(root, 'config-folder', '.keep'), '');
+    symlinkSync('config-folder', path.join(root, 'playwright.config.ts'));
+    const ui = path.join(root, 'packages', 'ui');
+    mkdirSync(path.join(ui, '.storybook'), { recursive: true });
+    writeFileSync(path.join(ui, '.storybook', 'main.ts'), 'export default {}\n');
+    writeFileSync(path.join(ui, 'package.json'), '{ "name": "ui" }');
+    writeFileSync(path.join(ui, 'chromatic.config.json'), '{}\n');
+    commit();
+    process.chdir(root);
+
+    // doctor checks the root, so it doesn't add a script to packages/ui.
+    await expect(main(['--skip-update-check', '--apply', 'buildScript.add'])).rejects.toMatchObject(
+      { message: expect.stringContaining(". doesn't offer buildScript.add") }
+    );
+    expect(readFileSync(path.join(ui, 'package.json'), 'utf8')).toBe('{ "name": "ui" }');
+  });
+
   it('points the no-project gate at that folder instead of init', async () => {
     writeFileSync(path.join(root, 'playwright.config.ts'), 'export default {};\n');
     commit();

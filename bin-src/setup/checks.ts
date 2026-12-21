@@ -2,10 +2,11 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
+import { isDirectory, isFile } from '../../node-src/lib/pathKind';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
 import pkg from '../../package.json';
 import { cliVersionChecks } from './cliVersion';
-import { E2E_CONFIG, Framework, FRAMEWORK_NAMES, isDirectory } from './detect';
+import { E2E_CONFIG, Framework, FRAMEWORK_NAMES } from './detect';
 import { configFix, DoctorInput } from './doctorInput';
 import { packageJsonEdit } from './fixes';
 import { projectIdCheck } from './projectId';
@@ -216,6 +217,7 @@ function storybookChecks(input: DoctorInput, deps: Record<string, string>): Chec
   if (prebuilt) {
     checks.push(prebuiltCheck(input, prebuilt));
     const manifest = path.resolve(cwd, prebuilt, 'manifest.json');
+    // eslint-disable-next-line no-restricted-syntax -- Matches the build, which skips generating manifest.json when anything is there (node-src/tasks/build/index.ts).
     if (!input.reactNative || existsSync(manifest)) return checks;
   }
 
@@ -262,6 +264,7 @@ function prebuiltCheck(input: DoctorInput, folder: string): Check {
   if (!input.buildDirectoryError) {
     return { group: 'Loading', status: 'pass', title: `Uploads the ${what} built in ${folder}` };
   }
+  // eslint-disable-next-line no-restricted-syntax -- Anything here that isn't a folder is reported as one.
   if (existsSync(absolute)) {
     const isFolder = isDirectory(absolute);
     return {
@@ -413,7 +416,7 @@ function environmentChecks(input: DoctorInput): Check[] {
     ];
   }
 
-  const shallow = existsSync(path.join(gitRoot, '.git', 'shallow'));
+  const shallow = isFile(path.join(gitRoot, '.git', 'shallow'));
   checks.push(
     shallow
       ? {
