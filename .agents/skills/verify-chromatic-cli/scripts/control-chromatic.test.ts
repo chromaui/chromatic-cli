@@ -487,6 +487,24 @@ it('records every git call of a --record-git drive and runs the git the caller w
     readFileSync(join(root, 'runs/test/evidence/git-record-relative/stdout.txt'), 'utf8')
   ).toBe(`${expectedHash} 1\n`);
 
+  // A call the wrapper can't record, here because the record became a directory mid-drive, fails instead of
+  // running git, and the drive reports its record incomplete rather than a count that misses the call.
+  writeFileSync(
+    bundle,
+    `const { mkdirSync, rmSync } = require('node:fs');
+    const { spawnSync } = require('node:child_process');
+    rmSync(process.env.VCC_GIT_RECORD);
+    mkdirSync(process.env.VCC_GIT_RECORD);
+    const lost = spawnSync('git', ['hash-object', '--stdin'], { input: 'piped', encoding: 'utf8' });
+    console.log(lost.status, JSON.stringify(lost.stdout));`
+  );
+  const unrecorded = helperRun(['run', 'git-record-lost', '--cli', bundle, '--record-git']);
+  expect(unrecorded.stdout).toContain('-- git calls: INCOMPLETE, a git call could not be recorded');
+  expect(unrecorded.stdout).not.toContain('recorded in');
+  expect(readFileSync(join(root, 'runs/test/evidence/git-record-lost/stdout.txt'), 'utf8')).toBe(
+    '1 ""\n'
+  );
+
   // Without the wrapper, the drive would record nothing, so it refuses to run at all.
   rmSync(join(root, '.agents/skills/verify-chromatic-cli/scripts/git-record/git'));
   const refused = helperRun(['run', 'git-record-missing', '--cli', bundle, '--record-git']);

@@ -570,7 +570,7 @@ cmd_run() {
   if (( node_api || git_info || share_api )); then CLI="$(cli_path "$(dirname "$CLI")/node.cjs")"; fi
   local out="$EVIDENCE/$label"; mkdir -p "$out"
   # From an earlier drive with this label, so a drive refused below doesn't leave that drive's result behind.
-  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json,node-api.json,git-info.json,share-api.json,git.jsonl}
+  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json,node-api.json,git-info.json,share-api.json,git.jsonl,git.jsonl.incomplete}
   drive_env "$CLI"
   if (( record_git )); then
     # The git this shell would run, so a git the caller put first on PATH, such as one that never answers, still runs.
@@ -579,6 +579,7 @@ cmd_run() {
     [[ "$real_git" == /* ]] || real_git="$PWD/$real_git"
     # Without it, PATH falls through to the real git and the drive records nothing.
     [[ -x "$SKILL_DIR/scripts/git-record/git" ]] || die "$SKILL_DIR/scripts/git-record/git is missing or not executable"
+    command -v jq > /dev/null || die "--record-git needs jq on PATH (the git wrapper writes each record with it)"
     : > "$out/git.jsonl"
     DRIVE_ENV+=("PATH=$SKILL_DIR/scripts/git-record:$PATH" "VCC_REAL_GIT=$real_git" "VCC_GIT_RECORD=$out/git.jsonl")
   fi
@@ -615,7 +616,10 @@ cmd_run() {
   echo "-- stdout ($(wc -l < "$out/stdout.txt") lines, first 40):"; head -40 "$out/stdout.txt"
   echo "-- stderr ($(wc -l < "$out/stderr.txt") lines, first 20):"; head -20 "$out/stderr.txt"
   if (( action )); then action_outputs "$out"; fi
-  if (( record_git )); then echo "-- git calls: $(wc -l < "$out/git.jsonl") recorded in $out/git.jsonl"; fi
+  if (( record_git )); then
+    if [[ -e "$out/git.jsonl.incomplete" ]]; then echo "-- git calls: INCOMPLETE, a git call could not be recorded, so $out/git.jsonl misses it and the drive's git calls can't be compared"
+    else echo "-- git calls: $(wc -l < "$out/git.jsonl") recorded in $out/git.jsonl"; fi
+  fi
   if [[ -n "$SINK_PORT" ]]; then report_sink "$out"; fi
   if (( node_api )); then report_node_api "$out/node-api.json"; fi
   if (( git_info )); then report_git_info "$out/git-info.json"; fi
