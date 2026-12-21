@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { Repository, RestorePoint } from '../git';
-import * as git from '../git/git';
-import { MissingReferenceError } from '../git/revisions';
-import * as worktree from '../git/worktree';
+import * as git from '../git';
+import { MissingReferenceError, type Repository, type RestorePoint, type Sha } from '../git';
 import { installDependencies as unmockedInstallDependencies } from '../lib/installDependencies';
 import { getPatchBuildRestorePoint } from '../lib/patchBuildRestorePoint';
 import { TaskFailure } from '../lib/setExitCode';
@@ -13,14 +11,22 @@ import { prepareWorkspaceStep } from './prepareWorkspace';
 
 const runPrepareWorkspace = prepareWorkspaceStep.run;
 
-vi.mock('../git/git');
-vi.mock('../git/worktree');
+vi.mock('../git', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../git')>()),
+  checkoutMergeBase: vi.fn(),
+  discardChanges: vi.fn(),
+  findMergeBase: vi.fn(),
+  getUpdateMessage: vi.fn(),
+  isUpToDate: vi.fn(),
+  isWorkspaceClean: vi.fn(),
+  restoreWorkspace: vi.fn(),
+}));
 vi.mock('../lib/installDependencies');
 
-const checkoutMergeBase = vi.mocked(worktree.checkoutMergeBase);
-const restoreWorkspace = vi.mocked(worktree.restoreWorkspace);
-const isClean = vi.mocked(worktree.isWorkspaceClean);
-const isUpToDate = vi.mocked(worktree.isUpToDate);
+const checkoutMergeBase = vi.mocked(git.checkoutMergeBase);
+const restoreWorkspace = vi.mocked(git.restoreWorkspace);
+const isClean = vi.mocked(git.isWorkspaceClean);
+const isUpToDate = vi.mocked(git.isUpToDate);
 const findMergeBase = vi.mocked(git.findMergeBase);
 const installDependencies = vi.mocked(unmockedInstallDependencies);
 
@@ -42,7 +48,7 @@ describe('runPrepareWorkspace', () => {
   it('retrieves the merge base, does a git checkout and installs dependencies', async () => {
     isClean.mockResolvedValue(true);
     isUpToDate.mockResolvedValue(true);
-    findMergeBase.mockResolvedValue('1234asd');
+    findMergeBase.mockResolvedValue('1234asd' as Sha);
     checkoutMergeBase.mockResolvedValue(restorePoint);
     const deps = makeDeps();
 
@@ -113,7 +119,7 @@ describe('runPrepareWorkspace', () => {
   it("fails when dependencies can't be installed", async () => {
     isClean.mockResolvedValue(true);
     isUpToDate.mockResolvedValue(true);
-    findMergeBase.mockResolvedValue('1234asd');
+    findMergeBase.mockResolvedValue('1234asd' as Sha);
     const installError = new Error('some error');
     installDependencies.mockRejectedValueOnce(installError);
     checkoutMergeBase.mockResolvedValue(restorePoint);

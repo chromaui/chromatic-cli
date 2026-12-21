@@ -5,7 +5,7 @@ import { inspect as unmockedInspect } from 'snyk-nodejs-plugin';
 import { afterAll, describe, expect, it, Mock, vi } from 'vitest';
 
 import packageJson from '../../../__mocks__/dependencyChanges/plain/package.mock.json';
-import { checkoutFile } from '../../../git/git';
+import { copyFileAt, GitTimeout, openRepository } from '../../../git';
 import TestLogger from '../../testLogger';
 import { copyMockProject } from '../../testUtilities';
 import { SUPPORTED_LOCK_FILES } from '../../utilities';
@@ -63,8 +63,9 @@ describe('getDependencies', () => {
     const commit = 'e61c2688597a6fda61a7057c866ebfabde955784';
 
     const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), 'chromatic'));
-    await checkoutFile(ctx, commit, 'package.json', tmpdir);
-    await checkoutFile(ctx, commit, 'yarn.lock', tmpdir);
+    const repository = openRepository({ log: ctx.log, timeout: GitTimeout.default() });
+    await copyFileAt(repository, commit, 'package.json', tmpdir);
+    await copyFileAt(repository, commit, 'yarn.lock', tmpdir);
 
     const dependencies = await getDependencies(ctx, {
       rootPath: tmpdir,

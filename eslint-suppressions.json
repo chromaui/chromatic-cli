@@ -19,11 +19,6 @@
       "count": 4
     }
   },
-  "node-src/git/git.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "node-src/lib/baselines/mocks/mockIndex.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1

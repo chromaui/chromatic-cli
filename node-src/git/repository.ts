@@ -1,6 +1,5 @@
 import type { Logger } from '../lib/log';
 import { DEFAULT_GIT_TIMEOUT_SECONDS } from './constants';
-import type { GitDeps } from './execGit';
 import type { GitSettings } from './runner';
 
 /** How long one git command may run, in milliseconds. Build one with `GitTimeout`'s functions. */
@@ -24,10 +23,11 @@ export const GitTimeout = {
    * @param options The caller's options, which may be missing.
    * @param options.gitTimeout The timeout in milliseconds, if the caller set one.
    *
-   * @returns The timeout.
+   * @returns The timeout, the default when `gitTimeout` is missing or `null`, which JavaScript
+   * callers pass despite the type.
    */
   fromPublicOptions: (options?: { gitTimeout?: number }) =>
-    options?.gitTimeout === undefined ? GitTimeout.default() : milliseconds(options.gitTimeout),
+    milliseconds(options?.gitTimeout ?? DEFAULT_GIT_TIMEOUT_SECONDS * 1000),
   /** @returns The timeout git runs with when nobody set one, 20 seconds. */
   default: () => milliseconds(DEFAULT_GIT_TIMEOUT_SECONDS * 1000),
 };
@@ -68,17 +68,4 @@ export function openRepository(settings: {
  */
 export function settingsOf(repository: Repository) {
   return repository as unknown as GitSettings;
-}
-
-/**
- * The `GitDeps` today's git functions take, for a repository. Functions of the module read through
- * those until the last step of the refactor moves their commands next to the module's functions.
- *
- * @param repository The repository.
- *
- * @returns Deps that run git with the repository's logger, timeout and working directory.
- */
-export function gitDeps(repository: Repository): GitDeps {
-  const { log, timeout, cwd } = settingsOf(repository);
-  return { log, options: { gitTimeout: timeout }, ...(cwd && { cwd }) };
 }

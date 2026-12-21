@@ -13,9 +13,8 @@ import { getPnpmLockfileParser, parsePnpmWorkspaceProject } from 'snyk-nodejs-lo
 import snyk from 'snyk-nodejs-plugin';
 import { afterEach, beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 
+import * as git from '../../../git';
 import { GitTimeout, openRepository } from '../../../git';
-import * as git from '../../../git/git';
-import * as treeAtReference from '../../../git/treeAtReference';
 import { Context } from '../../../types';
 import getEnvironment from '../../getEnvironment';
 import TestLogger from '../../testLogger';
@@ -30,8 +29,13 @@ vi.mock('snyk-nodejs-lockfile-parser');
 vi.mock('snyk-nodejs-plugin');
 vi.mock('@snyk/dep-graph');
 vi.mock('yarn-or-npm');
-vi.mock('../../../git/git');
-vi.mock('../../../git/treeAtReference');
+vi.mock('../../../git', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../git')>()),
+  copyFileAt: vi.fn(),
+  findFilesFromRepositoryRoot: vi.fn(),
+  getRepositoryRoot: vi.fn(),
+  pathExistsAt: vi.fn(),
+}));
 vi.mock('fs');
 
 const tmpdir = '/tmpdir';
@@ -51,9 +55,9 @@ const readFileSync = unMockedReadFileSync as Mock;
 readFileSync.mockReturnValue('');
 
 const getRepositoryRoot = vi.mocked(git.getRepositoryRoot);
-const checkoutFile = vi.mocked(git.checkoutFile);
+const copyFileAt = vi.mocked(git.copyFileAt);
 const findFilesFromRepositoryRoot = vi.mocked(git.findFilesFromRepositoryRoot);
-const pathExistsAtReference = vi.mocked(treeAtReference.pathExistsAtReference);
+const pathExistsAt = vi.mocked(git.pathExistsAt);
 const pnpmLockfileParser = vi.mocked(getPnpmLockfileParser);
 const pnpmWorkspaceProject = vi.mocked(parsePnpmWorkspaceProject);
 const inspect = vi.mocked(snyk.inspect);
@@ -79,12 +83,12 @@ function mockTrackedFiles(files: string[]) {
 beforeEach(() => {
   getRepositoryRoot.mockResolvedValue('/root');
   mockTrackedFiles(['package.json', 'yarn.lock']);
-  checkoutFile.mockResolvedValue();
-  pathExistsAtReference.mockResolvedValue(false);
+  copyFileAt.mockResolvedValue();
+  pathExistsAt.mockResolvedValue(false);
 });
 afterEach(() => {
   getRepositoryRoot.mockReset();
-  checkoutFile.mockReset();
+  copyFileAt.mockReset();
   findFilesFromRepositoryRoot.mockReset();
   pnpmLockfileParser.mockReset();
   pnpmWorkspaceProject.mockReset();
@@ -160,7 +164,7 @@ describe('findChangedDependencies', () => {
     const context = getContext({ git: { packageMetadataChanges: [] } });
 
     await expect(findChangedDependencies(context, noStats)).resolves.toEqual([]);
-    expect(checkoutFile).not.toHaveBeenCalled();
+    expect(copyFileAt).not.toHaveBeenCalled();
     expect(inspect).not.toHaveBeenCalled();
   });
 
@@ -172,7 +176,7 @@ describe('findChangedDependencies', () => {
 
     await expect(findChangedDependencies(context, noStats)).resolves.toEqual([]);
 
-    expect(checkoutFile).not.toHaveBeenCalled();
+    expect(copyFileAt).not.toHaveBeenCalled();
     expect(inspect).not.toHaveBeenCalled();
   });
 
@@ -293,7 +297,7 @@ describe('findChangedDependencies', () => {
     // HEAD and baseline, for both the root and the subpackage.
     expect(inspect).toHaveBeenCalledTimes(4);
     for (const file of ['package.json', 'yarn.lock', 'subdir/package.json', 'subdir/yarn.lock']) {
-      expect(checkoutFile).toHaveBeenCalledWith(expect.anything(), 'A', file, tmpdir);
+      expect(copyFileAt).toHaveBeenCalledWith(expect.anything(), 'A', file, tmpdir);
     }
   });
 
@@ -342,7 +346,7 @@ describe('findChangedDependencies', () => {
 
     await expect(findChangedDependencies(context, noStats)).resolves.toEqual([]);
 
-    expect(checkoutFile).not.toHaveBeenCalled();
+    expect(copyFileAt).not.toHaveBeenCalled();
     expect(inspect).not.toHaveBeenCalled();
   });
 
@@ -387,7 +391,7 @@ describe('findChangedDependencies', () => {
     await expect(findChangedDependencies(context, noStats)).resolves.toEqual([]);
 
     const checkedOut: Record<string, string[]> = {};
-    for (const [, reference, file] of checkoutFile.mock.calls) {
+    for (const [, reference, file] of copyFileAt.mock.calls) {
       (checkedOut[reference] ??= []).push(file);
     }
     expect(
@@ -410,7 +414,7 @@ describe('findChangedDependencies', () => {
     });
 
     await expect(findChangedDependencies(context, noStats)).rejects.toThrow(LockFileMissingError);
-    expect(checkoutFile).not.toHaveBeenCalled();
+    expect(copyFileAt).not.toHaveBeenCalled();
   });
 
   it('uses package-lock.json if yarn.lock is missing', async () => {
@@ -512,7 +516,7 @@ describe('findChangedDependencies', () => {
 
     // Importers are relative to the lockfile's directory, not the repository root.
     expect(importers.toSorted()).toEqual(['.', '.', 'packages/ui', 'packages/ui']);
-    expect(checkoutFile).toHaveBeenCalledWith(expect.anything(), 'A', 'web/pnpm-lock.yaml', tmpdir);
+    expect(copyFileAt).toHaveBeenCalledWith(expect.anything(), 'A', 'web/pnpm-lock.yaml', tmpdir);
   });
 
   // npm's parser keeps the declared range for a copy npm installs under the workspace, which
@@ -1099,7 +1103,7 @@ describe('findChangedDependencies with stats', () => {
       // has no name, so nothing stands for the workspace itself.
       'packages/unused': { head: ['react@19.0.1', 'moment@2.31.0'] },
     });
-    checkoutFile.mockImplementation(async (_, reference, file) => {
+    copyFileAt.mockImplementation(async (_, reference, file) => {
       if (file === 'packages/extra/package.json' || file === 'packages/unused/package.json') {
         throw new BaselineCheckoutFailedError(`${reference}:${file}`, { fileMissing: true });
       }
@@ -1113,15 +1117,15 @@ describe('findChangedDependencies with stats', () => {
   });
 
   it.each([
-    ['the folder existed at the baseline', () => pathExistsAtReference.mockResolvedValue(true)],
-    ['git cannot tell', () => pathExistsAtReference.mockRejectedValue(new Error('bad ref'))],
+    ['the folder existed at the baseline', () => pathExistsAt.mockResolvedValue(true)],
+    ['git cannot tell', () => pathExistsAt.mockRejectedValue(new Error('bad ref'))],
   ])('throws when a manifest is added and %s', async (_, mockFolder) => {
     // A `package.json` added to an existing folder can change what the folder resolves to.
     mockWorkspace({ 'packages/ui': { name: '@myorg/ui', head: ['react@19.0.1'] } });
     const error = new BaselineCheckoutFailedError('A:packages/ui/package.json', {
       fileMissing: true,
     });
-    checkoutFile.mockImplementation(async (_, __, file) => {
+    copyFileAt.mockImplementation(async (_, __, file) => {
       if (file === 'packages/ui/package.json') throw error;
     });
     mockFolder();
@@ -1129,13 +1133,13 @@ describe('findChangedDependencies with stats', () => {
     await expect(findChangedDependencies(getStatsContext(), stats(...uiModules))).rejects.toBe(
       error
     );
-    expect(pathExistsAtReference).toHaveBeenCalledWith(expect.anything(), 'A', 'packages/ui');
+    expect(pathExistsAt).toHaveBeenCalledWith(expect.anything(), 'A', 'packages/ui');
   });
 
   it('throws when the baseline lockfile is missing', async () => {
     mockWorkspace({ 'packages/ui': { name: '@myorg/ui', head: ['react@19.0.1'] } });
     const error = new BaselineCheckoutFailedError('A:pnpm-lock.yaml', { fileMissing: true });
-    checkoutFile.mockImplementation(async (_, __, file) => {
+    copyFileAt.mockImplementation(async (_, __, file) => {
       if (file === 'pnpm-lock.yaml') throw error;
     });
 
@@ -1148,7 +1152,7 @@ describe('findChangedDependencies with stats', () => {
     'throws the manifest error when both checkouts fail (manifest missing: %s)',
     async (fileMissing) => {
       mockWorkspace({ 'packages/ui': { name: '@myorg/ui', head: ['react@19.0.1'] } });
-      checkoutFile.mockImplementation(async (_, reference, file) => {
+      copyFileAt.mockImplementation(async (_, reference, file) => {
         throw new BaselineCheckoutFailedError(`${reference}:${file}`, {
           fileMissing: fileMissing || file === 'pnpm-lock.yaml',
         });
@@ -1168,7 +1172,7 @@ describe('findChangedDependencies with stats', () => {
   it('throws when a manifest that may exist at the baseline cannot be checked out', async () => {
     mockWorkspace({ 'packages/ui': { name: '@myorg/ui', head: ['react@19.0.1'] } });
     const error = new BaselineCheckoutFailedError('A:packages/ui/package.json');
-    checkoutFile.mockImplementation(async (_, __, file) => {
+    copyFileAt.mockImplementation(async (_, __, file) => {
       if (file === 'packages/ui/package.json') throw error;
     });
 

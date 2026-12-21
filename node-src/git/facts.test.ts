@@ -102,3 +102,11 @@ describe('getGitInfo', () => {
     );
   });
 });
+
+describe('GitTimeout', () => {
+  it('gives git the default timeout when a JavaScript caller passes a null gitTimeout', () => {
+    const options = { gitTimeout: null as unknown as number };
+
+    expect(GitTimeout.fromPublicOptions(options)).toBe(GitTimeout.default());
+  });
+});

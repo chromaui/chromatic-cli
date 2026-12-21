@@ -1,9 +1,10 @@
 import pLimit from 'p-limit';
 import path from 'path';
 
-import { execGitCommandEntries, GitDeps } from './execGit';
-import { getRepositoryRoot, trackedFiles } from './git';
-import { gitDeps, Repository } from './repository';
+import { getRepositoryRoot } from './checkoutFacts';
+import { listTrackedFiles } from './files';
+import { Repository, settingsOf } from './repository';
+import { runGitEntries } from './runner';
 
 // Stay well below the command-line limit on Windows. Wider builds use the whole repository.
 const MAX_SCOPES = 128;
@@ -52,8 +53,8 @@ function fitsCommandLine(scopes: Set<string>) {
 }
 
 // Each probe stops at its first entry, so a large directory listed before another can't hide it.
-async function hasTrackedChild(deps: GitDeps, top: string) {
-  for await (const entry of execGitCommandEntries(deps, [
+async function hasTrackedChild(repository: Repository, top: string) {
+  for await (const entry of runGitEntries(settingsOf(repository), [
     'git',
     'ls-files',
     '--cached',
@@ -68,12 +69,12 @@ async function hasTrackedChild(deps: GitDeps, top: string) {
   return false;
 }
 
-async function trackedParents(deps: GitDeps, requested: Set<string>) {
+async function trackedParents(repository: Repository, requested: Set<string>) {
   const wanted = [
     ...new Set([...requested].filter((scope) => scope.includes('/')).map((scope) => topOf(scope))),
   ];
   const found = await Promise.all(
-    wanted.map((top) => limitProbes(() => hasTrackedChild(deps, top)))
+    wanted.map((top) => limitProbes(() => hasTrackedChild(repository, top)))
   );
   return new Set(wanted.filter((_, index) => found[index]));
 }
@@ -84,14 +85,14 @@ async function trackedParents(deps: GitDeps, requested: Set<string>) {
  * query the top-level entry itself: Git may report an untracked nested repository as one directory,
  * or skip a tracked file/symlink that the working tree has replaced with a directory.
  *
- * @param deps Git command dependencies.
+ * @param repository The repository to list.
  * @param repositoryRoot The root used to interpret the paths.
  * @param realPaths Every candidate file in the graph, config and static sweeps.
  *
  * @returns Literal Git scopes, or undefined to request the repository-wide listing.
  */
 async function getUntrackedScopes(
-  deps: GitDeps,
+  repository: Repository,
   repositoryRoot: string,
   realPaths: Iterable<string>
 ): Promise<Set<string> | undefined> {
@@ -111,7 +112,7 @@ async function getUntrackedScopes(
   const tops = new Set([...requested].map((scope) => topOf(scope)));
   if (!fitsCommandLine(tops)) return undefined;
 
-  const tracked = await trackedParents(deps, requested);
+  const tracked = await trackedParents(repository, requested);
   const scopes = new Set(
     [...requested].map((scope) => {
       const top = topOf(scope);
@@ -168,15 +169,14 @@ export async function getUntrackedPaths(
   repository: Repository,
   realPaths?: Iterable<string>
 ): Promise<UntrackedPaths> {
-  const deps = gitDeps(repository);
-  const repositoryRoot = await getRepositoryRoot(deps);
+  const repositoryRoot = await getRepositoryRoot(repository);
 
   // `--others` means "not in the index", so with an empty index (nothing committed yet, or a Docker
   // build that copied `.git` without its index) git lists the whole repository as untracked and
   // still exits 0. Skipping every file would hide every change, so refuse instead. One tracked path
   // proves the index is there: the loop stops at the first, which kills git before it lists the rest.
   let hasTrackedFile = false;
-  for await (const _ of trackedFiles(deps, repositoryRoot)) {
+  for await (const _ of listTrackedFiles(repository, repositoryRoot)) {
     hasTrackedFile = true;
     break;
   }
@@ -184,7 +184,7 @@ export async function getUntrackedPaths(
     throw new NoTrackedFilesError(repositoryRoot);
   }
 
-  const scopes = realPaths && (await getUntrackedScopes(deps, repositoryRoot, realPaths));
+  const scopes = realPaths && (await getUntrackedScopes(repository, repositoryRoot, realPaths));
   const untracked = new Set<string>();
   if (scopes?.size !== 0) {
     // A trailing slash marks a wholly untracked directory. path.join preserves the separator.
@@ -192,7 +192,7 @@ export async function getUntrackedPaths(
     // Git can start inside a common pathspec prefix and echo its spelling. Include the reserved
     // root entry so Git reads directory names from disk, as it does for a whole-repository scan.
     if (scopes) pathspecs.push(':(top,literal).git');
-    for await (const entry of execGitCommandEntries(deps, [
+    for await (const entry of runGitEntries(settingsOf(repository), [
       'git',
       'ls-files',
       '--others',

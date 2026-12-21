@@ -9,7 +9,7 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { execGitCommand } from './git/execGit';
+import { getRepositoryRoot, GitTimeout, openRepository } from './git';
 import GraphQLClient from './io/graphqlClient';
 import { installDependencies } from './lib/installDependencies';
 import * as log from './lib/log';
@@ -25,6 +25,12 @@ const filterBreadcrumb = (breadcrumb: Sentry.Breadcrumb) => beforeBreadcrumb?.(b
 
 const redError = chalk.red('error');
 const blueMessage = chalk.blue('message');
+
+// The error git fails with when it looks for the root of a repository in a directory.
+const rootOf = (cwd: string) =>
+  getRepositoryRoot(
+    openRepository({ log: log.createLogger({}), timeout: GitTimeout.default(), cwd })
+  ).catch((error: unknown) => error);
 
 // Stands in for a failure that is hard to cause on purpose, such as a shell reporting a killed git.
 const execaError = (fields: Partial<ExecaError>) => Object.assign(new ExecaError(), fields);
@@ -191,21 +197,18 @@ describe('filterErrorEvent', () => {
 
   it('drops a git command that fails because git is not installed and keeps other git failures', async () => {
     const event = { exception: { values: [{ value: 'git failed' }] } } as Sentry.ErrorEvent;
-    const deps = { log: log.createLogger({}), options: {} };
-    const environment = { LANG: 'C', LC_ALL: 'C' };
-    const notInstalled = await execGitCommand(deps, ['git', '--version'], {
-      env: { ...environment, PATH: '' },
-    }).catch((error: unknown) => error);
     const directory = await mkdtemp(path.join(tmpdir(), 'not-a-repo-'));
-    onTestFinished(() => rm(directory, { recursive: true }));
-    const notARepo = await execGitCommand(deps, ['git', 'rev-parse', '--show-toplevel'], {
-      cwd: directory,
-      env: { ...environment, GIT_CEILING_DIRECTORIES: path.dirname(directory) },
-    }).catch((error: unknown) => error);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      return rm(directory, { recursive: true });
+    });
+    vi.stubEnv('PATH', '');
+    const notInstalled = await rootOf(directory);
+    vi.unstubAllEnvs();
+    vi.stubEnv('GIT_CEILING_DIRECTORIES', path.dirname(directory));
+    const notARepo = await rootOf(directory);
     // Fails the spawn with ENOENT too, though git is installed.
-    const missingCwd = await execGitCommand(deps, ['git', '--version'], {
-      cwd: path.join(directory, 'missing'),
-    }).catch((error: unknown) => error);
+    const missingCwd = await rootOf(path.join(directory, 'missing'));
 
     // Users see `Error:` in the printed stack trace, as before.
     expect(notInstalled).toHaveProperty('name', 'Error');

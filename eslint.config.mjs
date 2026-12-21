@@ -9,6 +9,26 @@ import unicorn from 'eslint-plugin-unicorn';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+// Matches `false` or `[]` at the property `value`, also behind `as` or `satisfies`.
+const falseOrEmpty = (value) =>
+  [value, `${value}.expression`]
+    .flatMap((v) => [`[${v}.raw='false']`, `[${v}.type='ArrayExpression'][${v}.elements.length=0]`])
+    .join(', ');
+const promiseCatch = "CallExpression[callee.property.name='catch'] > :function";
+// A git failure turned into `false` or `[]` looks like a real answer, such as "no such commit" or
+// "nothing changed", so callers act on it. Let the error throw, or give a fact an `optional` policy
+// in node-src/git/facts.ts, where each fact's failure handling is written once. A return counts only
+// when the catch itself returns it, not a callback inside the catch.
+const swallowedGitFailure = {
+  selector: [
+    `CatchClause ReturnStatement:matches(${falseOrEmpty('argument')}):not(CatchClause :function ReturnStatement)`,
+    `${promiseCatch} ReturnStatement:matches(${falseOrEmpty('argument')}):not(${promiseCatch} :function ReturnStatement)`,
+    `${promiseCatch.replace(':function', 'ArrowFunctionExpression')}:matches(${falseOrEmpty('body')})`,
+  ].join(', '),
+  message:
+    "Don't turn a git failure into `false` or `[]`, which callers can't tell from a real answer. Let it throw, or give the fact an `optional` policy in node-src/git/facts.ts. A deliberate exception disables this rule on its line and says why.",
+};
+
 // Builds, init and doctor must agree on which project token wins, so only these two files read the
 // variable: getEnvironment.ts for builds and projectToken.ts for init and doctor.
 const projectTokenRead = {
@@ -75,11 +95,19 @@ export default [
       '@eslint-community/eslint-comments/no-restricted-disable': ['error', 'max-lines'],
     },
   },
-  // These files were already past 500 lines. They may not grow past 1000; split them before then.
+  // This file was already past 500 lines. It may not grow past 1000; split it before then.
   {
-    files: ['node-src/git/git.ts', 'node-src/types.ts'],
+    files: ['node-src/types.ts'],
     rules: {
       'max-lines': ['error', 1000],
+    },
+  },
+  // Each file of the git module holds one area, so an agent that greps a function reads one small
+  // file. git.ts grew to 996 lines before the module was split.
+  {
+    files: ['node-src/git/**'],
+    rules: {
+      'max-lines': ['error', 400],
     },
   },
   // lint typescript
@@ -303,6 +331,31 @@ export default [
     files: ['**/*.{js,mjs,cjs,ts,tsx}'],
     ignores: ['**/*.test.*', 'node-src/lib/projectToken.ts', 'node-src/lib/getEnvironment.ts'],
     rules: { 'no-restricted-syntax': ['error', projectTokenRead] },
+  },
+  {
+    files: ['node-src/git/**/*.ts'],
+    ignores: ['**/*.test.ts', '**/*.fake.ts'],
+    rules: { 'no-restricted-syntax': ['error', projectTokenRead, swallowedGitFailure] },
+  },
+  // node-src/git/index.ts lists everything git can do, so code outside the module imports only it.
+  {
+    files: ['**/*.{js,mjs,cjs,ts,tsx}'],
+    ignores: ['node-src/git/**', '**/*.test.*'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              // A relative path into the module's folder, such as `../git/runner`, except its index.
+              regex: String.raw`^(\.\.?/)+(node-src/)?git/(?!index(\.[cm]?[jt]s)?$)`,
+              message:
+                'Import from node-src/git (its index.ts), which re-exports everything the git module offers. Export what you need there.',
+            },
+          ],
+        },
+      ],
+    },
   },
   // Subcommands throw, and bin-src/register.js is the only place their failures are handled.
   // main.ts sets the main command's exit code from the build result.
