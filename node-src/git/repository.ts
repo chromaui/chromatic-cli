@@ -34,7 +34,7 @@ export const GitTimeout = {
 
 /**
  * A git checkout the CLI reads: where git runs and how. It is plain data and spawns nothing until a
- * function such as `describeCheckout` runs git with it.
+ * getter such as `getBranch` runs git with it.
  */
 export interface Repository {
   readonly __brand: 'Repository';
@@ -68,4 +68,26 @@ export function openRepository(settings: {
  */
 export function settingsOf(repository: Repository) {
   return repository as unknown as GitSettings;
+}
+
+/**
+ * Read a detail a build can go without: a failure is logged and leaves it undefined.
+ *
+ * @param repository The repository to read.
+ * @param read The reader, which throws when git fails.
+ * @param logFailure How the failure is logged.
+ *
+ * @returns The detail, or undefined when `read` failed.
+ */
+export async function orUndefined<T>(
+  repository: Repository,
+  read: () => Promise<T>,
+  logFailure: (log: Logger, error: unknown) => void
+): Promise<T | undefined> {
+  try {
+    return await read();
+  } catch (error) {
+    logFailure(settingsOf(repository).log, error);
+    return undefined;
+  }
 }

@@ -1,6 +1,6 @@
 import envCi from 'env-ci';
 
-import { describeCheckout, getCommit, type Repository } from '../git';
+import { getBranch, getCommit, hasPreviousCommit, type Repository } from '../git';
 import forksUnsupported from '../ui/messages/errors/forksUnsupported';
 import gitOneCommit from '../ui/messages/errors/gitOneCommit';
 import missingGitHubInfo from '../ui/messages/errors/missingGitHubInfo';
@@ -54,12 +54,9 @@ export default async function getCommitAndBranch(
   }: { branchName?: string; patchBaseRef?: string; ci?: boolean } = {}
 ) {
   const namedBranch = notHead(branchName) || notHead(patchBaseRef);
-  const checkout = await describeCheckout(repository, {
-    facts: { commit: 'required', ...(!namedBranch && { branch: 'required' as const }) },
-  });
-  let commit: CommitInfo = checkout.commit;
+  let commit: CommitInfo = await getCommit(repository);
   // `HEAD`, like an empty branch, means no branch is checked out.
-  let branch = namedBranch || checkout.branch || 'HEAD';
+  let branch = namedBranch || (await getBranch(repository)) || 'HEAD';
   let slug;
 
   const {
@@ -96,10 +93,7 @@ export default async function getCommitAndBranch(
   const isGitHubPrBuild = GITHUB_EVENT_NAME === 'pull_request';
 
   // Read after env-ci, which runs git commands of its own.
-  const { hasPreviousCommit } = await describeCheckout(repository, {
-    facts: { hasPreviousCommit: 'required' },
-  });
-  if (!hasPreviousCommit) {
+  if (!(await hasPreviousCommit(repository))) {
     const message = gitOneCommit(isGitHubAction);
     if (isCi) {
       throw new Error(message);

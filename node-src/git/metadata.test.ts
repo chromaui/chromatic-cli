@@ -10,7 +10,7 @@ import {
   getRepositoryCreationDate,
   getShallowBoundaryCommits,
   getStorybookCreationDate,
-} from './metadataFacts';
+} from './metadata';
 import { cloneRepository, createRepository } from './pin/repository';
 import { GitTimeout, openRepository } from './repository';
 

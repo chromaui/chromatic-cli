@@ -53,9 +53,6 @@ export async function getCommit(repository: Repository, revision = '') {
   return { commit, committedAt, committerEmail, committerName };
 }
 
-/** The latest commit's SHA, date in milliseconds, and author. */
-export type Commit = Awaited<ReturnType<typeof getCommit>>;
-
 /**
  * Whether a commit is in the repository, with one `git cat-file -e`.
  *

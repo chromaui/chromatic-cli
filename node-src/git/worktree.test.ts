@@ -5,7 +5,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import TestLogger from '../lib/testLogger';
 import {
   checkoutMergeBase,
-  describeCheckout,
+  getCommit,
   GitTimeout,
   openRepository,
   RestorePoint,
@@ -26,8 +26,8 @@ describe('checkoutMergeBase and restoreWorkspace', () => {
       cwd: checkout.root,
     });
     const commit = async () => {
-      const facts = await describeCheckout(repository, { facts: { commit: 'required' } });
-      return facts.commit.commit;
+      const head = await getCommit(repository);
+      return head.commit;
     };
 
     const before = await commit();

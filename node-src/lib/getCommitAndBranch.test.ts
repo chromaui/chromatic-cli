@@ -2,28 +2,25 @@ import envCi from 'env-ci';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GitTimeout, openRepository } from '../git';
-import * as checkoutFacts from '../git/checkoutFacts';
+import * as checkout from '../git/checkout';
 import * as history from '../git/history';
 import getCommitAndBranch from './getCommitAndBranch';
 import TestLogger from './testLogger';
 
 vi.mock('env-ci');
-// The readers describeCheckout and getCommit run, so the facts come from the mocks.
-vi.mock('../git/checkoutFacts');
+// The getters getCommitAndBranch calls, so their answers come from the mocks.
+vi.mock('../git/checkout');
 vi.mock('../git/history');
 
-const getBranch = vi.mocked(checkoutFacts.getBranch);
+const getBranch = vi.mocked(checkout.getBranch);
 const getCommit = vi.mocked(history.getCommit);
-const hasPreviousCommit = vi.mocked(checkoutFacts.hasPreviousCommit);
+const hasPreviousCommit = vi.mocked(checkout.hasPreviousCommit);
 
 const log = new TestLogger();
-let repository = openRepository({ log, timeout: GitTimeout.default() });
+const repository = openRepository({ log, timeout: GitTimeout.default() });
 
-const getInfo = (options?: Parameters<typeof getCommitAndBranch>[1]) => {
-  // A new repository for each build, as each build opens one, so no fact is remembered across tests.
-  repository = openRepository({ log, timeout: GitTimeout.default() });
-  return getCommitAndBranch({ log, repository }, options);
-};
+const getInfo = (options?: Parameters<typeof getCommitAndBranch>[1]) =>
+  getCommitAndBranch({ log, repository }, options);
 
 beforeEach(() => {
   // clear out the CI environment variables we use

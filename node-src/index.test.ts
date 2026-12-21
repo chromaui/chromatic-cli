@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 
 import { getGitInfo, run, runAll, shouldUploadMetadata } from '.';
 import type { RestorePoint, Sha } from './git';
-import * as checkoutFacts from './git/checkoutFacts';
+import * as checkout from './git/checkout';
 import * as history from './git/history';
 import * as worktree from './git/worktree';
 import * as checkPackageJson from './lib/checkPackageJson';
@@ -322,7 +322,7 @@ vi.mock('fs', async (importOriginal) => {
 });
 
 // The functions that run git, so no test runs it.
-vi.mock('./git/checkoutFacts', () => ({
+vi.mock('./git/checkout', () => ({
   hasPreviousCommit: () => Promise.resolve(true),
   getBranch: vi.fn(() => Promise.resolve('branch')),
   getSlug: vi.fn(),
@@ -332,10 +332,10 @@ vi.mock('./git/checkoutFacts', () => ({
   getUserEmail: () => Promise.resolve('test@test.com'),
 }));
 
-vi.mock('./git/metadataFacts', () => ({
+vi.mock('./git/metadata', () => ({
   getRepositoryCreationDate: () => Promise.resolve(new Date('2024-11-01')),
   getStorybookCreationDate: () => Promise.resolve(new Date('2025-11-01')),
-  getNumberOfComitters: () => Promise.resolve(17),
+  getNumberOfCommitters: () => Promise.resolve(17),
   getCommittedFileCount: () => Promise.resolve(100),
   getCloneDepth: () => Promise.resolve('full'),
   getCloneFilter: () => Promise.resolve('full'),
@@ -366,8 +366,8 @@ vi.mock('./lib/installDependencies', () => ({
 }));
 
 const getCommit = vi.mocked(history.getCommit);
-const getBranch = vi.mocked(checkoutFacts.getBranch);
-const getSlug = vi.mocked(checkoutFacts.getSlug);
+const getBranch = vi.mocked(checkout.getBranch);
+const getSlug = vi.mocked(checkout.getSlug);
 const isClean = vi.mocked(worktree.isWorkspaceClean);
 const isUpToDate = vi.mocked(worktree.isUpToDate);
 const findMergeBase = vi.mocked(history.findMergeBase);
@@ -1295,15 +1295,13 @@ describe('getGitInfo', () => {
   });
 
   it('returns an empty uncommitted hash when it cannot be computed', async () => {
-    vi.mocked(checkoutFacts.getUncommittedHash).mockRejectedValueOnce(
-      new Error('Unable to hash nested/')
-    );
+    vi.mocked(checkout.getUncommittedHash).mockResolvedValueOnce(undefined);
     const result = await getGitInfo(getContext([]));
     expect(result).toMatchObject({ branch: 'branch', commit: 'commit', uncommittedHash: '' });
   });
 
   it('should still return getInfo if no origin url', async () => {
-    getSlug.mockRejectedValue(new Error('no origin set'));
+    getSlug.mockResolvedValue(undefined);
     const result = await getGitInfo(getContext([]));
     expect(result).toMatchObject({
       branch: 'branch',

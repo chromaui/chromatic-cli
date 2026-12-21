@@ -4,7 +4,18 @@ import * as Sentry from '@sentry/node';
 import { v4 as uuid } from 'uuid';
 
 import { setupContext } from './context';
-import { describeCheckout, GitTimeout, openRepository } from './git';
+import {
+  getBranch,
+  getCloneDepth,
+  getCloneFilter,
+  getCommit,
+  getRepositoryRoot,
+  getSlug,
+  getUncommittedHash,
+  getUserEmail,
+  GitTimeout,
+  openRepository,
+} from './git';
 import { HTTPClientError } from './io/httpClient';
 import checkForUpdates from './lib/checkForUpdates';
 import checkNodeVersion from './lib/checkNodeVersion';
@@ -426,6 +437,8 @@ export interface GitInfo {
   userEmail: string;
   userEmailHash: string;
   repositoryRootDir: string;
+  // TODO: On the next major release, make this optional, and have `getGitInfo` resolve with it
+  // undefined when git can't tell whether the clone is shallow, as the build already does.
   cloneDepth: CloneDepth;
   cloneFilter: CloneFilter;
 }
@@ -451,35 +464,32 @@ export async function getGitInfo(
   });
   // Outside a repository, the first command to fail is `git rev-parse --abbrev-ref HEAD`, the last
   // way `branch` tries, so it names that command.
-  const facts = await describeCheckout(repository, {
-    facts: {
-      slug: 'optional',
-      branch: 'required',
-      commit: 'required',
-      userEmail: 'required',
-      rootPath: 'required',
-      // A failure leaves the hash empty, as in the publish path, rather than failing the whole call.
-      uncommittedHash: 'optional',
-      cloneDepth: 'required',
-      cloneFilter: 'required',
-    },
-  });
-  const slug = facts.slug ?? '';
-  const userEmail = facts.userEmail || '';
+  const slug = (await getSlug(repository)) ?? '';
+  const branch = await getBranch(repository);
+  const commit = await getCommit(repository);
+  const userEmail = (await getUserEmail(repository)) || '';
+  const rootPath = await getRepositoryRoot(repository);
+  const uncommittedHash = (await getUncommittedHash(repository)) ?? '';
+  const cloneDepth = await getCloneDepth(repository);
+  // `GitInfo.cloneDepth` promises a value until the next major release, so this still rejects.
+  if (!cloneDepth) {
+    throw new Error('Failed to detect clone depth with `git rev-parse --is-shallow-repository`');
+  }
+  const cloneFilter = await getCloneFilter(repository);
 
   const [ownerName, repoName, ...rest] = slug ? slug.split('/') : [];
   const isValidSlug = !!ownerName && !!repoName && rest.length === 0;
 
   return {
     slug: isValidSlug ? slug : '',
-    branch: facts.branch || '',
-    ...facts.commit,
-    uncommittedHash: facts.uncommittedHash ?? '',
+    branch,
+    ...commit,
+    uncommittedHash,
     userEmail,
     userEmailHash: emailHash(userEmail),
-    repositoryRootDir: facts.rootPath || '',
-    cloneDepth: facts.cloneDepth,
-    cloneFilter: facts.cloneFilter,
+    repositoryRootDir: rootPath,
+    cloneDepth,
+    cloneFilter,
   };
 }
 
