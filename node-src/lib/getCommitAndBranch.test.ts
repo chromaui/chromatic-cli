@@ -17,13 +17,10 @@ const getCommit = vi.mocked(history.getCommit);
 const hasPreviousCommit = vi.mocked(checkout.hasPreviousCommit);
 
 const log = new TestLogger();
-let repository = openRepository({ log, timeout: GitTimeout.default() });
+const repository = openRepository({ log, timeout: GitTimeout.default() });
 
-const getInfo = (options?: Parameters<typeof getCommitAndBranch>[1]) => {
-  // A new repository for each build, as each build opens one, so no fact is remembered across tests.
-  repository = openRepository({ log, timeout: GitTimeout.default() });
-  return getCommitAndBranch({ log, repository }, options);
-};
+const getInfo = (options?: Parameters<typeof getCommitAndBranch>[1]) =>
+  getCommitAndBranch({ log, repository }, options);
 
 beforeEach(() => {
   // clear out the CI environment variables we use
