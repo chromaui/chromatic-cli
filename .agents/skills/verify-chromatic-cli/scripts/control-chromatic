@@ -637,7 +637,7 @@ is_e2e_node_drive() {
 # run <label> [--cwd DIR] [--cli BUNDLE] [--action|--node|--git-info|--share] [--record-git]
 #     [--fail-git '<argv prefix>' [--fail-git-exit N] [--fail-git-stderr TEXT]] -- <cli args...>
 # --record-git puts scripts/git-record/git first on PATH, so every git call the drive makes, the build's included,
-# lands in git.jsonl as {"cwd", "argv"} before the real git runs it.
+# lands in git.jsonl as {"cwd", "argv"}, plus "stdin" for a --stdin call, before the real git runs it.
 # --fail-git puts scripts/git-fail/git first on PATH, so every git call whose command (after git's own options, such
 # as -c and -C) starts with the prefix's words fails with exit N (default 128) and TEXT on stderr, and every other
 # call runs the real git. The failed calls land in git-failed.txt; a prefix that fails no call makes the helper exit 3.

@@ -88,7 +88,7 @@ $S run <label> --git-info [--cwd DIR] [--cli BUNDLE] [-- 'options={"gitTimeout":
 $S run <label> --share --cwd "$F" [--cli BUNDLE] -- fail=iframe.html
 
 # --record-git, with any of the above: every git call the drive makes, the Storybook build's included, lands in
-# git.jsonl as {"cwd", "argv"}, and then the git your shell would run runs it. Recipe: features/git-calls.md.
+# git.jsonl as {"cwd", "argv"}, plus "stdin" for a call with a --stdin argument, and then the git your shell would run runs it. Recipe: features/git-calls.md.
 $S run <label> --record-git [--cwd DIR] [--cli BUNDLE] -- <chromatic args...>
 ```
 
