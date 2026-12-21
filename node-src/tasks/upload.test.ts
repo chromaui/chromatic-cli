@@ -142,7 +142,7 @@ describe('uploadProject', () => {
     [
       'without a response, it prints the upload error',
       new Error('socket hang up'),
-      'socket hang up',
+      'Socket hang up',
     ],
     [
       'with a response, it guesses the file changed',
