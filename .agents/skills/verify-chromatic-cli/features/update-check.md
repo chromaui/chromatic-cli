@@ -10,7 +10,8 @@ Alongside every main-command build, the CLI asks the project's package manager f
 
 ## How to get to it (user POV)
 
-- Run `npx chromatic` in a project. Set a registry in `.npmrc` (`registry=<url>`), or in `.yarnrc` (`registry "<url>"`) for Yarn 1, which ignores the one in `.npmrc`.
+- Run `npx chromatic` in a project. `npx chromatic doctor` and `npx chromatic init` use the same lookup for the installed-version line; see [Doctor](./doctor.md) and [Init](./init.md).
+- Set a registry in `.npmrc` (`registry=<url>`), or in `.yarnrc` (`registry "<url>"`) for Yarn 1, which ignores the one in `.npmrc`.
 
 ## Driving it with control-chromatic
 
@@ -21,9 +22,9 @@ Preconditions:
 
 Journeys:
 
-- **Registry per package manager.** Make one git repository per package manager under `$WORK`, each with a `package.json` and `registry=https://registry.npmjs.org/custom-verifier/` in `.npmrc`: npm with a `package-lock.json`, pnpm with a `pnpm-lock.yaml`, Yarn 1 with a v1 `yarn.lock` and the same registry in `.yarnrc`, Yarn 4 with `"packageManager": "yarn@4.x"` and a v8 `yarn.lock`, Bun with a `bun.lock`, and one with no lockfile. Commit each. Run `$S run upd-registry-<pm> --cwd <dir> -- --debug -t fake-token` on both CLIs. Each exits `201`. stdout has `Using custom npm registry: https://registry.npmjs.org/custom-verifier/`, then `Could not retrieve package info from registry` for the 404 on that path, for npm, pnpm, Yarn 1, Bun and no lockfile. Yarn 4 has neither line, and `NODE_DEBUG=net` on the drive shows a connection to `registry.npmjs.org`. Both CLIs print the same lines.
-- **Blocked package manager.** In the npm repository, `mkfifo "$WORK/blocked-npmrc"` and prefix the drive with `npm_config_userconfig=$WORK/blocked-npmrc`, so npm blocks reading its config. Time it: the branch exits `201` in about 11 seconds, with no `npm` process left afterwards (`ps -eo pid,args | grep '[n]pm config get'` prints nothing). A CLI without the timeout waits until something writes to the FIFO. Remove the FIFO afterwards.
-- **Skipped.** Repeat the blocked drive with `--skip-update-check` (label `upd-skip`). It prints `Skipping update check` and exits `201` without waiting.
+- **Registry per package manager.** Make one git repository per package manager under `$WORK`, each with a `package.json` and `registry=https://registry.npmjs.org/custom-verifier/` in `.npmrc`: npm with a `package-lock.json`, pnpm with a `pnpm-lock.yaml`, Yarn 1 with a v1 `yarn.lock` and the same registry in `.yarnrc`, Yarn 4 with `"packageManager": "yarn@4.x"` and a v8 `yarn.lock`, Bun with a `bun.lock`, and one with no lockfile. Commit each. Run `$S run upd-registry-<pm> --cwd <dir> -- --debug -t fake-token --storybook-build-dir "$SB_DIR"` on both CLIs; without a build directory or a `build-storybook` script, preflight exits `254` before the update check starts. Each exits `201`. stdout has `Using custom npm registry: https://registry.npmjs.org/custom-verifier/`, then `Could not retrieve package info from registry` for the 404 on that path, for npm, pnpm, Yarn 1, Bun and no lockfile. Yarn 4 has neither line, and `NODE_DEBUG=net` on the drive shows a connection to `registry.npmjs.org`. npm, Yarn 1 and Yarn 4 print the same lines on both CLIs. For pnpm, Bun and no lockfile, a CLI from before CAP-6226 asks Yarn whenever `yarn` is on `PATH` and then prints no custom-registry line, so compare those three with `yarn` off `PATH`.
+- **Blocked package manager.** In the npm repository, `mkfifo "$WORK/blocked-npmrc"` and prefix the registry drive above (same arguments) with `npm_config_userconfig=$WORK/blocked-npmrc`, so npm blocks reading its config. Time it: the branch exits `201` in about 11 seconds, with no `npm` process left afterwards (`ps -eo pid,args | grep '[n]pm config get'` prints nothing). A CLI without the timeout waits until something writes to the FIFO. Remove the FIFO afterwards.
+- **Skipped.** Repeat the blocked drive adding `--skip-update-check` (label `upd-skip`). It prints `Skipping update check` and exits `201` without waiting.
 - **Doctor (shared lookup).** In the npm repository, install `chromatic` from the public registry (`npm install -D chromatic@<version> --registry https://registry.npmjs.org/`), copy `e2e/fixtures/react-vite/.storybook` in, commit with `$S commit`, then run `env -u CHROMATIC_PROJECT_TOKEN $S run upd-doctor --cwd <dir> -- doctor` on both CLIs. Both exit `0` with the same stdout, including the custom registry's 404 in the installed-version line.
 
 ## Gotchas
