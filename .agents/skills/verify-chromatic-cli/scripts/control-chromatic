@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # control-chromatic — drive the locally built Chromatic CLI (dist/bin.cjs) and capture proof.
-# Usage: control-chromatic <setup|rebuild|env|doctor|fixture|e2e-fixture|branch|commit|checkout|checkout-storybook|build-ref|install-published|run|tty|cleanup> [...]
+# Usage: control-chromatic <setup|rebuild|env|doctor|fixture|e2e-fixture|branch|commit|checkout|checkout-storybook|build-ref|install-published|git-version|run|tty|cleanup> [...]
 # Every run is scoped by RUN_ID (default: "default"); state lives in $VERIFY_ROOT/$RUN_ID.
 set -euo pipefail
 
@@ -478,6 +478,27 @@ cmd_install_published() {
   echo "$dir/node_modules/chromatic/dist/bin.cjs"
 }
 
+# git-version <version>: build git <version> from kernel.org's release tarball into $WORK/git-<version>, once per run,
+# and print its bin directory, the only line on stdout, to put first on PATH for a drive: OLD_GIT=$($S git-version 2.15.0).
+# On a failure it prints nothing on stdout and exits 2, so a failed build never becomes a PATH entry.
+# NO_RUST builds recent git without a Rust toolchain (git 2.55.0 fails without it); older releases ignore it. The other NO_* options
+# leave out what a drive doesn't use (translations, the Tk GUI, HTTPS remotes), so a C compiler, make, Perl and zlib are enough.
+cmd_git_version() {
+  local version="${1:-}"
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "usage: git-version <major.minor.patch>, such as 2.15.0"
+  local prefix="$WORK/git-$version" src="$WORK/git-src/git-$version" log="$WORK/git-$version.log"
+  if [[ "$("$prefix/bin/git" --version 2> /dev/null)" != "git version $version" ]]; then
+    rm -rf "$prefix" "$src"; mkdir -p "$WORK/git-src"
+    echo "==> building git $version into $prefix (log: $log)" >&2
+    { curl -fsSL "https://mirrors.edge.kernel.org/pub/software/scm/git/git-$version.tar.gz" | tar -xzf - -C "$WORK/git-src" \
+      && make -C "$src" -j"$(nproc)" prefix="$prefix" NO_RUST=1 NO_GETTEXT=YesPlease NO_TCLTK=YesPlease \
+        NO_OPENSSL=YesPlease NO_CURL=YesPlease install; } > "$log" 2>&1 \
+      || { tail -20 "$log" >&2; die "could not build git $version (log: $log)"; }
+    [[ "$("$prefix/bin/git" --version)" == "git version $version" ]] || die "$prefix/bin/git doesn't report version $version"
+  fi
+  echo "$prefix/bin"
+}
+
 cmd_checkout_storybook() {
   [[ -d "$CHECKOUT" ]] || die "no checkout at $CHECKOUT; run: control-chromatic checkout"
   build_storybook "$CHECKOUT" "$CHECKOUT_SB_DIR"
@@ -904,6 +925,7 @@ case "$sub" in
   checkout-storybook) cmd_checkout_storybook ;;
   build-ref) cmd_build_ref "$@" ;;
   install-published) cmd_install_published "$@" ;;
+  git-version) cmd_git_version "$@" ;;
   run) cmd_run "$@" ;;
   tty) cmd_tty "$@" ;;
   cleanup) cmd_cleanup ;;
