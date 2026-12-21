@@ -98,6 +98,8 @@ action_env() {
   branch="$(git -C "$cwd" rev-parse --abbrev-ref HEAD)"
   jq -n --arg sha "$sha" --arg ref "refs/heads/$branch" \
     '{after: $sha, ref: $ref, repository: {full_name: "my-org/my-app"}}' > "$out/github-event.json"
+  # act guesses master for a commit no branch points to, so the Action must not read its branch from GITHUB_REF.
+  [[ -n "${EMPTY_PUSH:-}" ]] && { echo '{}' > "$out/github-event.json"; branch=master; }
   : > "$out/github_output"
   # Clear the shell's inputs, and the variables that would replace HEAD or turn the push into a pull request.
   for input in $(compgen -e | grep -E '^(INPUT_|CHROMATIC_SHA$|CHROMATIC_PULL_REQUEST_SHA$|GITHUB_(HEAD|BASE)_REF$)' || true); do DRIVE_ENV=(-u "$input" "${DRIVE_ENV[@]}"); done
