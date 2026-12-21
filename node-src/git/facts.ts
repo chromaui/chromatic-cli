@@ -9,7 +9,7 @@ import {
   getCommittedFileCount,
   getNumberOfCommitters,
   getRepositoryCreationDate,
-  getRepositoryRoot,
+  getRepositoryRoot as getRepositoryRootWithDeps,
   getShallowBoundaryCommits,
   getSlug,
   getStorybookCreationDate,
@@ -101,7 +101,7 @@ const FACTS: { [K in FactName]: FactDefinition<CheckoutFacts[K]> } = {
     key: ({ ignoredFiles }) => JSON.stringify(ignoredFiles),
     logFailure: (log, error) => log.warn('Failed to retrieve uncommitted files hash', error),
   },
-  rootPath: { read: (deps) => getRepositoryRoot(deps) },
+  rootPath: { read: (deps) => getRepositoryRootWithDeps(deps) },
   repositoryCreatedAt: { read: (deps) => getRepositoryCreationDate(deps) },
   storybookCreatedAt: {
     read: (deps, { storybookConfigDir }) =>
@@ -207,4 +207,16 @@ export async function describeCheckout<R extends FactRequest>(
     }
   }
   return { ...described, failures } as Described<R>;
+}
+
+/**
+ * The repository's root directory, with `git rev-parse --show-toplevel`. Unlike `describeCheckout`'s
+ * `rootPath`, it isn't memoized: git runs on every call.
+ *
+ * @param repository The repository.
+ *
+ * @returns The absolute path of the root.
+ */
+export function getRepositoryRoot(repository: Repository): Promise<string> {
+  return getRepositoryRootWithDeps(gitDeps(repository));
 }

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import TestLogger from '../lib/testLogger';
 import * as execGit from './execGit';
+import { GitTimeout, openRepository } from './repository';
 import { getUntrackedPaths } from './untrackedPaths';
 
 vi.mock('./execGit');
@@ -9,7 +10,7 @@ vi.mock('./execGit');
 const execGitCommand = vi.mocked(execGit.execGitCommand);
 const execGitCommandEntries = vi.mocked(execGit.execGitCommandEntries);
 
-const ctx = { log: new TestLogger(), options: {} };
+const repository = openRepository({ log: new TestLogger(), timeout: GitTimeout.default() });
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -29,7 +30,7 @@ describe('getUntrackedPaths', () => {
     execGitCommandEntries.mockImplementationOnce(async function* () {
       yield* ['generated/', 'debug.log', 'node_modules/'];
     });
-    const untracked = await getUntrackedPaths(ctx);
+    const untracked = await getUntrackedPaths(repository);
 
     expect(untracked.has('/root/generated/schema.ts')).toBe(true);
     expect(untracked.has('/root/generated/deep/schema.ts')).toBe(true);
@@ -47,7 +48,7 @@ describe('getUntrackedPaths', () => {
       yield* [];
     });
 
-    const untracked = await getUntrackedPaths(ctx);
+    const untracked = await getUntrackedPaths(repository);
 
     expect(untracked.has('/root/src/Button.tsx')).toBe(false);
   });

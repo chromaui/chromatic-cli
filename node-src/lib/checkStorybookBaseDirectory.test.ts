@@ -2,6 +2,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { GitTimeout, openRepository } from '../git';
 import * as git from '../git/git';
 import { checkStorybookBaseDirectory } from './checkStorybookBaseDirectory';
 import { exitCodes } from './setExitCode';
@@ -20,10 +21,14 @@ afterEach(() => {
   getRepositoryRoot.mockReset();
 });
 
-const getContext: any = (storybookBaseDirectory?: string) => ({
-  log: new TestLogger(),
-  options: { storybookBaseDir: storybookBaseDirectory },
-});
+const getContext: any = (storybookBaseDirectory?: string) => {
+  const log = new TestLogger();
+  return {
+    log,
+    options: { storybookBaseDir: storybookBaseDirectory },
+    repository: openRepository({ log, timeout: GitTimeout.default() }),
+  };
+};
 
 describe('checkStorybookBaseDir', () => {
   it('should return if a js(x)/ts(x) module in stats exists at the path prepended by the storybookBaseDir', async () => {

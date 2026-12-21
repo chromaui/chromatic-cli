@@ -2,10 +2,13 @@ import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFile
 import { Dirent, Stats } from 'fs';
 import path from 'path';
 
-import { GitDeps } from '../../../git/execGit';
-import { trackedFiles as trackedRelativePaths } from '../../../git/git';
-import { getUntrackedPaths, UntrackedPaths } from '../../../git/untrackedPaths';
-import { AbsolutePath } from '../../../types';
+import {
+  getUntrackedPaths,
+  listTrackedFiles,
+  type Repository,
+  type UntrackedPaths,
+} from '../../../git';
+import { AbsolutePath, Deps } from '../../../types';
 import { getFileHashes } from '../../getFileHashes';
 import { readInstalledVersion } from '../../installedPackages';
 import { Logger } from '../../log';
@@ -69,15 +72,14 @@ export interface ProjectFiles {
  * the caller, never defaulted: a default is exactly how a test would silently read the machine it
  * runs on.
  *
- * @param deps The logger, and the options the git commands read their timeout from.
+ * @param deps The logger, and the repository git reads.
  * @param deps.log The logger to use.
- * @param deps.options The options to pass to the git commands.
- * @param deps.options.gitTimeout The timeout in milliseconds for the git commands.
+ * @param deps.repository The repository git reads the index of.
  *
  * @returns An adapter to read from the real file system.
  */
-export function realProjectFiles(deps: GitDeps): ProjectFiles {
-  const { log } = deps;
+export function realProjectFiles(deps: Pick<Deps, 'log' | 'repository'>): ProjectFiles {
+  const { log, repository } = deps;
 
   return {
     isFile: (absolutePath: AbsolutePath) => statFile(log, absolutePath)?.isFile() ?? false,
@@ -87,14 +89,14 @@ export function realProjectFiles(deps: GitDeps): ProjectFiles {
       readInstalledVersion(log, fromDirectory, packageName),
     hashAll: hashFileContents,
     listTree: (absolutePath: AbsolutePath) => listTree(log, absolutePath),
-    trackedFiles: (gitRoot, globs) => trackedFiles(deps, gitRoot, globs),
+    trackedFiles: (gitRoot, globs) => trackedFiles(repository, gitRoot, globs),
     readFile: (absolutePath: AbsolutePath) => readFileSync(absolutePath, 'utf8'),
     writeFile: (absolutePath: AbsolutePath, contents: string) => {
       mkdirSync(path.dirname(absolutePath), { recursive: true });
       writeFileSync(absolutePath, contents);
     },
     realPath,
-    untrackedPaths: (realPaths) => getUntrackedPaths(deps, realPaths),
+    untrackedPaths: (realPaths) => getUntrackedPaths(repository, realPaths),
   };
 }
 
@@ -178,18 +180,18 @@ function namePathThatFailed(error: any, absolutePaths: AbsolutePath[]): string {
  * `.gitignore` excludes, none of which a user's glob means; the index is also exactly the universe
  * v1's git diff drew changed files from.
  *
- * @param deps The logger, and the options the git command reads its timeout from.
+ * @param repository The repository to list.
  * @param gitRoot The absolute repository root.
  * @param globs Optional patterns to narrow the candidate listing.
  *
  * @yields {AbsolutePath} The absolute path of each candidate indexed entry.
  */
 async function* trackedFiles(
-  deps: GitDeps,
+  repository: Repository,
   gitRoot: AbsolutePath,
   globs?: string[]
 ): AsyncIterable<AbsolutePath> {
-  for await (const relativePath of trackedRelativePaths(deps, gitRoot, globs)) {
+  for await (const relativePath of listTrackedFiles(repository, gitRoot, globs)) {
     yield path.join(gitRoot, relativePath);
   }
 }
