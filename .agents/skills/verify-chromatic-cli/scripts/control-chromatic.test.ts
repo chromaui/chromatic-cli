@@ -70,6 +70,8 @@ beforeEach(() => {
   copyFileSync(new URL('./share-api.cjs', import.meta.url), join(scripts, 'share-api.cjs'));
   mkdirSync(join(scripts, 'git-record'));
   copyFileSync(new URL('./git-record/git', import.meta.url), join(scripts, 'git-record/git'));
+  mkdirSync(join(scripts, 'git-fail'));
+  copyFileSync(new URL('./git-fail/git', import.meta.url), join(scripts, 'git-fail/git'));
   writeFileSync(join(root, 'package.json'), '{"private":true,"version":"1.0.0"}\n');
   writeFileSync(join(root, 'yarn.lock'), '# baseline\n');
   git('init', '-q');
@@ -515,6 +517,121 @@ it('records every git call of a --record-git drive and runs the git the caller w
   expect(refused.status).toBe(2);
   expect(refused.stderr).toContain('git-record/git is missing or not executable');
   expect(existsSync(join(root, 'runs/test/evidence/git-record-missing/exit_code'))).toBe(false);
+});
+
+it('fails only the git calls a --fail-git prefix names and runs the rest, recorded with --record-git', () => {
+  const build = helperRun(['build-ref', 'fail-git', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // Stands in for a CLI that runs git with and without git's own options first, and prints what each call returned.
+  writeFileSync(
+    bundle,
+    `const { spawnSync } = require('node:child_process');
+    for (const args of [
+      ['-c', 'core.quotePath=false', 'diff', '--name-only', '--cached'],
+      ['-C', '.', 'diff', '--name-only'],
+      ['diff', '--name-status', '--cached'],
+      ['rev-parse', '--is-inside-work-tree'],
+      ['hash-object', '--stdin'],
+      ['rev-parse', '--verify', 'HEAD:no-such-path'],
+    ]) {
+      const call = spawnSync('git', args, { input: 'piped', encoding: 'utf8' });
+      console.log(JSON.stringify([call.status, call.stdout.trim(), call.stderr.trim()]));
+    }`
+  );
+  const evidence = (label: string, file: string) =>
+    readFileSync(join(root, 'runs/test/evidence', label, file), 'utf8');
+  const results = (label: string) =>
+    evidence(label, 'stdout.txt')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+
+  const drive = helperRun([
+    'run',
+    'fail-git',
+    '--cli',
+    bundle,
+    '--record-git',
+    '--fail-git',
+    'diff --name-only',
+    '--fail-git-exit',
+    '7',
+    '--fail-git-stderr',
+    'fatal: boom',
+  ]);
+  expect(drive.status, drive.stderr).toBe(0);
+  expect(drive.stdout).toContain(
+    "-- fail-git: failed 2 git call(s) starting with 'diff --name-only' with exit 7"
+  );
+  const pipedHash = spawnSync('git', ['hash-object', '--stdin'], {
+    input: 'piped',
+    encoding: 'utf8',
+  });
+  // A call that doesn't match runs git with the caller's stdin, and git's own failure reaches the caller.
+  expect(results('fail-git')).toEqual([
+    [7, '', 'fatal: boom'],
+    [7, '', 'fatal: boom'],
+    [0, '', ''],
+    [0, 'true', ''],
+    [0, pipedHash.stdout.trim(), ''],
+    [128, '', expect.stringContaining('Needed a single revision')],
+  ]);
+  // The evidence names every setting that changes what the CLI sees, so the drive can be replayed.
+  expect(evidence('fail-git', 'command.txt')).toContain(
+    String.raw`(git calls starting with diff\ --name-only fail with exit 7 and stderr fatal:\ boom)`
+  );
+  expect(evidence('fail-git', 'git-failed.txt')).toBe(
+    'git -c core.quotePath=false diff --name-only --cached\ngit -C . diff --name-only\n'
+  );
+  // The recorder runs the failing git, so the calls it fails are recorded with the rest.
+  expect(evidence('fail-git', 'git.jsonl').trim().split('\n')).toHaveLength(6);
+
+  const defaults = helperRun([
+    'run',
+    'fail-git-default',
+    '--cli',
+    bundle,
+    '--fail-git',
+    'rev-parse --is-inside-work-tree',
+  ]);
+  expect(defaults.status, defaults.stderr).toBe(0);
+  expect(results('fail-git-default')[3]).toEqual([
+    128,
+    '',
+    'fatal: control-chromatic run --fail-git failed this call',
+  ]);
+
+  // Words match whole, so a prefix of a word fails nothing, and a drive that failed nothing proves nothing.
+  const never = helperRun([
+    'run',
+    'fail-git-never',
+    '--cli',
+    bundle,
+    '--fail-git',
+    'rev-parse --is-inside',
+  ]);
+  expect(never.status).toBe(3);
+  expect(never.stdout).toContain(
+    "-- fail-git: NEVER FIRED, no git call started with 'rev-parse --is-inside'"
+  );
+  expect(results('fail-git-never')[3]).toEqual([0, 'true', '']);
+
+  for (const args of [
+    ['--fail-git', 'diff', '--fail-git-exit', '0'],
+    ['--fail-git', '  '],
+    ['--fail-git', ''],
+    // A value that is missing, so `--` became the prefix, or that holds a line break, would match nothing or everything.
+    ['--fail-git', '--'],
+    ['--fail-git', '\nrev-parse --is-shallow-repository'],
+    ['--fail-git', 'diff', '--fail-git-exit', '0377'],
+    ['--fail-git', 'diff', '--fail-git-exit', '256'],
+    ['--fail-git-stderr', 'fatal: boom'],
+  ]) {
+    const refused = helperRun(['run', 'fail-git-refused', '--cli', bundle, ...args]);
+    expect(refused.status, args.join(' ')).toBe(2);
+    expect(existsSync(join(root, 'runs/test/evidence/fail-git-refused/exit_code'))).toBe(false);
+  }
 });
 
 it('names a sibling branch after the copy e2e-fixture prepared, and refuses any other repo', () => {

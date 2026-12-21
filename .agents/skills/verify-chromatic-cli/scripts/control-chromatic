@@ -609,9 +609,13 @@ is_e2e_node_drive() {
   return 1
 }
 
-# run <label> [--cwd DIR] [--cli BUNDLE] [--action|--node|--git-info|--share] [--record-git] -- <cli args...>
+# run <label> [--cwd DIR] [--cli BUNDLE] [--action|--node|--git-info|--share] [--record-git]
+#     [--fail-git '<argv prefix>' [--fail-git-exit N] [--fail-git-stderr TEXT]] -- <cli args...>
 # --record-git puts scripts/git-record/git first on PATH, so every git call the drive makes, the build's included,
 # lands in git.jsonl as {"cwd", "argv"} before the real git runs it.
+# --fail-git puts scripts/git-fail/git first on PATH, so every git call whose command (after git's own options, such
+# as -c and -C) starts with the prefix's words fails with exit N (default 128) and TEXT on stderr, and every other
+# call runs the real git. The failed calls land in git-failed.txt; a prefix that fails no call makes the helper exit 3.
 # --action drives the Action bundle built beside the CLI bundle (action/register.cjs next to dist/) for a push
 # of --cwd's HEAD; its args are inputs, such as skip=true or projectToken=chpt_0000000000000000.
 # --node calls run() from the chromatic/node bundle beside it (dist/node.cjs) through scripts/node-api.cjs;
@@ -627,6 +631,7 @@ cmd_run() {
   [[ -n "$label" ]] || die "run needs a label"
   require_safe_name label "$label"
   local cwd="$REPO" CLI="$CLI" action=0 node_api=0 git_info=0 share_api=0 close_stdout=0 record_git=0 record_lost=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
+  local fail_git="" fail_git_set=0 fail_git_exit="" fail_git_stderr="" fail_git_stderr_set=0
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
       --cwd) cwd="$2"; shift 2 ;;
@@ -638,30 +643,61 @@ cmd_run() {
       --record-git) record_git=1; shift ;;
       --share) share_api=1; shift ;;
       --sentry-default) SENTRY_DEFAULT=1; shift ;;
+      --fail-git) fail_git="${2:-}" fail_git_set=1; shift 2 || die "--fail-git needs an argv prefix" ;;
+      --fail-git-exit) fail_git_exit="${2:-}"; shift 2 || die "--fail-git-exit needs an exit code" ;;
+      --fail-git-stderr) fail_git_stderr="${2:-}" fail_git_stderr_set=1; shift 2 || die "--fail-git-stderr needs a text" ;;
       *) die "unknown run option $1" ;;
     esac
   done
   [[ "${1:-}" == "--" ]] && shift
   (( action + node_api + git_info + share_api > 1 )) && die "run takes one of --action, --node, --git-info and --share"
+  if (( fail_git_set )); then
+    [[ "$fail_git" =~ [^[:space:]] ]] || die "--fail-git needs at least one word, such as 'rev-parse --is-shallow-repository'"
+    # The shim reads one line, and compares from the git command on, so an option there (or a missing value that
+    # took `--`) would match nothing or everything.
+    [[ "$fail_git" != *$'\n'* && ! "$fail_git" =~ ^[[:space:]]*- ]] \
+      || die "--fail-git takes one line that starts with the git command, such as 'rev-parse --is-shallow-repository' (got '$fail_git')"
+    # An exit code of 0 would let the call succeed without running git. Decimal only, as `exit` reads it.
+    [[ "${fail_git_exit:=128}" =~ ^[1-9][0-9]{0,2}$ ]] && (( fail_git_exit <= 255 )) \
+      || die "--fail-git-exit must be an exit code from 1 to 255 (got '$fail_git_exit')"
+    (( fail_git_stderr_set )) || fail_git_stderr="fatal: control-chromatic run --fail-git failed this call"
+  elif [[ -n "$fail_git_exit" ]] || (( fail_git_stderr_set )); then
+    die "--fail-git-exit and --fail-git-stderr need --fail-git"
+  fi
   if (( action )); then CLI="$(cli_path "$(dirname "$CLI")/../action/register.cjs")"; fi
   if (( node_api || git_info || share_api )); then CLI="$(cli_path "$(dirname "$CLI")/node.cjs")"; fi
   local out="$EVIDENCE/$label"; mkdir -p "$out"
   # From an earlier drive with this label, so a drive refused below doesn't leave that drive's result behind.
-  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json,node-api.json,git-info.json,share-api.json,git.jsonl,git.jsonl.incomplete}
+  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json,node-api.json,git-info.json,share-api.json,git.jsonl,git.jsonl.incomplete,git-failed.txt}
   drive_env "$CLI"
-  if (( record_git )); then
+  local real_git="" drive_path="$PATH"
+  if (( record_git )) || [[ -n "$fail_git" ]]; then
     # The git this shell would run, so a git the caller put first on PATH, such as one that never answers, still runs.
-    local real_git; real_git="$(command -v git)" || die "--record-git needs git on PATH"
+    real_git="$(command -v git)" || die "--record-git and --fail-git need git on PATH"
     # A relative PATH entry gives a relative path, which would stop resolving once the drive changes into --cwd.
     [[ "$real_git" == /* ]] || real_git="$PWD/$real_git"
+  fi
+  if [[ -n "$fail_git" ]]; then
+    # Without it, PATH falls through to the real git and the drive fails nothing.
+    [[ -x "$SKILL_DIR/scripts/git-fail/git" ]] || die "$SKILL_DIR/scripts/git-fail/git is missing or not executable"
+    : > "$out/git-failed.txt"
+    DRIVE_ENV+=("VCC_FAIL_GIT=$fail_git" "VCC_FAIL_GIT_EXIT=$fail_git_exit" "VCC_FAIL_GIT_STDERR=$fail_git_stderr"
+      "VCC_FAIL_GIT_REAL=$real_git" "VCC_FAIL_GIT_LOG=$out/git-failed.txt")
+    drive_path="$SKILL_DIR/scripts/git-fail:$drive_path"
+    # With --record-git too, the recorder runs this git, so the calls it fails are recorded as well.
+    real_git="$SKILL_DIR/scripts/git-fail/git"
+  fi
+  if (( record_git )); then
     # Without it, PATH falls through to the real git and the drive records nothing.
     [[ -x "$SKILL_DIR/scripts/git-record/git" ]] || die "$SKILL_DIR/scripts/git-record/git is missing or not executable"
     command -v jq > /dev/null || die "--record-git needs jq on PATH (the git wrapper writes each record with it)"
     : > "$out/git.jsonl"
-    DRIVE_ENV+=("PATH=$SKILL_DIR/scripts/git-record:$PATH" "VCC_REAL_GIT=$real_git" "VCC_GIT_RECORD=$out/git.jsonl" "VCC_GIT_RECORD_OWNER=$BASHPID")
+    drive_path="$SKILL_DIR/scripts/git-record:$drive_path"
+    DRIVE_ENV+=("VCC_REAL_GIT=$real_git" "VCC_GIT_RECORD=$out/git.jsonl" "VCC_GIT_RECORD_OWNER=$BASHPID")
     # The wrapper sends USR1 for a call it couldn't record. Bash runs the trap once the drive ends.
     trap 'record_lost=1' USR1
   fi
+  [[ "$drive_path" == "$PATH" ]] || DRIVE_ENV+=("PATH=$drive_path")
   local start=(node "$CLI") e2e=""
   if (( node_api )); then
     start=(node "$SKILL_DIR/scripts/node-api.cjs" "$CLI" "$out/node-api.json")
@@ -674,6 +710,7 @@ cmd_run() {
   local mode=""; (( action )) && mode=" (action inputs)"; (( node_api )) && mode=" (run() via node-api.cjs)"; (( git_info )) && mode=" (getGitInfo() via git-info-api.cjs)"; (( share_api )) && mode=" (share() via share-api.cjs)"
   (( close_stdout )) && mode+=" (stdout piped into head -n 1)"
   (( record_git )) && mode+=" (git calls recorded in git.jsonl)"
+  [[ -n "$fail_git" ]] && mode+=" (git calls starting with $(printf %q "$fail_git") fail with exit $fail_git_exit and stderr $(printf %q "$fail_git_stderr"))"
   record_command "$out" "$cwd" "$mode" "$(printf '%q ' "${start[@]}")" "$@"
   local tokens=() token
   while IFS= read -r token; do tokens+=("$token"); done < <(drive_tokens "$@")
@@ -710,6 +747,15 @@ cmd_run() {
   if (( node_api )); then report_node_api "$out/node-api.json"; fi
   if (( git_info )); then report_git_info "$out/git-info.json"; fi
   if (( share_api )); then report_share_api "$out/share-api.json"; fi
+  if [[ -n "$fail_git" ]]; then
+    local failed; failed="$(wc -l < "$out/git-failed.txt")"
+    if (( failed == 0 )); then
+      echo "-- fail-git: NEVER FIRED, no git call started with '$fail_git', so the drive proves nothing"
+      return 3
+    fi
+    echo "-- fail-git: failed $failed git call(s) starting with '$fail_git' with exit $fail_git_exit, listed in $out/git-failed.txt:"
+    head -5 "$out/git-failed.txt" | sed 's/^/   /'
+  fi
 }
 
 # report_share_api <share-api.json>: print what a run --share drive's caller and fake servers saw.
