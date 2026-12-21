@@ -225,6 +225,12 @@ describe('filterErrorEvent', () => {
     expect(fingerprintOf(killed)).toEqual(
       fingerprintOf(execaError({ command: 'git hash-object -w --stdin', exitCode: 137 }))
     );
+    // The git module throws it as a failed GitError, which groups the same way.
+    expect(
+      fingerprintOf(
+        new GitError('failed', ['git', 'hash-object', '--stdin'], killed.message, { cause: killed })
+      )
+    ).toEqual(fingerprintOf(killed));
     expect(fingerprintOf(killed)).not.toEqual(
       fingerprintOf(execaError({ command: 'git hash-object --stdin', exitCode: 128 }))
     );
@@ -244,6 +250,11 @@ describe('filterErrorEvent', () => {
     // the overflow is still reported, and only the overflow counts.
     const { command } = overflowed;
     expect(fingerprintOf(overflowed)).toEqual(['git-command-max-buffer', 'git --version']);
+    expect(
+      fingerprintOf(
+        new GitError('failed', ['git', '--version'], overflowed.message, { cause: overflowed })
+      )
+    ).toEqual(['git-command-max-buffer', 'git --version']);
     expect(fingerprintOf(overflowed)).not.toEqual(
       fingerprintOf(execaError({ command, exitCode: 0 }))
     );
