@@ -471,11 +471,11 @@ export async function getGitInfo(
   const rootPath = await getRepositoryRoot(repository);
   const uncommittedHash = (await getUncommittedHash(repository)) ?? '';
   const cloneDepth = await getCloneDepth(repository);
-  const cloneFilter = await getCloneFilter(repository);
   // `GitInfo.cloneDepth` promises a value until the next major release, so this still rejects.
   if (!cloneDepth) {
     throw new Error('Failed to detect clone depth with `git rev-parse --is-shallow-repository`');
   }
+  const cloneFilter = await getCloneFilter(repository);
 
   const [ownerName, repoName, ...rest] = slug ? slug.split('/') : [];
   const isValidSlug = !!ownerName && !!repoName && rest.length === 0;
