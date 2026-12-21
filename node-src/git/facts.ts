@@ -23,8 +23,9 @@ import { Repository, settingsOf } from './repository';
 
 /**
  * Everything `describeCheckout` can tell about a checkout. A fact that can be undefined is one a
- * build can go without: its reader in `FACTS` logs the failure and leaves it undefined. Every other
- * fact's failure throws.
+ * build can go without: a reader wrapped in `orUndefined` logs the failure and leaves it undefined,
+ * and the four metadata readers return undefined on their own, without a log. Every other fact's
+ * failure throws.
  */
 interface CheckoutFacts {
   version: string;
