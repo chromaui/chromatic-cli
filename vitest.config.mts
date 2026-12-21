@@ -5,7 +5,8 @@ export default defineConfig({
   test: {
     clearMocks: true, // Clear all mocks between each test
     // The fixtures are standalone projects, and react-vitest's tests run in its own Vitest.
-    exclude: ['**/.claude/worktrees/**', 'e2e/fixtures/**', ...defaultExclude],
+    // `.claude/skills` links to `.agents/skills`, so collecting `.claude` runs those tests twice.
+    exclude: ['**/.claude/**', 'e2e/fixtures/**', ...defaultExclude],
     coverage: {
       include: ['{bin,node}-src/**/*.{ts,tsx}', 'isChromatic.{mjs,js}'],
       exclude: [
