@@ -62,9 +62,13 @@ jobs:
           is_capture() { [[ -n "$1" && " $CAPTURE_IDS " == *" $1 "* ]]; }
 
           # A check result belongs to a commit, not a pull request, so a pass here would also count
-          # for a pull request into main with the same head commit.
-          if [[ "$BASE_REF" != "$DEFAULT_BRANCH" ]]; then
-            echo "::error::Capture review passes only on pull requests into $DEFAULT_BRANCH. Once the base is $DEFAULT_BRANCH, edit the pull request or push to run it again."
+          # for a pull request into main with the same head commit. A pull request in a stack that
+          # lands on main is judged as one into main, as GitHub judges it: GitHub holds every pull
+          # request in a stack to main's rules, and merges one only once every pull request below
+          # it passes them too. The pulls API returns the stack whichever event started this run.
+          stack_base="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.stack.base.ref // empty')"
+          if [[ "${stack_base:-$BASE_REF}" != "$DEFAULT_BRANCH" ]]; then
+            echo "::error::Capture review passes only on pull requests into $DEFAULT_BRANCH, or in a stack that lands on $DEFAULT_BRANCH. Once the base is $DEFAULT_BRANCH, edit the pull request or push to run it again."
             exit 1
           fi
 
