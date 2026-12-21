@@ -513,6 +513,25 @@ it('fails on missing project token when branch lookup fails during skip prefligh
   expect(ctx.testLogger.errors[0]).toMatch(/Missing project token/);
 });
 
+it('leaves options.originalArgv out of the error passed to experimental_onTaskError', async () => {
+  const ctx = getContext([]);
+  const onTaskError = vi.fn();
+  ctx.extraOptions = {
+    originalArgv: ['--project-token', 'chpt_secret_argv_token'],
+    projectId: 'kept-project-id',
+    experimental_onTaskError: onTaskError,
+  };
+
+  ctx.env.CHROMATIC_PROJECT_TOKEN = '';
+  await runAll(ctx);
+
+  expect(onTaskError).toHaveBeenCalledTimes(1);
+  const [[, { formattedError }]] = onTaskError.mock.calls;
+  expect(formattedError).toContain('kept-project-id');
+  expect(formattedError).not.toContain('originalArgv');
+  expect(formattedError).not.toContain('chpt_secret_argv_token');
+});
+
 // Note this tests options errors, but not fatal task or runtime errors.
 it('passes options error to experimental_onTaskError', async () => {
   const ctx = getContext([]);
