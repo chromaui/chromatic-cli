@@ -17,14 +17,14 @@
 # Online scenarios run in this order on each CLI's own copy, so both copies build the same history. Keep `skip` last.
 
 # Preflight and option validation, before any network call.
-help                empty    -- -t x --only-changed -h
+help                empty    -- -t fake-project-token --only-changed -h
 version             empty    -- --version
 no-package          empty    -- --skip-update-check
 no-token            fixture  -- --skip-update-check
-incompatible        fixture  -- -t x --build-script-name foo --build-command bar --skip-update-check
-incompatible-junit  fixture  -- -t x --junit-report --exit-once-uploaded --skip-update-check
-dependent           fixture  -- -t x --build-command bar --skip-update-check
-unknown-flag        fixture  -- -t x --nope --skip-update-check
+incompatible        fixture  -- -t fake-project-token --build-script-name foo --build-command bar --skip-update-check
+incompatible-junit  fixture  -- -t fake-project-token --junit-report --exit-once-uploaded --skip-update-check
+dependent           fixture  -- -t fake-project-token --build-command bar --skip-update-check
+unknown-flag        fixture  -- -t fake-project-token --nope --skip-update-check
 config-invalid      fixture  -- -c bad.json --skip-update-check
 config-unparseable  fixture  -- -c broken.json --skip-update-check
 config-missing      fixture  -- -c missing.json --skip-update-check
