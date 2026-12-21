@@ -52,7 +52,7 @@ describe('describeCheckout in a repository', () => {
     const again = await describeCheckout(opened, request);
     const ignoringLog = await describeCheckout(opened, { ...request, ignoredFiles: ['debug.log'] });
 
-    expect(first.uncommittedHash).not.toBe('');
+    expect(first.uncommittedHash).toMatch(/^[0-9a-f]{40}$/);
     expect(again.uncommittedHash).toBe(first.uncommittedHash);
     expect(ignoringLog.uncommittedHash).toBe('');
     const hashes = log.debug.mock.calls.filter(
