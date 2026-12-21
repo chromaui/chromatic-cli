@@ -1,7 +1,6 @@
 import gql from 'fake-tag';
 
-import { GitDeps } from '../../git/execGit';
-import { commitExists } from '../../git/git';
+import { commitExists, Sha } from '../../git';
 import { Deps } from '../../types';
 import { isNetworkError, NetworkError, ReplacementFailedError } from '../turbosnap/v1/errors';
 
@@ -45,7 +44,7 @@ export interface AncestorBuildsQueryResult {
  *
  * The purpose here is to allow us to substitute a build with a known clean commit for TurboSnap.
  *
- * @param deps Dependencies (client, log, options).
+ * @param deps Dependencies (client, repository).
  * @param buildNumber The build number to start searching from.
  * @param options Page size and limit options.
  * @param options.page How many builds to fetch each time.
@@ -54,7 +53,7 @@ export interface AncestorBuildsQueryResult {
  * @returns A build to be substituted
  */
 export async function findAncestorBuildWithCommit(
-  deps: GitDeps & Pick<Deps, 'client'>,
+  deps: Pick<Deps, 'client' | 'repository'>,
   buildNumber: number,
   { page = 10, limit = 80 } = {}
 ): Promise<AncestorBuildsQueryResult['app']['build']['ancestorBuilds'][0] | undefined> {
@@ -76,7 +75,8 @@ export async function findAncestorBuildWithCommit(
 
     const results = await Promise.all(
       app.build.ancestorBuilds.map(async (build) => {
-        const exists = await commitExists(deps, build.commit);
+        const commit = Sha.parse(build.commit);
+        const exists = !!commit && (await commitExists(deps.repository, commit));
         return [build, exists] as const;
       })
     );

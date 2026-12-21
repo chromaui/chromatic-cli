@@ -5,8 +5,8 @@ import tmp from 'tmp-promise';
 import { promisify } from 'util';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { getCommit, GitTimeout, openRepository } from '../../git';
 import * as execGit from '../../git/execGit';
-import { getCommit } from '../../git/git';
 import generateGitRepository from './generateGitRepository';
 import { getParentCommits } from './getParentCommits';
 import doubleLoopDescription from './mocks/doubleLoop';
@@ -68,8 +68,9 @@ async function checkoutCommit(name, branch, { dirname, runGit, commitMap }) {
 }
 
 const log = { debug: vi.fn() };
-const ctx = { log, options: {} } as any;
 const options = {};
+// Each test changes into its repository's directory, so git runs there.
+const checkout = openRepository({ log: log as any, timeout: GitTimeout.default() });
 
 // This is built in from TypeScript 4.5
 type Awaited<T> = T extends Promise<infer U> ? U : T;
@@ -100,10 +101,10 @@ describe('getParentCommits', () => {
     const repository = repositories.simpleLoop;
     await checkoutCommit('F', 'main', repository);
     const client = createClient({ repository, builds: [] });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, [], repository);
@@ -116,10 +117,10 @@ describe('getParentCommits', () => {
     const repository = repositories.simpleLoop;
     await checkoutCommit('F', 'main', repository);
     const client = createClient({ repository, builds: [['F', 'main']] });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['F'], repository);
@@ -132,10 +133,10 @@ describe('getParentCommits', () => {
     const repository = repositories.simpleLoop;
     await checkoutCommit('C', 'main', repository);
     const client = createClient({ repository, builds: [['B', 'main']] });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['B'], repository);
@@ -154,10 +155,10 @@ describe('getParentCommits', () => {
         ['E', 'branch'],
       ],
     });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['E', 'D'], repository);
@@ -179,10 +180,10 @@ describe('getParentCommits', () => {
         ['D', 'main'],
       ],
     });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['D', 'C', 'B'], repository);
@@ -201,10 +202,10 @@ describe('getParentCommits', () => {
         ['C', 'main'],
       ],
     });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['C', 'B'], repository);
@@ -226,10 +227,10 @@ describe('getParentCommits', () => {
         ['B', 'main'],
       ],
     });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['B'], repository);
@@ -252,10 +253,10 @@ describe('getParentCommits', () => {
         ['E', 'main'],
       ],
     });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['E', 'D'], repository);
@@ -270,10 +271,10 @@ describe('getParentCommits', () => {
     const repository = repositories.simpleLoop;
     await checkoutCommit('F', 'main', repository);
     const client = createClient({ repository, builds: [['C', 'main']] });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['C'], repository);
@@ -296,10 +297,10 @@ describe('getParentCommits', () => {
         ['D', 'main'],
       ],
     });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['D'], repository);
@@ -318,10 +319,10 @@ describe('getParentCommits', () => {
         ['D', 'branch'],
       ],
     });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['C'], repository);
@@ -334,10 +335,10 @@ describe('getParentCommits', () => {
     const repository = repositories.simpleLoop;
     await checkoutCommit('E', 'main', repository);
     const client = createClient({ repository, builds: [['D', 'branch']] });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, [], repository);
@@ -350,10 +351,10 @@ describe('getParentCommits', () => {
     const repository = repositories.simpleLoop;
     await checkoutCommit('D', 'main', repository);
     const client = createClient({ repository, builds: [['E', 'branch']] });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, [], repository);
@@ -366,10 +367,10 @@ describe('getParentCommits', () => {
     const repository = repositories.twoRoots;
     await checkoutCommit('D', 'main', repository);
     const client = createClient({ repository, builds: [['B', 'branch']] });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, [], repository);
@@ -389,10 +390,10 @@ describe('getParentCommits', () => {
       },
       builds: [['Z', 'branch']],
     });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, [], repository);
@@ -405,10 +406,10 @@ describe('getParentCommits', () => {
     const repository = repositories.simpleLoop;
     await checkoutCommit('F', 'main', repository);
     const client = createClient({ repository, builds: [['D', 'main']] });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['D'], repository);
@@ -421,10 +422,10 @@ describe('getParentCommits', () => {
     const repository = repositories.longLine;
     await checkoutCommit('Z', 'main', repository);
     const client = createClient({ repository, builds: [['z', 'branch']] });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, [], repository);
@@ -437,10 +438,10 @@ describe('getParentCommits', () => {
     const repository = repositories.longLine;
     await checkoutCommit('Z', 'main', repository);
     const client = createClient({ repository, builds: [['A', 'branch']] });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['A'], repository);
@@ -466,10 +467,10 @@ describe('getParentCommits', () => {
         return mockIndexWithNullFirstBuildCommittedAt(queryName, variables);
       },
     };
-    const git = { branch: 'branch', ...(await getCommit(ctx)) };
+    const git = { branch: 'branch', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['A'], repository);
@@ -493,10 +494,10 @@ describe('getParentCommits', () => {
         ['D', 'branch'],
       ],
     });
-    const git = { branch: 'branch', ...(await getCommit(ctx)) };
+    const git = { branch: 'branch', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['D'], repository);
@@ -520,10 +521,10 @@ describe('getParentCommits', () => {
         ['D', 'branch'],
       ],
     });
-    const git = { branch: 'branch', ...(await getCommit(ctx)) };
+    const git = { branch: 'branch', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['D'], repository);
@@ -547,10 +548,10 @@ describe('getParentCommits', () => {
         ['E', 'branch'],
       ],
     });
-    const git = { branch: 'branch', ...(await getCommit(ctx)) };
+    const git = { branch: 'branch', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['C'], repository);
@@ -573,10 +574,10 @@ describe('getParentCommits', () => {
         ['D', 'branch'],
       ],
     });
-    const git = { branch: 'branch', ...(await getCommit(ctx)) };
+    const git = { branch: 'branch', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git, { ignoreLastBuildOnBranch: true })
     );
     expectCommitsToEqualNames(parentCommits, ['C'], repository);
@@ -606,10 +607,10 @@ describe('getParentCommits', () => {
         ['Z', 'branch'],
       ],
     });
-    const git = { branch: 'branch', ...(await getCommit(ctx)) };
+    const git = { branch: 'branch', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expect(parentCommits).toEqual([Zhash, repository.commitMap.C.hash]);
@@ -634,10 +635,10 @@ describe('getParentCommits', () => {
         ['B', 'main'],
       ],
     });
-    const git = { branch: 'branch', ...(await getCommit(ctx)) };
+    const git = { branch: 'branch', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['B'], repository);
@@ -660,10 +661,10 @@ describe('getParentCommits', () => {
         ['E', 'branch'],
       ],
     });
-    const git = { branch: 'branch', ...(await getCommit(ctx)) };
+    const git = { branch: 'branch', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['E'], repository);
@@ -687,11 +688,11 @@ describe('getParentCommits', () => {
         ['D', 'HEAD'],
       ],
     });
-    const git = { branch: 'HEAD', ...(await getCommit(ctx)) };
+    const git = { branch: 'HEAD', ...(await getCommit(checkout)) };
 
     // We can pass 'HEAD' as the branch if we fail to find any other branch info from another source
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['C'], repository);
@@ -717,10 +718,10 @@ describe('getParentCommits', () => {
         // Talking to GH (etc) tells us that commit E is the merge commit for "branch"
         prs: [['E', 'branch']],
       });
-      const git = { branch: 'main', ...(await getCommit(ctx)) };
+      const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { ancestorCommits: parentCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
       // This doesn't include 'C' as D "covers" it.
@@ -744,10 +745,10 @@ describe('getParentCommits', () => {
         // Talking to GH (etc) tells us that commit E is the merge commit for "branch"
         prs: [['E', 'branch']],
       });
-      const git = { branch: 'main', ...(await getCommit(ctx)) };
+      const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { ancestorCommits: parentCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
       expectCommitsToEqualNames(parentCommits, ['D', 'C'], repository);
@@ -770,10 +771,10 @@ describe('getParentCommits', () => {
         // Talking to GH (etc) tells us that commit E is the merge commit for "branch"
         prs: [['E', 'branch']],
       });
-      const git = { branch: 'main', ...(await getCommit(ctx)) };
+      const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { ancestorCommits: parentCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
       expectCommitsToEqualNames(parentCommits, ['C', 'B'], repository);
@@ -796,10 +797,10 @@ describe('getParentCommits', () => {
         // Talking to GH (etc) tells us that commit E is the merge commit for "branch"
         prs: [['E', 'branch']],
       });
-      const git = { branch: 'main', ...(await getCommit(ctx)) };
+      const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { ancestorCommits: parentCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
       // This doesn't include A as B "covers" it.
@@ -820,10 +821,10 @@ describe('getParentCommits', () => {
         // Talking to GH (etc) tells us that commit E is the merge commit for "branch"
         prs: [['E', 'branch']],
       });
-      const git = { branch: 'main', ...(await getCommit(ctx)) };
+      const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { ancestorCommits: parentCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
       expectCommitsToEqualNames(parentCommits, ['C'], repository);
@@ -846,10 +847,10 @@ describe('getParentCommits', () => {
         // Talking to GH (etc) tells us that commit D is the merge commit for "branch" (which no longer exists)
         prs: [['D', 'branch']],
       });
-      const git = { branch: 'main', ...(await getCommit(ctx)) };
+      const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { ancestorCommits: parentCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
       expectCommitsToEqualNames(parentCommits, ['MISSING', 'A'], repository);
@@ -884,10 +885,10 @@ describe('getParentCommits', () => {
         gitArguments.push(...command);
         return execGitCommand(deps, command, options);
       });
-      const git = { branch: 'main', ...(await getCommit(ctx)) };
+      const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { ancestorCommits: parentCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
       // Like a commit that isn't in the repository, it still goes to the index as a parent.
@@ -922,10 +923,10 @@ describe('getParentCommits', () => {
           ['E', 'branch2'],
         ],
       });
-      const git = { branch: 'main', ...(await getCommit(ctx)) };
+      const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { ancestorCommits: parentCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
       expectCommitsToEqualNames(parentCommits, ['C', 'B'], repository);
@@ -947,10 +948,10 @@ describe('getParentCommits', () => {
         // Talking to GH (etc) tells us that commit F is the merge commit for "branch"
         prs: [['F', 'branch']],
       });
-      const git = { branch: 'main', ...(await getCommit(ctx)) };
+      const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { ancestorCommits: parentCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
       expectCommitsToEqualNames(parentCommits, ['E', 'D'], repository);
@@ -963,10 +964,10 @@ describe('getParentCommits', () => {
       const repository = repositories.simpleLoop;
       await checkoutCommit('C', 'main', repository);
       const client = createClient({ repository, builds: [['B', 'main']] });
-      const git = { branch: 'main', ...(await getCommit(ctx)) };
+      const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { visitedCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
 
@@ -993,10 +994,10 @@ describe('getParentCommits', () => {
         ],
         prs: [['E', 'branch']],
       });
-      const git = { branch: 'main', ...(await getCommit(ctx)) };
+      const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { visitedCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
 
@@ -1017,12 +1018,12 @@ describe('getParentCommits', () => {
       const client = createClient({ repository, builds: [['B', 'main']] });
       const git = {
         branch: 'main',
-        ...(await getCommit(ctx)),
+        ...(await getCommit(checkout)),
         shallowBoundaryCommits: [commitMap.B.hash],
       };
 
       const { visitedCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
 
@@ -1048,10 +1049,10 @@ describe('getParentCommits with unusual git output', () => {
     await repository.runGit(`git branch ${sha} ${sha}`);
     try {
       const client = createClient({ repository, builds: [['B', 'main']] });
-      const git = { branch: 'main', ...(await getCommit(ctx)) };
+      const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { ancestorCommits: parentCommits } = await getParentCommits(
-        { client, log, options } as any,
+        { client, log, options, repository: checkout } as any,
         withGit(git)
       );
       expectCommitsToEqualNames(parentCommits, ['B'], repository);
@@ -1070,10 +1071,10 @@ describe('getParentCommits with unusual git output', () => {
       return command[1] === 'rev-list' ? `warning: something\n${output}` : output;
     });
     const client = createClient({ repository, builds: [['B', 'main']] });
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expectCommitsToEqualNames(parentCommits, ['B'], repository);
@@ -1101,10 +1102,10 @@ describe('getParentCommits with unusual git output', () => {
         return { app: { mergedPullRequests: [] } };
       },
     };
-    const git = { branch: 'main', ...(await getCommit(ctx)) };
+    const git = { branch: 'main', ...(await getCommit(checkout)) };
 
     const { ancestorCommits: parentCommits } = await getParentCommits(
-      { client, log, options } as any,
+      { client, log, options, repository: checkout } as any,
       withGit(git)
     );
     expect(parentCommits).toEqual([commitA]);

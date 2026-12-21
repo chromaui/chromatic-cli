@@ -277,9 +277,11 @@ describe('gatherGitInfo', () => {
     expect(result.output.git.replacementBuildIds).toEqual([]);
   });
 
-  it('preserves the configured git timeout when comparing baseline builds', async () => {
-    const deps = buildDeps();
-    const options = { ...deps.options, gitTimeout: 60_000 };
+  it('compares baseline builds in the repository that carries the configured git timeout', async () => {
+    const repository = openRepository({
+      log,
+      timeout: GitTimeout.fromOptions({ gitTimeout: 60_000 }),
+    });
     const baselineBuild = {
       id: 'baseline',
       number: 1,
@@ -292,11 +294,18 @@ describe('gatherGitInfo', () => {
     };
     getBaselineBuilds.mockResolvedValue([baselineBuild]);
 
-    const result = await gatherGitInfo({ ...deps, options }, buildInput({ onlyChanged: true }));
+    const result = await gatherGitInfo(
+      buildDeps({ repository }),
+      buildInput({ onlyChanged: true })
+    );
 
     expectKind(result, 'continue');
+    expect(getParentCommits).toHaveBeenCalledWith(
+      expect.objectContaining({ repository }),
+      expect.anything()
+    );
     expect(getChangedFilesWithReplacement).toHaveBeenCalledWith(
-      expect.objectContaining({ options: expect.objectContaining({ gitTimeout: 60_000 }) }),
+      expect.objectContaining({ repository }),
       baselineBuild
     );
   });

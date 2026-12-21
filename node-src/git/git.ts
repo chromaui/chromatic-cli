@@ -317,7 +317,7 @@ export async function commitExists(deps: GitDeps, commit: string) {
  *
  * @returns The subset of `commits` that exist.
  */
-async function checkEachCommit(deps: GitDeps, commits: string[]) {
+async function checkEachCommit(deps: GitDeps, commits: readonly string[]) {
   const existing = new Set<string>();
   for (const commit of commits) {
     if (await commitExists(deps, commit)) existing.add(commit);
@@ -334,7 +334,10 @@ async function checkEachCommit(deps: GitDeps, commits: string[]) {
  *
  * @returns The subset of `commits` that exist, as given (not expanded to full SHAs).
  */
-export async function commitsExist(deps: GitDeps, commits: string[]): Promise<Set<string>> {
+export async function commitsExist(
+  deps: GitDeps,
+  commits: readonly string[]
+): Promise<Set<string>> {
   if (commits.length === 0) return new Set();
 
   let result: string;
@@ -927,7 +930,7 @@ const PROBABLE_SQUASH_MERGE_RE = /\(#\d+\)/;
  */
 export async function getVisitedCommitDetails(
   deps: GitDeps,
-  commits: string[]
+  commits: readonly string[]
 ): Promise<Pick<VisitedCommit, 'commit' | 'parentCommits' | 'isProbableSquashMerge'>[]> {
   if (commits.length === 0) return [];
 

@@ -1,8 +1,14 @@
 import gql from 'fake-tag';
 
-import { execGitCommand, GitDeps } from '../../git/execGit';
-import { commitExists, commitsExist, getVisitedCommitDetails } from '../../git/git';
-import { isCommitSha } from '../../git/revisions';
+import {
+  commitExists,
+  commitsExist,
+  getVisitedCommitDetails,
+  listCommits,
+  Reference,
+  type Repository,
+  Sha,
+} from '../../git';
 import { Deps, Git, VisitedCommit } from '../../types';
 import { localBuildsSpecifier } from '../localBuildsSpecifier';
 
@@ -71,13 +77,6 @@ export interface MergeCommitsQueryResult {
   };
 }
 
-// `git rev-list` prints one full SHA-1 or SHA-256 per line. Keep only those, so nothing else that
-// reaches its output, such as a warning, is ever sent to the index as a commit.
-const FULL_SHA = /^(?:[\da-f]{40}|[\da-f]{64})$/;
-function parseCommits(output: string) {
-  return output.split(/\r?\n/).filter((line) => FULL_SHA.test(line));
-}
-
 // git rev-list in a basic form gives us a list of commits reaching back to
 // `firstCommittedAtSeconds` (i.e. when the first build of this app happened)
 // in reverse chronological order.
@@ -95,7 +94,7 @@ function parseCommits(output: string) {
 // `commitsWithBuilds`.
 //
 async function nextCommits(
-  deps: Pick<Deps, 'options' | 'log'>,
+  repository: Repository,
   limit: number,
   {
     firstCommittedAtSeconds,
@@ -103,25 +102,19 @@ async function nextCommits(
     commitsWithoutBuilds,
   }: {
     firstCommittedAtSeconds: number;
-    commitsWithBuilds: string[];
-    commitsWithoutBuilds: string[];
+    commitsWithBuilds: Sha[];
+    commitsWithoutBuilds: Sha[];
   }
 ) {
   // We want the next limit commits that aren't "covered" by `commitsWithBuilds`
   // This will print out all commits in `commitsWithoutBuilds` (except if they are covered),
   // so we ask enough that we'll definitely get `limit` unknown commits
-  const commits = parseCommits(
-    await execGitCommand(deps, [
-      'git',
-      'rev-list',
-      'HEAD',
-      ...(firstCommittedAtSeconds ? ['--since', String(firstCommittedAtSeconds)] : []),
-      '-n',
-      String(limit + commitsWithoutBuilds.length),
-      '--not',
-      ...commitsWithBuilds,
-    ])
-  );
+  const commits = await listCommits(repository, {
+    from: [Reference.from('HEAD')],
+    since: firstCommittedAtSeconds,
+    max: limit + commitsWithoutBuilds.length,
+    exclude: commitsWithBuilds,
+  });
 
   // Later on we want to know which commits we visited on the way to finding the ancestor commits
   // The output of the above rev-list commit includes possibly commits with builds so filter them.
@@ -141,7 +134,7 @@ async function nextCommits(
 
 // Exponentially iterate `limit` up to infinity to find a "covering" set of commits with builds
 async function step(
-  deps: Pick<Deps, 'options' | 'client' | 'log'>,
+  deps: Pick<Deps, 'options' | 'client' | 'log' | 'repository'>,
   git: Git,
   limit: number,
   {
@@ -150,24 +143,20 @@ async function step(
     commitsWithoutBuilds,
   }: {
     firstCommittedAtSeconds: number;
-    commitsWithBuilds: string[];
-    commitsWithoutBuilds: string[];
+    commitsWithBuilds: Sha[];
+    commitsWithoutBuilds: Sha[];
   }
 ) {
-  const { options, client, log } = deps;
+  const { options, client, log, repository } = deps;
   log.debug(`step: checking ${limit} up to ${firstCommittedAtSeconds}`);
   log.debug(`step: commitsWithBuilds: ${commitsWithBuilds}`);
   log.debug(`step: commitsWithoutBuilds: ${commitsWithoutBuilds}`);
 
-  const { candidateCommits, visitedCommitsWithoutBuilds } = await nextCommits(
-    { options, log },
-    limit,
-    {
-      firstCommittedAtSeconds,
-      commitsWithBuilds,
-      commitsWithoutBuilds,
-    }
-  );
+  const { candidateCommits, visitedCommitsWithoutBuilds } = await nextCommits(repository, limit, {
+    firstCommittedAtSeconds,
+    commitsWithBuilds,
+    commitsWithoutBuilds,
+  });
 
   log.debug(
     `step: candidateCommits: ${candidateCommits}, visitedCommitsWithoutBuilds: ${visitedCommitsWithoutBuilds}`
@@ -190,7 +179,7 @@ async function step(
     commits: candidateCommits,
     localBuilds: localBuildsSpecifier({ options }, git),
   });
-  const newCommitsWithBuilds = hasBuildsWithCommits.filter((commit) => isCommitSha(commit));
+  const newCommitsWithBuilds = hasBuildsWithCommits.flatMap((commit) => Sha.parse(commit) ?? []);
   log.debug(`step: newCommitsWithBuilds: ${newCommitsWithBuilds}`);
 
   const newCommitsWithoutBuilds = candidateCommits.filter(
@@ -206,24 +195,22 @@ async function step(
 
 // Which of the listed commits are "maximally descendent":
 // ie c in commits such that there are no descendents of c in commits.
-async function maximallyDescendentCommits(deps: GitDeps, commits: string[]) {
+async function maximallyDescendentCommits(repository: Repository, commits: Sha[]) {
   if (commits.length === 0) {
     return commits;
   }
 
   // <commit>^@ expands to all parents of commit
-  const parentCommits = commits.map((c) => `${c}^@`);
+  const parentCommits = commits.map((c) => Reference.from(`${c}^@`));
   // List the tree from <commits> not including the tree from <parentCommits>
   // This just filters any commits that are ancestors of other commits
-  return parseCommits(
-    await execGitCommand(deps, ['git', 'rev-list', ...commits, '--not', ...parentCommits])
-  );
+  return listCommits(repository, { from: commits, exclude: parentCommits });
 }
 
 /**
  * Gather the parent commits from Git.
  *
- * @param deps Dependencies (log, client, options).
+ * @param deps Dependencies (log, client, options, repository).
  * @param options Additional options for changing function flow.
  * @param options.git Git information for the current build.
  * @param options.ignoreLastBuildOnBranch Ignore the last Chromatic build associated with this
@@ -238,10 +225,10 @@ async function maximallyDescendentCommits(deps: GitDeps, commits: string[]) {
 // TODO: refactor this function
 // eslint-disable-next-line complexity, max-statements
 export async function getParentCommits(
-  deps: Pick<Deps, 'options' | 'client' | 'log'>,
+  deps: Pick<Deps, 'options' | 'client' | 'log' | 'repository'>,
   { git, ignoreLastBuildOnBranch = false }: { git: Git; ignoreLastBuildOnBranch?: boolean | string }
 ) {
-  const { options, client, log } = deps;
+  const { options, client, log, repository } = deps;
   const { branch, committedAt } = git;
 
   // Include the latest build from this branch as an ancestor of the current build
@@ -258,7 +245,7 @@ export async function getParentCommits(
     return { ancestorCommits: [], visitedCommits: [] as VisitedCommit[] };
   }
 
-  const initialCommitsWithBuilds: string[] = [];
+  const initialCommitsWithBuilds: Sha[] = [];
   const extraParentCommits: string[] = [];
 
   // Add the most recent build on the branch as a parent build, unless:
@@ -274,9 +261,10 @@ export async function getParentCommits(
     lastBuild &&
     lastBuild.committedAt <= committedAt
   ) {
-    if (await commitExists(deps, lastBuild.commit)) {
+    const lastBuildCommit = Sha.parse(lastBuild.commit);
+    if (lastBuildCommit && (await commitExists(repository, lastBuildCommit))) {
       log.debug(`Adding last branch build commit ${lastBuild.commit} to commits with builds`);
-      initialCommitsWithBuilds.push(lastBuild.commit);
+      initialCommitsWithBuilds.push(lastBuildCommit);
     } else {
       const isShallowBoundary = git.shallowBoundaryCommits?.includes(lastBuild.commit);
       log.debug(
@@ -315,10 +303,10 @@ export async function getParentCommits(
 
   // Track which visited commits the platform index identified as PR merge points.
   const mergePointCommits = new Set<string>();
-  const existingHeadBuildCommits = await commitsExist(deps, [
+  const existingHeadBuildCommits = await commitsExist(repository, [
     ...new Set(
       mergedPullRequests.flatMap((pr) =>
-        pr.lastHeadBuild && isCommitSha(pr.lastHeadBuild.commit) ? [pr.lastHeadBuild.commit] : []
+        pr.lastHeadBuild ? (Sha.parse(pr.lastHeadBuild.commit) ?? []) : []
       )
     ),
   ]);
@@ -328,9 +316,10 @@ export async function getParentCommits(
     // @see https://www.chromatic.com/docs/branching-and-baselines#squash-and-rebase-merging
     const lastHeadBuildCommit = pullRequest.lastHeadBuild?.commit;
     if (lastHeadBuildCommit) {
-      if (existingHeadBuildCommits.has(lastHeadBuildCommit)) {
+      const existingCommit = Sha.parse(lastHeadBuildCommit);
+      if (existingCommit && existingHeadBuildCommits.has(existingCommit)) {
         log.debug(`Adding merged PR build commit ${lastHeadBuildCommit} to commits with builds`);
-        commitsWithBuilds.push(lastHeadBuildCommit);
+        commitsWithBuilds.push(existingCommit);
       } else {
         const isShallowBoundary = git.shallowBoundaryCommits?.includes(lastHeadBuildCommit);
         log.debug(
@@ -345,14 +334,14 @@ export async function getParentCommits(
   log.debug(`Final commitsWithBuilds: ${commitsWithBuilds}`);
 
   // For any pair A,B of builds, there is no point in using B if it is an ancestor of A.
-  const descendentCommits = await maximallyDescendentCommits({ log, options }, commitsWithBuilds);
+  const descendentCommits = await maximallyDescendentCommits(repository, commitsWithBuilds);
 
   const ancestorCommits = [...extraParentCommits, ...descendentCommits];
 
   // Build the visited commit list from everything the walk touched, on a best-effort basis.
   const allVisitedShas = [...new Set([...visitedCommitsWithoutBuilds, ...commitsWithBuilds])];
-  const commitsWithBuildsSet = new Set(commitsWithBuilds);
-  const details = await getVisitedCommitDetails(deps, allVisitedShas);
+  const commitsWithBuildsSet = new Set<string>(commitsWithBuilds);
+  const details = await getVisitedCommitDetails(repository, allVisitedShas);
   const visitedCommits: VisitedCommit[] = details.map(
     ({ commit, parentCommits, isProbableSquashMerge }) => ({
       commit,
