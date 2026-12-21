@@ -24,13 +24,14 @@ import { canAsk } from './setup/canAsk';
 import { Check, runChecks } from './setup/checks';
 import { readCliVersions } from './setup/cliVersion';
 import { describeProject } from './setup/detect';
-import { DoctorInput, loadDoctorInput, silentLog } from './setup/doctorInput';
+import { DoctorInput, loadDoctorInput } from './setup/doctorInput';
 import { chooseTargets, hasProject, noProject, projectRequired } from './setup/doctorTargets';
+import { silentLog } from './setup/git';
 import { previewReachChecks } from './setup/previewReach';
 import { lookUpToken } from './setup/projectId';
 import { applyFixes, printChecks, skillsHint, summarize } from './setup/report';
 import { doctorCommand } from './setup/rerunHint';
-import { answered, color, git, relativeOrDot } from './setup/shared';
+import { answered, color, relativeOrDot } from './setup/shared';
 import { withStorybookBuild } from './setup/storybookBuild';
 import { SubcommandFailure } from './subcommandFailure';
 
@@ -85,11 +86,8 @@ export async function collectChecks(
   const previous = process.cwd();
   process.chdir(cwd);
   try {
-    const gitRoot = git(['rev-parse', '--show-toplevel'], cwd);
     const { doctorInput, configError, optionsError } = await loadDoctorInput({
       cwd,
-      gitRoot,
-      branch: gitRoot ? git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd) : undefined,
       argv,
       flags,
       // A config or options error leaves no options, so loadDoctorInput looks nothing up. The
@@ -105,7 +103,7 @@ export async function collectChecks(
     if (!configError && !optionsError) {
       doctorInput.storybookVersion = await buildStorybookVersion(doctorInput);
     }
-    const checks = runChecks(doctorInput, configError, optionsError);
+    const checks = await runChecks(doctorInput, configError, optionsError);
     if (configError || optionsError) return checks;
     return [...checks, ...(await previewReachChecks(doctorInput, builtStatsFile))];
   } finally {
@@ -162,7 +160,7 @@ export async function main(argv: string[]) {
   const { notSetUp } = found;
   // Several targets are all set up; one may be any folder, such as --project or a repo's root.
   if (found.targets.length === 1 && !hasProject(found.targets[0].directory, mainFlags)) {
-    throw noProject(cwd, found.targets[0].directory, mainFlags);
+    throw await noProject(cwd, found.targets[0].directory, mainFlags);
   }
   // When doctor can't ask which project, it checks one; --apply needs one to apply to. In a
   // terminal, a run that finds none reports the projects not set up instead.

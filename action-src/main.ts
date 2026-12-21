@@ -3,11 +3,12 @@ import '../node-src/errorMonitoring';
 import { error, getInput, getMultilineInput, setFailed, setOutput, warning } from '@actions/core';
 import { context } from '@actions/github';
 import * as Sentry from '@sentry/node';
-import { execFileSync } from 'child_process';
 import path from 'path';
 
 import { run as runNode } from '../node-src';
+import { getBranch, GitTimeout, openRepository } from '../node-src/git';
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
+import { createLogger } from '../node-src/lib/log';
 
 const maybe = (a: string | string[], b: any = undefined) => {
   if (!a) {
@@ -25,24 +26,17 @@ const maybe = (a: string | string[], b: any = undefined) => {
   }
 };
 
-const getCurrentBranch = (cwd: string) => {
-  try {
-    // Fails on a detached HEAD. Unlike `git branch --show-current`, works before Git 2.22.
-    // `--short` would print `heads/<branch>` when a tag has the same name, so strip the prefix.
-    const reference = execFileSync('git', ['symbolic-ref', '--quiet', 'HEAD'], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    return reference.trim().replace(/^refs\/heads\//, '');
-  } catch {
-    return undefined;
-  }
+// The checkout's branch, or undefined on a detached HEAD or when git fails. The Action hasn't read
+// its config yet, so git gets the default timeout.
+const getCurrentBranch = async (cwd: string) => {
+  const repository = openRepository({ log: createLogger(), timeout: GitTimeout.default(), cwd });
+  const branch = await getBranch(repository).catch(() => undefined);
+  return branch === 'HEAD' ? undefined : branch;
 };
 
 // TODO: refactor this function
 // eslint-disable-next-line complexity
-const getBuildInfo = (event: typeof context, workingDirectory: string) => {
+const getBuildInfo = async (event: typeof context, workingDirectory: string) => {
   switch (event.eventName) {
     case 'pull_request':
     case 'pull_request_review':
@@ -69,7 +63,7 @@ const getBuildInfo = (event: typeof context, workingDirectory: string) => {
       // branch rather than act's GITHUB_REF, which guesses `master` on a commit no branch points
       // to, and the GITHUB_SHA and GITHUB_REPOSITORY act sets from the checkout.
       const sha = after || event.sha;
-      const branch = getCurrentBranch(workingDirectory);
+      const branch = await getCurrentBranch(workingDirectory);
       const slug = repository?.full_name || process.env.GITHUB_REPOSITORY;
       if (!sha || !branch || !slug) {
         setFailed(
@@ -130,7 +124,7 @@ const getBuildInfo = (event: typeof context, workingDirectory: string) => {
 async function run() {
   const workingDirectory = getInput('workingDir') || getInput('workingDirectory');
   const { sha, branch, slug, mergeCommit } =
-    getBuildInfo(context, path.resolve(process.cwd(), workingDirectory || '')) || {};
+    (await getBuildInfo(context, path.resolve(process.cwd(), workingDirectory || ''))) || {};
   if (!sha || !branch || !slug) return;
 
   try {

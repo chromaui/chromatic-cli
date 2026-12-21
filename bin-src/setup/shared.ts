@@ -1,6 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import * as clack from '@clack/prompts';
@@ -17,7 +15,9 @@ import {
 import picocolors from 'picocolors';
 import picomatch from 'picomatch';
 
+import { isIgnored, isTracked } from '../../node-src/git';
 import { SubcommandFailure } from '../subcommandFailure';
+import { type GitOptions, repositoryAt, unlessTimedOut } from './git';
 
 export const color = {
   cta: picocolors.cyan,
@@ -71,59 +71,6 @@ export function answered<T>(value: T): Exclude<T, symbol> {
   return value as Exclude<T, symbol>;
 }
 
-/**
- * Runs git and returns its trimmed output.
- *
- * @param args Git arguments.
- * @param cwd Where to run it.
- *
- * @returns The output, or undefined when git fails.
- */
-export function git(args: string[], cwd: string) {
-  try {
-    return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-      .toString()
-      .trim();
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Calls visit with each record git prints, split on NUL. Reads git's output as it streams, so a
- * large repository's output never sits in memory at once.
- *
- * @param cwd Where git runs.
- * @param args git's arguments.
- * @param visit Called once per record, including the text after the last NUL.
- *
- * @returns A promise that settles when git has finished, and rejects when git fails.
- */
-export function forEachGitRecord(cwd: string, args: string[], visit: (record: string) => void) {
-  return new Promise<void>((resolve, reject) => {
-    const child = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
-    let partial = '';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk: string) => {
-      const records = (partial + chunk).split('\0');
-      partial = records.pop() ?? '';
-      for (const record of records) visit(record);
-    });
-    child.on('error', reject);
-    child.on('close', (code) => {
-      if (code !== 0) return reject(new Error(`git ${args.join(' ')} failed in ${cwd}`));
-      if (partial) visit(partial);
-      resolve();
-    });
-  });
-}
-
-// Each file in the repository that git doesn't ignore, tracked or not, relative to the root. -z
-// ends each path with a NUL and leaves non-ASCII paths unquoted.
-const LS_FILES = ['ls-files', '-z', '--cached', '--others', '--exclude-standard'];
-export const forEachRepoFile = (gitRoot: string, visit: (file: string) => void) =>
-  forEachGitRecord(gitRoot, LS_FILES, visit);
-
 const readText = (file: string) => (existsSync(file) ? readFileSync(file, 'utf8') : undefined); // eslint-disable-line no-restricted-syntax -- Read whatever is at the path, so a folder there fails instead of reading as empty.
 
 /**
@@ -133,12 +80,23 @@ const readText = (file: string) => (existsSync(file) ? readFileSync(file, 'utf8'
  * @param gitRoot Absolute repository root.
  * @param directory Absolute directory the .env goes in, where Chromatic runs.
  * @param token The project token.
+ * @param options The project's options, for their `gitTimeout`.
  *
  * @returns The edits, or the reason not to write the token.
  */
-export function tokenEnvironmentEdits(gitRoot: string, directory: string, token: string) {
+export async function tokenEnvironmentEdits(
+  gitRoot: string,
+  directory: string,
+  token: string,
+  options?: GitOptions
+) {
+  const repository = repositoryAt(gitRoot, options);
+  // Any other git failure reads as untracked and not ignored, so when every call fails the token
+  // isn't written.
+  const ignoredWith = (file: string, pattern?: string) =>
+    isIgnored(repository, file, pattern).catch(unlessTimedOut(false));
   const file = path.join(directory, '.env');
-  if (isTracked(file)) {
+  if (await isTracked(repository, file).catch(unlessTimedOut(false))) {
     return {
       reason: `git tracks ${relativeOrDot(gitRoot, file)}, so the token would be committed`,
     };
@@ -155,12 +113,12 @@ export function tokenEnvironmentEdits(gitRoot: string, directory: string, token:
     },
   ];
   // Ask git rather than reading .gitignore: it knows about negations, nested files and excludes.
-  if (ignoredWith(gitRoot, file)) return { edits };
+  if (await ignoredWith(file)) return { edits };
   const relative = relativeOrDot(gitRoot, file);
   const pattern = relative === '.env' ? '.env' : `/${relative}`;
   // Ask again with the pattern init would add. An excludes file ranks below every .gitignore, so a
   // rule like !.env, in a .gitignore or .git/info/exclude, still wins and the token isn't written.
-  if (!ignoredWith(gitRoot, file, pattern)) {
+  if (!(await ignoredWith(file, pattern))) {
     return {
       reason: `an ignore rule un-ignores ${relative}, so the token would be committed`,
     };
@@ -170,42 +128,6 @@ export function tokenEnvironmentEdits(gitRoot: string, directory: string, token:
   const gitignore = path.join(gitRoot, '.gitignore');
   const ignoreText = readText(gitignore) ?? '';
   return { edits: [...edits, { file: gitignore, content: withSection(ignoreText, [pattern]) }] };
-}
-
-/**
- * Whether git ignores a file, optionally with one more pattern in an excludes file.
- *
- * @param gitRoot Absolute repository root.
- * @param file Absolute path.
- * @param pattern A pattern to add, relative to the repository root.
- *
- * @returns True when git would ignore the file.
- */
-function ignoredWith(gitRoot: string, file: string, pattern?: string) {
-  const args = ['check-ignore', '-q', '--no-index', '--', file];
-  if (!pattern) return git(args, gitRoot) !== undefined;
-  const directory = mkdtempSync(path.join(tmpdir(), 'chromatic-exclude-'));
-  try {
-    const excludes = path.join(directory, 'exclude');
-    writeFileSync(excludes, `${pattern}\n`);
-    return git(['-c', `core.excludesFile=${excludes}`, ...args], gitRoot) !== undefined;
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-/**
- * Whether git tracks a file, so writing a secret to it would get committed.
- *
- * @param file Absolute path.
- *
- * @returns True when the file is in the index.
- */
-function isTracked(file: string) {
-  return (
-    git(['ls-files', '--error-unmatch', '--', path.basename(file)], path.dirname(file)) !==
-    undefined
-  );
 }
 
 /**

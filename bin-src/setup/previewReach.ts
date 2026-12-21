@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { GitTimeout, openRepository } from '../../node-src/git';
+import {
+  getCloneDepth,
+  GitTimeout,
+  listFilesChangedByCommit,
+  openRepository,
+} from '../../node-src/git';
 import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
 import { createLogger } from '../../node-src/lib/log';
 import { isDirectory } from '../../node-src/lib/pathKind';
@@ -11,7 +16,8 @@ import { realProjectFiles } from '../../node-src/lib/turbosnap/v2/projectFiles';
 import { readStatsFile } from '../../node-src/tasks/readStatsFile';
 import type { Check } from './checks';
 import type { DoctorInput } from './doctorInput';
-import { forEachGitRecord, git, relativeOrDot } from './shared';
+import { isGitTimeout, repositoryAt } from './git';
+import { relativeOrDot } from './shared';
 import { storybookBuildTarget } from './storybookBuild';
 import { unseenFileChecks } from './unseenFiles';
 
@@ -84,32 +90,27 @@ const brief = ({ project, packages }: ReturnType<typeof split>) =>
 /**
  * Counts the recent commits that changed any of the files, from the history of this clone.
  *
- * @param gitRoot Absolute repository root.
+ * @param input What loadDoctorInput read, for its repository root and `gitTimeout`.
+ * @param input.gitRoot Absolute repository root.
+ * @param input.options The project's options.
  * @param files Repository-relative paths.
  *
  * @returns How many commits changed one, and how often each file changed; 'shallow' when the clone
- * lacks the history; or undefined when git can't read it.
+ * lacks the history; or undefined when git can't tell. Rejects when git fails to read the history.
  */
-async function recentChanges(gitRoot: string, files: Set<string>) {
-  const shallow = git(['rev-parse', '--is-shallow-repository'], gitRoot);
-  if (shallow === 'true') return 'shallow';
-  if (shallow !== 'false') return undefined;
+async function recentChanges(
+  { gitRoot, options }: Pick<DoctorInput, 'options'> & { gitRoot: string },
+  files: Set<string>
+) {
+  const repository = repositoryAt(gitRoot, options);
+  const depth = await getCloneDepth(repository);
+  if (depth !== 'full') return depth;
   let commits = 0;
   const perFile = new Map<string, number>();
-  // A busy repository's log is many megabytes, so read one commit at a time.
-  const visit = (commit: string) => {
-    const touched = commit
-      .split('\n')
-      .slice(1)
-      .filter((file) => files.has(file));
+  for await (const changed of listFilesChangedByCommit(repository, HISTORY_DAYS)) {
+    const touched = changed.filter((file) => files.has(file));
     if (touched.length > 0) commits += 1;
     for (const file of touched) perFile.set(file, (perFile.get(file) ?? 0) + 1);
-  };
-  const args = ['log', `--since=${HISTORY_DAYS}.days`, '--format=%x00%H', '--name-only'];
-  try {
-    await forEachGitRecord(gitRoot, ['-c', 'core.quotePath=false', ...args], visit);
-  } catch {
-    return undefined;
   }
   return { commits, perFile };
 }
@@ -117,14 +118,14 @@ async function recentChanges(gitRoot: string, files: Set<string>) {
 /**
  * The line about how often the project files behind preview changed.
  *
- * @param gitRoot Absolute repository root.
+ * @param input What loadDoctorInput read, with its repository root.
  * @param files Repository-relative project files behind preview.
  *
  * @returns The line, and how many commits changed one, or undefined when git can't tell.
  */
-async function historyLine(gitRoot: string, files: Set<string>) {
+async function historyLine(input: DoctorInput & { gitRoot: string }, files: Set<string>) {
   if (files.size === 0) return { commits: 0 };
-  const changes = await recentChanges(gitRoot, files);
+  const changes = await recentChanges(input, files).catch((error: Error) => error);
   // Unknown history is info, not a pass.
   if (changes === 'shallow') {
     return {
@@ -132,10 +133,14 @@ async function historyLine(gitRoot: string, files: Set<string>) {
       line: "This clone is shallow, so doctor can't tell how often they change.",
     };
   }
-  if (!changes) {
+  if (!changes || changes instanceof Error) {
+    // The history is one line of one check, so a git command that ran out of time doesn't stop
+    // doctor. The line names it, with the runner's hint to raise gitTimeout.
+    const timedOut = changes && isGitTimeout(changes);
+    const reason = timedOut ? ` ${changes.message.replace('\n', '. ')}` : '';
     return {
       commits: undefined,
-      line: "Doctor couldn't read the git history to tell how often they change.",
+      line: `Doctor couldn't read the git history to tell how often they change.${reason}`,
     };
   }
   if (changes.commits === 0) {
@@ -186,7 +191,7 @@ async function previewCheck(
     [...files].filter((file) => file !== preview && !skipped.has(file));
   const reached = split(counted(reach(graph, [preview])));
   const history = await historyLine(
-    input.gitRoot,
+    input,
     new Set(reached.project.map((file) => repoPath(file)).filter((file) => !file.startsWith('..')))
   );
 

@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { matchesFile } from '../../node-src/lib/utilities';
 import { notOfferedFailure } from './apply';
@@ -214,6 +214,45 @@ Imports`
     expect(check.detail).toContain(
       "This clone is shallow, so doctor can't tell how often they change."
     );
+  });
+
+  it('names the git commands that ran out of time, and carries on', async () => {
+    writeProject({
+      './.storybook/preview.ts': ['./src/a.ts'],
+      './src/Button.stories.tsx': ['./src/a.ts'],
+    });
+    commit('Add everything', 1);
+    // A git that never answers `git log` or the listing of untracked files, so only the history and
+    // the search for files outside the graph run out of time.
+    const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    const bin = mkdtempSync(path.join(tmpdir(), 'reach-git-'));
+    const script = `#!/bin/sh\nfor a; do case "$a" in log|--others) exec sleep 60 ;; esac; done\nexec '${realGit}' "$@"\n`;
+    writeFileSync(path.join(bin, 'git'), script, { mode: 0o755 });
+    vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
+    const base = inputFor(root ?? '');
+    const input = { ...base, options: { ...base.options, gitTimeout: 1000 } };
+
+    try {
+      const [check] = await previewReachChecks(input);
+
+      expect(check.status).toBe('info');
+      expect(check.detail).toContain(
+        "Doctor couldn't read the git history to tell how often they change. Git command timed out after 1000ms: git -c core.quotePath=false log"
+      );
+      const paths = { gitRoot: input.cwd, projectRoot: input.cwd, buildDirectory: input.cwd };
+      expect(await unseenFileChecks(input, paths, [])).toMatchObject([
+        {
+          status: 'info',
+          title: "Couldn't list the files outside the module graph and staticDirs",
+          detail: expect.stringContaining(
+            'Git command timed out after 1000ms: git ls-files -z --cached --others'
+          ),
+        },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(bin, { recursive: true, force: true });
+    }
   });
 
   it('says how to make a stats file when there is none', async () => {

@@ -28,24 +28,24 @@ function repoWith(files: Record<string, string>, tracked: string[] = []) {
   return root;
 }
 
-describe('tokenEnvironmentEdits', () => {
-  it('replaces every assignment in .env, since dotenv uses the last', () => {
+describe('tokenEnvironmentEdits', async () => {
+  it('replaces every assignment in .env, since dotenv uses the last', async () => {
     const before =
       'CHROMATIC_PROJECT_TOKEN=chpt_old1\nOTHER=1\nexport CHROMATIC_PROJECT_TOKEN = chpt_old2\n';
     const gitRoot = repoWith({ '.gitignore': '.env\n', '.env': before });
 
-    const { edits } = tokenEnvironmentEdits(gitRoot, gitRoot, 'chpt_abc123');
+    const { edits } = await tokenEnvironmentEdits(gitRoot, gitRoot, 'chpt_abc123');
 
     expect(edits?.[0].content).toBe(
       'CHROMATIC_PROJECT_TOKEN=chpt_abc123\nOTHER=1\nCHROMATIC_PROJECT_TOKEN=chpt_abc123\n'
     );
   });
 
-  it('writes .env and ignores it when nothing covers it yet', () => {
+  it('writes .env and ignores it when nothing covers it yet', async () => {
     // Git doesn't read ./.env as .env, though it looks like it covers it.
     const gitRoot = repoWith({ '.gitignore': 'node_modules\n./.env\n' });
 
-    const { edits, reason } = tokenEnvironmentEdits(gitRoot, gitRoot, 'chpt_abc123');
+    const { edits, reason } = await tokenEnvironmentEdits(gitRoot, gitRoot, 'chpt_abc123');
 
     expect(reason).toBeUndefined();
     expect(edits).toEqual([
@@ -57,10 +57,10 @@ describe('tokenEnvironmentEdits', () => {
     ]);
   });
 
-  it("adds to init's own section instead of starting another", () => {
+  it("adds to init's own section instead of starting another", async () => {
     const gitRoot = repoWith({ '.gitignore': 'node_modules\n\n# Chromatic\nchromatic.log\n' });
 
-    const { edits } = tokenEnvironmentEdits(gitRoot, gitRoot, 'chpt_abc123');
+    const { edits } = await tokenEnvironmentEdits(gitRoot, gitRoot, 'chpt_abc123');
 
     expect(edits?.[1]).toEqual({
       file: path.join(gitRoot, '.gitignore'),
@@ -68,13 +68,13 @@ describe('tokenEnvironmentEdits', () => {
     });
   });
 
-  it('only writes .env when git already ignores it, replacing an old token', () => {
+  it('only writes .env when git already ignores it, replacing an old token', async () => {
     const gitRoot = repoWith({
       '.git/info/exclude': '.env\n',
       '.env': 'CHROMATIC_PROJECT_TOKEN=chpt_old\nOTHER=1',
     });
 
-    const { edits } = tokenEnvironmentEdits(gitRoot, gitRoot, 'chpt_abc123');
+    const { edits } = await tokenEnvironmentEdits(gitRoot, gitRoot, 'chpt_abc123');
 
     expect(edits).toEqual([
       {
@@ -93,10 +93,10 @@ describe('tokenEnvironmentEdits', () => {
       'packages/ui',
     ],
     ['git tracks it', { '.gitignore': '.env\n', '.env': 'OTHER=1\n' }, ['.env'], '.'],
-  ])('refuses when %s', (_, files, tracked, directory) => {
+  ])('refuses when %s', async (_, files, tracked, directory) => {
     const gitRoot = repoWith(files, tracked);
 
-    const { edits, reason } = tokenEnvironmentEdits(
+    const { edits, reason } = await tokenEnvironmentEdits(
       gitRoot,
       path.join(gitRoot, directory),
       'chpt_abc123'

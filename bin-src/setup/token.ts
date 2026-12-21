@@ -3,6 +3,7 @@ import * as clack from '@clack/prompts';
 import { projectEnvironment, resolveProjectToken } from '../../node-src/lib/projectToken';
 import { SubcommandFailure } from '../subcommandFailure';
 import { existingConfig, type Project } from './detect';
+import { type GitOptions } from './git';
 import { lookUpToken, projectHex } from './projectId';
 import { answered, color, FileWriter, tokenEnvironmentEdits } from './shared';
 
@@ -12,6 +13,8 @@ export interface Session {
   interactive: boolean;
   writer: FileWriter;
   flags: Record<string, any>;
+  /** Options with the `gitTimeout` from the config file where init runs, if it sets one. */
+  gitOptions?: GitOptions;
   /** The project token's project, as Project:<id>, when Chromatic told. */
   projectId?: string;
   /** The project token init uses, which the closing checks use too. */
@@ -141,7 +144,12 @@ export async function tokenStep(session: Session, project: Project) {
     })
   );
   if (!save) return;
-  const saved = tokenEnvironmentEdits(session.gitRoot, project.directory, token);
+  const saved = await tokenEnvironmentEdits(
+    session.gitRoot,
+    project.directory,
+    token,
+    session.gitOptions
+  );
   if (!saved.edits) {
     clack.log.warn(`Didn't save the token: ${saved.reason}.`);
     return;

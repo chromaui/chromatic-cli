@@ -20,6 +20,7 @@ import {
   PACKAGE_MANAGER_COMMANDS,
   Project,
 } from './detect';
+import { configGitOptions, findGitRoot } from './git';
 import {
   detectPackageManager,
   installableVersion,
@@ -34,7 +35,6 @@ import {
   answered,
   color,
   FileWriter,
-  git,
   gitignoreAdditions,
   readJson,
   relativeOrDot,
@@ -260,7 +260,12 @@ async function packageStep(session: Session, project: Project, dlx: string) {
   // init picks one; for chromatic, no newer than this CLI.
   const versions = await Promise.all(
     missing.map((name) =>
-      installableVersion(name, project.directory, name === 'chromatic' ? pkg.version : undefined)
+      installableVersion(
+        name,
+        project.directory,
+        name === 'chromatic' ? pkg.version : undefined,
+        session.gitOptions
+      )
     )
   );
   json.devDependencies = {
@@ -331,7 +336,9 @@ export async function main(argv: string[]) {
   );
 
   // 1. Preflight
-  const gitRoot = git(['rev-parse', '--show-toplevel'], process.cwd());
+  // A config file here may set gitTimeout, as when init runs again.
+  const gitOptions = await configGitOptions();
+  const gitRoot = await findGitRoot(process.cwd(), gitOptions);
   if (!gitRoot) {
     clack.log.error(
       'This folder is not in a git repository. Chromatic uses git history to pick baselines.'
@@ -344,10 +351,11 @@ export async function main(argv: string[]) {
     interactive,
     writer: new FileWriter(!!flags.dryRun, process.cwd()),
     flags,
+    gitOptions,
   };
 
   // 2. Detect
-  const projects = findProjects(gitRoot, await listProjectFiles(gitRoot));
+  const projects = findProjects(gitRoot, await listProjectFiles(gitRoot, gitOptions));
   const project = await pickProject(session, projects);
   const packageManager = await detectPackageManager(project.directory, gitRoot);
   clack.log.info(

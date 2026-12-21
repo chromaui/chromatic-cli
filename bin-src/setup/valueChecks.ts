@@ -393,7 +393,7 @@ function buildDirectoryChecks(input: DoctorInput): Check[] {
  *
  * @returns The fix, or the reason doctor can't make it.
  */
-function moveTokenFix(input: DoctorInput) {
+async function moveTokenFix(input: DoctorInput) {
   const token = input.configJson?.projectToken;
   if (!input.gitRoot || typeof token !== 'string') return {};
   const fromEnvironment = projectEnvironment(input.cwd).CHROMATIC_PROJECT_TOKEN;
@@ -405,7 +405,7 @@ function moveTokenFix(input: DoctorInput) {
         "doctor can't move it to .env: CHROMATIC_PROJECT_TOKEN is set to another token here, which would win over .env.",
     };
   }
-  const saved = tokenEnvironmentEdits(input.gitRoot, input.cwd, token);
+  const saved = await tokenEnvironmentEdits(input.gitRoot, input.cwd, token, input.options);
   if (!saved.edits) return { reason: `doctor can't move it to .env: ${saved.reason}.` };
   const removal = configFix(
     input,
@@ -425,9 +425,9 @@ function moveTokenFix(input: DoctorInput) {
   };
 }
 
-function tokenInConfigChecks(input: DoctorInput): Check[] {
+async function tokenInConfigChecks(input: DoctorInput): Promise<Check[]> {
   if (!input.configKeys.has('projectToken')) return [];
-  const { fix, reason } = moveTokenFix(input);
+  const { fix, reason } = await moveTokenFix(input);
   return [
     {
       group: 'Values',
@@ -458,7 +458,7 @@ export function withQuestion(fix: Fix | undefined, question: string): Fix | unde
  *
  * @returns One result per checked value.
  */
-export function valueChecks(input: DoctorInput): Check[] {
+export async function valueChecks(input: DoctorInput): Promise<Check[]> {
   return [
     ...onlyChangedChecks(input),
     ...buildCommandChecks(input),
@@ -466,6 +466,6 @@ export function valueChecks(input: DoctorInput): Check[] {
     ...baseDirectoryChecks(input),
     ...buildDirectoryChecks(input),
     ...globChecks(input),
-    ...tokenInConfigChecks(input),
+    ...(await tokenInConfigChecks(input)),
   ];
 }

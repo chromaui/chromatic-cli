@@ -6,8 +6,9 @@ import JSON5 from 'json5';
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { findConfigFlags, MAIN_CONFIG_PATTERN } from '../../node-src/lib/getStorybookMetadata';
 import { isDirectory } from '../../node-src/lib/pathKind';
+import { forEachRepoFile, type GitOptions } from './git';
 import type { PackageManager } from './install';
-import { forEachRepoFile, isEditableJson, readJson, relativeOrDot } from './shared';
+import { isEditableJson, readJson, relativeOrDot } from './shared';
 
 export type Framework = 'storybook' | 'playwright' | 'cypress' | 'vitest';
 
@@ -391,17 +392,22 @@ function storybookProject(gitRoot: string, relative: string, file: string): Proj
  * test configs. Only these are kept, so a large repository's file list isn't.
  *
  * @param gitRoot Absolute repository root.
+ * @param gitOptions Options with the `gitTimeout` to use.
  *
  * @returns The files, relative to the root.
  */
-export async function listProjectFiles(gitRoot: string) {
+export async function listProjectFiles(gitRoot: string, gitOptions?: GitOptions) {
   const files: string[] = [];
-  await forEachRepoFile(gitRoot, (file) => {
-    const name = path.basename(file);
-    if (name === 'package.json' || MAIN_CONFIG_PATTERN.test(name) || E2E_CONFIG.test(file)) {
-      files.push(file);
-    }
-  });
+  await forEachRepoFile(
+    gitRoot,
+    (file) => {
+      const name = path.basename(file);
+      if (name === 'package.json' || MAIN_CONFIG_PATTERN.test(name) || E2E_CONFIG.test(file)) {
+        files.push(file);
+      }
+    },
+    gitOptions
+  );
   return files;
 }
 

@@ -381,6 +381,35 @@ describe('init with an existing config', () => {
   });
 });
 
+describe('init with a gitTimeout in the config', () => {
+  it('stops a git command after that many seconds', async () => {
+    write('packages/app/.storybook/main.ts', 'export default {}\n');
+    write('packages/app/chromatic.config.json', '{ "gitTimeout": 1 }\n');
+    commit();
+    process.chdir(path.join(root, 'packages/app'));
+    vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+    // A git that answers after a tenth of a second, well within one second and long past one
+    // millisecond, except for the project scan, which takes longer than one second and well
+    // under the 20-second default.
+    const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    const bin = mkdtempSync(path.join(tmpdir(), 'init-git-'));
+    writeFileSync(
+      path.join(bin, 'git'),
+      `#!/bin/sh\nsleep 0.1\n[ "$1" = ls-files ] && sleep 3\nexec '${realGit}' "$@"\n`,
+      { mode: 0o755 }
+    );
+    vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
+
+    try {
+      await expect(main(['--yes', '--skip-install', '--dry-run'])).rejects.toThrow(
+        'Git command timed out after 1000ms: git ls-files'
+      );
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('init in a monorepo', () => {
   it("uses the package manager of the project's own folder", async () => {
     write('packages/app/.storybook/main.ts', 'export default {}\n');

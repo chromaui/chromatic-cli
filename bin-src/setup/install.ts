@@ -7,7 +7,8 @@ import semver from 'semver';
 import { getPackageManagerName } from '../../node-src/lib/getPackageManager';
 import { isFile } from '../../node-src/lib/pathKind';
 import type { Check } from './checks';
-import { git, readJson } from './shared';
+import { findGitRoot, type GitOptions } from './git';
+import { readJson } from './shared';
 
 export type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'yarn-classic';
 
@@ -219,13 +220,18 @@ const RELEASE_AGES: Partial<
  *
  * @param cwd The directory with the package.json the package goes in.
  * @param name The package, such as chromatic.
+ * @param options The project's options, for their `gitTimeout`, when doctor has read them.
  *
  * @returns The age in milliseconds, 0 when there's none, and the exempt versions. Remembered for
  * the run.
  */
-export function minimumReleaseAge(cwd: string, name: string): Promise<ReleaseAge> {
+export function minimumReleaseAge(
+  cwd: string,
+  name: string,
+  options?: GitOptions
+): Promise<ReleaseAge> {
   return remember(`age\0${cwd}\0${name}`, async () => {
-    const { packageManager } = await projectPackageManager(cwd);
+    const { packageManager } = await projectPackageManager(cwd, options);
     const { age, exempt } = (await RELEASE_AGES[packageManager]?.(cwd, name)) ?? {
       age: 0,
       exempt: [],
@@ -242,9 +248,9 @@ function remember<T>(key: string, load: () => Promise<T>): Promise<T> {
   return remembered.get(key) as Promise<T>;
 }
 
-function projectPackageManager(cwd: string) {
+function projectPackageManager(cwd: string, options?: GitOptions) {
   return remember(`pm\0${cwd}`, async () => {
-    const gitRoot = git(['rev-parse', '--show-toplevel'], cwd) ?? cwd;
+    const gitRoot = (await findGitRoot(cwd, options)) ?? cwd;
     return { packageManager: await detectPackageManager(cwd, gitRoot), gitRoot };
   });
 }
@@ -335,15 +341,17 @@ function newestOldEnough(
  * @param name The package, such as chromatic.
  * @param cwd The directory with the package.json the package goes in.
  * @param wanted The version to add, such as this CLI's own. The latest release when omitted.
+ * @param options The project's options, for their `gitTimeout`, when doctor has read them.
  *
  * @returns The version, or undefined when none was wanted and the registry didn't answer.
  */
 export async function installableVersion(
   name: string,
   cwd: string,
-  wanted?: string
+  wanted?: string,
+  options?: GitOptions
 ): Promise<string | undefined> {
-  const gate = await minimumReleaseAge(cwd, name);
+  const gate = await minimumReleaseAge(cwd, name, options);
   if (gate.age) return oldEnoughVersion(cwd, name, gate, wanted);
   if (wanted) return wanted;
   const latest = await registry(cwd, name, 'latest');

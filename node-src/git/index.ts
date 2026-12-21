@@ -12,7 +12,11 @@ export { DEFAULT_GIT_TIMEOUT_SECONDS, MINIMUM_GIT_TIMEOUT_SECONDS } from './cons
 export {
   copyFileAt,
   findFilesFromRepositoryRoot,
+  isIgnored,
+  isTracked,
+  listFilesChangedByCommit,
   listTrackedFiles,
+  listUnignoredFiles,
   pathExistsAt,
   readFileAt,
 } from './files';

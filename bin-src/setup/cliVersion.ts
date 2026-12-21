@@ -10,8 +10,9 @@ import { ensurePnpRuntime, readInstalledVersion } from '../../node-src/lib/insta
 import { isFile } from '../../node-src/lib/pathKind';
 import pkg from '../../package.json';
 import type { Check, Fix, FixChoice } from './checks';
-import { type DoctorInput, silentLog } from './doctorInput';
+import { type DoctorInput } from './doctorInput';
 import { packageJsonEdit } from './fixes';
+import { silentLog } from './git';
 import { minimumReleaseAge } from './install';
 import { readJson } from './shared';
 
@@ -99,7 +100,7 @@ export async function readCliVersions(input: DoctorInput): Promise<CliVersions |
   const releases = await lookUpLatest();
   // Only a release the package manager installs is worth a fix.
   const { age: minimumAge, exempt } = releases.latest
-    ? await minimumReleaseAge(directory, 'chromatic')
+    ? await minimumReleaseAge(directory, 'chromatic', input.options)
     : { age: 0, exempt: [] };
   return { installed, ...releases, minimumAge, exempt };
 }

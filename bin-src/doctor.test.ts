@@ -1201,3 +1201,32 @@ describe('projectId', () => {
     }
   });
 });
+
+describe('doctor and a git that never answers', () => {
+  it('stops each git command after the gitTimeout in the config file', async () => {
+    writePackage('ui', true);
+    const ui = path.join(root, 'packages', 'ui');
+    writeFileSync(path.join(ui, 'chromatic.config.json'), '{ "gitTimeout": 1 }\n');
+    writeFileSync(
+      path.join(ui, 'package.json'),
+      JSON.stringify({ name: 'ui', devDependencies: { chromatic: '^18.0.0' } })
+    );
+    commit();
+    const bin = mkdtempSync(path.join(tmpdir(), 'doctor-git-'));
+    writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nexec sleep 60\n', { mode: 0o755 });
+    vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
+
+    process.chdir(ui);
+
+    const started = Date.now();
+    try {
+      await expect(main(['--skip-update-check'])).rejects.toThrow(
+        'Git command timed out after 1000ms: git rev-parse --show-toplevel'
+      );
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+    // A second to find the root while picking the project; the default is 20 seconds.
+    expect(Date.now() - started).toBeLessThan(10_000);
+  }, 30_000);
+});

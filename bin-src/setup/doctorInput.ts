@@ -4,12 +4,12 @@ import path from 'node:path';
 import JSON5 from 'json5';
 
 import type { InitialContext } from '../../node-src';
+import { getBranch } from '../../node-src/git';
 import { getConfiguration } from '../../node-src/lib/getConfiguration';
 import getEnvironment from '../../node-src/lib/getEnvironment';
 import { findBuildScriptName, getPartialOptions } from '../../node-src/lib/getOptions';
 import { findConfigDirectory, findConfigFlags } from '../../node-src/lib/getStorybookMetadata';
 import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
-import { createLogger } from '../../node-src/lib/log';
 import { isFile } from '../../node-src/lib/pathKind';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { matchesFile } from '../../node-src/lib/utilities';
@@ -18,15 +18,11 @@ import type { Flags, Options } from '../../node-src/types';
 import pkg from '../../package.json';
 import type { Fix } from './checks';
 import type { CliVersions } from './cliVersion';
+import { findGitRoot, forEachRepoFile, repositoryAt, silentLog, unlessTimedOut } from './git';
 import { installableVersion } from './install';
 import type { TokenLookup } from './projectId';
 import { decideReactNative, reactNativeDetails, validationError } from './reactNativeInput';
-import { forEachRepoFile, isEditableJson, readJson, relativeOrDot, rewriteJson } from './shared';
-
-// One logger for every check run: each createLogger adds a process listener, so `--fix`, which
-// checks again after each fix, would pile them up until Node warns.
-let sharedLog: ReturnType<typeof createLogger> | undefined;
-export const silentLog = () => (sharedLog ??= createLogger({ logLevel: 'silent' }));
+import { isEditableJson, readJson, relativeOrDot, rewriteJson } from './shared';
 
 /** The options doctor checks, merged by the main command's own option handling. */
 type CheckedOptions = Partial<Options>;
@@ -174,13 +170,27 @@ function readOptions(
 }
 
 /**
+ * The repository root and branch, read as a build reads them, with the options' `gitTimeout`.
+ *
+ * @param cwd Working directory Chromatic runs from.
+ * @param options The options a build would see.
+ *
+ * @returns The root and branch, each unset when git can't tell, such as outside a repository.
+ */
+async function readCheckout(cwd: string, options: CheckedOptions) {
+  const gitRoot = await findGitRoot(cwd, options);
+  if (!gitRoot) return {};
+  // A detached HEAD reads as `HEAD`, as in a build. Like a missing root, a failure leaves it unset.
+  const branch = await getBranch(repositoryAt(cwd, options)).catch(unlessTimedOut(undefined));
+  return { gitRoot, branch };
+}
+
+/**
  * Reads the config file, flags, environment and package.json the way the main command does, with
  * its own option handling, so doctor sees the options a build from this directory would see.
  *
  * @param input What the caller already knows.
  * @param input.cwd Working directory Chromatic runs from.
- * @param input.gitRoot Repository root, if in a git repository.
- * @param input.branch Current branch.
  * @param input.argv The arguments doctor got, which the main command's parser reads.
  * @param input.flags The main command's flags parsed from argv.
  * @param input.lookUp Asks Chromatic about the project token, given the one the options name.
@@ -189,8 +199,6 @@ function readOptions(
  */
 export async function loadDoctorInput(input: {
   cwd: string;
-  gitRoot?: string;
-  branch?: string;
   argv: string[];
   flags: Flags;
   lookUp?: (optionsToken?: string) => Promise<TokenLookup> | undefined;
@@ -207,7 +215,8 @@ export async function loadDoctorInput(input: {
       .filter(([, value]) => !Array.isArray(value) || value.length > 0)
       .map(([key]) => key)
   );
-  const packageJsonPath = nearestPackageJson(cwd, input.gitRoot);
+  const { gitRoot, branch } = await readCheckout(cwd, options);
+  const packageJsonPath = nearestPackageJson(cwd, gitRoot);
   const packageJson = packageJsonPath ? readJson(packageJsonPath) : undefined;
   // A config or options error leaves no options, so no token to look up.
   const projectLookup =
@@ -218,9 +227,9 @@ export async function loadDoctorInput(input: {
     optionsError,
     doctorInput: {
       cwd,
-      gitRoot: input.gitRoot,
-      ...(await countGlobMatches(input.gitRoot, cwd, options)),
-      branch: input.branch,
+      gitRoot,
+      ...(await countGlobMatches(gitRoot, cwd, options)),
+      branch,
       configFile: config.configFile,
       configJson: config.configJson,
       configKeys: new Set(Object.keys(config.configJson ?? {})),
@@ -229,13 +238,13 @@ export async function loadDoctorInput(input: {
       options,
       packageJsonPath,
       packageJson,
-      chromaticVersion: await chromaticVersion(packageJsonPath, packageJson),
+      chromaticVersion: await chromaticVersion(packageJsonPath, packageJson, options),
       archiveLocation: projectEnvironment(cwd).CHROMATIC_ARCHIVE_LOCATION,
       prebuilt: !!options.storybookBuildDir || scriptUploadsPrebuilt(packageJson?.scripts),
       projectLookup,
       ...(await resolveStorybook({
         cwd,
-        gitRoot: input.gitRoot,
+        gitRoot,
         options,
         packageJson,
         isReactNativeApp: projectLookup?.isReactNativeApp,
@@ -250,16 +259,19 @@ export async function loadDoctorInput(input: {
  *
  * @param packageJsonPath The project's package.json.
  * @param packageJson Its contents.
+ * @param options The options a build would see, for their `gitTimeout`.
  *
  * @returns The version.
  */
-async function chromaticVersion(packageJsonPath?: string, packageJson?: Record<string, any>) {
+async function chromaticVersion(
+  packageJsonPath: string | undefined,
+  packageJson: Record<string, any> | undefined,
+  options: CheckedOptions
+) {
   const deps = { ...packageJson?.dependencies, ...packageJson?.devDependencies };
   if (!packageJsonPath || deps.chromatic) return pkg.version;
-  return (
-    (await installableVersion('chromatic', path.dirname(packageJsonPath), pkg.version)) ??
-    pkg.version
-  );
+  const directory = path.dirname(packageJsonPath);
+  return (await installableVersion('chromatic', directory, pkg.version, options)) ?? pkg.version;
 }
 
 /**
@@ -332,16 +344,20 @@ async function countGlobMatches(gitRoot: string | undefined, cwd: string, option
   const counts = new Map(globs.map((glob) => [glob, 0]));
   const folders = new Map<string, Set<string>>();
   if (!gitRoot || globs.length === 0) return { globMatches: counts, globFolders: folders };
-  await forEachRepoFile(gitRoot, (file) => {
-    for (const glob of counts.keys()) {
-      if (!matchesFile(glob, file)) continue;
-      counts.set(glob, (counts.get(glob) ?? 0) + 1);
-      if (glob.startsWith('**/')) {
-        const folder = matchFolder(glob.slice(3), file);
-        if (folder) folders.set(glob, (folders.get(glob) ?? new Set()).add(folder));
+  await forEachRepoFile(
+    gitRoot,
+    (file) => {
+      for (const glob of counts.keys()) {
+        if (!matchesFile(glob, file)) continue;
+        counts.set(glob, (counts.get(glob) ?? 0) + 1);
+        if (glob.startsWith('**/')) {
+          const folder = matchFolder(glob.slice(3), file);
+          if (folder) folders.set(glob, (folders.get(glob) ?? new Set()).add(folder));
+        }
       }
-    }
-  });
+    },
+    options
+  );
   return { globMatches: counts, globFolders: folders };
 }
 
