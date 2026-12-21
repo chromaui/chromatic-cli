@@ -1,0 +1,33 @@
+# Update check
+
+Alongside every main-command build, the CLI asks the project's package manager for its `registry` setting, then asks that registry for the latest `chromatic` release and warns when a new major is out. A custom registry logs `Using custom npm registry: <url>`. When the package manager fails or takes longer than 10 seconds, the check falls back to `https://registry.npmjs.org/` and stops the package manager. Doctor and init use the same lookup for their installed-version line.
+
+## Sub-features
+
+- `upd-registry-<pm>` logs the custom registry the package manager returns, for npm, pnpm, Yarn 1 and Bun (asked through npm). Yarn 4 has no `registry` setting, so it falls back to the public registry and logs nothing.
+- `upd-blocked` gives up on a package manager that doesn't answer within 10 seconds, uses the public registry, and leaves no package-manager process behind.
+- `upd-skip` prints `Skipping update check` with `--skip-update-check` and never asks the package manager.
+
+## How to get to it (user POV)
+
+- Run `npx chromatic` in a project. Set a registry in `.npmrc` (`registry=<url>`), or in `.yarnrc` (`registry "<url>"`) for Yarn 1, which ignores the one in `.npmrc`.
+
+## Driving it with control-chromatic
+
+Preconditions:
+
+- `$S doctor` exits 0. No token or backend: every drive uses `-t fake-token`, and `CHROMATIC_INDEX_URL=http://127.0.0.1:9` is exported, so the build stops at authentication with exit `201` while the update check runs to the end beside it.
+- To compare against `main`, build it with `MAIN_CLI=$($S build-ref main "$(git merge-base HEAD origin/main)")`, or, when the branch changes `package.json` or `yarn.lock`, use the last release from `install-published`.
+
+Journeys:
+
+- **Registry per package manager.** Make one git repository per package manager under `$WORK`, each with a `package.json` and `registry=https://registry.npmjs.org/custom-verifier/` in `.npmrc`: npm with a `package-lock.json`, pnpm with a `pnpm-lock.yaml`, Yarn 1 with a v1 `yarn.lock` and the same registry in `.yarnrc`, Yarn 4 with `"packageManager": "yarn@4.x"` and a v8 `yarn.lock`, Bun with a `bun.lock`, and one with no lockfile. Commit each. Run `$S run upd-registry-<pm> --cwd <dir> -- --debug -t fake-token` on both CLIs. Each exits `201`. stdout has `Using custom npm registry: https://registry.npmjs.org/custom-verifier/`, then `Could not retrieve package info from registry` for the 404 on that path, for npm, pnpm, Yarn 1, Bun and no lockfile. Yarn 4 has neither line, and `NODE_DEBUG=net` on the drive shows a connection to `registry.npmjs.org`. Both CLIs print the same lines.
+- **Blocked package manager.** In the npm repository, `mkfifo "$WORK/blocked-npmrc"` and prefix the drive with `npm_config_userconfig=$WORK/blocked-npmrc`, so npm blocks reading its config. Time it: the branch exits `201` in about 11 seconds, with no `npm` process left afterwards (`ps -eo pid,args | grep '[n]pm config get'` prints nothing). A CLI without the timeout waits until something writes to the FIFO. Remove the FIFO afterwards.
+- **Skipped.** Repeat the blocked drive with `--skip-update-check` (label `upd-skip`). It prints `Skipping update check` and exits `201` without waiting.
+- **Doctor (shared lookup).** In the npm repository, install `chromatic` from the public registry (`npm install -D chromatic@<version> --registry https://registry.npmjs.org/`), copy `e2e/fixtures/react-vite/.storybook` in, commit with `$S commit`, then run `env -u CHROMATIC_PROJECT_TOKEN $S run upd-doctor --cwd <dir> -- doctor` on both CLIs. Both exit `0` with the same stdout, including the custom registry's 404 in the installed-version line.
+
+## Gotchas
+
+- The lookup reads the package manager's `registry` setting, not every place it can be configured: Yarn 1 reads `.yarnrc`, and Yarn 2 and later have no such setting.
+- A `packageManager` field naming a package manager that isn't installed makes the lookup fail and use the public registry, or, through a Corepack shim, download that package manager first.
+- The orb's `pnpm` may be a Corepack shim that fetches pnpm through the registry in `.npmrc`; with a fake registry it fails. Use a standalone pnpm (`npm i --prefix <dir> pnpm@10`) on `PATH`.
