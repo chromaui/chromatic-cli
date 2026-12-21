@@ -11,7 +11,7 @@ When stats are available and hash collection is enabled, the CLI attempts to bui
 | Half | Fields | Where it goes | Drives recaptures? |
 |---|---|---|---|
 | Roll-ups | `storybookHash`, `storybookConfigHashes`, `storyFiles` (sent as `storyFileHashes`) | Sent to the index | Yes, these are the hash inputs the index compares; build eligibility and baselines also matter |
-| Debug detail | `files`, `storybookConfigFiles`, `staticFiles`, `externals`, `attribution`, `skippedFiles` | Always written to `<storybook-build>/.chromatic/turbosnap-manifest.json`. Uploaded to S3 only when the build's metadata is uploaded: by default whenever TurboSnap is on, by default or with `--only-changed`, and never with `--no-upload-metadata` | No, they exist to explain a decision after the fact |
+| Debug detail | `files`, `storybookConfigFiles`, `staticFiles`, `externals`, `attribution`, `skippedFiles`, and `typeStripping` when [type stripping](#type-stripping) is on | Always written to `<storybook-build>/.chromatic/turbosnap-manifest.json`. Uploaded to S3 only when the build's metadata is uploaded: by default whenever TurboSnap is on, by default or with `--only-changed`, and never with `--no-upload-metadata` | No, they exist to explain a decision after the fact |
 
 The whole serialized manifest, including the roll-ups, is written to that file. `--no-only-changed`, `--only-changed=false`, `"onlyChanged": false` and `CHROMATIC_TURBOSNAP_DISABLE_HASHES=true` turn hash collection off, so no roll-ups reach the index. With TurboSnap off any other way, such as by default for Vitest or on a branch that `--no-only-changed <glob>` matches, the roll-ups still reach the index, but the manifest does not reach S3. The roll-ups use the per-file hashes recorded in the debug detail, along with path identities and the Storybook version. When a roll-up moves, compare those inputs across the two manifests. `chromatic turbosnap-manifest` prints the same serialized structure locally.
 
@@ -114,6 +114,27 @@ Generated files are often left out of git, ignored or merely uncommitted, and th
 
 Git's answer applies across the whole repository, as 1.0 sees it, so untracked files in any workspace package are skipped, not just the Storybook package's own. Git only scans the directories holding files the manifest reads, but every answer matches a scan of the whole repository. The accepted cost: a workspace package the graph reaches only through its gitignored `dist` (the bundler resolves the `node_modules` link to it, so its source never appears) is not hashed, as in 1.0. `--externals` cannot rescue that `dist`, because externals come from the git index, which never holds an untracked file, so a glob like `packages/icons/dist/**` matches nothing. That is the same reason 1.0's `git diff` never sees it. The workaround is an external glob on the package's tracked source: any change there recaptures Storybook-wide, which covers changes to its built `dist` too.
 
+## Type stripping
+
+Experimental and off by default. With `CHROMATIC_TURBOSNAP_STRIP_TYPES=true`, every `.ts`, `.tsx`, `.mts` and `.cts` file the manifest hashes, graph files and off-disk sweeps alike, is hashed after the project's own esbuild strips its types, comments and formatting. An edit to types or comments alone then moves no roll-up, while any change to the code that runs still does. Every other file is hashed as it is, and the per-file hashes in `files` are those of the stripped code. JSX is kept as written, so reformatting it still moves the hash.
+
+The CLI ships no compiler. It loads esbuild from the project, or through the `storybook`, `@storybook/core` or `@storybook/core-common` package that depends on it, resolving from the config directory and then the project root (`typeStripper.ts`).
+
+Stripping is skipped for the whole build, with a warning, wherever a type can reach the rendered output. The checks read every graph file before anything is hashed, so all of a build's graph files are hashed one way:
+
+| Reason | What triggers it | Why a hash of the stripped code would miss a change |
+|---|---|---|
+| `vue` | A `.vue` file in the graph | Vue compiles `defineProps<Props>()` into runtime props from the type, even one imported from a `.ts` file |
+| `decorators` | A TypeScript graph file whose stripped code calls esbuild's `__decorate` helper, Angular's decorators included | Decorator metadata can record a constructor parameter's type |
+| `argTypesRegex` | A source file outside `node_modules` that names `argTypesRegex` | Storybook adds an action for each matching prop that docgen reads off the prop types, so a new `on*` prop in a type changes the args a story renders with |
+| `esbuild-not-found` | No esbuild loads from the project or its Storybook install | Nothing can strip |
+
+A file over 2 MB, a file esbuild can't parse, and a decorated file outside the graph are hashed as they are, which can only recapture more. The `typeStripping` field records which way the build went: `applied`, with the esbuild version, the number of stripped files and the files hashed as they are, or `skipped`, with the reason and the file that caused it. Like the rest of the debug detail, it feeds no roll-up.
+
+Turning stripping on or off moves the hash of every TypeScript file, and so does a build switching between applied and skipped, such as when a decorator or `argTypesRegex` first appears. See [Changes that reset hashes](#changes-that-reset-hashes).
+
+Known gap: esbuild's output for the same source can differ between esbuild versions. It did between 0.18, 0.21 and 0.23, while 0.23 to 0.28 strip the same way. An esbuild upgrade can then move the hash of every stripped file, even though esbuild isn't in the graph. That over-captures; it never skips a change.
+
 ## Story-file keys are a cross-repo contract
 
 The keys in `storyFiles` must match how the index names story files: relative to the Storybook project root and prefixed with `./`, or `../` for files outside the project root, like Storybook's own import paths. Changing how those keys are spelled is the riskiest change in this directory. A mismatch doesn't necessarily cause a recapture: stories can look unchanged instead, and silently stop being recaptured. Coordinate any such change with the index before shipping it.
@@ -131,6 +152,7 @@ What moves and what it costs:
 | Which files land in a `storybookConfigHashes` entry | That entry, for projects with affected inputs | TurboSnap 1.0 decides the build |
 | Which files land in a story subtree, or what the skip rule skips | Affected story and/or config entries; a file can move between them | TurboSnap 1.0 decides the build if a config entry moves, otherwise the affected stories recapture |
 | Adding, removing, or renaming a `storybookConfigHashes` key | The config map | TurboSnap 1.0 decides the build |
+| Turning `CHROMATIC_TURBOSNAP_STRIP_TYPES` on or off, or a build switching between [type stripping](#type-stripping) applied and skipped | Every entry containing a TypeScript file, `storybookConfigFiles` included for a TypeScript config | TurboSnap 1.0 decides the build if a config entry moves, as it does for any TypeScript config or preview, otherwise every story reaching a TypeScript file recaptures. Builds compared against ancestors hashed the other way keep resetting, so every CI job of a project must set the variable the same way |
 | How the debug detail is written to `turbosnap-manifest.json` (format, ordering, which entries it lists) | Nothing | None |
 
 When a config entry moves, no ancestor's configuration matches, so the index bails with `NO_ANCESTOR_CONFIGURATION_MATCH` and TurboSnap 1.0 decides the build. 1.0 skips a build with nothing to test, so the bail repeats until a build captures something.

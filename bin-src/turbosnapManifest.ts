@@ -10,6 +10,7 @@ import { existsSync } from 'fs';
 import path from 'path';
 
 import { getRepositoryRoot } from '../node-src/git/git';
+import getEnvironment from '../node-src/lib/getEnvironment';
 import { getStorybookProjectRoot } from '../node-src/lib/getStorybookProjectRoot';
 import { createLogger } from '../node-src/lib/log';
 import { parseCommand } from '../node-src/lib/parseCommand';
@@ -80,6 +81,7 @@ export async function main(argv: string[]) {
       path.resolve(projectRoot, directory)
     ),
     externals: flags.externals ?? [],
+    stripTypes: getEnvironment().CHROMATIC_TURBOSNAP_STRIP_TYPES,
     projectFiles,
   });
 

@@ -47,6 +47,11 @@ export interface ManifestInput {
   staticDirs: AbsolutePath[];
   /** The user's `--externals` globs, relative to `gitRoot`. Empty when unset. */
   externals: string[];
+  /**
+   * Whether to hash TypeScript files with their types stripped, from the experimental
+   * `CHROMATIC_TURBOSNAP_STRIP_TYPES`; see `withTypesStripped`. Unset hashes every file as it is.
+   */
+  stripTypes?: boolean;
   /** How to read the disk; required, so no caller can silently get the real one. */
   projectFiles: ProjectFiles;
 }

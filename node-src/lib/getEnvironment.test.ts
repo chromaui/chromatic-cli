@@ -63,3 +63,26 @@ describe('CHROMATIC_TURBOSNAP_DISABLE_HASHES', () => {
     expect(getEnvironment().CHROMATIC_TURBOSNAP_DISABLE_HASHES).toBe(true);
   });
 });
+
+describe('CHROMATIC_TURBOSNAP_STRIP_TYPES', () => {
+  it('is off when the variable is not set', async () => {
+    const { default: getEnvironment } = await import('./getEnvironment');
+    expect(getEnvironment().CHROMATIC_TURBOSNAP_STRIP_TYPES).toBe(false);
+  });
+
+  it.each(['', '1', 'false'])('is off when the variable is set to "%s"', async (value) => {
+    vi.stubEnv('CHROMATIC_TURBOSNAP_STRIP_TYPES', value);
+    vi.resetModules();
+
+    const { default: getEnvironment } = await import('./getEnvironment');
+    expect(getEnvironment().CHROMATIC_TURBOSNAP_STRIP_TYPES).toBe(false);
+  });
+
+  it('is on when the variable is set to true', async () => {
+    vi.stubEnv('CHROMATIC_TURBOSNAP_STRIP_TYPES', 'true');
+    vi.resetModules();
+
+    const { default: getEnvironment } = await import('./getEnvironment');
+    expect(getEnvironment().CHROMATIC_TURBOSNAP_STRIP_TYPES).toBe(true);
+  });
+});

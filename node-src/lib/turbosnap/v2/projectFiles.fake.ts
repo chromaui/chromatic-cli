@@ -3,6 +3,7 @@ import path from 'path';
 import { AbsolutePath } from '../../../types';
 import { FileHash } from './graph';
 import { ProjectFiles } from './projectFiles';
+import { TypeStripper } from './typeStripper';
 
 /**
  * A disk described as a value, for the in-memory adapter. Every field is optional, so a suite
@@ -36,6 +37,8 @@ export interface InMemoryDisk {
   writtenFiles?: Record<AbsolutePath, string>;
   /** Whether git does not track a path. Everything is tracked unless a suite says so. */
   isUntracked?: (absolutePath: AbsolutePath) => boolean;
+  /** The project's esbuild, whatever directory it is resolved from. None is installed when unset. */
+  typeStripper?: TypeStripper;
 }
 
 /**
@@ -124,5 +127,6 @@ export function inMemoryProjectFiles(disk: InMemoryDisk): ProjectFiles {
         },
       };
     },
+    typeStripper: () => disk.typeStripper,
   };
 }

@@ -15,11 +15,12 @@ import { buildRollUpPath, gitRootGlobMatcher, normalizeStatsPath } from './paths
 import { loadPnpRuntime } from './pnpRuntime';
 import { ProjectFiles } from './projectFiles';
 import { buildSkipRule, SkipReason } from './skippedFiles';
-import { locateOnDiskFiles, readStatsGraph } from './statsGraph';
+import { readStatsGraph } from './statsGraph';
 import { STORYBOOK_VERSION_KEY, StorybookFileKey } from './storybookFileKeys';
 import { collectStorybookFiles, FileAttribution } from './storybookFiles';
 import { resolveStorybookVersion } from './storybookVersion';
 import { hashStorySubtrees } from './storyHashes';
+import { locateGraphFiles, TypeStrippingReport } from './typeStripping';
 
 type StorybookVersion = string;
 
@@ -60,6 +61,11 @@ export interface TurboSnapManifest {
    * `buildSkipRule`. A diagnostic record for the S3 manifest; it feeds no hash.
    */
   skippedFiles: Map<FilePath, SkipReason>;
+  /**
+   * How TypeScript files were hashed when `CHROMATIC_TURBOSNAP_STRIP_TYPES` asked for their types to
+   * be stripped. A diagnostic record for the S3 manifest; it feeds no hash. Unset when not asked.
+   */
+  typeStripping?: TypeStrippingReport;
 }
 
 /**
@@ -79,6 +85,7 @@ interface ManifestFile {
   attribution: Record<keyof FileAttribution, FilePath[]>;
   files: Record<FilePath, { hash: FileHash; dependencies: FilePath[] }>;
   skippedFiles: Record<FilePath, SkipReason>;
+  typeStripping?: TypeStrippingReport;
 }
 
 /**
@@ -165,7 +172,7 @@ async function buildManifestFromStats(
   const swept = listConfigAndStaticFiles(input);
   // Before anything resolves or reads a dependency, which under Plug'n'Play only its runtime can.
   loadPnpRuntime(stats, input);
-  const graphFiles = locateOnDiskFiles(stats, input);
+  const { graphFiles, hashingInput, typeStripping } = await locateGraphFiles(stats, input);
   const skipRule = await buildSkipRule(input, [
     ...graphFiles.values(),
     ...swept.configTree,
@@ -179,7 +186,7 @@ async function buildManifestFromStats(
     globalRoots,
     skippedFiles: skippedGraphFiles,
     untracedSubtrees,
-  } = await readStatsGraph(stats, input, skipRule, graphFiles);
+  } = await readStatsGraph(stats, hashingInput, skipRule, graphFiles);
   input.log.debug(`Found ${storyFiles.size} story files from preview-stats.json`);
   // An E2E build's story files are generated and usually gitignored, so a story's hash only moves through
   // the tracked files its edges reach. A story with none, as from a Vitest project without
@@ -228,7 +235,7 @@ async function buildManifestFromStats(
   // Storybook's config directory, static assets and the user's externals are never bundler inputs, so
   // nothing above can see them change. They get their own roll-ups; see rollUpOutOfGraphFiles.
   const { files: outOfGraphFiles, skippedFiles: skippedSweptFiles } = await hashOutOfGraphFiles(
-    input,
+    hashingInput,
     skipRule,
     swept
   );
@@ -272,6 +279,7 @@ async function buildManifestFromStats(
     outOfGraphFiles,
     files,
     skippedFiles,
+    ...(typeStripping && { typeStripping }),
   };
 }
 
@@ -304,6 +312,7 @@ export function serializeManifest(manifest: TurboSnapManifest): ManifestFile {
     ) as ManifestFile['attribution'],
     files: sortByKey(serializeFiles(manifest.files)),
     skippedFiles: sortByKey(Object.fromEntries(manifest.skippedFiles)),
+    ...(manifest.typeStripping && { typeStripping: manifest.typeStripping }),
   };
 }
 

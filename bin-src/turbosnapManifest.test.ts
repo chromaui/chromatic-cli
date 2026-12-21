@@ -68,10 +68,30 @@ describe('turbosnap-manifest', () => {
         configDir: '/repo/.storybook',
         staticDirs: [],
         externals: [],
+        stripTypes: false,
         projectFiles,
       }
     );
     expect(realProjectFiles).toHaveBeenCalled();
+  });
+
+  it('strips types before hashing when CHROMATIC_TURBOSNAP_STRIP_TYPES is true', async () => {
+    // The environment is read when getEnvironment loads, so the command is loaded afresh.
+    vi.stubEnv('CHROMATIC_TURBOSNAP_STRIP_TYPES', 'true');
+    vi.resetModules();
+    try {
+      const { main: freshMain } = await import('./turbosnapManifest');
+      const { buildManifest: freshBuildManifest } = await import('@cli/turbosnap/v2/manifest');
+
+      await freshMain([]);
+
+      expect(freshBuildManifest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ stripTypes: true })
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('resolves the project root from --storybook-base-dir, relative to the repository root', async () => {

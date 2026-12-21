@@ -10,6 +10,7 @@ import { getFileHashes } from '../../getFileHashes';
 import { readInstalledVersion } from '../../installedPackages';
 import { Logger } from '../../log';
 import { FileHash } from './graph';
+import { loadTypeStripper, TypeStripper } from './typeStripper';
 
 /**
  * Every read of the project TurboSnap v2 makes, disk and git index alike, behind one interface, so
@@ -62,6 +63,11 @@ export interface ProjectFiles {
    * only the areas holding them, and asking about any other path in the repository throws.
    */
   untrackedPaths(realPaths?: Iterable<AbsolutePath>): Promise<UntrackedPaths>;
+  /**
+   * The project's own esbuild as a type stripper, from the first directory that resolves one, its
+   * own or its Storybook's. Undefined when none loads.
+   */
+  typeStripper(fromDirectories: AbsolutePath[]): TypeStripper | undefined;
 }
 
 /**
@@ -95,6 +101,7 @@ export function realProjectFiles(deps: GitDeps): ProjectFiles {
     },
     realPath,
     untrackedPaths: (realPaths) => getUntrackedPaths(deps, realPaths),
+    typeStripper: (fromDirectories) => loadTypeStripper(log, fromDirectories),
   };
 }
 

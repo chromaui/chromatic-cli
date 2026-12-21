@@ -13,6 +13,11 @@ export interface Environment {
   CHROMATIC_TURBOSNAP_DISABLE_HASHES: boolean;
   CHROMATIC_TURBOSNAP_DISABLE_V1: boolean;
   CHROMATIC_TURBOSNAP_PACKAGE_CONCURRENCY: number;
+  /**
+   * Experimental, off by default: TurboSnap 2.0 hashes TypeScript files with their types stripped,
+   * so an edit that changes only types recaptures no stories.
+   */
+  CHROMATIC_TURBOSNAP_STRIP_TYPES: boolean;
   CHROMATIC_UPGRADE_TIMEOUT: number;
   // Optional, since Node API callers may pass their own `env` without it.
   CHROMATIC_UPLOAD_TIMEOUT?: number;
@@ -39,6 +44,7 @@ const {
   CHROMATIC_TURBOSNAP_DISABLE_HASHES,
   CHROMATIC_TURBOSNAP_DISABLE_V1,
   CHROMATIC_TURBOSNAP_PACKAGE_CONCURRENCY = String(1),
+  CHROMATIC_TURBOSNAP_STRIP_TYPES,
   CHROMATIC_UPGRADE_TIMEOUT = String(60 * 60 * 1000),
   CHROMATIC_UPLOAD_TIMEOUT, // Defaults in `uploadTimeout`.
   HTTP_PROXY = process.env.http_proxy,
@@ -79,6 +85,7 @@ export default function getEnvironment(): Environment {
       CHROMATIC_TURBOSNAP_PACKAGE_CONCURRENCY,
       10
     ),
+    CHROMATIC_TURBOSNAP_STRIP_TYPES: CHROMATIC_TURBOSNAP_STRIP_TYPES === 'true',
     CHROMATIC_UPGRADE_TIMEOUT: Number.parseInt(CHROMATIC_UPGRADE_TIMEOUT, 10),
     CHROMATIC_UPLOAD_TIMEOUT: CHROMATIC_UPLOAD_TIMEOUT
       ? Number(CHROMATIC_UPLOAD_TIMEOUT)

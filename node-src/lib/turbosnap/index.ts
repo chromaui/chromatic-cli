@@ -257,6 +257,7 @@ async function runTurboSnapV2(
           : undefined,
         staticDirs: ctx.storybook.staticDirs,
         externals: ctx.options.externals ?? [],
+        stripTypes: ctx.env.CHROMATIC_TURBOSNAP_STRIP_TYPES,
         projectFiles,
       });
       const hashBased = result.status === 'fallback' ? result.hashBased : undefined;
