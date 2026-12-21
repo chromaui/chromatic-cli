@@ -426,7 +426,8 @@ export interface GitInfo {
   userEmail: string;
   userEmailHash: string;
   repositoryRootDir: string;
-  cloneDepth: CloneDepth;
+  /** Undefined when git can't tell whether the clone is shallow. */
+  cloneDepth?: CloneDepth;
   cloneFilter: CloneFilter;
 }
 
@@ -452,17 +453,16 @@ export async function getGitInfo(
   // Outside a repository, the first command to fail is `git rev-parse --abbrev-ref HEAD`, the last
   // way `branch` tries, so it names that command.
   const facts = await describeCheckout(repository, {
-    facts: {
-      slug: 'optional',
-      branch: 'required',
-      commit: 'required',
-      userEmail: 'required',
-      rootPath: 'required',
-      // A failure leaves the hash empty, as in the publish path, rather than failing the whole call.
-      uncommittedHash: 'optional',
-      cloneDepth: 'required',
-      cloneFilter: 'required',
-    },
+    facts: [
+      'slug',
+      'branch',
+      'commit',
+      'userEmail',
+      'rootPath',
+      'uncommittedHash',
+      'cloneDepth',
+      'cloneFilter',
+    ],
   });
   const slug = facts.slug ?? '';
   const userEmail = facts.userEmail || '';

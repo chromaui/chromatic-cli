@@ -1,7 +1,7 @@
 /**
  * The facts the build needs about the checkout: git's version, the branch, the user's email, the
  * remote's slug, the root, whether there is a commit before HEAD, and a hash of uncommitted files.
- * `describeCheckout` reads them; their failure policies are in `facts.ts`.
+ * `describeCheckout` reads them; what their failures do is in `facts.ts`.
  */
 import { stat } from 'fs/promises';
 import pLimit from 'p-limit';

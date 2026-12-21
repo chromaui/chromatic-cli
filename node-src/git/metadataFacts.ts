@@ -1,7 +1,7 @@
 /**
  * Facts that only describe the project and its clone to Chromatic: when the repository and its
  * Storybook were created, how many people commit, how many app files there are, and how deep and
- * filtered the clone is. `describeCheckout` reads them; their failure policies are in `facts.ts`.
+ * filtered the clone is. `describeCheckout` reads them; what their failures do is in `facts.ts`.
  */
 import { readFile } from 'fs/promises';
 import path from 'path';

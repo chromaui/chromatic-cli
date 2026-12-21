@@ -55,7 +55,7 @@ export default async function getCommitAndBranch(
 ) {
   const namedBranch = notHead(branchName) || notHead(patchBaseRef);
   const checkout = await describeCheckout(repository, {
-    facts: { commit: 'required', ...(!namedBranch && { branch: 'required' as const }) },
+    facts: namedBranch ? ['commit'] : ['commit', 'branch'],
   });
   let commit: CommitInfo = checkout.commit;
   // `HEAD`, like an empty branch, means no branch is checked out.
@@ -97,7 +97,7 @@ export default async function getCommitAndBranch(
 
   // Read after env-ci, which runs git commands of its own.
   const { hasPreviousCommit } = await describeCheckout(repository, {
-    facts: { hasPreviousCommit: 'required' },
+    facts: ['hasPreviousCommit'],
   });
   if (!hasPreviousCommit) {
     const message = gitOneCommit(isGitHubAction);

@@ -21,43 +21,35 @@ import {
 } from './metadataFacts';
 import { Repository, settingsOf } from './repository';
 
-/** Everything `describeCheckout` can tell about a checkout. */
+/**
+ * Everything `describeCheckout` can tell about a checkout. A fact that can be undefined is one a
+ * build can go without: its reader in `FACTS` logs the failure and leaves it undefined. Every other
+ * fact's failure throws.
+ */
 interface CheckoutFacts {
   version: string;
   commit: Commit;
   /** `HEAD` when HEAD is detached. */
   branch: string;
   hasPreviousCommit: boolean;
-  userEmail: string;
-  uncommittedHash: string;
+  userEmail: string | undefined;
+  uncommittedHash: string | undefined;
   rootPath: string;
-  // These four only describe the project to Chromatic, so they never fail, whatever their policy:
-  // each is undefined instead, after at most 5 seconds.
+  // These four only describe the project to Chromatic, so they never fail: each is undefined
+  // instead, after at most 5 seconds.
   repositoryCreatedAt: Date | undefined;
   storybookCreatedAt: Date | undefined;
   committerCount: number | undefined;
   appFileCount: number | undefined;
   slug: string | undefined;
-  cloneDepth: CloneDepth;
+  /** Only describes the clone and marks shallow boundaries, so a build keeps going without it. */
+  cloneDepth: CloneDepth | undefined;
   cloneFilter: CloneFilter;
   /** The commits whose parents a shallow clone didn't fetch, or none in a full clone. */
-  shallowBoundaryCommits: string[];
+  shallowBoundaryCommits: string[] | undefined;
 }
 
 type FactName = keyof CheckoutFacts;
-
-/**
- * Whether a fact's failure fails the call (`required`), or is logged and leaves the fact undefined
- * (`optional`).
- */
-type FactPolicy = 'required' | 'optional';
-
-/**
- * The facts to read, in order, and each one's policy. Facts run one at a time in the order of the
- * keys, so the first one that fails is the first in the request. An optional fact's failure is
- * reported once per repository, however often it is requested.
- */
-export type FactRequest = Readonly<Partial<Record<FactName, FactPolicy>>>;
 
 /** What facts other than the checkout itself need. */
 interface FactParameters {
@@ -67,22 +59,41 @@ interface FactParameters {
   storybookConfigDir?: string;
 }
 
-/** The requested facts. An optional fact that failed is undefined, and its error is in `failures`. */
-export type Described<R extends FactRequest> = {
-  [K in keyof R & FactName]: R[K] extends 'required'
-    ? CheckoutFacts[K]
-    : CheckoutFacts[K] | undefined;
-} & { failures: Partial<Record<FactName, unknown>> };
+/** The requested facts. */
+export type Described<R extends readonly FactName[]> = Pick<CheckoutFacts, R[number]>;
+
+type Reader<T> = (repository: Repository, parameters: FactParameters) => Promise<T>;
 
 interface FactDefinition<T> {
-  read: (repository: Repository, parameters: FactParameters) => Promise<T>;
+  read: Reader<T>;
   /** The parameters the fact reads, so a request with others doesn't reuse its memoized value. */
   key?: (parameters: FactParameters) => string;
-  /** How an optional fact reports that it failed. Without this, it fails silently. */
-  logFailure?: (log: Logger, error: unknown) => void;
 }
 
-// Each fact's reader, and how its failure is reported, is written once here. The commands are in
+/**
+ * Read a fact a build can go without: a failure is logged and leaves it undefined. The fact is
+ * memoized, so this logs once per repository however often the fact is requested.
+ *
+ * @param read The fact's reader, which throws when git fails.
+ * @param logFailure How the failure is logged.
+ *
+ * @returns A reader that never throws.
+ */
+function orUndefined<T>(
+  read: Reader<T>,
+  logFailure: (log: Logger, error: unknown) => void
+): Reader<T | undefined> {
+  return async (repository, parameters) => {
+    try {
+      return await read(repository, parameters);
+    } catch (error) {
+      logFailure(settingsOf(repository).log, error);
+      return undefined;
+    }
+  };
+}
+
+// Each fact's reader, and what its failure does, is written once here. The commands are in
 // `checkoutFacts.ts` and `metadataFacts.ts`, and `getCommit` in `history.ts`.
 const FACTS: { [K in FactName]: FactDefinition<CheckoutFacts[K]> } = {
   version: { read: (repository) => getVersion(repository) },
@@ -90,13 +101,17 @@ const FACTS: { [K in FactName]: FactDefinition<CheckoutFacts[K]> } = {
   branch: { read: (repository) => getBranch(repository) },
   hasPreviousCommit: { read: (repository) => hasPreviousCommit(repository) },
   userEmail: {
-    read: (repository) => getUserEmail(repository),
-    logFailure: (log, error) => log.debug('Failed to retrieve Git user email', error),
+    read: orUndefined(
+      (repository) => getUserEmail(repository),
+      (log, error) => log.debug('Failed to retrieve Git user email', error)
+    ),
   },
   uncommittedHash: {
-    read: (repository, { ignoredFiles }) => getUncommittedHash(repository, ignoredFiles),
+    read: orUndefined(
+      (repository, { ignoredFiles }) => getUncommittedHash(repository, ignoredFiles),
+      (log, error) => log.warn('Failed to retrieve uncommitted files hash', error)
+    ),
     key: ({ ignoredFiles }) => JSON.stringify(ignoredFiles),
-    logFailure: (log, error) => log.warn('Failed to retrieve uncommitted files hash', error),
   },
   rootPath: { read: (repository) => getRepositoryRoot(repository) },
   repositoryCreatedAt: { read: (repository) => getRepositoryCreationDate(repository) },
@@ -110,34 +125,34 @@ const FACTS: { [K in FactName]: FactDefinition<CheckoutFacts[K]> } = {
     read: (repository) =>
       getCommittedFileCount(repository, ['page', 'screen'], ['js', 'jsx', 'ts', 'tsx']),
   },
-  slug: { read: (repository) => getSlug(repository) },
+  slug: {
+    read: orUndefined(
+      (repository) => getSlug(repository),
+      (log, error) => log.debug('Failed to retrieve Git repository slug', error)
+    ),
+  },
   cloneDepth: {
-    read: (repository) => getCloneDepth(repository),
-    logFailure: (log, error) => log.debug({ err: error }, 'Failed to detect clone depth'),
+    read: orUndefined(
+      (repository) => getCloneDepth(repository),
+      (log, error) => log.debug({ err: error }, 'Failed to detect clone depth')
+    ),
   },
-  cloneFilter: {
-    read: (repository) => getCloneFilter(repository),
-    logFailure: (log, error) => log.debug({ err: error }, 'Failed to detect clone filter'),
-  },
+  // `getCloneFilter` reads any failure, such as the missing key of a full clone, as `full`.
+  cloneFilter: { read: (repository) => getCloneFilter(repository) },
   shallowBoundaryCommits: {
     // Only a shallow clone has a boundary, so a full clone, or one whose depth is unknown, runs no git.
-    read: async (repository, parameters) =>
-      (await readFact(repository, 'cloneDepth', parameters).catch(() => undefined)) === 'shallow'
-        ? getShallowBoundaryCommits(repository)
-        : [],
-    logFailure: (log, error) =>
-      log.debug({ err: error }, 'Failed to retrieve shallow boundary commits'),
+    read: orUndefined(
+      async (repository, parameters) =>
+        (await readFact(repository, 'cloneDepth', parameters)) === 'shallow'
+          ? getShallowBoundaryCommits(repository)
+          : [],
+      (log, error) => log.debug({ err: error }, 'Failed to retrieve shallow boundary commits')
+    ),
   },
 };
 
-interface MemoizedFact {
-  value: Promise<unknown>;
-  /** Whether an optional request already reported its failure. */
-  reported?: boolean;
-}
-
 // Facts don't change while the checkout doesn't, so each repository reads each one once.
-const memo = new WeakMap<Repository, Map<string, MemoizedFact>>();
+const memo = new WeakMap<Repository, Map<string, Promise<unknown>>>();
 
 /**
  * Forget the facts read so far, after something changed the checkout, such as checking out
@@ -149,60 +164,43 @@ export function forgetFacts(repository: Repository) {
   memo.delete(repository);
 }
 
-function memoizedFact(repository: Repository, name: FactName, parameters: FactParameters) {
-  const fact: FactDefinition<unknown> = FACTS[name];
+function readFact<K extends FactName>(
+  repository: Repository,
+  name: K,
+  parameters: FactParameters
+): Promise<CheckoutFacts[K]> {
+  const fact: FactDefinition<CheckoutFacts[K]> = FACTS[name];
   const key = fact.key ? `${name}:${fact.key(parameters)}` : name;
   let facts = memo.get(repository);
   if (!facts) {
     facts = new Map();
     memo.set(repository, facts);
   }
-  let memoized = facts.get(key);
-  if (!memoized) {
-    memoized = { value: (async () => fact.read(repository, parameters))() };
-    facts.set(key, memoized);
+  let value = facts.get(key) as Promise<CheckoutFacts[K]> | undefined;
+  if (!value) {
+    value = (async () => fact.read(repository, parameters))();
+    facts.set(key, value);
   }
-  return memoized;
-}
-
-function readFact<K extends FactName>(
-  repository: Repository,
-  name: K,
-  parameters: FactParameters
-): Promise<CheckoutFacts[K]> {
-  return memoizedFact(repository, name, parameters).value as Promise<CheckoutFacts[K]>;
+  return value;
 }
 
 /**
- * Describe the checkout: read each requested fact with git, in the order the request lists them.
+ * Describe the checkout: read each requested fact with git, one at a time in the order the request
+ * lists them, so a failure names the first one that fails.
  *
  * @param repository The repository to describe.
- * @param request The facts to read, with each one's policy, and what some facts need.
+ * @param request The facts to read, and what some facts need.
  * @param request.facts The facts, in the order to read them.
  *
- * @returns The facts. Throws the first required fact's failure.
+ * @returns The facts. Throws the first failure of a fact that can't be undefined.
  */
-export async function describeCheckout<R extends FactRequest>(
+export async function describeCheckout<const R extends readonly FactName[]>(
   repository: Repository,
   { facts, ...parameters }: FactParameters & { facts: R }
 ): Promise<Described<R>> {
-  const { log } = settingsOf(repository);
   const described: Partial<Record<FactName, unknown>> = {};
-  const failures: Partial<Record<FactName, unknown>> = {};
-  for (const [name, policy] of Object.entries(facts) as [FactName, FactPolicy | undefined][]) {
-    if (!policy) continue;
-    const memoized = memoizedFact(repository, name, parameters);
-    try {
-      described[name] = await memoized.value;
-    } catch (error) {
-      if (policy === 'required') throw error;
-      if (!memoized.reported) {
-        memoized.reported = true;
-        FACTS[name].logFailure?.(log, error);
-      }
-      failures[name] = error;
-      described[name] = undefined;
-    }
+  for (const name of facts) {
+    described[name] = await readFact(repository, name, parameters);
   }
-  return { ...described, failures } as Described<R>;
+  return described as Described<R>;
 }

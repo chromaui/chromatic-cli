@@ -171,22 +171,22 @@ async function gatherGitInfo(
 
   // The checkout is described in steps, because the code between them decides what the next one
   // reads, or fails the build first. That keeps the git commands, and their order, as they were.
-  const { version } = await describeCheckout(repository, { facts: { version: 'required' } });
+  const { version } = await describeCheckout(repository, { facts: ['version'] });
   const commitAndBranchInfo = await getCommitAndBranch(
     { log, repository },
     { branchName, patchBaseRef, ci: fromCI }
   );
 
   const facts = await describeCheckout(repository, {
-    facts: {
-      userEmail: 'optional',
-      uncommittedHash: 'optional',
-      rootPath: 'required',
-      repositoryCreatedAt: 'optional',
-      storybookCreatedAt: 'optional',
-      committerCount: 'optional',
-      appFileCount: 'optional',
-    },
+    facts: [
+      'userEmail',
+      'uncommittedHash',
+      'rootPath',
+      'repositoryCreatedAt',
+      'storybookCreatedAt',
+      'committerCount',
+      'appFileCount',
+    ],
     ignoredFiles: [options.logFile, options.diagnosticsFile, options.storybookLogFile],
     storybookConfigDir: options.storybookConfigDir,
   });
@@ -213,13 +213,7 @@ async function gatherGitInfo(
 
   // CI variables, such as GITHUB_REPOSITORY, may already name the slug.
   if (!git.slug) {
-    const { slug, failures } = await describeCheckout(repository, { facts: { slug: 'optional' } });
-    // Only this task reports the failure; `getGitInfo` has always stayed silent about it.
-    if (failures.slug) {
-      log.debug('Failed to retrieve Git repository slug', failures.slug);
-    } else {
-      git.slug = slug;
-    }
+    ({ slug: git.slug } = await describeCheckout(repository, { facts: ['slug'] }));
   }
 
   if (ownerName) {
@@ -232,11 +226,11 @@ async function gatherGitInfo(
   }
 
   const [{ cloneDepth }, { cloneFilter }] = await Promise.all([
-    describeCheckout(repository, { facts: { cloneDepth: 'optional' } }),
-    describeCheckout(repository, { facts: { cloneFilter: 'optional' } }),
+    describeCheckout(repository, { facts: ['cloneDepth'] }),
+    describeCheckout(repository, { facts: ['cloneFilter'] }),
   ]);
   const { shallowBoundaryCommits = [] } = await describeCheckout(repository, {
-    facts: { shallowBoundaryCommits: 'optional' },
+    facts: ['shallowBoundaryCommits'],
   });
 
   log.debug(

@@ -17,31 +17,24 @@ function outsideRepository() {
 describe('describeCheckout', () => {
   it('reads facts in the order the request lists them', async () => {
     await expect(
-      describeCheckout(outsideRepository().repository, {
-        facts: { commit: 'required', branch: 'required' },
-      })
+      describeCheckout(outsideRepository().repository, { facts: ['commit', 'branch'] })
     ).rejects.toThrow('git --no-pager log -n 1');
     await expect(
-      describeCheckout(outsideRepository().repository, {
-        facts: { branch: 'required', commit: 'required' },
-      })
+      describeCheckout(outsideRepository().repository, { facts: ['branch', 'commit'] })
     ).rejects.toThrow('git rev-parse --abbrev-ref HEAD');
   });
 
-  it('reports an optional failure once and keeps it on every request', async () => {
+  it('logs a fact a build can go without once, and leaves it undefined on every request', async () => {
     const { log, repository } = outsideRepository();
 
-    const first = await describeCheckout(repository, { facts: { userEmail: 'optional' } });
-    const second = await describeCheckout(repository, { facts: { userEmail: 'optional' } });
+    const first = await describeCheckout(repository, { facts: ['userEmail', 'cloneDepth'] });
+    const second = await describeCheckout(repository, { facts: ['userEmail'] });
 
-    expect(first.userEmail).toBeUndefined();
-    expect(second.failures.userEmail).toBe(first.failures.userEmail);
+    expect(first).toEqual({ userEmail: undefined, cloneDepth: undefined });
+    expect(second).toEqual({ userEmail: undefined });
     expect(
       log.debug.mock.calls.filter(([message]) => message === 'Failed to retrieve Git user email')
     ).toHaveLength(1);
-    await expect(describeCheckout(repository, { facts: { userEmail: 'required' } })).rejects.toBe(
-      first.failures.userEmail
-    );
   });
 });
 
@@ -53,7 +46,7 @@ describe('describeCheckout in a repository', () => {
     process.chdir(repository.root);
     const log = new TestLogger();
     const opened = openRepository({ log, timeout: GitTimeout.default() });
-    const request = { facts: { uncommittedHash: 'required' } } as const;
+    const request = { facts: ['uncommittedHash'] } as const;
 
     const first = await describeCheckout(opened, request);
     const again = await describeCheckout(opened, request);
@@ -82,7 +75,7 @@ describe('describeCheckout in a repository', () => {
     });
 
     const facts = await describeCheckout(opened, {
-      facts: { shallowBoundaryCommits: 'required', uncommittedHash: 'required' },
+      facts: ['shallowBoundaryCommits', 'uncommittedHash'],
       ignoredFiles: ['debug.log'],
     });
 
@@ -100,6 +93,19 @@ describe('getGitInfo', () => {
     await expect(getGitInfo({ log: new TestLogger() })).rejects.toThrow(
       'git rev-parse --abbrev-ref HEAD'
     );
+  });
+
+  it('resolves with an empty email when git has none', async () => {
+    const repository = createRepository();
+    repository.commit('first', { 'a.txt': 'a\n' });
+    repository.git('config', '--unset', 'user.email');
+    process.chdir(repository.root);
+
+    await expect(getGitInfo({ log: new TestLogger() })).resolves.toMatchObject({
+      userEmail: '',
+      // The MD5 of the empty string.
+      userEmailHash: 'd41d8cd98f00b204e9800998ecf8427e',
+    });
   });
 });
 

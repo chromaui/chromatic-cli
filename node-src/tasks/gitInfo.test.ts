@@ -799,13 +799,6 @@ describe('gatherGitInfo clone detection', () => {
     expect(result.output.git.shallowBoundaryCommits).toBeUndefined();
   });
 
-  it('continues when getCloneFilter fails', async () => {
-    getCloneFilter.mockRejectedValue(new Error('git config failed'));
-    const result = await gatherGitInfo(buildDeps(), buildInput());
-    expectKind(result, 'continue');
-    expect(result.output.git.cloneFilter).toBeUndefined();
-  });
-
   it('continues when getShallowBoundaryCommits fails', async () => {
     getCloneDepth.mockResolvedValue('shallow');
     getShallowBoundaryCommits.mockRejectedValue(new Error('could not read shallow file'));

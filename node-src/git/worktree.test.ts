@@ -26,7 +26,7 @@ describe('checkoutMergeBase and restoreWorkspace', () => {
       cwd: checkout.root,
     });
     const commit = async () => {
-      const facts = await describeCheckout(repository, { facts: { commit: 'required' } });
+      const facts = await describeCheckout(repository, { facts: ['commit'] });
       return facts.commit.commit;
     };
 
