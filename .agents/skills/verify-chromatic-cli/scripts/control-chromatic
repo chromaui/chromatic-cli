@@ -715,7 +715,7 @@ cmd_run() {
 # report_share_api <share-api.json>: print what a run --share drive's caller and fake servers saw.
 report_share_api() {
   [[ -s "$1" ]] || { echo "-- share API: no record, so share-api.cjs died before share() settled"; return 0; }
-  jq -r '"-- share API: share() \(if .returned then "resolved with \(.result | tojson)" else "rejected" end), error \(.error.message // "none"), confirm \(.confirmStatus | join(",") | if . == "" then "none" else . end)  (record: '"$1"')",
+  jq -r --arg record "$1" '"-- share API: share() \(if .returned then "resolved with \(.result | tojson)" else "rejected" end), error \(.error.message // "none"), confirm \(.confirmStatus | join(",") | if . == "" then "none" else . end)  (record: \($record))",
     "   uploads started: \([.events[] | select(startswith("upload-start "))] | length); index.html \(.checks.indexHtml); onUrl before uploads: \(.checks.onUrlBeforeUploads | if . == null then "no onUrl call" else . end); onProgress calls: \(.onProgress | length)",
     (.checks.contractViolations[]? | "   CONTRACT VIOLATION: \(.)"),
     (.checks.unmatchedModes[]? | "   MODE NEVER FIRED: \(.) matched no upload")' "$1"
@@ -725,13 +725,13 @@ report_share_api() {
 # report_git_info <git-info.json>: print what a run --git-info drive's caller received.
 report_git_info() {
   [[ -s "$1" ]] || { echo "-- git info: no record, so git-info-api.cjs died before getGitInfo() settled"; return 0; }
-  jq -r '"-- git info: getGitInfo() \(if .returned then "resolved with branch \(.result.branch | tojson), commit \(.result.commit | tojson)" else "rejected with \(.threw.name): \(.threw.message | split("\n")[0])" end), \(.log | length) log lines (\([.log[] | select(.level != "debug")] | length) above debug)  (record: '"$1"')"' "$1"
+  jq -r --arg record "$1" '"-- git info: getGitInfo() \(if .returned then "resolved with branch \(.result.branch | tojson), commit \(.result.commit | tojson)" else "rejected with \(.threw.name): \(.threw.message | split("\n")[0])" end), \(.log | length) log lines (\([.log[] | select(.level != "debug")] | length) above debug)  (record: \($record))"' "$1"
 }
 
 # report_node_api <node-api.json>: print what a run --node drive's caller received.
 report_node_api() {
   [[ -s "$1" ]] || { echo "-- node API: no record, so node-api.cjs died before run() returned"; return 0; }
-  jq -r '"-- node API: run() \(if .returned then "returned code \(.code)" elif .threw then "threw \(.threw.name): \(.threw.message)" else "exited the process" end), \(.onTaskError | length) experimental_onTaskError calls  (record: '"$1"')",
+  jq -r --arg record "$1" '"-- node API: run() \(if .returned then "returned code \(.code)" elif .threw then "threw \(.threw.name): \(.threw.message)" else "exited the process" end), \(.onTaskError | length) experimental_onTaskError calls  (record: \($record))",
     (.onTaskError[] | "   task \(.task // "none"): userError \(.userError), exitCode \(.exitCode), \(.originalError | map("\(.name): \(.message | split("\n")[0])") | join("; "))")' "$1"
 }
 

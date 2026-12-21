@@ -344,11 +344,14 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
       'options={"projectToken":"chpt_options_secret","userToken":"user_secret","env":{"CHROMATIC_PROJECT_TOKEN":"chpt_options_env_secret"}}',
       'argv=["-t", "argv_space_secret", "--project-token=argv_eq_secret", "-targv_glued_secret", {"userToken": "argv_object_secret"}]',
     ],
-    { VERIFY_ROOT: join(root, 'verify runs') }
+    { VERIFY_ROOT: join(root, 'verify "runs') }
   );
   expect(drive.status, drive.stderr).toBe(0);
-  expect(drive.stdout).toContain('run() returned code 255, 1 experimental_onTaskError calls');
-  const evidence = join(root, 'verify runs/test/evidence/node-drive');
+  const evidence = join(root, 'verify "runs/test/evidence/node-drive');
+  // The report names the record by its path, whose quote must not end up in jq's program.
+  expect(drive.stdout).toContain(
+    `run() returned code 255, 1 experimental_onTaskError calls  (record: ${join(evidence, 'node-api.json')})`
+  );
   // run() resolving is a clean exit of the caller's process, whatever code it resolved with.
   expect(readFileSync(join(evidence, 'exit_code'), 'utf8')).toBe('0\n');
   const record = JSON.parse(readFileSync(join(evidence, 'node-api.json'), 'utf8'));
@@ -377,7 +380,7 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
   ]);
   const command = readFileSync(join(evidence, 'command.txt'), 'utf8');
   for (const secret of secrets) expect(command + drive.stdout).not.toContain(secret);
-  // Replaying the recorded command, in a run dir whose path has a space, calls run() again.
+  // Replaying the recorded command, in a run dir whose path has a space and a quote, calls run() again.
   rmSync(join(evidence, 'node-api.json'));
   const replay = spawnSync('bash', ['-c', command.match(/^command[^:]*: (.*)$/m)![1]], {
     cwd: root,
@@ -407,21 +410,18 @@ it('drives getGitInfo() from the node.cjs beside the bundle with --git-info', ()
       return { branch: 'main', commit: 'abc', gitTimeout: options.gitTimeout };
     };`
   );
+  // A quote in the run dir's path must not end up in the report's jq program.
+  const env = { VERIFY_ROOT: join(root, 'verify "runs') };
   const evidence = (label: string, file: string) =>
-    readFileSync(join(root, 'runs/test/evidence', label, file), 'utf8');
+    readFileSync(join(env.VERIFY_ROOT, 'test/evidence', label, file), 'utf8');
 
-  const resolved = helperRun([
-    'run',
-    'git-info',
-    '--cli',
-    bundle,
-    '--git-info',
-    '--',
-    'options={"gitTimeout":50}',
-  ]);
+  const resolved = helperRun(
+    ['run', 'git-info', '--cli', bundle, '--git-info', '--', 'options={"gitTimeout":50}'],
+    env
+  );
   expect(resolved.status, resolved.stderr).toBe(0);
   expect(resolved.stdout).toContain(
-    'getGitInfo() resolved with branch "main", commit "abc", 2 log lines (1 above debug)'
+    `getGitInfo() resolved with branch "main", commit "abc", 2 log lines (1 above debug)  (record: ${join(env.VERIFY_ROOT, 'test/evidence/git-info/git-info.json')})`
   );
   expect(evidence('git-info', 'exit_code')).toBe('0\n');
   expect(JSON.parse(evidence('git-info', 'git-info.json'))).toEqual({
@@ -433,7 +433,7 @@ it('drives getGitInfo() from the node.cjs beside the bundle with --git-info', ()
     ],
   });
 
-  const rejected = helperRun(['run', 'git-info-fail', '--cli', bundle, '--git-info']);
+  const rejected = helperRun(['run', 'git-info-fail', '--cli', bundle, '--git-info'], env);
   expect(rejected.stdout).toContain('getGitInfo() rejected with Error: not a git repository');
   expect(evidence('git-info-fail', 'exit_code')).toBe('1\n');
 });
@@ -642,16 +642,24 @@ it('drives share() from the node.cjs beside the bundle with --share against the 
       return { shareUrl: share.shareUrl, daysToExpire: confirmed.data.confirmStorybookShare.daysToExpire };
     };`
   );
+  // A quote in the run dir's path must not end up in the report's jq program.
+  const runs = join(root, 'verify "runs');
   const drive = (label: string, modes: string[] = [], env: Record<string, string> = {}) =>
-    helperRun(['run', label, '--cli', bundle, '--share', '--cwd', root, '--', ...modes], env);
+    helperRun(['run', label, '--cli', bundle, '--share', '--cwd', root, '--', ...modes], {
+      VERIFY_ROOT: runs,
+      ...env,
+    });
   const evidence = (label: string, file = 'share-api.json') =>
-    readFileSync(join(root, `runs/test/evidence/${label}/${file}`), 'utf8');
+    readFileSync(join(runs, `test/evidence/${label}/${file}`), 'utf8');
   const record = (label: string) => JSON.parse(evidence(label));
 
   const ok = drive('share-ok');
   expect(ok.status, ok.stderr).toBe(0);
   expect(ok.stdout).toContain(
     'index.html started after every other upload ended; onUrl before uploads: true'
+  );
+  expect(ok.stdout).toContain(
+    `confirm complete  (record: ${join(runs, 'test/evidence/share-ok/share-api.json')})`
   );
   expect(record('share-ok')).toMatchObject({
     returned: true,
