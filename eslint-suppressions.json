@@ -1,5 +1,5 @@
 {
-  "node-src/git/execGit.ts": {
+  "node-src/git/runner.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }

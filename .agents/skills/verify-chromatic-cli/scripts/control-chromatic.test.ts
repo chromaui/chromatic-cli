@@ -65,6 +65,7 @@ beforeEach(() => {
   copyFileSync(new URL('./sentry-sink.mjs', import.meta.url), join(scripts, 'sentry-sink.mjs'));
   copyFileSync(new URL('./sentry.sh', import.meta.url), join(scripts, 'sentry.sh'));
   copyFileSync(new URL('./node-api.cjs', import.meta.url), join(scripts, 'node-api.cjs'));
+  copyFileSync(new URL('./git-info-api.cjs', import.meta.url), join(scripts, 'git-info-api.cjs'));
   copyFileSync(new URL('./share-api.cjs', import.meta.url), join(scripts, 'share-api.cjs'));
   writeFileSync(join(root, 'package.json'), '{"private":true,"version":"1.0.0"}\n');
   writeFileSync(join(root, 'yarn.lock'), '# baseline\n');
@@ -389,6 +390,51 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
   );
 });
 
+it('drives getGitInfo() from the node.cjs beside the bundle with --git-info', () => {
+  const build = helperRun(['build-ref', 'git-info', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // Stands in for dist/node.cjs: echoes the options it got and logs at two levels, then fails without any.
+  writeFileSync(
+    join(bundle, '../node.cjs'),
+    `exports.getGitInfo = async ({ log, options }) => {
+      log.debug('Failed to retrieve Git repository slug', new Error('no origin'));
+      log.warn('Failed to retrieve uncommitted files hash', new Error('hash failed'));
+      if (!options) throw new Error('not a git repository');
+      return { branch: 'main', commit: 'abc', gitTimeout: options.gitTimeout };
+    };`
+  );
+  const evidence = (label: string, file: string) =>
+    readFileSync(join(root, 'runs/test/evidence', label, file), 'utf8');
+
+  const resolved = helperRun([
+    'run',
+    'git-info',
+    '--cli',
+    bundle,
+    '--git-info',
+    '--',
+    'options={"gitTimeout":50}',
+  ]);
+  expect(resolved.status, resolved.stderr).toBe(0);
+  expect(resolved.stdout).toContain(
+    'getGitInfo() resolved with branch "main", commit "abc", 2 log lines (1 above debug)'
+  );
+  expect(evidence('git-info', 'exit_code')).toBe('0\n');
+  expect(JSON.parse(evidence('git-info', 'git-info.json'))).toEqual({
+    returned: true,
+    result: { branch: 'main', commit: 'abc', gitTimeout: 50 },
+    log: [
+      { level: 'debug', message: 'Failed to retrieve Git repository slug Error: no origin' },
+      { level: 'warn', message: 'Failed to retrieve uncommitted files hash Error: hash failed' },
+    ],
+  });
+
+  const rejected = helperRun(['run', 'git-info-fail', '--cli', bundle, '--git-info']);
+  expect(rejected.stdout).toContain('getGitInfo() rejected with Error: not a git repository');
+  expect(evidence('git-info-fail', 'exit_code')).toBe('1\n');
+});
+
 it.each([
   ['truncated', 'options={"projectToken":"chpt_bad_json_secret"'],
   ['a stream of values', 'options={"userToken":null} "chpt_bad_json_secret"'],
@@ -542,7 +588,7 @@ it('drives share() from the node.cjs beside the bundle with --share against the 
     root,
   ]);
   expect(both.status).not.toBe(0);
-  expect(both.stderr).toContain('run takes one of --action, --node and --share');
+  expect(both.stderr).toContain('run takes one of --action, --node, --git-info and --share');
 });
 
 it('refuses to rewrite DSNs when a --sentry build makes no dist/bin.cjs', () => {

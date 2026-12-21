@@ -1,7 +1,6 @@
 import envCi from 'env-ci';
 
-import { GitDeps } from '../git/execGit';
-import { getBranch, getCommit, hasPreviousCommit } from '../git/git';
+import { describeCheckout, getCommit, type Repository } from '../git';
 import forksUnsupported from '../ui/messages/errors/forksUnsupported';
 import gitOneCommit from '../ui/messages/errors/gitOneCommit';
 import missingGitHubInfo from '../ui/messages/errors/missingGitHubInfo';
@@ -9,9 +8,10 @@ import missingTravisInfo from '../ui/messages/errors/missingTravisInfo';
 import customGitHubAction from '../ui/messages/info/customGitHubAction';
 import noCommitDetails from '../ui/messages/warnings/noCommitDetails';
 import travisInternalBuild from '../ui/messages/warnings/travisInternalBuild';
+import type { Logger } from './log';
 
 const ORIGIN_PREFIX_REGEXP = /^origin\//;
-const notHead = (branch) => (branch && branch !== 'HEAD' ? branch : false);
+const notHead = (branch?: string) => (branch && branch !== 'HEAD' ? branch : false);
 
 interface CommitInfo {
   commit: string;
@@ -33,7 +33,9 @@ function getBranchDetailsFromEnvironmentCI(log) {
 /**
  *  Gather commit and branch information from Git and the local environment.
  *
- * @param deps Dependencies (logger).
+ * @param deps Dependencies.
+ * @param deps.log The logger.
+ * @param deps.repository The repository to describe.
  * @param options Some extra details about the repository.
  * @param options.branchName The name of the branch.
  * @param options.patchBaseRef The reference to the base side of a patch.
@@ -44,16 +46,20 @@ function getBranchDetailsFromEnvironmentCI(log) {
 // TODO: refactor this function
 // eslint-disable-next-line complexity, max-statements
 export default async function getCommitAndBranch(
-  deps: GitDeps,
+  { log, repository }: { log: Logger; repository: Repository },
   {
     branchName,
     patchBaseRef,
     ci,
   }: { branchName?: string; patchBaseRef?: string; ci?: boolean } = {}
 ) {
-  const { log } = deps;
-  let commit: CommitInfo = await getCommit(deps);
-  let branch = notHead(branchName) || notHead(patchBaseRef) || (await getBranch(deps));
+  const namedBranch = notHead(branchName) || notHead(patchBaseRef);
+  const checkout = await describeCheckout(repository, {
+    facts: { commit: 'required', ...(!namedBranch && { branch: 'required' as const }) },
+  });
+  let commit: CommitInfo = checkout.commit;
+  // `HEAD`, like an empty branch, means no branch is checked out.
+  let branch = namedBranch || checkout.branch || 'HEAD';
   let slug;
 
   const {
@@ -89,7 +95,11 @@ export default async function getCommitAndBranch(
   const isGitHubAction = GITHUB_ACTIONS === 'true';
   const isGitHubPrBuild = GITHUB_EVENT_NAME === 'pull_request';
 
-  if (!(await hasPreviousCommit(deps))) {
+  // Read after env-ci, which runs git commands of its own.
+  const { hasPreviousCommit } = await describeCheckout(repository, {
+    facts: { hasPreviousCommit: 'required' },
+  });
+  if (!hasPreviousCommit) {
     const message = gitOneCommit(isGitHubAction);
     if (isCi) {
       throw new Error(message);
@@ -99,7 +109,7 @@ export default async function getCommitAndBranch(
   }
 
   if (isFromEnvironmentVariable) {
-    commit = await getCommit(deps, CHROMATIC_SHA).catch((err) => {
+    commit = await getCommit(repository, CHROMATIC_SHA).catch((err) => {
       log.warn(noCommitDetails({ sha: CHROMATIC_SHA, env: 'CHROMATIC_SHA' }));
       log.debug(err);
       return { commit: CHROMATIC_SHA, committedAt: Date.now() };
@@ -120,7 +130,7 @@ export default async function getCommitAndBranch(
     // Travis PR builds are weird, we want to ensure we mark build against the commit that was
     // merged from, rather than the resulting "ephemeral" merge commit that doesn't stick around in the
     // history of the project (so approvals will get lost). We also have to ensure we use the right branch.
-    commit = await getCommit(deps, TRAVIS_PULL_REQUEST_SHA).catch((err) => {
+    commit = await getCommit(repository, TRAVIS_PULL_REQUEST_SHA).catch((err) => {
       log.warn(noCommitDetails({ sha: TRAVIS_PULL_REQUEST_SHA, env: 'TRAVIS_PULL_REQUEST_SHA' }));
       log.debug(err);
       return { commit: TRAVIS_PULL_REQUEST_SHA, committedAt: Date.now() };
@@ -145,7 +155,7 @@ export default async function getCommitAndBranch(
     // This does not apply to our GitHub Action, because it'll set CHROMATIC_SHA, -BRANCH and -SLUG.
     // We intentionally use the GITHUB_HEAD_REF (branch name) here, to retrieve the last commit on
     // the head branch rather than the merge commit (GITHUB_SHA).
-    commit = await getCommit(deps, GITHUB_HEAD_REF).catch((err) => {
+    commit = await getCommit(repository, GITHUB_HEAD_REF).catch((err) => {
       log.warn(noCommitDetails({ ref: GITHUB_HEAD_REF, sha: GITHUB_SHA, env: 'GITHUB_HEAD_REF' }));
       log.debug(err);
       return { commit: GITHUB_SHA, committedAt: Date.now() };
@@ -161,7 +171,7 @@ export default async function getCommitAndBranch(
   // On certain CI systems, a branch is not checked out
   // (instead a detached head is used for the commit).
   if (!notHead(branch)) {
-    commit = await getCommit(deps, ciCommit).catch((err) => {
+    commit = await getCommit(repository, ciCommit).catch((err) => {
       log.warn(noCommitDetails({ sha: ciCommit }));
       log.debug(err);
       return { commit: ciCommit, committedAt: Date.now() };

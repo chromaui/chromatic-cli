@@ -2,20 +2,7 @@
 
 import pLimit from 'p-limit';
 
-import {
-  getCloneDepth,
-  getCloneFilter,
-  getCommittedFileCount,
-  getNumberOfCommitters,
-  getRepositoryCreationDate,
-  getRepositoryRoot,
-  getShallowBoundaryCommits,
-  getSlug,
-  getStorybookCreationDate,
-  getUncommittedHash,
-  getUserEmail,
-  getVersion,
-} from '../git/git';
+import { describeCheckout } from '../git';
 import { getBaselineBuilds } from '../lib/baselines/getBaselineBuilds';
 import { getChangedFilesWithReplacement } from '../lib/baselines/getChangedFilesWithReplacement';
 import { getParentCommits } from '../lib/baselines/getParentCommits';
@@ -59,7 +46,7 @@ import { testType } from '../ui/tasks/utilities';
 /** @internal Exported for its unit tests, which build this deps for the task's hooks. */
 export type GitInfoDeps = Pick<
   Deps,
-  'log' | 'client' | 'options' | 'runtime' | 'packageJson' | 'report'
+  'log' | 'client' | 'repository' | 'options' | 'runtime' | 'packageJson' | 'report'
 >;
 
 /** @internal Exported for its unit tests, which build this input for the task's hooks. */
@@ -164,7 +151,7 @@ async function gatherGitInfo(
   deps: GitInfoDeps,
   input: GitInfoInput
 ): Promise<TaskResult<GitInfoOutput, GitInfoPartial>> {
-  const { log, client, options, runtime, packageJson, report } = deps;
+  const { log, client, repository, options, runtime, packageJson, report } = deps;
   const {
     branchName,
     ownerName,
@@ -182,56 +169,56 @@ async function gatherGitInfo(
     untraced,
   } = input;
 
-  const version = await getVersion({ log, options });
+  // The checkout is described in steps, because the code between them decides what the next one
+  // reads, or fails the build first. That keeps the git commands, and their order, as they were.
+  const { version } = await describeCheckout(repository, { facts: { version: 'required' } });
   const commitAndBranchInfo = await getCommitAndBranch(
-    { log, options },
+    { log, repository },
     { branchName, patchBaseRef, ci: fromCI }
   );
 
+  const facts = await describeCheckout(repository, {
+    facts: {
+      userEmail: 'optional',
+      uncommittedHash: 'optional',
+      rootPath: 'required',
+      repositoryCreatedAt: 'optional',
+      storybookCreatedAt: 'optional',
+      committerCount: 'optional',
+      appFileCount: 'optional',
+    },
+    ignoredFiles: [options.logFile, options.diagnosticsFile, options.storybookLogFile],
+    storybookConfigDir: options.storybookConfigDir,
+  });
+
   const git: Git = {
     version,
-    gitUserEmail: await getUserEmail({ log, options }).catch((err) => {
-      log.debug('Failed to retrieve Git user email', err);
-      return undefined;
-    }),
-    uncommittedHash: await getUncommittedHash({ log, options }, [
-      options.logFile,
-      options.diagnosticsFile,
-      options.storybookLogFile,
-    ]).catch((err) => {
-      log.warn('Failed to retrieve uncommitted files hash', err);
-      return undefined;
-    }),
-    rootPath: await getRepositoryRoot({ log, options }),
+    gitUserEmail: facts.userEmail,
+    uncommittedHash: facts.uncommittedHash,
+    rootPath: facts.rootPath,
     ...commitAndBranchInfo,
   };
 
-  let projectMetadata: ProjectMetadata = {};
-  try {
-    projectMetadata = {
-      hasRouter: getHasRouter(packageJson),
-      creationDate: await getRepositoryCreationDate({ log, options }),
-      storybookCreationDate: await getStorybookCreationDate({ log, options }),
-      numberOfCommitters: await getNumberOfCommitters({ log, options }),
-      numberOfAppFiles: await getCommittedFileCount(
-        { log, options },
-        ['page', 'screen'],
-        ['js', 'jsx', 'ts', 'tsx']
-      ),
-    };
-  } catch (err) {
-    log.debug('Failed to gather project metadata', err);
-  }
+  const projectMetadata: ProjectMetadata = {
+    hasRouter: getHasRouter(packageJson),
+    creationDate: facts.repositoryCreatedAt,
+    storybookCreationDate: facts.storybookCreatedAt,
+    numberOfCommitters: facts.committerCount,
+    numberOfAppFiles: facts.appFileCount,
+  };
 
   if (isLocalBuild && !git.gitUserEmail) {
     throw new Error(gitUserEmailNotFound());
   }
 
+  // CI variables, such as GITHUB_REPOSITORY, may already name the slug.
   if (!git.slug) {
-    try {
-      git.slug = await getSlug({ log, options });
-    } catch (err) {
-      log.debug('Failed to retrieve Git repository slug', err);
+    const { slug, failures } = await describeCheckout(repository, { facts: { slug: 'optional' } });
+    // Only this task reports the failure; `getGitInfo` has always stayed silent about it.
+    if (failures.slug) {
+      log.debug('Failed to retrieve Git repository slug', failures.slug);
+    } else {
+      git.slug = slug;
     }
   }
 
@@ -244,23 +231,13 @@ async function gatherGitInfo(
     git.branch = git.branch.replace(UNDEFINED_BRANCH_PREFIX_REGEXP, '');
   }
 
-  const [cloneDepth, cloneFilter] = await Promise.all([
-    getCloneDepth({ log, options }).catch((err) => {
-      log.debug({ err }, 'Failed to detect clone depth');
-      return undefined;
-    }),
-    getCloneFilter({ log, options }).catch((err) => {
-      log.debug({ err }, 'Failed to detect clone filter');
-      return undefined;
-    }),
+  const [{ cloneDepth }, { cloneFilter }] = await Promise.all([
+    describeCheckout(repository, { facts: { cloneDepth: 'optional' } }),
+    describeCheckout(repository, { facts: { cloneFilter: 'optional' } }),
   ]);
-  const shallowBoundaryCommits =
-    cloneDepth === 'shallow'
-      ? await getShallowBoundaryCommits({ log, options }).catch((err) => {
-          log.debug({ err }, 'Failed to retrieve shallow boundary commits');
-          return [] as string[];
-        })
-      : [];
+  const { shallowBoundaryCommits = [] } = await describeCheckout(repository, {
+    facts: { shallowBoundaryCommits: 'optional' },
+  });
 
   log.debug(
     `Git clone type: ${JSON.stringify({
