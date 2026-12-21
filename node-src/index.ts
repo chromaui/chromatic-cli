@@ -426,8 +426,9 @@ export interface GitInfo {
   userEmail: string;
   userEmailHash: string;
   repositoryRootDir: string;
-  /** Undefined when git can't tell whether the clone is shallow. */
-  cloneDepth?: CloneDepth;
+  // TODO: On the next major release, make this optional, and have `getGitInfo` resolve with it
+  // undefined when git can't tell whether the clone is shallow, as the build already does.
+  cloneDepth: CloneDepth;
   cloneFilter: CloneFilter;
 }
 
@@ -464,6 +465,10 @@ export async function getGitInfo(
       'cloneFilter',
     ],
   });
+  // `GitInfo.cloneDepth` promises a value until the next major release, so this still rejects.
+  if (!facts.cloneDepth) {
+    throw new Error('Failed to detect clone depth with `git rev-parse --is-shallow-repository`');
+  }
   const slug = facts.slug ?? '';
   const userEmail = facts.userEmail || '';
 
@@ -472,12 +477,12 @@ export async function getGitInfo(
 
   return {
     slug: isValidSlug ? slug : '',
-    branch: facts.branch || '',
+    branch: facts.branch,
     ...facts.commit,
     uncommittedHash: facts.uncommittedHash ?? '',
     userEmail,
     userEmailHash: emailHash(userEmail),
-    repositoryRootDir: facts.rootPath || '',
+    repositoryRootDir: facts.rootPath,
     cloneDepth: facts.cloneDepth,
     cloneFilter: facts.cloneFilter,
   };
