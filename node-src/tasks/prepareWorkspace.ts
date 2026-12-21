@@ -1,14 +1,14 @@
 import {
-  checkout,
-  findMergeBase,
-  getRestorePoint,
+  checkoutMergeBase,
   getUpdateMessage,
-  isClean,
   isUpToDate,
+  isWorkspaceClean,
   RestorePoint,
-} from '../git/git';
+} from '../git';
+import { findMergeBase } from '../git/git';
 import { MissingReferenceError } from '../git/revisions';
 import { installDependencies } from '../lib/installDependencies';
+import { setPatchBuildRestorePoint } from '../lib/patchBuildRestorePoint';
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
 import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
 import { step } from '../renderer/steps';
@@ -19,7 +19,7 @@ import workspaceNotUpToDate from '../ui/messages/errors/workspaceNotUpToDate';
 import { initial, pending, success } from '../ui/tasks/prepareWorkspace';
 import { runRestoreWorkspace } from './restoreWorkspace';
 
-type PrepareWorkspaceDeps = Pick<Deps, 'log' | 'options' | 'report'>;
+type PrepareWorkspaceDeps = Pick<Deps, 'log' | 'options' | 'report' | 'repository'>;
 
 interface PrepareWorkspaceInput {
   patchHeadRef: string;
@@ -44,7 +44,7 @@ const runPrepareWorkspace: TaskFunction<
   const { patchHeadRef, patchBaseRef } = input;
 
   // Make sure the git repo is in a clean state (no changes / untracked files).
-  if (!(await isClean(deps))) {
+  if (!(await isWorkspaceClean(deps.repository))) {
     deps.log.error(workspaceNotClean());
     throw new TaskFailure('Working directory is not clean', {
       exitCode: exitCodes.GIT_NOT_CLEAN,
@@ -53,8 +53,8 @@ const runPrepareWorkspace: TaskFunction<
   }
 
   // Make sure both the head and base branches are up-to-date with the remote.
-  if (!(await isUpToDate(deps))) {
-    deps.log.error(workspaceNotUpToDate(await getUpdateMessage(deps)));
+  if (!(await isUpToDate(deps.repository))) {
+    deps.log.error(workspaceNotUpToDate(await getUpdateMessage(deps.repository)));
     throw new TaskFailure('Workspace not up-to-date with remote', {
       exitCode: exitCodes.GIT_OUT_OF_DATE,
       userError: true,
@@ -80,9 +80,8 @@ const runPrepareWorkspace: TaskFunction<
     });
   }
 
-  const restorePoint = await getRestorePoint(deps);
   deps.report({ output: `Checking out merge base commit '${mergeBase.slice(0, 7)}'` });
-  await checkout(deps, mergeBase);
+  const restorePoint = await checkoutMergeBase(deps.repository, mergeBase);
 
   deps.report({ output: 'Installing dependencies' });
   try {
@@ -101,7 +100,7 @@ const runPrepareWorkspace: TaskFunction<
 
 const applyPrepareWorkspaceOutput = (ctx: Context, output: PrepareWorkspaceOutput) => {
   ctx.mergeBase = output.mergeBase;
-  ctx.restorePoint = output.restorePoint;
+  setPatchBuildRestorePoint(ctx, output.restorePoint);
 };
 
 export const prepareWorkspaceStep = step({
