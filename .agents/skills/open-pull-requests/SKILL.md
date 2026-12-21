@@ -29,7 +29,8 @@ CodeRabbit approves once it has reviewed the latest commit, its threads are reso
 
 - **A PR into `main` that a Capture member opened from a branch in this repo, where everyone who created or pushed to its branch is on Capture:** CodeRabbit's or Greptile's approval is enough. GitHub's "Update branch" button counts as a push by someone outside Capture. When the check can't read the branch's activity, it asks for a Capture approval instead; rerun the failed job, or request Capture's review.
 - **Any other PR into `main`**, including forks, Dependabot, and Capture PRs whose branch someone else created or pushed to: the check fails until a member of `@chromaui/capture` approves the latest commit. Request a review from that team.
-- **A PR whose base isn't `main`**, such as a stacked PR: the check fails whatever the approvals. Once the base is `main`, edit the PR or push to run it again.
+- **A PR in a GitHub stack that lands on `main`:** judged by the rules above as if its base were `main`, as GitHub judges it. GitHub merges a PR in a stack only once every PR below it passes too.
+- **Any other PR whose base isn't `main`**, including a PR into another PR's branch that isn't in a GitHub stack: the check fails whatever the approvals. Once the base is `main`, edit the PR or push to run it again.
 - **A PR that changes `.github/`, `.coderabbit.yaml`, or `.greptile/`:** neither bot approves it, and CODEOWNERS requires another Capture member's approval.
 
 ## Release Notes
