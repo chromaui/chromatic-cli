@@ -79,7 +79,7 @@ describe('checkForUpdates', () => {
       resolveRegistry('https://custom-registry.example.com/');
       await checkForUpdates(ctx as any);
       expect(ctx.log.info).toHaveBeenCalledWith(
-        expect.stringContaining('https://custom-registry.example.com/')
+        'Using custom npm registry: https://custom-registry.example.com/'
       );
       expect(ctx.http.fetch).toHaveBeenCalledWith(
         'https://custom-registry.example.com/chromatic',

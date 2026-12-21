@@ -8,7 +8,7 @@ import { runCommand } from './shell/shell';
 import { withTimeout } from './utilities';
 
 /**
- * Asks the project's package manager which npm registry it installs from.
+ * Reads the `registry` setting of the project's package manager.
  *
  * @returns The registry URL the package manager prints.
  */
