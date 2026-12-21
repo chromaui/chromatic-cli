@@ -10,7 +10,7 @@ Users behind a corporate proxy set `HTTPS_PROXY` or `HTTP_PROXY` (or the lowerca
 - `proxy-dependency-debug` covers `DEBUG=https-proxy-agent` (or `DEBUG=*`), which makes the proxy dependency print its own `Creating new HttpsProxyAgent instance:` line, forwarded into the CLI's logger. Since #1847 the CLI prints `<redacted>` in place of the proxy URL there; before it, the line carried the password.
 - `proxy-upload-retry` resets the first S3 tunnel, so one upload fails with a real `ECONNRESET` and retries. The retry line in `chromatic.log` names the error's code and message since #1891; before it, the line read `Retrying upload for %s, %O <path> {}`.
 - `proxy-upload-stall` stalls one upload to S3, so its request goes out and no response comes back, and shows the attempt time out and retry instead of hanging.
-- `proxy-schemeless` covers a value without a scheme, such as `user:password@host:port`. Node parses it as a URL with scheme `user:` and no host, so the agent tries `''` on port 80, never reaches the proxy, and fails with `ECONNREFUSED`. The value is still printed as given.
+- `proxy-schemeless` covers a value without a scheme, such as `user:password@host:port`. Node parses it as a URL with scheme `user:` and no host, so the agent tries `''` on port 80, never reaches the proxy, and fails with `ECONNREFUSED`. The CLI's `Using proxy agent` line still redacts the credentials, as `<redacted>@host:port`.
 
 ## How to get to it (user POV)
 

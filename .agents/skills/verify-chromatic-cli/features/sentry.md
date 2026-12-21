@@ -24,7 +24,7 @@ The CLI and the GitHub Action report unexpected failures to Chromatic's Sentry p
 Preconditions:
 
 - `$S fixture` has made `$FIXTURE`. These journeys need only a git repo with a `package.json`.
-- A garbled index: a local server that answers every request with `not json`, and tunnels a proxy's `CONNECT` back into itself for **The default**. Authentication then fails on the answer (exit `255`, `Unexpected token 'o', "not json" is not valid JSON`), which is reported, and no request leaves the machine. The server writes its own PID, so after the journeys `kill "$(cat "$WORK/garbled-index.pid")"` stops it however the shell started it. `$S cleanup` leaves it running. Start it with:
+- A garbled index: a local server that answers every request with `not json`, and tunnels a proxy's `CONNECT` back into itself for **The default**. Authentication then fails on the answer (exit `255`, `Unexpected token 'o', "not json" is not valid JSON`), which is reported, and no request leaves the machine. The server writes its own PID, so after the journeys `kill "$(cat "$WORK/garbled-index.pid")"` stops it however the shell started it. Kill it before `$S cleanup`, which deletes `$WORK` with the PID file in it but leaves the server running. Start it with:
 
   ```bash
   rm -f "$WORK/garbled-index-port"
