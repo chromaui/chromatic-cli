@@ -9,7 +9,7 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { getRepositoryRoot, GitTimeout, openRepository } from './git';
+import { getCommit, getRepositoryRoot, GitError, GitTimeout, openRepository } from './git';
 import GraphQLClient from './io/graphqlClient';
 import { installDependencies } from './lib/installDependencies';
 import * as log from './lib/log';
@@ -210,8 +210,7 @@ describe('filterErrorEvent', () => {
     // Fails the spawn with ENOENT too, though git is installed.
     const missingCwd = await rootOf(path.join(directory, 'missing'));
 
-    // Users see `Error:` in the printed stack trace, as before.
-    expect(notInstalled).toHaveProperty('name', 'Error');
+    expect(notInstalled).toHaveProperty('name', 'GitError');
     expect(filterErrorEvent(event, { originalException: notInstalled })).toBeNull();
     expect(filterErrorEvent(event, { originalException: notARepo })).toBe(event);
     expect(filterErrorEvent(event, { originalException: missingCwd })).toBe(event);
@@ -273,6 +272,45 @@ describe('filterErrorEvent', () => {
     expect(fingerprintOf(failed)).not.toEqual(
       fingerprintOf(execaError({ command: 'git merge-base --all feature-b develop', exitCode: 1 }))
     );
+  });
+
+  it('groups a git failure by its kind and subcommand, not its arguments', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'empty-repo-'));
+    onTestFinished(() => rm(directory, { recursive: true }));
+    vi.stubEnv('GIT_CEILING_DIRECTORIES', path.dirname(directory));
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const notARepo = await rootOf(directory);
+    await execa('git', ['init', '--quiet', directory]);
+    const repository = openRepository({
+      log: log.createLogger({}),
+      timeout: GitTimeout.default(),
+      cwd: directory,
+    });
+    const failed = await getCommit(repository, 'missing-branch').catch((error) => error);
+    const timedOut = (...args: string[]) =>
+      fingerprintOf(new GitError('timeout', ['git', ...args], 'Git command timed out'));
+
+    expect(fingerprintOf(notARepo)).toEqual(['git-not-a-repository', 'git rev-parse']);
+    expect(timedOut('log', '-n', '1', 'feature-a')).toEqual(['git-timeout', 'git log']);
+    expect(timedOut('log', 'feature-b')).toEqual(timedOut('log', '-n', '1', 'feature-a'));
+    expect(timedOut('rev-parse', 'HEAD')).not.toEqual(timedOut('log'));
+    // A failed command keeps the grouping it had before it became a GitError.
+    expect(failed).toBeInstanceOf(GitError);
+    expect(fingerprintOf(failed)).toEqual(['git-command-failed', 'git log', 'exit code 128']);
+  });
+
+  it("doesn't take the value of -c or -C for the subcommand", () => {
+    const diff = ['-C', 'packages/ui', '-c', 'diff.relative=false', 'diff', '--name-only'];
+
+    expect(fingerprintOf(new GitError('timeout', ['git', ...diff], 'timed out'))).toEqual([
+      'git-timeout',
+      'git diff',
+    ]);
+    expect(
+      fingerprintOf(execaError({ command: `git ${diff.join(' ')} main`, exitCode: 128 }))
+    ).toEqual(['git-command-failed', 'git diff', 'exit code 128']);
   });
 
   it('names a git command with only options by its first option', () => {

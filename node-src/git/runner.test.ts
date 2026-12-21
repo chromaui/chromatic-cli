@@ -64,7 +64,13 @@ describe('runGit', () => {
         cwd: directory,
         env: { LANG: 'C', LC_ALL: 'C', GIT_CEILING_DIRECTORIES: path.dirname(directory) },
       })
-    ).rejects.toThrow(gitNotInitialized({ command }));
+    ).rejects.toMatchObject({
+      name: 'GitError',
+      kind: 'not-a-repository',
+      command: ['git', 'rev-parse', '--show-toplevel'],
+      exitCode: 128,
+      message: gitNotInitialized({ command }),
+    });
   });
 
   it('shows an argv command with its argument boundaries in errors', async () => {
@@ -88,7 +94,11 @@ describe('runGit', () => {
 
     await expect(
       runGit(settings, ['git', '--version'], { env: { LANG: 'C', LC_ALL: 'C', PATH: '' } })
-    ).rejects.toThrow(gitNotInstalled({ command: 'git --version' }));
+    ).rejects.toMatchObject({
+      kind: 'not-installed',
+      command: ['git', '--version'],
+      message: gitNotInstalled({ command: 'git --version' }),
+    });
   });
 
   it('recognizes the not-a-repository error of git before 2.17, which capitalizes it', async () => {
@@ -104,14 +114,27 @@ describe('runGit', () => {
   it('handles no commits yet', async () => {
     execa.mockRejectedValue(new Error('does not have any commits yet'));
 
-    await expect(runGit(settings, ['git', 'some-command'])).rejects.toThrow(
-      gitNoCommits({ command: 'git some-command' })
-    );
+    await expect(runGit(settings, ['git', 'some-command'])).rejects.toMatchObject({
+      kind: 'no-commits',
+      message: gitNoCommits({ command: 'git some-command' }),
+    });
   });
 
-  it('rethrows arbitrary errors', async () => {
-    execa.mockRejectedValue(new Error('something random'));
-    await expect(runGit(settings, ['git', 'some-command'])).rejects.toThrow('something random');
+  it('keeps the message and exit code of any other failure', async () => {
+    const failure = Object.assign(new Error('something random'), {
+      exitCode: 128,
+      stderr: 'fatal: something random',
+    });
+    execa.mockRejectedValue(failure);
+
+    await expect(runGit(settings, ['git', 'some-command'])).rejects.toMatchObject({
+      kind: 'failed',
+      command: ['git', 'some-command'],
+      message: 'something random',
+      exitCode: 128,
+      stderr: 'fatal: something random',
+      cause: failure,
+    });
   });
 
   it.each([
@@ -125,7 +148,11 @@ describe('runGit', () => {
 
     await expect(
       run({ ...settings, timeout: 20 }, ['git', 'ls-files', '--', 'a b'])
-    ).rejects.toThrow(`Git command timed out after 20ms: git ls-files -- 'a b'${hint}`);
+    ).rejects.toMatchObject({
+      kind: 'timeout',
+      command: ['git', 'ls-files', '--', 'a b'],
+      message: `Git command timed out after 20ms: git ls-files -- 'a b'${hint}`,
+    });
     await expect(run(settings, ['git', 'log'], { timeout: 30 })).rejects.toThrow(
       `Git command timed out after 30ms: git log${hint}`
     );

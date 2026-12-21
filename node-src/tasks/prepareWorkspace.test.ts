@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import * as git from '../git';
-import { MissingReferenceError, type Repository, type RestorePoint, type Sha } from '../git';
+import {
+  GitError,
+  MissingReferenceError,
+  type Repository,
+  type RestorePoint,
+  type Sha,
+} from '../git';
 import { installDependencies as unmockedInstallDependencies } from '../lib/installDependencies';
 import { getPatchBuildRestorePoint } from '../lib/patchBuildRestorePoint';
 import { TaskFailure } from '../lib/setExitCode';
@@ -104,7 +110,12 @@ describe('runPrepareWorkspace', () => {
   it('names the ref git cannot find', async () => {
     isClean.mockResolvedValue(true);
     isUpToDate.mockResolvedValue(true);
-    findMergeBase.mockRejectedValue(new MissingReferenceError('head'));
+    findMergeBase.mockRejectedValue(
+      new MissingReferenceError(
+        'head',
+        new GitError('failed', ['git', 'merge-base', '--all', 'head', 'main'], 'git failed')
+      )
+    );
     const deps = makeDeps();
     const logError = vi.spyOn(log, 'error');
 

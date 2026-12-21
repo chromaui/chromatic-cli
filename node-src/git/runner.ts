@@ -1,6 +1,6 @@
 /**
  * The runner behind the git module: each git process it starts gets `LANG=C`, the repository's
- * timeout and working directory, and the same translation of failures into user-facing errors.
+ * timeout and working directory, and the same translation of failures into a `GitError`.
  * Some git still runs elsewhere, such as env-ci's, init and doctor's, and the Action's.
  */
 import { existsSync } from 'node:fs';
@@ -13,8 +13,8 @@ import { markNotOurBug } from '../lib/setExitCode';
 import { runCommand } from '../lib/shell/shell';
 import { NULL_BYTE } from '../lib/utilities';
 import gitNoCommits from '../ui/messages/errors/gitNoCommits';
-import gitNotInitialized from '../ui/messages/errors/gitNotInitialized';
 import gitNotInstalled from '../ui/messages/errors/gitNotInstalled';
+import { describeCommand, GitError, type GitErrorKind } from './gitError';
 
 /** What every git process runs with: the logger, the timeout in milliseconds, and where it runs. */
 export interface GitSettings {
@@ -43,22 +43,6 @@ const defaultOptions = {
  * reaches git as one argument, whatever characters it contains.
  */
 export type GitCommand = readonly ['git', ...string[]];
-
-/**
- * Describe a command for logs and error messages. Arguments are shell-quoted where needed, so
- * argument boundaries stay visible and the line can be pasted into a terminal.
- *
- * @param command The command as an argv array.
- *
- * @returns The command as one line.
- */
-function describeCommand(command: GitCommand) {
-  return command
-    .map((argument) =>
-      /^[\w@%+=:,./-]+$/.test(argument) ? argument : `'${argument.replaceAll("'", `'\\''`)}'`
-    )
-    .join(' ');
-}
 
 /**
  * The execa options every git process starts with: the timeout, the working directory when there
@@ -111,7 +95,7 @@ export async function runGit(
     }
     return result;
   } catch (error) {
-    throw translateGitError(log, description, error);
+    throw translateGitError(log, command, error);
   }
 }
 
@@ -135,7 +119,7 @@ export async function runGitToFile(settings: GitSettings, command: GitCommand, f
       buffer: { stdout: false },
     });
   } catch (error) {
-    throw translateGitError(log, description, error);
+    throw translateGitError(log, command, error);
   }
 }
 
@@ -192,7 +176,7 @@ export async function* runGitEntries(
     // If the process errors, this will throw
     await process;
   } catch (error) {
-    throw translateGitError(log, description, error);
+    throw translateGitError(log, command, error);
   } finally {
     // A consumer that stops early must not leave git running.
     if (running) {
@@ -248,7 +232,7 @@ export async function runGitFirstLine(
       }),
     ]);
   } catch (error) {
-    throw translateGitError(log, description, error);
+    throw translateGitError(log, command, error);
   }
 }
 
@@ -288,14 +272,15 @@ export async function runGitCountLines(
     // If the process errors, this will throw
     await process;
   } catch (error) {
-    throw translateGitError(log, description, error);
+    throw translateGitError(log, command, error);
   }
 
   return lineCount;
 }
 
 /**
- * Turns a failure of a git command into the user-facing error for it, where there is one.
+ * Turns a failure of a git command into the `GitError` for it, with the user-facing message for its
+ * kind, where there is one.
  *
  * @param log Standard context logger.
  * @param command The command that failed.
@@ -303,14 +288,21 @@ export async function runGitCountLines(
  *
  * @returns The error to throw.
  */
-function translateGitError(log: Logger, command: string, error: any): Error {
+function translateGitError(log: Logger, command: GitCommand, error: any): GitError {
   const { message } = error;
+  const description = describeCommand(command);
+  const details = {
+    cause: error,
+    exitCode: error.exitCode,
+    stderr: typeof error.stderr === 'string' ? error.stderr : undefined,
+  };
+  const failure = (kind: GitErrorKind, text: string) => new GitError(kind, command, text, details);
 
   log.debug(`execGitCommand error: ${message}`);
 
   // Git before 2.17 capitalizes it: "fatal: Not a git repository".
   if (/not a git repository/i.test(message)) {
-    return new Error(gitNotInitialized({ command }));
+    return GitError.notARepository(command, details);
   }
 
   // Git runs without a shell, so a missing binary fails the spawn itself with ENOENT. Only a failed
@@ -319,21 +311,21 @@ function translateGitError(log: Logger, command: string, error: any): Error {
   if (error.code === 'ENOENT' && error.cause?.syscall?.startsWith('spawn')) {
     // Only the user can install git. A missing `cwd` fails the spawn the same way, but that may be
     // our bug, so it stays reported.
-    const notInstalled = new Error(gitNotInstalled({ command }));
+    const notInstalled = failure('not-installed', gitNotInstalled({ command: description }));
     return existsSync(error.cwd) ? markNotOurBug(notInstalled) : notInstalled;
   }
 
   if (message.includes('does not have any commits yet')) {
-    return new Error(gitNoCommits({ command }));
+    return failure('no-commits', gitNoCommits({ command: description }));
   }
 
   // The timeout fires from a timer, so its stack trace can't say which command ran out of time.
   if (error.isTimeout) {
-    return new Error(
-      `Git command timed out after ${error.timeout}ms: ${command}\nTo give git more time, set \`gitTimeout\` (in seconds) in your Chromatic config file.`,
-      { cause: error }
+    return failure(
+      'timeout',
+      `Git command timed out after ${error.timeout}ms: ${description}\nTo give git more time, set \`gitTimeout\` (in seconds) in your Chromatic config file.`
     );
   }
 
-  return error;
+  return failure('failed', message);
 }

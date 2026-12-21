@@ -199,7 +199,13 @@ describe('findMergeBase', () => {
 
     await expect(
       findMergeBase(open(repository.root), 'gone' as Reference, 'main' as Reference)
-    ).rejects.toEqual(new MissingReferenceError('gone'));
+    ).rejects.toMatchObject({
+      name: 'MissingReferenceError',
+      message: "Git can't find 'gone'",
+      kind: 'missing-reference',
+      command: ['git', 'merge-base', '--all', 'gone', 'main'],
+      ref: 'gone',
+    });
   });
 
   it('rethrows any other git failure, even when a ref holds the diagnostic', async () => {
