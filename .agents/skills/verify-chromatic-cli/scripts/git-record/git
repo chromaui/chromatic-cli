@@ -3,11 +3,12 @@
 # {"cwd": <working directory>, "argv": [<arguments>]}, to $VCC_GIT_RECORD, then runs the real git ($VCC_REAL_GIT)
 # in its place, so git gets the same arguments, stdin and environment and the caller gets git's output and exit code.
 # jq -n leaves stdin alone: the CLI pipes input into some git calls, such as the commits it has visited.
-# A call it can't record would make the drive's record look complete while missing a call, so it marks the record
-# incomplete, which cmd_run reports and git-calls.md's G refuses, and fails the call instead of running git.
+# A call it can't record would make the drive's record look complete while missing a call, so it fails the call
+# instead of running git and signals the helper ($VCC_GIT_RECORD_OWNER), which marks the record incomplete after the
+# drive. A signal doesn't need the record's directory, which may be what stopped the append.
 jq -cn --arg cwd "$PWD" '{cwd: $cwd, argv: $ARGS.positional}' --args -- "$@" >> "$VCC_GIT_RECORD" || {
   echo "git-record: could not record git $* in $VCC_GIT_RECORD, so the drive's git calls are incomplete" >&2
-  : > "$VCC_GIT_RECORD.incomplete"
+  kill -USR1 "$VCC_GIT_RECORD_OWNER"
   exit 1
 }
 exec "$VCC_REAL_GIT" "$@"

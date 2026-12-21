@@ -549,7 +549,7 @@ cmd_run() {
   local label="${1:-}"; shift || true
   [[ -n "$label" ]] || die "run needs a label"
   require_safe_name label "$label"
-  local cwd="$REPO" CLI="$CLI" action=0 node_api=0 git_info=0 share_api=0 close_stdout=0 record_git=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
+  local cwd="$REPO" CLI="$CLI" action=0 node_api=0 git_info=0 share_api=0 close_stdout=0 record_git=0 record_lost=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
       --cwd) cwd="$2"; shift 2 ;;
@@ -581,7 +581,9 @@ cmd_run() {
     [[ -x "$SKILL_DIR/scripts/git-record/git" ]] || die "$SKILL_DIR/scripts/git-record/git is missing or not executable"
     command -v jq > /dev/null || die "--record-git needs jq on PATH (the git wrapper writes each record with it)"
     : > "$out/git.jsonl"
-    DRIVE_ENV+=("PATH=$SKILL_DIR/scripts/git-record:$PATH" "VCC_REAL_GIT=$real_git" "VCC_GIT_RECORD=$out/git.jsonl")
+    DRIVE_ENV+=("PATH=$SKILL_DIR/scripts/git-record:$PATH" "VCC_REAL_GIT=$real_git" "VCC_GIT_RECORD=$out/git.jsonl" "VCC_GIT_RECORD_OWNER=$BASHPID")
+    # The wrapper sends USR1 for a call it couldn't record. Bash runs the trap once the drive ends.
+    trap 'record_lost=1' USR1
   fi
   local start=(node "$CLI") e2e=""
   if (( node_api )); then
@@ -609,6 +611,11 @@ cmd_run() {
   fi
   local code=$?
   set -e
+  if (( record_git )); then
+    trap - USR1
+    # Without the marker, the drive leaves no exit code, so the comparison still refuses it.
+    if (( record_lost )); then : > "$out/git.jsonl.incomplete" || die "could not mark $out/git.jsonl incomplete"; fi
+  fi
   stop_sink
   echo "$code" > "$out/exit_code"
   redact_proxy_passwords "$out"

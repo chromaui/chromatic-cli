@@ -487,15 +487,19 @@ it('records every git call of a --record-git drive and runs the git the caller w
     readFileSync(join(root, 'runs/test/evidence/git-record-relative/stdout.txt'), 'utf8')
   ).toBe(`${expectedHash} 1\n`);
 
-  // A call the wrapper can't record, here because the record became a directory mid-drive, fails instead of
-  // running git, and the drive reports its record incomplete rather than a count that misses the call.
+  // A call the wrapper can't record fails instead of running git, and the drive reports its record incomplete
+  // rather than a count that misses the call. Here the record becomes a directory and the evidence directory is
+  // read-only only while git runs, so nothing the wrapper could write there would outlast the drive.
   writeFileSync(
     bundle,
-    `const { mkdirSync, rmSync } = require('node:fs');
+    `const { chmodSync, mkdirSync, rmSync } = require('node:fs');
+    const { dirname } = require('node:path');
     const { spawnSync } = require('node:child_process');
     rmSync(process.env.VCC_GIT_RECORD);
     mkdirSync(process.env.VCC_GIT_RECORD);
+    chmodSync(dirname(process.env.VCC_GIT_RECORD), 0o555);
     const lost = spawnSync('git', ['hash-object', '--stdin'], { input: 'piped', encoding: 'utf8' });
+    chmodSync(dirname(process.env.VCC_GIT_RECORD), 0o755);
     console.log(lost.status, JSON.stringify(lost.stdout));`
   );
   const unrecorded = helperRun(['run', 'git-record-lost', '--cli', bundle, '--record-git']);
