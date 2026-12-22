@@ -1,3 +1,5 @@
+import { builtinRules } from 'eslint/use-at-your-own-risk';
+
 // The option registry (node-src/options/) resolves the values it's given and never reads the
 // disk, so doctor and a build can't disagree about what a file says. Past mistake: getOptions read
 // package.json's scripts and exited with 252 when it had none. Each of its files stays under 400
@@ -19,7 +21,47 @@ const reading = [
   'jsonfile',
 ];
 
+// The config file is one layer of an option's value, in its own units, so code outside the module
+// reads the value resolveOptions returns instead. Past mistake: #1595, where the config file's
+// gitTimeout, in seconds, reached git as milliseconds. A copy of the core rule under its own name,
+// as in gitThroughModule.mjs, because several blocks in eslint.config.mjs set no-restricted-syntax
+// for the same files, and each list replaces the ones before it.
+const configurationMessage =
+  "Read the option resolveOptions (node-src/options) returns, which a build step has as ctx.options: it ranks the config file against flags, the environment and run({ options }), and converts the file's units, such as gitTimeout from seconds to milliseconds. Pass the whole configuration to resolveOptions instead of reading a key from it.";
+
+// `x.configuration`, also as `x['configuration']` or behind `as` or `!`, but not `x[configuration]`.
+const configuration = (path) =>
+  [path, `${path}.expression`]
+    .flatMap((p) => [
+      `[${p}.computed=false][${p}.property.name='configuration']`,
+      `[${p}.property.value='configuration']`,
+    ])
+    .join(', ');
+
+// Reads a key of `x.configuration`, directly or by destructuring it, outside node-src/options/.
+const configurationReads = {
+  files: ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
+  ignores: ['node-src/options/**'],
+  plugins: {
+    options: { rules: { 'configuration-reads': builtinRules.get('no-restricted-syntax') } },
+  },
+  rules: {
+    'options/configuration-reads': [
+      'error',
+      {
+        selector: [
+          `MemberExpression:matches(${configuration('object')})`,
+          `VariableDeclarator:matches(${configuration('init')}) > ObjectPattern.id`,
+          `AssignmentExpression:matches(${configuration('right')}) > ObjectPattern.left`,
+        ].join(', '),
+        message: configurationMessage,
+      },
+    ],
+  },
+};
+
 export const optionsModule = [
+  configurationReads,
   {
     files: ['node-src/options/**'],
     rules: { 'max-lines': ['error', 400] },

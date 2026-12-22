@@ -106,3 +106,44 @@ describe('only the option registry matches branch globs', () => {
     expect(patterns).toEqual(expect.arrayContaining(branchMatchingImports));
   });
 });
+
+describe('only the option registry reads keys from the config file', () => {
+  it.each([
+    // #1595: the config file's gitTimeout is in seconds, and git takes milliseconds.
+    [`openRepository({ log, timeout: ctx.configuration.gitTimeout });`, 'node-src/index.ts'],
+    [`if (ctx.configuration.gitTimeout !== 20) log.debug('set');`, 'node-src/context.ts'],
+    [`const timeout = ctx.configuration?.gitTimeout;`, 'node-src/tasks/gitInfo.ts'],
+    [`const timeout = ctx['configuration'].gitTimeout;`, 'node-src/tasks/gitInfo.ts'],
+    [`const timeout = ctx.configuration['gitTimeout'];`, 'bin-src/doctor.ts'],
+    [`const timeout = (ctx.configuration as Configuration).gitTimeout;`, 'bin-src/doctor.ts'],
+    [`const timeout = ctx.configuration!.gitTimeout;`, 'action-src/main.ts'],
+    [`const { gitTimeout } = ctx.configuration;`, 'node-src/share.ts'],
+    [`({ gitTimeout } = ctx.configuration);`, 'node-src/share.ts'],
+    [`expect(ctx.configuration.gitTimeout).toBe(30);`, 'node-src/index.test.ts'],
+  ])('flags %s in %s', (code, filename) => {
+    expect(rulesHit(code, filename)).toEqual(['options/configuration-reads']);
+  });
+
+  it.each([
+    [`ctx.configuration = await getConfiguration(configFile);`, 'node-src/context.ts'],
+    [
+      `resolveOptions({ argv, flags, configuration: ctx.configuration, env });`,
+      'node-src/share.ts',
+    ],
+    [`readOptions(env, argv, flags, defaults, config.configuration);`, 'bin-src/doctor.ts'],
+    [`const { configuration } = ctx;`, 'node-src/index.ts'],
+    [`const timeout = ctx[configuration].gitTimeout;`, 'node-src/index.ts'],
+    [`const timeout = ctx.options.gitTimeout;`, 'node-src/index.ts'],
+    [`const timeout = input.configuration.gitTimeout;`, 'node-src/options/resolve.ts'],
+  ])('allows %s in %s', (code, filename) => {
+    expect(rulesHit(code, filename)).toEqual([]);
+  });
+
+  it.each(['node-src/context.ts', 'bin-src/doctor.ts', 'node-src/index.test.ts'])(
+    'is on in eslint.config.mjs for %s',
+    async (filename) => {
+      const { rules } = await new ESLint().calculateConfigForFile(filename);
+      expect(rules['options/configuration-reads']?.[0]).toBe(2);
+    }
+  );
+});
