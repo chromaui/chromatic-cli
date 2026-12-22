@@ -1,3 +1,6 @@
+import https from 'node:https';
+import net from 'node:net';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import getProxyAgent from './getProxyAgent';
@@ -25,6 +28,39 @@ describe('getProxyAgent', () => {
     const { logged } = debugLine(proxy, `https://${proxy.length}.test`);
     expect(logged).toContain(expected);
     expect(logged).not.toMatch(/s3|cret|ss@|user/);
+  });
+
+  it("ends each request's CONNECT that the proxy never answers when its own signal aborts", async () => {
+    // A proxy that accepts the connection, reads the CONNECT, and never answers it.
+    const server = net.createServer((socket) => {
+      socket.resume();
+      socket.on('error', () => {});
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as net.AddressInfo;
+    const open = () =>
+      new Promise<number>((resolve) => server.getConnections((_, count) => resolve(count)));
+    const context = {
+      env: { HTTPS_PROXY: `http://127.0.0.1:${port}` } as any,
+      log: { debug: vi.fn() } as any,
+    };
+    try {
+      // Two requests to one host, so a shared agent would end the second with the first's signal.
+      const controllers = [new AbortController(), new AbortController()];
+      for (const controller of controllers) {
+        const agent = getProxyAgent(context, 'https://stalled.test', { signal: controller.signal });
+        https
+          .get('https://stalled.test', { agent, signal: controller.signal })
+          .on('error', () => {});
+      }
+      await vi.waitFor(async () => expect(await open()).toBe(2));
+      controllers[0].abort();
+      await vi.waitFor(async () => expect(await open()).toBe(1));
+      controllers[1].abort();
+      await vi.waitFor(async () => expect(await open()).toBe(0));
+    } finally {
+      server.close();
+    }
   });
 
   it('logs a proxy without credentials unchanged', () => {

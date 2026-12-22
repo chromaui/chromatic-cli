@@ -14,7 +14,7 @@ const CreateCLITokenMutation = `
 `;
 
 // Legacy mutation
-const CreateAppTokenMutation = `
+export const CreateAppTokenMutation = `
   mutation CreateAppTokenMutation($projectToken: String!) {
     appToken: createAppToken(code: $projectToken)
   }

@@ -1,5 +1,10 @@
+import getProxyAgent from '../../node-src/io/getProxyAgent';
+import HTTPClient from '../../node-src/io/httpClient';
+import getEnvironment from '../../node-src/lib/getEnvironment';
+import { CreateAppTokenMutation } from '../../node-src/tasks/auth';
 import type { Check } from './checks';
 import { configFix, DoctorInput } from './doctorInput';
+import { silentLog } from './git';
 
 /** What Chromatic says about a project token. */
 export interface TokenLookup {
@@ -28,13 +33,18 @@ export const projectHex = (projectId: string) => PROJECT_ID.exec(projectId)?.[1]
 
 interface Index {
   url: string;
+  /** Sends the requests through the user's proxy, as a build does. */
+  http: HTTPClient;
   /** Ends every request of one lookup together. */
   signal: AbortSignal;
 }
 
 async function query(index: Index, body: object, appToken?: string) {
-  const response = await fetch(`${index.url}/graphql`, {
+  const url = `${index.url}/graphql`;
+  const response = await index.http.fetch(url, {
     signal: index.signal,
+    // The signal also ends a CONNECT the proxy never answers, which would keep the process alive.
+    agent: getProxyAgent(index.http, url, { signal: index.signal }),
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -42,7 +52,7 @@ async function query(index: Index, body: object, appToken?: string) {
     },
     body: JSON.stringify(body),
   });
-  return response.json();
+  return response.json() as any;
 }
 
 /**
@@ -114,11 +124,14 @@ export function lookUpToken(token: string) {
 
 async function askIndex(url: string, token: string): Promise<TokenLookup> {
   // Never hold a CI job on a slow network: give up on the whole lookup and continue unchecked.
-  const index = { url, signal: AbortSignal.timeout(10_000) };
+  const index = {
+    url,
+    http: new HTTPClient({ env: getEnvironment(), log: silentLog() }),
+    signal: AbortSignal.timeout(10_000),
+  };
   try {
     const { data, errors } = await query(index, {
-      query:
-        'mutation CreateAppTokenMutation($projectToken: String!) { appToken: createAppToken(code: $projectToken) }',
+      query: CreateAppTokenMutation,
       variables: { projectToken: token },
     });
     if (data?.appToken) {
