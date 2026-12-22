@@ -7,13 +7,13 @@ import semver from 'semver';
 import { parseArgsStringToArgv } from 'string-argv';
 
 import getEnvironment from '../../node-src/lib/getEnvironment';
-import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { ensurePnpRuntime, findPnpFile } from '../../node-src/lib/installedPackages';
 import { readInstalledPackage } from '../../node-src/lib/installedPackages/readInstalledVersion';
 import { createLogger } from '../../node-src/lib/log';
 import { isFile } from '../../node-src/lib/pathKind';
 import { runCommand } from '../../node-src/lib/shell/shell';
 import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
+import { findBuildScriptName } from '../../node-src/storybook';
 import { getStatsFlag } from '../../node-src/tasks/build/setBuildCommand';
 import { SubcommandFailure } from '../subcommandFailure';
 import type { Check } from './checks';

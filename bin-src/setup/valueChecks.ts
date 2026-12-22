@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { isDirectory } from '../../node-src/lib/pathKind';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
+import { findBuildScriptName } from '../../node-src/storybook';
 import { buildCommandChecks } from './buildCommandChecks';
 import type { Check, Fix } from './checks';
 import { matchesBranch } from './checks';

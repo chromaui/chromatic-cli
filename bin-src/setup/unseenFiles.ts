@@ -1,12 +1,12 @@
 import path from 'node:path';
 
-import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import type { StorybookInfoDeps } from '../../node-src/lib/getStorybookInfo';
 import getStorybookInfo from '../../node-src/lib/getStorybookInfo';
 import { createLogger } from '../../node-src/lib/log';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import { isSyntheticFile } from '../../node-src/lib/turbosnap/v2/paths';
 import { matchesFile } from '../../node-src/lib/utilities';
+import { findBuildScriptName } from '../../node-src/storybook';
 import type { Check, Fix } from './checks';
 import { configFix, type DoctorInput } from './doctorInput';
 import { forEachRepoFile, isGitTimeout } from './git';
@@ -127,7 +127,7 @@ function externalsFix(
  */
 async function staticDirectories(input: DoctorInput, projectRoot: string) {
   const { options, packageJson } = input;
-  // As getOptions does: the build script only counts when Chromatic builds Storybook itself.
+  // As withBuildScriptName does: a script only counts when Chromatic builds Storybook itself.
   const buildScriptName =
     options.storybookBuildDir || options.buildCommand
       ? options.buildScriptName

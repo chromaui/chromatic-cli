@@ -11,6 +11,7 @@ import parseArguments from './lib/parseArguments';
 import { confirmShare, ConfirmShareStatus, reserveShare } from './lib/share';
 import { getSecrets } from './lib/utilities';
 import { runSteps } from './renderer/steps';
+import { withBuildScriptName } from './storybook';
 import { buildStep } from './tasks/build';
 import { prepareStep } from './tasks/prepare';
 import { uploadShareStep } from './tasks/uploadShare';
@@ -153,7 +154,7 @@ async function setupShareContext(shareOptions: ShareOptions): Promise<Context> {
 
   initialContext = await setupContext(initialContext);
   const ctx = initialContext as Context;
-  ctx.options = getOptions(initialContext);
+  ctx.options = withBuildScriptName(initialContext, getOptions(initialContext));
   ctx.repository = openRepository({ log, timeout: GitTimeout.fromOptions(ctx.options) });
   ctx.options.logFile = logFile;
   ctx.log.setSecrets(getSecrets(ctx));

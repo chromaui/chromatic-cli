@@ -1,9 +1,9 @@
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { isDirectory, isFile } from '../../node-src/lib/pathKind';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
+import { findBuildScriptName } from '../../node-src/storybook';
 import pkg from '../../package.json';
 import { cliVersionChecks } from './cliVersion';
 import { E2E_CONFIG, Framework, FRAMEWORK_NAMES } from './detect';
