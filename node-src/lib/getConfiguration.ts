@@ -22,7 +22,7 @@ const configurationSchema = z
     externals: z.array(z.string()),
     debug: z.boolean(),
     diagnosticsFile: z.union([z.string(), z.boolean()]),
-    fileHashing: z.boolean().default(true),
+    fileHashing: z.boolean(),
     junitReport: z.union([z.string(), z.boolean()]),
     zip: z.boolean(),
     autoAcceptChanges: z.union([z.string(), z.boolean()]),

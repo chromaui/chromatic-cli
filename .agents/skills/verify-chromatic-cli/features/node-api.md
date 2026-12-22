@@ -10,11 +10,13 @@ Tools that build with Chromatic from their own process, such as the Visual Tests
 - `node-no-package-json` exits the caller's whole process with `253` instead of resolving when no `package.json` is found from the working directory up.
 - `node-no-sentry` sends nothing to Chromatic's Sentry project: `chromatic/node` never starts Sentry, so only the binary and the Action report.
 - `node-git-info` is `getGitInfo()`, which the addon calls on its own, with only a logger or with `options.gitTimeout` in milliseconds, to describe the checkout: slug, branch, commit, uncommitted hash, user email and its hash, repository root, clone depth and filter. A slug, email or uncommitted hash that git can't read leaves `''` (with the empty string's hash for the email) and logs a line (`warn` for the hash, `debug` for the others), a clone filter it can't read counts as `full`, and other git failures reject, including a clone depth it can't read: `GitInfo.cloneDepth` stays required until the next major release. Outside a repository the error names `git rev-parse --git-dir`, the check it runs before reading anything.
+- `node-configuration` is `getConfiguration()`, which the addon calls to read the project's config file: with no argument it reads the first of `chromatic.config.json`, `.jsonc` and `.json5` in the working directory, or resolves with `{}` when there is none; with a path it reads that file. It resolves with the file's keys plus `configFile`, and leaves out every key the file leaves out. A missing named file, a file that isn't JSON5, or a key that's unknown or has the wrong type rejects with the CLI's message for it.
 
 ## How to get to it (user POV)
 
 - In Storybook with the Visual Tests addon, run a build from its panel. The addon calls `run({ flags: { interactive: false }, options: { projectId, userToken, …, experimental_onTaskStart, experimental_onTaskProgress, experimental_onTaskComplete, experimental_onTaskError, experimental_abortSignal } })`.
 - In any Node script, `const { run } = require('chromatic/node')`, then `await run({ flags, options })` or `await run({ argv })`.
+- The addon also calls `getConfiguration(configFile)` on its own, to read and update the project's config file.
 - The callbacks can't be set from the command line or the config file.
 
 ## Driving it with control-chromatic
@@ -41,6 +43,15 @@ Preconditions:
 - **No user email.** `git config user.email` exits `1` when no config sets one, so take the developer's and the machine's config away, along with the fixture's own: `(cd "$FIXTURE" && git config --local --unset user.email)`, `H=$(mktemp -d)`, then `HOME=$H XDG_CONFIG_HOME=$H GIT_CONFIG_NOSYSTEM=1 $S run gi-noemail --git-info --cwd "$FIXTURE"`. It resolves with `userEmail` `''` and `userEmailHash` `d41d8cd98f00b204e9800998ecf8427e`, the MD5 of the empty string, and logs `Failed to retrieve Git user email` at `debug`. Before CAP-6274 it rejected with `Command failed with exit code 1: git config user.email`. Remove `$H` afterwards.
 - **A timeout.** Put a git that never answers first on `PATH`, so the timeout fires on the same command every run: `mkdir -p "$WORK/silent-git" && printf '#!/bin/sh\nexec sleep 30\n' > "$WORK/silent-git/git" && chmod +x "$WORK/silent-git/git"`, then `PATH="$WORK/silent-git:$PATH" $S run gi-timeout --git-info --cwd "$FIXTURE" -- 'options={"gitTimeout":200}'`. It rejects with `Git command timed out after 200ms: git rev-parse --git-dir`, the first command it runs. A tiny `gitTimeout` with the real git, such as `1`, is a race: which command runs out of time changes between runs of the same CLI.
 - **Branch against its base.** Build `MAIN_CLI` as above, drive each case with `--cli "$MAIN_CLI"` and without, and compare both `git-info.json` records whole, log lines included.
+
+### `getConfiguration()`
+
+- **Drive it.** `$S run <label> --configuration [--cli BUNDLE] --cwd DIR [-- configFile=<path>]` calls `getConfiguration()` from the `node.cjs` beside the bundle, in `DIR`, or `getConfiguration('<path>')` with `configFile=` given, and writes `$EVIDENCE/<label>/configuration.json`: `returned`, `result` (the object), `keys` (its own keys, since JSON drops a key whose value is `undefined`) and `threw` (`name`, `message`). A `projectToken` from the config file is recorded as `REDACTED`. The output ends with `-- configuration: getConfiguration() resolved with keys [...]` or `rejected with …`. `exit_code` is `0` when it resolved and `1` when it rejected. It reads files only, so it needs no token or network.
+- **A key the file leaves out.** `$S fixture`, then `echo '{"zip":true}' > "$FIXTURE/chromatic.config.json"` and `$S run cfg-omit --configuration --cwd "$FIXTURE"`. `keys` is `["configFile","zip"]`: no `fileHashing` or other key the file doesn't set.
+- **A value the file sets.** `echo '{"fileHashing":false}' > "$FIXTURE/off.json"`, then `$S run cfg-off --configuration --cwd "$FIXTURE" -- configFile=off.json`. `result` is `{"configFile":"off.json","fileHashing":false}`.
+- **A wrong type.** `echo '{"fileHashing":"no"}' > "$FIXTURE/bad.json"`, then `-- configFile=bad.json` rejects, exit `1`, with `TypeError: ✖ Configuration file bad.json was invalid, please check the allowed keys.`
+- **No config file.** In a fresh `$S fixture` with no `chromatic.config.*`, it resolves with `{}` and `keys` `[]`. A `configFile=` naming a file that doesn't exist rejects with the missing-file message instead.
+- **Branch against its base.** Build `MAIN_CLI` as above, drive each case with `--cli "$MAIN_CLI"` (label `<label>-main`) and without (`<label>-branch`), and compare both `configuration.json` records whole, `keys` included.
 
 ## Gotchas
 
