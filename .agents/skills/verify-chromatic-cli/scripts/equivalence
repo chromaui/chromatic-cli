@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # equivalence — drive every scenario in equivalence-scenarios.txt with a CLI built at a base ref and with this checkout's
 # CLI, and compare their exit codes, stdout, stderr and what reaches the local Sentry sink.
-# Usage: equivalence [--base <ref>] [--offline] [--only <id>,<id>...]
+# Usage: equivalence [--base <ref>] [--install] [--offline] [--only <id>,<id>...]
 #   --base     the ref to compare against (default: git merge-base HEAD origin/main)
+#   --install  give both builds their own node_modules, for a branch that changes package.json or yarn.lock; both, so
+#              Sentry's module list comes from an install of the same shape on each side
 #   --offline  leave out the online scenarios, which publish to CHROMATIC_PROJECT_TOKEN's project
 #   --only     drive only these scenarios
 # Needs `control-chromatic setup` for this RUN_ID, and builds eq-base and eq-branch with `build-ref --sentry`, so use a
@@ -16,13 +18,14 @@ S="$SCRIPTS/control-chromatic"
 SCENARIOS="$SCRIPTS/equivalence-scenarios.txt"
 eval "$("$S" env)"
 
-base="" offline=0 only=""
+base="" install=() offline=0 only=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --base) base="${2:-}"; [[ -n "$base" ]] || die "--base needs a ref"; shift 2 ;;
+    --install) install=(--install); shift ;;
     --offline) offline=1; shift ;;
     --only) [[ $# -ge 2 ]] || die "--only needs scenario IDs"; only=",$2,"; shift 2 ;;
-    *) sed -n '2,9p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
+    *) sed -n '2,11p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
   esac
 done
 if [[ -n "$only" ]]; then
@@ -47,8 +50,8 @@ if (( ! offline )) && [[ -z "${CHROMATIC_PROJECT_TOKEN:-}" ]]; then
 fi
 
 echo "==> building the base ($base) and this checkout with Sentry pointed at the local sink"
-BASE_CLI="$("$S" build-ref eq-base "$base" --sentry)" || die "could not build $base"
-BRANCH_CLI="$("$S" build-ref eq-branch WORKTREE --sentry)" || die "could not build this checkout"
+BASE_CLI="$("$S" build-ref eq-base "$base" --sentry ${install[@]+"${install[@]}"})" || die "could not build $base"
+BRANCH_CLI="$("$S" build-ref eq-branch WORKTREE --sentry ${install[@]+"${install[@]}"})" || die "could not build this checkout"
 
 EQ="$WORK/eq"
 echo "==> preparing fixtures in $EQ"
