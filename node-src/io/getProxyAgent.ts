@@ -15,15 +15,19 @@ const withoutCredentials = (proxy: string) =>
 const getProxyAgent = (
   { env, log }: Pick<Context, 'env' | 'log'>,
   url: string,
-  options?: HttpsProxyAgentOptions<any>
+  // Plain TCP options, since a proxy URL is usually http:; <any> resolves to never.
+  options?: HttpsProxyAgentOptions<'http:'>
 ) => {
   const proxy = env.HTTPS_PROXY || env.HTTP_PROXY;
   if (!proxy || noProxy(url)) return undefined;
 
   log.debug({ url, proxy: withoutCredentials(proxy), options }, 'Using proxy agent');
+  // An agent with options of its own, such as a request's abort signal, which ends a CONNECT the
+  // proxy never answers, serves only that request.
+  if (options) return new HttpsProxyAgent(proxy, options);
   const requestHost = new URL(url).host;
   if (!agents[requestHost]) {
-    agents[requestHost] = new HttpsProxyAgent(proxy, options);
+    agents[requestHost] = new HttpsProxyAgent(proxy);
   }
   return agents[requestHost];
 };

@@ -4,9 +4,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { execa } from 'execa';
+import fetch from 'node-fetch';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { installableVersion, projectInstall } from './install';
+
+// HTTPClient's fetch, which reads the registry.
+vi.mock('node-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node-fetch')>()),
+  default: vi.fn(),
+}));
 
 // What `yarn config get` and `pnpm config get` print for each setting; npm reads its real config.
 const settings: Record<string, string> = {};
@@ -34,28 +41,27 @@ beforeEach(() => {
   // npm reads its user and global config, such as a developer's min-release-age; not here.
   vi.stubEnv('npm_config_userconfig', path.join(directory, 'user.npmrc'));
   vi.stubEnv('npm_config_globalconfig', path.join(directory, 'global.npmrc'));
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        'dist-tags': { latest: '18.15.3' },
-        time: {
-          created: hoursAgo(1000),
-          '18.15.1': hoursAgo(72),
-          '18.15.2': hoursAgo(30),
-          '18.15.3-beta.0': hoursAgo(26),
-          '18.15.3': hoursAgo(2),
-          // Old enough, but above the version asked for.
-          '18.16.0': hoursAgo(48),
-        },
-      }),
-    }))
+  vi.mocked(fetch).mockImplementation(
+    async () =>
+      ({
+        ok: true,
+        json: async () => ({
+          'dist-tags': { latest: '18.15.3' },
+          time: {
+            created: hoursAgo(1000),
+            '18.15.1': hoursAgo(72),
+            '18.15.2': hoursAgo(30),
+            '18.15.3-beta.0': hoursAgo(26),
+            '18.15.3': hoursAgo(2),
+            // Old enough, but above the version asked for.
+            '18.16.0': hoursAgo(48),
+          },
+        }),
+      }) as any
   );
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   rmSync(directory, { recursive: true, force: true });
 });

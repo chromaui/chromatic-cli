@@ -4,10 +4,13 @@ import * as clack from '@clack/prompts';
 import { execa } from 'execa';
 import semver from 'semver';
 
+import getProxyAgent from '../../node-src/io/getProxyAgent';
+import HTTPClient from '../../node-src/io/httpClient';
+import getEnvironment from '../../node-src/lib/getEnvironment';
 import { getPackageManagerName } from '../../node-src/lib/getPackageManager';
 import { isFile } from '../../node-src/lib/pathKind';
 import type { Check } from './checks';
-import { findGitRoot, type GitOptions } from './git';
+import { findGitRoot, type GitOptions, silentLog } from './git';
 import { readJson } from './shared';
 
 export type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'yarn-classic';
@@ -298,8 +301,15 @@ async function registry(
   const url = `${await registryUrl(cwd)}${name.replace('/', '%2f')}${path ? `/${path}` : ''}`;
   return remember(url, async () => {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-      return response.ok ? await response.json() : undefined;
+      // Through the user's proxy, as a build does. An error status throws.
+      const http = new HTTPClient({ env: getEnvironment(), log: silentLog() });
+      const signal = AbortSignal.timeout(10_000);
+      const response = await http.fetch(url, {
+        signal,
+        // The signal also ends a CONNECT the proxy never answers, which would keep the process alive.
+        agent: getProxyAgent(http, url, { signal }),
+      });
+      return (await response.json()) as Record<string, any>;
     } catch {
       return undefined;
     }
