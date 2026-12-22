@@ -168,7 +168,7 @@ function trackBuildFailure(
       source: 'cli',
       cliVersion: deps.pkg?.version,
       storybookVersion: input.storybook?.version,
-      isCI: !!process.env.CI,
+      isCI: !!deps.options.fromCI,
       ciService: input.git?.ciService,
       gitUserEmailHash: input.git?.gitUserEmail ? emailHash(input.git.gitUserEmail) : undefined, // avoid hashing empty string
     });

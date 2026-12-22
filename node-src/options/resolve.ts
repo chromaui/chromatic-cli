@@ -232,9 +232,16 @@ function layerFlags({ packageScript, flags }: Parameters<typeof resolveOptions>[
   layer('flag', flagValues(flags));
 }
 
-// Whether the run may ask questions and redraw its output: in a terminal, outside CI and tests,
-// and without --ci, --debug or --no-interactive.
-const isInteractive = (flags: Flags) =>
+/**
+ * Whether the run may ask questions and redraw its output: in a terminal, outside CI and tests,
+ * and without --ci, --debug or --no-interactive. `resolveOptions` derives `interactive` from it,
+ * and doctor asks by it too, before it resolves any project's options.
+ *
+ * @param flags The main command's flags.
+ *
+ * @returns true when the run is interactive.
+ */
+export const isInteractive = (flags: Flags) =>
   !process.env.CI &&
   !flags.ci &&
   !flags.debug &&

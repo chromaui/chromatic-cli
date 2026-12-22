@@ -179,10 +179,13 @@ export default async function getCommitAndBranch(
       'HEAD';
   }
 
+  // `ci` is the resolved fromCI option: --ci or --no-ci, else the CI variable. env-ci names a
+  // provider it finds by that provider's own variables, such as JENKINS_URL. Without one, its isCi
+  // is only the CI variable again, which would undo --no-ci. Woodpecker is found by CI=woodpecker,
+  // the CI variable again, so it counts only through `ci`.
   const fromCI =
-    isCi ||
     !!ci ||
-    !!process.env.CI ||
+    (!!service && service !== 'woodpecker') ||
     !!process.env.REPOSITORY_URL || // https://www.netlify.com/docs/continuous-deployment/
     !!process.env.GITHUB_REPOSITORY;
 

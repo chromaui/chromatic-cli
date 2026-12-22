@@ -15,5 +15,5 @@ export {
 export { configurationSchema } from './configuration';
 export { addMainOptions, inActionFlagOrder, parseMainCommand, readActionInputs } from './read';
 export { DEFAULT_DIAGNOSTICS_FILE, DEFAULT_LOG_FILE, DEFAULT_STORYBOOK_LOG_FILE } from './readers';
-export { requireProjectToken, resolveOptions } from './resolve';
+export { isInteractive, requireProjectToken, resolveOptions } from './resolve';
 export type { Configuration, Flags, Options } from './types.generated';
