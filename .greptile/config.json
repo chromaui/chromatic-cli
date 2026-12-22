@@ -42,15 +42,15 @@
     {
       "id": "options-and-config",
       "scope": [
+        "node-src/options/**",
         "node-src/lib/parseArguments.ts",
-        "node-src/lib/getOptions.ts",
         "node-src/lib/getConfiguration.ts",
         "node-src/types.ts",
         "action.yml",
         "action-src/main.ts"
       ],
       "severity": "medium",
-      "rule": "A user sets an option three ways: a CLI flag (`parseArguments.ts`), the `chromatic.config.json` file (the zod schema in `getConfiguration.ts`), and a GitHub Action input (`action.yml`, read in `action-src/main.ts`), all merged in `getOptions.ts`. Options also come from environment variables and from `run({ options })` in `chromatic/node`. Not every option belongs on every surface: `projectId`, `gitTimeout`, and `reactNative` are config-only. When the PR adds an option users would plausibly set from CI, check the flag, config key, and Action input, and ask about a missing one unless the PR says which surfaces the option is meant for. The config schema is `.strict()`, so removing or renaming a key makes existing config files fail to parse: that is a breaking change, as is removing or renaming a flag or Action input. The config file's `gitTimeout` is seconds, while `Options.gitTimeout` is milliseconds. New and changed options are documented in chromaui/chromatic-docs `src/content/configuration/configure.mdx`; ask for that change when the PR doesn't mention it."
+      "rule": "A user sets an option three ways: a CLI flag, the `chromatic.config.json` file, and a GitHub Action input. Each option a user sets is one row in `node-src/options/sections/`, which names its flag, config key, and Action input or rules one out with `notOn`; the flags (`parseArguments.ts`), the config file's zod schema (`node-src/options/configuration.ts`, read by `getConfiguration.ts`), and `action.yml`'s inputs (plus the Action-only ones in `sections/actionOnly.ts`, read in `action-src/main.ts`) are built from the rows, and `yarn generate:options` writes `action.yml` and `types.generated.ts`. Options also come from environment variables and from `run({ options })` in `chromatic/node`. `resolveOptions` (`node-src/options/resolve.ts`) is the one place that layers fallbacks, the environment, the config file, flags, and `run({ options })` and decides which value wins. Not every option belongs on every surface: `projectId`, `gitTimeout`, and `reactNative` are config-only. When the PR adds an option users would plausibly set from CI, check the flag, config key, and Action input, and ask about a missing one unless the PR says which surfaces the option is meant for. The config schema is `.strict()`, so removing or renaming a key makes existing config files fail to parse: that is a breaking change, as is removing or renaming a flag or Action input. The config file's `gitTimeout` is seconds, while `Options.gitTimeout` is milliseconds. New and changed options are documented in chromaui/chromatic-docs `src/content/configuration/configure.mdx`; ask for that change when the PR doesn't mention it."
     },
     {
       "id": "sentry-reporting",
