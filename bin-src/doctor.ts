@@ -42,13 +42,11 @@ import { SubcommandFailure } from './subcommandFailure';
  *
  * @param argv doctor's arguments.
  *
- * @returns doctor's own flags, and the main command's.
+ * @returns doctor's own flags, the main command's, and the ones the parser filled in.
  */
 function parseDoctorArguments(argv: string[]) {
-  const { project, fix, yes, apply, buildStorybook, ...mainFlags } = parseMainCommand(
-    createDoctorCommand(),
-    argv
-  ).flags;
+  const { flags: parsed, parserDefaults } = parseMainCommand(createDoctorCommand(), argv);
+  const { project, fix, yes, apply, buildStorybook, ...mainFlags } = parsed;
   return {
     flags: { project, fix, yes, apply, buildStorybook } as {
       project?: string;
@@ -58,6 +56,7 @@ function parseDoctorArguments(argv: string[]) {
       buildStorybook?: boolean;
     },
     mainFlags: mainFlags as Flags,
+    parserDefaults,
   };
 }
 
@@ -80,7 +79,7 @@ export async function collectChecks(
   projectToken?: string,
   builtStatsFile?: string
 ) {
-  const flags = parseDoctorArguments(argv).mainFlags;
+  const { mainFlags: flags, parserDefaults } = parseDoctorArguments(argv);
   // --config-file names a file from where doctor runs, even when it checks another project.
   if (flags.configFile) flags.configFile = path.resolve(flags.configFile);
   // The config file and package.json are found from the process's directory, as in a build.
@@ -91,6 +90,7 @@ export async function collectChecks(
       cwd,
       argv,
       flags,
+      parserDefaults,
       // A config or options error leaves no options, so loadDoctorInput looks nothing up. The
       // override is only looked up: whether later builds have a token is still the options' call.
       lookUp: (optionsToken) => {

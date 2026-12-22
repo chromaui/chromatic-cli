@@ -26,3 +26,7 @@ const crlf = (text: string) => text.replaceAll(/\r?\n/g, '\r\n');
 it("keeps a CRLF checkout's line endings in action.yml", { timeout: 60_000 }, () => {
   expect(printActionYml(crlf(readActionYml()))).toBe(crlf(printActionYml()));
 });
+
+it("keeps a CRLF checkout's line endings in types.generated.ts", { timeout: 60_000 }, async () => {
+  expect(await printOptionTypes(crlf(readOptionTypes()))).toBe(crlf(await printOptionTypes()));
+});

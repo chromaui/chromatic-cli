@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { lastOf } from '../readers';
 import { defineSection, notOn, optional, required } from '../rows';
 
 const REACT_NATIVE = z
@@ -33,6 +34,7 @@ export const BUILDING_STORYBOOK = defineSection('Building Storybook:', {
     flag: '-o, --output-dir <dirname>',
     help: 'Relative path to target directory for building your Storybook, in case you want to preserve it. Otherwise a temporary directory is used if possible.',
     repeatable: true,
+    fromFlag: lastOf,
     config: z.string(),
     action: {
       description:
@@ -44,6 +46,7 @@ export const BUILDING_STORYBOOK = defineSection('Building Storybook:', {
     flag: '-d, --storybook-build-dir <dirname>',
     help: 'If you have already built your Storybook, provide the path to the static build directory.',
     repeatable: true,
+    fromFlag: lastOf,
     config: z.string(),
     action: {
       description:

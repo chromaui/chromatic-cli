@@ -446,7 +446,8 @@ export function adaptArgv(command: Command, argv: string[]) {
  * @param command The command whose options are declared.
  * @param argv The arguments.
  *
- * @returns The flags by camelCase name, and the words.
+ * @returns The flags by camelCase name, the words, and the flags commander filled in with a
+ * default, such as `fileHashing` for `--no-file-hashing`.
  *
  * @throws {ArgumentError} For the first argument the command can't run with: an unknown flag, a
  * boolean flag given a value other than true or false, a flag that requires a value as the last
@@ -484,5 +485,9 @@ export function parseCommand(command: Command, argv: string[]) {
       flags[option.attributeName()] = values.map((value) => (value === NEGATED ? false : value));
     }
   }
-  return { flags, input: command.args };
+  const names = command.options.map((option) => option.attributeName());
+  const parserDefaults = new Set(
+    names.filter((name) => command.getOptionValueSource(name) === 'default')
+  );
+  return { flags, input: command.args, parserDefaults };
 }

@@ -11,6 +11,7 @@ import tseslint from 'typescript-eslint';
 
 import { deepModuleRules } from './eslint/deepModules.mjs';
 import { gitThroughModule } from './eslint/gitThroughModule.mjs';
+import { optionsModule } from './eslint/optionsModule.mjs';
 
 // Matches `false` or `[]` at the property `value`, also behind `as` or `satisfies`.
 const falseOrEmpty = (value) =>
@@ -41,7 +42,7 @@ const projectTokenRead = {
     "VariableDeclarator[init.object.name='process'][init.property.name='env'] > ObjectPattern > Property[key.name='CHROMATIC_PROJECT_TOKEN']",
   ].join(', '),
   message:
-    "Resolve the token with resolveProjectToken (node-src/lib/projectToken.ts), which ranks --project-token, the config file and the project's .env the way a build does.",
+    "Resolve the token with resolveOptions (node-src/options), passing projectEnvironment (node-src/lib/projectToken.ts) as its env, so --project-token, the config file and the project's .env rank the way a build ranks them.",
 };
 
 // doctor and init decide in one place, canAsk(), whether they may stop for a question, so a flag
@@ -61,7 +62,7 @@ const askDecision = {
 // Deep modules: folders under node-src/ that code outside imports only through their index.ts, and
 // that don't import the code above them (see eslint/deepModules.mjs). A module's reshape adds its
 // folder here in the PR that creates it.
-const deepModules = ['git'];
+const deepModules = ['git', 'options'];
 
 // "Something is there" isn't "a file is there". These are in each no-restricted-syntax list for
 // CLI code, because a later config block's list replaces an earlier one's instead of adding to it.
@@ -482,4 +483,7 @@ export default [
       ],
     },
   },
+  // The option registry reads no files, and its files stay small, tests included, so this comes
+  // after the test exceptions.
+  ...optionsModule,
 ];

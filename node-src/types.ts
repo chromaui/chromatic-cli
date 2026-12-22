@@ -253,6 +253,26 @@ export interface BuildTest {
  */
 export type PublicContext = Omit<Context, 'repository'>;
 
+// Make keys of `T` outside of `R` optional.
+type AtLeast<T, R extends keyof T> = Partial<T> & Pick<T, R>;
+
+export type InitialContext = Omit<
+  AtLeast<
+    PublicContext,
+    | 'argv'
+    | 'flags'
+    | 'help'
+    | 'pkg'
+    | 'extraOptions'
+    | 'packagePath'
+    | 'packageJson'
+    | 'env'
+    | 'log'
+    | 'sessionId'
+  >,
+  'options' | 'runtime'
+>;
+
 export interface Context {
   env: Environment;
   log: Logger;

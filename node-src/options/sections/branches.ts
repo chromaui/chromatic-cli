@@ -48,6 +48,7 @@ export const BRANCHES = defineSection('Branches and CI:', {
   branchName: {
     flag: '--branch-name <branch>',
     help: 'Override the branch name. Only meant to be used for unsupported CI integrations and fixing cross-fork PR comparisons. Also accepts <owner>:<branch> format.',
+    fromFlag: notOn('resolveOptions splits <owner>:<branch> into branchName and ownerName'),
     config: notOn('a branch override is per run'),
     action: { description: 'Override the branch name' },
     value: required<string>(),

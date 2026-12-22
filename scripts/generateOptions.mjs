@@ -149,9 +149,12 @@ function loadRows() {
 /**
  * Prints `types.generated.ts` as the rows describe it.
  *
- * @returns The file's contents, formatted with the repository's Prettier config.
+ * @param committed The committed `types.generated.ts`, with LF or CRLF line endings.
+ *
+ * @returns The file's contents, formatted with the repository's Prettier config, in the committed
+ * file's line endings.
  */
-export async function printOptionTypes() {
+export async function printOptionTypes(committed = readOptionTypes()) {
   const { printer, rows } = loadRows();
   const fields = { Flags: flagsField, Configuration: configurationField, Options: optionsField };
   const lines = { Flags: [], Configuration: [], Options: [] };
@@ -167,7 +170,9 @@ export async function printOptionTypes() {
   );
   const text = [HEADER, printer.importLines().join('\n'), ...interfaces].join('\n\n');
   const prettierConfig = await prettier.resolveConfig(OUTPUT);
-  return prettier.format(text, { ...prettierConfig, filepath: OUTPUT });
+  const printed = await prettier.format(text, { ...prettierConfig, filepath: OUTPUT });
+  // Git for Windows checks files out with CRLF by default, and Prettier prints LF.
+  return committed.includes('\r\n') ? printed.replaceAll('\n', '\r\n') : printed;
 }
 
 // A single-quoted YAML string, which doubles any single quote inside it.

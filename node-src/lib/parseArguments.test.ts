@@ -42,7 +42,7 @@ describe('parseArguments', () => {
     [['--projectToken', 'chpt_a'], { projectToken: ['chpt_a'] }],
     [['-t', 'a', '--project-token', 'b', '-t', 'c'], { projectToken: ['a', 'b', 'c'] }],
 
-    // TurboSnap: a bare optional value reads as '', which getOptions takes as "on".
+    // TurboSnap: a bare optional value reads as '', which resolveOptions takes as "on".
     [['--only-changed'], { onlyChanged: '' }],
     [['--only-changed', 'main'], { onlyChanged: 'main' }],
     [['--only-changed=main'], { onlyChanged: 'main' }],

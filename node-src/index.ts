@@ -25,7 +25,6 @@ import { isE2EBuild } from './lib/e2eUtils';
 import { emailHash } from './lib/emailHash';
 import getCommitAndBranch from './lib/getCommitAndBranch';
 import getEnvironment from './lib/getEnvironment';
-import getOptions, { DEFAULT_DIAGNOSTICS_FILE, getPartialOptions } from './lib/getOptions';
 import getRunOutput, { Output } from './lib/getRunOutput';
 import { createLogger } from './lib/log';
 import matchesBranch from './lib/matchesBranch';
@@ -40,6 +39,7 @@ import {
   removeChromaticDiagnostics,
   writeChromaticDiagnostics,
 } from './lib/writeChromaticDiagnostics';
+import { DEFAULT_DIAGNOSTICS_FILE, requireProjectToken, resolveOptions } from './options';
 import { intro as clackIntro } from './renderer';
 import { runSteps } from './renderer/steps';
 import { withBuildScriptName } from './storybook';
@@ -55,7 +55,15 @@ import { snapshotStep } from './tasks/snapshot';
 import { storybookInfoStep } from './tasks/storybookInfo';
 import { uploadStep } from './tasks/upload';
 import { verifyStep } from './tasks/verify';
-import { CloneDepth, CloneFilter, Context, Flags, Options, PublicContext } from './types';
+import {
+  CloneDepth,
+  CloneFilter,
+  Context,
+  Flags,
+  InitialContext,
+  Options,
+  PublicContext,
+} from './types';
 import buildCanceled from './ui/messages/errors/buildCanceled';
 import fatalError from './ui/messages/errors/fatalError';
 import fetchError from './ui/messages/errors/fetchError';
@@ -67,27 +75,14 @@ import taskError from './ui/messages/errors/taskError';
 import intro from './ui/messages/info/intro';
 import skipNoProjectToken from './ui/messages/warnings/skipNoProjectToken';
 
-// Make keys of `T` outside of `R` optional.
-type AtLeast<T, R extends keyof T> = Partial<T> & Pick<T, R>;
-
-export type { Configuration, PublicContext as Context, Flags, Options, TaskName } from './types';
-
-export type InitialContext = Omit<
-  AtLeast<
-    PublicContext,
-    | 'argv'
-    | 'flags'
-    | 'help'
-    | 'pkg'
-    | 'extraOptions'
-    | 'packagePath'
-    | 'packageJson'
-    | 'env'
-    | 'log'
-    | 'sessionId'
-  >,
-  'options' | 'runtime'
->;
+export type {
+  Configuration,
+  PublicContext as Context,
+  Flags,
+  InitialContext,
+  Options,
+  TaskName,
+} from './types';
 
 /**
  * Entry point for the CLI, GitHub Action, and Node API
@@ -170,7 +165,10 @@ export async function runAll(initialContext: InitialContext) {
       initialContext.extraOptions?.configFile || initialContext.flags.configFile
     );
 
-    const partialOptions = getPartialOptions(initialContext);
+    const { argv, flags, configuration, env: environment, log } = initialContext;
+    const overrides = initialContext.extraOptions;
+    const input = { argv, flags, configuration, env: environment, overrides, log };
+    const { options: partialOptions } = resolveOptions(input);
     if (partialOptions.interactive) {
       clackIntro(initialContext);
       initialContext.log.file(intro(initialContext)); // noop if file logging not enabled
@@ -184,8 +182,9 @@ export async function runAll(initialContext: InitialContext) {
       return;
     }
 
+    requireProjectToken(partialOptions);
     ctx = initialContext as Context;
-    ctx.options = withBuildScriptName(ctx, getOptions(ctx, partialOptions));
+    ctx.options = withBuildScriptName(ctx, partialOptions);
     ctx.runtime = { forceRebuild: ctx.options.forceRebuild };
     ctx.repository = openRepository({
       log: ctx.log,

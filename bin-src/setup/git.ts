@@ -31,7 +31,7 @@ export async function configGitOptions(configFile?: string): Promise<GitOptions>
   const { gitTimeout } = await getConfiguration(configFile).catch(() => ({
     gitTimeout: undefined,
   }));
-  // The file sets it in seconds, as getOptions reads it.
+  // The file sets it in seconds, as resolveOptions reads it.
   return { gitTimeout: gitTimeout === undefined ? undefined : gitTimeout * 1000 };
 }
 
