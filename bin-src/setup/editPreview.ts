@@ -1,4 +1,4 @@
-import { color } from './shared';
+import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 
 // In JSON, a line that only gains or loses a trailing comma, before a key added after it, isn't a
 // change. In other files, such as .env, a comma is part of the value.

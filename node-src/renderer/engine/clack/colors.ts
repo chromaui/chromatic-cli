@@ -11,4 +11,5 @@ export const CLI_COLORS = {
   debug: picocolors.gray,
   cta: picocolors.cyan,
   muted: picocolors.dim,
+  bold: picocolors.bold,
 };

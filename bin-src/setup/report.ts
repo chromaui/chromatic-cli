@@ -4,12 +4,13 @@ import { stripVTControlCharacters } from 'node:util';
 import * as clack from '@clack/prompts';
 
 import { projectEnvironment } from '../../node-src/lib/projectToken';
+import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import { PICK_IN_TERMINAL } from './apply';
 import { type Check, type Fix, fixIds, type Group } from './checks';
 import { lineDiff, maskTokens } from './editPreview';
 import { pickFix } from './fixChoices';
 import { installDependencies, projectInstall } from './install';
-import { answered, color, relativeOrDot, shellQuote } from './shared';
+import { answered, relativeOrDot, shellQuote } from './shared';
 
 const GROUP_TITLES: Record<Group, string> = {
   Loading: 'Project',

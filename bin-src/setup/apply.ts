@@ -1,8 +1,9 @@
 import * as clack from '@clack/prompts';
 
+import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import { SubcommandFailure } from '../subcommandFailure';
 import { type Check, type Fix, fixIds } from './checks';
-import { color, shellQuote } from './shared';
+import { shellQuote } from './shared';
 
 /**
  * What to say instead of an --apply command for a fix that starts with nothing selected, such as

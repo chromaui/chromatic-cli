@@ -12,21 +12,14 @@ import {
   ParseError,
   parseTree,
 } from 'jsonc-parser/lib/esm/main.js';
-import picocolors from 'picocolors';
 import picomatch from 'picomatch';
 
 import { isIgnored, isTracked } from '../../node-src/git';
+import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import { SubcommandFailure } from '../subcommandFailure';
 import { type GitOptions, repositoryAt, unlessTimedOut } from './git';
 
-export const color = {
-  cta: picocolors.cyan,
-  muted: picocolors.dim,
-  bold: picocolors.bold,
-  success: picocolors.green,
-  warning: picocolors.yellow,
-  error: picocolors.red,
-};
+// token.ts still imports the palette from here; everything else imports CLI_COLORS directly.
 
 // Clack's hint lines leave out keys its pickers answer, such as a, which ticks every option (or
 // unticks them all when all are ticked), so list them. The lines are Clack's exported arrays,
@@ -420,3 +413,5 @@ function withSection(text: string, lines: string[]) {
   if (lastSection.startsWith('# Chromatic\n')) return `${ended}${lines.join('\n')}\n`;
   return `${ended}${ended ? '\n' : ''}# Chromatic\n${lines.join('\n')}\n`;
 }
+
+export { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';

@@ -5,6 +5,7 @@ import * as clack from '@clack/prompts';
 import { execa } from 'execa';
 
 import { parseCommand } from '../../node-src/lib/parseCommand';
+import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import pkg from '../../package.json';
 import { createInitCommand } from '../commands';
 import { collectChecks } from '../doctor';
@@ -33,7 +34,6 @@ import { applyFixes, printChecks, showEdits, skillsHint, summarize } from './rep
 import { doctorCommand } from './rerunHint';
 import {
   answered,
-  color,
   FileWriter,
   gitignoreAdditions,
   readJson,
