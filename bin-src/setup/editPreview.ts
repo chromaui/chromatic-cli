@@ -212,8 +212,8 @@ export function maskTokens(text: string, secrets: (string | undefined)[]) {
 
 /**
  * Masks project tokens that a JSON or JSONC file spells with escapes, as in "\u0063hpt_…", which
- * maskTokens can't match in the file's raw lines. It reads the whole file, so a quote in a comment
- * can't be taken for the start of a string.
+ * maskTokens can't match in the file's raw lines, and the file's own projectToken however it's
+ * spelled. It reads the whole file, so a quote in a comment can't be taken for the start of a string.
  *
  * @param text The file's text.
  * @param secrets Values to hide wherever they appear.
@@ -229,14 +229,11 @@ export function maskEscapedTokens(text: string, secrets: (string | undefined)[])
   let masked = '';
   let end = 0;
   for (let kind = scanner.scan(); kind !== SyntaxKind.EOF; kind = scanner.scan()) {
+    if (kind !== SyntaxKind.StringLiteral) continue;
     const start = scanner.getTokenOffset();
-    if (
-      kind !== SyntaxKind.StringLiteral ||
-      !text.slice(start, scanner.getPosition()).includes('\\')
-    ) {
-      continue;
-    }
     const value = scanner.getTokenValue();
+    // The token itself, even unescaped, as its key may be escaped where maskTokens looks for it.
+    if (!text.slice(start, scanner.getPosition()).includes('\\') && value !== token) continue;
     const shown = maskTokens(value, hidden);
     if (shown === value) continue;
     masked += `${text.slice(end, start)}${JSON.stringify(shown)}`;

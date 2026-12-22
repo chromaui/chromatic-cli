@@ -670,7 +670,7 @@ describe('showEdits', () => {
         file,
         String.raw`{
   "projectId": /* 27" */ "\u0063hpt_EXAMPLE0000",
-  "projectToken": "legacy\u0053ECRET1111"
+  "project\u0054oken": "legacySECRET1111"
 }
 `
       );
@@ -685,8 +685,8 @@ describe('showEdits', () => {
 
       const preview = stripVTControlCharacters(vi.mocked(clack.note).mock.calls.at(-1)?.[0] ?? '');
       expect(preview).toContain('-   "projectId": /* 27" */ "…0000",');
-      expect(preview).toContain('-   "projectToken": "…1111"');
-      expect(preview).not.toMatch(/EXAMPLE|SECR|\\u00/);
+      expect(preview).toContain(String.raw`-   "project\u0054oken": "…1111"`);
+      expect(preview).not.toMatch(/EXAMPLE|SECR|\\u0063/);
     }
   );
 
