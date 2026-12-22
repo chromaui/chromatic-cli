@@ -186,7 +186,7 @@ const actionFlagPosition = (key: string) => {
 /**
  * The Action's flags in the order it has always passed them to `run()`.
  *
- * @param flags The flags the Action passes: its defaults, the inputs the user set, and its own.
+ * @param flags The flags the Action passes: the inputs the user set, and its own.
  *
  * @returns The same flags, in that order.
  */

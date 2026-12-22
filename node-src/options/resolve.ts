@@ -82,6 +82,20 @@ const fallbacks = (argv: string[]) => ({
   uploadMetadata: undefined,
 });
 
+// The GitHub Action's own defaults, which differ from the CLI's, such as exiting 0 on changes
+// outside a merge queue. GitHub names a merge queue's event `merge_group` in this variable, which
+// the Action reads as `context.eventName`.
+function actionFallbacks() {
+  const run = { mergeQueue: process.env.GITHUB_EVENT_NAME === 'merge_group' };
+  const values: Record<string, unknown> = {};
+  for (const { rows } of SECTIONS) {
+    for (const [key, row] of Object.entries<Row>(rows)) {
+      if ('actionDefault' in row && row.actionDefault) values[key] = row.actionDefault(run);
+    }
+  }
+  return values;
+}
+
 const definedOnly = (values: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
 
@@ -174,6 +188,7 @@ function layerInputs(
 ) {
   const { argv, flags, configuration = {}, env, overrides } = input;
   layer('fallback', fallbacks(argv));
+  if (overrides?.inAction) layer('fallback', actionFallbacks());
   // Two of them aren't fallbacks: the CI variable sets one, and the run's arguments the other.
   sources.fromCI = 'environment';
   sources.originalArgv = 'derived';

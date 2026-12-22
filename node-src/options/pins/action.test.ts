@@ -64,7 +64,7 @@ const ACTION_DEFAULTS = {
   // GitHub sets CI.
   fromCI: true,
   inAction: true,
-  // The Action's own defaults, passed as flags.
+  // The Action's own fallbacks, in place of the CLI's.
   exitZeroOnChanges: true,
   fileHashing: true,
   skipUpdateCheck: false,
@@ -92,9 +92,10 @@ async function resolveThroughAction(
     ...project
   }: Project & { event?: Record<string, unknown>; directoryInput?: string } = {}
 ) {
+  // A runner sets GITHUB_EVENT_NAME to the event that `context.eventName` reads.
   const { directory, seen, output, cleanup } = await makeProject({
     ...project,
-    variables: { CI: 'true', ...project.variables },
+    variables: { CI: 'true', GITHUB_EVENT_NAME: String(event.eventName), ...project.variables },
   });
   const previous = process.cwd();
   const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
@@ -284,20 +285,19 @@ describe('an input beats the config file', () => {
   });
 });
 
-// Flipped by option registry 5h (CAP-6283), which moves these defaults below the config file.
-describe('known quirk (5h, CAP-6283): the Action defaults beat the config file', () => {
+describe('the config file beats the Action defaults', () => {
   const config = { zip: true, skipUpdateCheck: true, fileHashing: false, exitZeroOnChanges: false };
 
-  it('keeps zip, skipUpdateCheck, fileHashing and exitZeroOnChanges at their defaults', async () => {
+  it('reads zip, skipUpdateCheck, fileHashing and exitZeroOnChanges', async () => {
     const { options } = await resolveThroughAction(TOKEN, { config });
-    expect(options).toEqual({ ...ACTION_DEFAULTS, configFile: 'chromatic.config.json' });
+    expect(options).toEqual({ ...ACTION_DEFAULTS, ...config, configFile: 'chromatic.config.json' });
   });
 
-  it('keeps exitZeroOnChanges off in a merge queue over a config glob', async () => {
+  it('reads an exitZeroOnChanges glob in a merge queue', async () => {
     const { options } = await resolveThroughAction(TOKEN, {
       config: { exitZeroOnChanges: 'gh-readonly-queue/**' },
       event: MERGE_QUEUE,
     });
-    expect(options).toMatchObject({ exitZeroOnChanges: false });
+    expect(options).toMatchObject({ exitZeroOnChanges: 'gh-readonly-queue/**' });
   });
 });

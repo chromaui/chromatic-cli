@@ -13,7 +13,6 @@ export {
   keepBranchDecisions,
 } from './branchDecisions';
 export { configurationSchema } from './configuration';
-export { KNOWN_QUIRKS } from './quirks';
 export { addMainOptions, inActionFlagOrder, parseMainCommand, readActionInputs } from './read';
 export { DEFAULT_DIAGNOSTICS_FILE, DEFAULT_LOG_FILE, DEFAULT_STORYBOOK_LOG_FILE } from './readers';
 export { requireProjectToken, resolveOptions } from './resolve';
