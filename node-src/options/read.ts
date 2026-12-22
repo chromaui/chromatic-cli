@@ -8,11 +8,19 @@ import {
   parseCommand,
   takeValueAfterNegation,
 } from '../lib/parseCommand';
-import { hasActionInput, hasFlag, type Row } from './rows';
+import { hasActionInput, hasConfig, hasFlag, type Row } from './rows';
 import { SECTIONS } from './sections';
 import type { Flags } from './types.generated';
 
 const OFF = '--no-only-changed';
+
+const CONFIG_KEYS = new Set(
+  SECTIONS.flatMap(({ rows }) =>
+    Object.entries<Row>(rows)
+      .filter(([, row]) => hasConfig(row))
+      .map(([key]) => key)
+  )
+);
 
 /**
  * Declares the main command's options on a command, grouped under headings in help.
@@ -54,7 +62,8 @@ export function addMainOptions(command: Command, { hidden = false } = {}) {
  * @param command The command whose options are declared.
  * @param argv The arguments.
  *
- * @returns What `parseCommand` returns, with the branch, or `''`, in `flags.noOnlyChanged`.
+ * @returns What `parseCommand` returns, with the branch, or `''`, in `flags.noOnlyChanged`, and
+ * without the defaults commander fills in for options the config file sets.
  */
 export function parseMainCommand(command: Command, argv: string[]) {
   const end = argv.includes('--') ? argv.indexOf('--') : argv.length;
@@ -65,7 +74,14 @@ export function parseMainCommand(command: Command, argv: string[]) {
     .filter((argument) => negationName(argument.split('=')[0]) === OFF);
   if (offFlags.length > 1) throw new ArgumentError(`The flag ${OFF} can only be set once.`);
   const parsed = parseCommand(command, argv);
-  const { onlyChangedOff, ...flags } = parsed.flags;
+  // commander fills in true for a --no- flag the user didn't pass, such as --no-file-hashing. An
+  // option the config file sets takes its default from resolveOptions' fallbacks instead, below the
+  // config file, so it stays unset here.
+  const filledIn = [...parsed.parserDefaults].filter((key) => CONFIG_KEYS.has(key));
+  for (const key of filledIn) parsed.parserDefaults.delete(key);
+  const { onlyChangedOff, ...flags } = Object.fromEntries(
+    Object.entries(parsed.flags).filter(([key]) => !filledIn.includes(key))
+  );
   if (onlyChangedOff === 'true' || onlyChangedOff === 'false') {
     // As the bare flag is, these are --only-changed set a second time.
     if (flags.onlyChanged !== undefined) {

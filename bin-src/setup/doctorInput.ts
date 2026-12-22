@@ -126,7 +126,6 @@ async function readConfigFile(cwd: string, flags: Flags) {
  * @param environment The variables a build from cwd sees, for its project token.
  * @param argv The arguments doctor got.
  * @param flags The main command's flags parsed from argv.
- * @param parserDefaults The flags the parser filled in, which the user didn't pass.
  * @param configuration The config file's contents.
  *
  * @returns The options, or none and the error a build would stop with.
@@ -135,7 +134,6 @@ function readOptions(
   environment: DoctorInput['environment'],
   argv: string[],
   flags: Flags,
-  parserDefaults: ReadonlySet<string> | undefined,
   configuration: Record<string, any>
 ): { options: CheckedOptions; optionsError?: string } {
   try {
@@ -143,7 +141,6 @@ function readOptions(
     const input = {
       argv,
       flags,
-      parserDefaults,
       configuration,
       env: { ...getEnvironment(), CHROMATIC_PROJECT_TOKEN },
     };
@@ -213,7 +210,7 @@ export async function loadDoctorInput(input: {
   const { configError } = config;
   const { options, optionsError } = configError
     ? { options: {}, optionsError: undefined }
-    : readOptions(environment, argv, flags, input.parserDefaults, config.configuration);
+    : readOptions(environment, argv, flags, config.configuration);
   const flagKeys = flagSet(flags, input.parserDefaults);
   const { gitRoot, branch } = await readCheckout(cwd, options);
   const packageJsonPath = nearestPackageJson(cwd, gitRoot);

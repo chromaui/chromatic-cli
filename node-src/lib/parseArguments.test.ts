@@ -26,7 +26,6 @@ const DEFAULTS = {
   onlyStoryFiles: [],
   onlyStoryNames: [],
   untraced: [],
-  fileHashing: true,
   interactive: true,
 };
 
@@ -138,6 +137,7 @@ describe('parseArguments', () => {
     [['--no-upload-metadata'], { uploadMetadata: false }],
     [['--no-file-hashing'], { fileHashing: false }],
     [['--file-hashing=false'], { fileHashing: false }],
+    [['--file-hashing=true'], { fileHashing: true }],
     [['--no-interactive'], { interactive: false }],
     [['--interactive=false'], { interactive: false }],
     [['--no-interactive', '--interactive'], { interactive: true }],
