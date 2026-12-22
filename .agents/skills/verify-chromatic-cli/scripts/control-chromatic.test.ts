@@ -379,19 +379,23 @@ fs.writeFileSync('event.json', JSON.stringify({ event: JSON.parse(fs.readFileSyn
   expect(refused.stderr).toContain('--empty-push needs --action');
 });
 
-it('drives run() from the node.cjs beside the bundle with --node and keeps tokens out of command.txt', () => {
+it('drives run() from the node.cjs beside the bundle with --node and keeps tokens out of its evidence', () => {
   const build = helperRun(['build-ref', 'node', 'WORKTREE']);
   expect(build.status, build.stderr).toBe(0);
   const bundle = build.stdout.trim();
   // Stands in for dist/node.cjs: reports the project token's length, so forwarding is checked without the value.
+  // It also prints and returns every argument, and the argv tokens as the CLI parses them, as the CLI prints a token
+  // it rejects, so each one reaches the evidence.
   writeFileSync(
     join(bundle, '../node.cjs'),
     `exports.run = async ({ flags, argv, options }) => {
+      console.log(\`Invalid --project-token '\${JSON.stringify({ flags, argv, options })}'\`);
+      console.error(JSON.stringify(argv.map((arg) => typeof arg === 'string' ? arg.replace(/^(-t=?|--project-token=|--projectToken=)/, '') : arg)));
       options.experimental_onTaskError({ task: 'initialize', userError: true, exitCode: 255 }, {
         formattedError: 'Remove the flag',
         originalError: Object.assign(new Error('Remove the flag'), { name: 'TaskFailure', userError: true, exitCode: 255 }),
       });
-      return { code: 255, tokenLength: options.projectToken.length, flagTokens: flags.projectToken.length, argvLength: argv.length, nodePath: process.env.NODE_PATH };
+      return { code: 255, tokenLength: options.projectToken.length, flagTokens: flags.projectToken.length, argvLength: argv.length, nodePath: process.env.NODE_PATH, received: { flags, argv, options } };
     };`
   );
   const secrets = [
@@ -404,6 +408,9 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
     'argv_eq_secret',
     'argv_glued_secret',
     'argv_object_secret',
+    'argv_camel_space_secret',
+    'argv_camel_eq_secret',
+    'argv_short_eq_secret',
   ];
   const drive = helperRun(
     [
@@ -417,7 +424,7 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
       '--',
       'flags={"vitest":true,"projectToken":["chpt_flag_secret","chpt_array_secret"]}',
       'options={"projectToken":"chpt_options_secret","userToken":"user_secret","env":{"CHROMATIC_PROJECT_TOKEN":"chpt_options_env_secret"}}',
-      'argv=["-t", "argv_space_secret", "--project-token=argv_eq_secret", "-targv_glued_secret", {"userToken": "argv_object_secret"}]',
+      'argv=["-t", "argv_space_secret", "--project-token=argv_eq_secret", "-targv_glued_secret", {"userToken": "argv_object_secret"}, "--projectToken", "argv_camel_space_secret", "--projectToken=argv_camel_eq_secret", "-t=argv_short_eq_secret"]',
     ],
     { VERIFY_ROOT: join(root, 'verify "runs') }
   );
@@ -438,7 +445,7 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
       code: 255,
       tokenLength: 'chpt_options_secret'.length,
       flagTokens: 2,
-      argvLength: 5,
+      argvLength: 9,
       nodePath: join(root, 'node_modules'),
     },
   });
@@ -454,7 +461,13 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
     },
   ]);
   const command = readFileSync(join(evidence, 'command.txt'), 'utf8');
-  for (const secret of secrets) expect(command + drive.stdout).not.toContain(secret);
+  const files = ['command.txt', 'stdout.txt', 'stderr.txt', 'node-api.json'].map((file) =>
+    readFileSync(join(evidence, file), 'utf8')
+  );
+  // The stand-in did print the tokens, so each one was replaced in what it printed and returned.
+  expect(files[1]).toContain('"projectToken":["REDACTED","REDACTED"]');
+  expect(record.output.received.options.env).toEqual({ CHROMATIC_PROJECT_TOKEN: 'REDACTED' });
+  for (const secret of secrets) expect(files.join('') + drive.stdout).not.toContain(secret);
   // Replaying the recorded command, in a run dir whose path has a space and a quote, calls run() again.
   rmSync(join(evidence, 'node-api.json'));
   const replay = spawnSync('bash', ['-c', command.match(/^command[^:]*: (.*)$/m)![1]], {
@@ -467,7 +480,7 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
   });
   // command.txt quotes each argument as bash's printf %q does.
   expect(command).toContain(
-    String.raw`argv=\[\"-t\"\,\"REDACTED\"\,\"--project-token=REDACTED\"\,\"-tREDACTED\"\,\{\"userToken\":\"REDACTED\"\}\]`
+    String.raw`argv=\[\"-t\"\,\"REDACTED\"\,\"--project-token=REDACTED\"\,\"-tREDACTED\"\,\{\"userToken\":\"REDACTED\"\}\,\"--projectToken\"\,\"REDACTED\"\,\"--projectToken=REDACTED\"\,\"-tREDACTED\"\]`
   );
 });
 

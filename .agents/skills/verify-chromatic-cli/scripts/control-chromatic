@@ -547,6 +547,22 @@ REDACT_NODE_JQ='
       elif .key == "argv" then .value |= redact_argv else . end) else . end)
   | redact_argv'
 
+# The strings REDACT_NODE_JQ hides, given the redacted value as $out, so drive_tokens can scrub them from what the
+# drive prints. It compares each string with what redaction left at its path, so the two can't drift apart: one
+# replaced whole is a token, and one that kept a prefix, such as --project-token=, holds the token after it. A -t=x
+# argument also yields x, as the CLI parses it. Only strings: a boolean or number under a token key would replace
+# every true or 1 in the evidence.
+NODE_TOKENS_JQ='
+  paths(strings) as $p | getpath($p) as $v
+  | (try ($out | getpath($p)) catch null) as $r
+  | select($r != $v)
+  | if ($r | type) == "string" and ($r | endswith("REDACTED")) and ($v | startswith($r | .[:-8]))
+    then $v[($r | length) - 8:] else $v end
+  | ., (select($v | startswith("-t=")) | .[1:])'
+
+# A run --node JSON argument, whose tokens redacted_args and drive_tokens both hide.
+NODE_JSON_ARG='^(flags|options|argv|context)=(.*)$'
+
 # Evidence gets shared, so a token passed with -t never reaches command.txt verbatim.
 redacted_args() {
   local redact_next=0 a
@@ -554,7 +570,7 @@ redacted_args() {
     if (( redact_next )); then printf ' REDACTED'; redact_next=0; continue; fi
     a="$(sed -E 's#(://[^:/]*):[^/]*@#\1:REDACTED@#g' <<< "$a")" # a password in a URL, such as a proxy's
     # A run --node argument: every value under a key naming a token, and the token flags in argv.
-    if [[ "$a" =~ ^(flags|options|argv|context)=(.*)$ ]]; then
+    if [[ "$a" =~ $NODE_JSON_ARG ]]; then
       # jq reads a stream of values, so require exactly one, as JSON.parse in node-api.cjs does.
       local json; json="$(jq -cs "if length == 1 then .[0] | ($REDACT_NODE_JQ) else error end" <<< "${BASH_REMATCH[2]}" 2> /dev/null)" \
         || json='<not valid JSON>'
@@ -575,13 +591,18 @@ redacted_args() {
 }
 
 # drive_tokens <cli args...>: print, one per line, the project tokens a drive receives: CHROMATIC_PROJECT_TOKEN, and
-# the -t values and run --action projectToken and token inputs that redacted_args hides in command.txt. Tokens in
-# chromatic.config.json, .env or run --node JSON arguments aren't included.
+# the -t values, run --action projectToken and token inputs, and run --node JSON strings that redacted_args hides in
+# command.txt. Tokens in chromatic.config.json or .env aren't included.
 drive_tokens() {
   local next=0 a
   printf '%s\n' "${CHROMATIC_PROJECT_TOKEN:-}"
   for a in "$@"; do
     if (( next )); then printf '%s\n' "$a"; next=0; continue; fi
+    if [[ "$a" =~ $NODE_JSON_ARG ]]; then
+      jq -rs "if length == 1 then .[0] | (($REDACT_NODE_JQ) as \$out | $NODE_TOKENS_JQ) else empty end" \
+        <<< "${BASH_REMATCH[2]}" 2> /dev/null || true
+      continue
+    fi
     if [[ "$a" == *=* && "$(tr '[:lower:]' '[:upper:]' <<< "${a%%=*}")" =~ ^(PROJECT)?TOKEN$ ]]; then
       printf '%s\n' "${a#*=}"; continue
     fi
