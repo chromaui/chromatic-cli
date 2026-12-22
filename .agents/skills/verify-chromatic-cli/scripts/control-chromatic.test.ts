@@ -638,6 +638,26 @@ it('fails only the git calls a --fail-git prefix names and runs the rest, record
   }
 });
 
+it('prints nothing on stdout when git-version fails, so a failed build never becomes a PATH entry', () => {
+  // Stands in for a download that fails, such as a version kernel.org doesn't have.
+  writeFileSync(join(root, 'bin/curl'), '#!/bin/sh\necho "curl: (22) 404" >&2\nexit 22\n', {
+    mode: 0o755,
+  });
+  for (const version of ['9.9.9', '2.0', '2.15.0-rc0']) {
+    const result = helperRun(['git-version', version]);
+    expect(result.status, version).toBe(2);
+    expect(result.stdout, version).toBe('');
+    expect(result.stderr, version).toContain(
+      version === '9.9.9' ? 'could not build git 9.9.9' : 'usage: git-version'
+    );
+  }
+  // An install that stopped after copying bin/git, such as one killed mid-way, is built again, not reused.
+  const partial = join(root, 'runs/test/work/git-9.9.9/bin');
+  mkdirSync(partial, { recursive: true });
+  writeFileSync(join(partial, 'git'), '#!/bin/sh\necho "git version 9.9.9"\n', { mode: 0o755 });
+  expect(helperRun(['git-version', '9.9.9']).status).toBe(2);
+});
+
 it('names a sibling branch after the copy e2e-fixture prepared, and refuses any other repo', () => {
   mkdirSync(join(root, 'e2e/fixtures/demo'), { recursive: true });
   // Stands in for `yarn fixture demo <dir>`: a repo with one commit.
