@@ -659,6 +659,37 @@ describe('showEdits', () => {
     for (const end of ['1111', '2222', '3333', '4444']) expect(preview).toContain(`…${end}`);
   });
 
+  // --config-file can give a JSON config any name.
+  it.each(['chromatic.config.json', '.chromaticrc'])(
+    'masks project tokens that JSON spells with escapes in %s',
+    (name) => {
+      root = mkdtempSync(path.join(tmpdir(), 'chromatic-edits-'));
+      const file = path.join(root, name);
+      // The quote in the comment isn't the start of a string.
+      writeFileSync(
+        file,
+        String.raw`{
+  "projectId": /* 27" */ "\u0063hpt_EXAMPLE0000",
+  "project\u0054oken": "legacySECRET1111"
+}
+`
+      );
+
+      showEdits(
+        'Set projectId',
+        [{ file, content: '{\n  "projectId": "Project:0123456789abcdef01234567"\n}\n' }],
+        root,
+        ['chpt_EXAMPLE0000'],
+        true
+      );
+
+      const preview = stripVTControlCharacters(vi.mocked(clack.note).mock.calls.at(-1)?.[0] ?? '');
+      expect(preview).toContain('-   "projectId": /* 27" */ "…0000",');
+      expect(preview).toContain(String.raw`-   "project\u0054oken": "…1111"`);
+      expect(preview).not.toMatch(/EXAMPLE|SECR|\\u0063/);
+    }
+  );
+
   it('shows an added line in place: its parent key, the line before it and the closing brace', () => {
     root = mkdtempSync(path.join(tmpdir(), 'chromatic-edits-'));
     const file = path.join(root, 'package.json');
