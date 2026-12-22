@@ -5,6 +5,7 @@ import { rmSync, statSync } from 'fs';
 import jsonfile from 'jsonfile';
 import { confirm } from 'node-ask';
 import fetchDefault from 'node-fetch';
+import os from 'os';
 import path from 'path';
 import { readPackageUp } from 'read-package-up';
 import { Readable } from 'stream';
@@ -27,6 +28,7 @@ import invalidPackageJson from './ui/messages/errors/invalidPackageJson';
 
 let announcedBuild;
 let publishedBuild;
+let uploadedHashes;
 let mockBuildFeatures;
 
 vi.useFakeTimers();
@@ -78,7 +80,7 @@ vi.mock('node-fetch', async (importOriginal) => ({
     // TODO: refactor this function
     // eslint-disable-next-line complexity, max-statements
     json: async () => {
-      let query = '';
+      let query: string | undefined = '';
       let variables: Record<string, any> = {};
       try {
         const data = JSON.parse(body);
@@ -247,6 +249,11 @@ vi.mock('node-fetch', async (importOriginal) => ({
         };
       }
 
+      if (query?.match('BuildUploadHashes')) {
+        uploadedHashes = variables.input;
+        return { data: { buildUploadHashes: { build: { turboSnapStatus: null } } } };
+      }
+
       if (query?.match('SkipBuildMutation')) {
         return {
           data: {
@@ -297,6 +304,10 @@ vi.mock('./lib/turbosnap/stats/readStatsFile', () => ({
 
 vi.mock('fs', async (importOriginal) => {
   const originalModule = (await importOriginal()) as any;
+  // TurboSnap 2.0's manifest lists the repository's own Storybook config directory, which git tracks,
+  // so statSync and readdirSync read that directory from disk. Upload files keep synthetic stats.
+  const configDirectory = `${process.cwd()}/.storybook`;
+  const isConfigPath = (path) => String(path).startsWith(configDirectory);
   return {
     pathExists: async () => true,
     mkdirSync: vi.fn(),
@@ -305,12 +316,18 @@ vi.mock('fs', async (importOriginal) => {
     writeFileSync: vi.fn(),
     createReadStream: vi.fn(() => mockStatsFile),
     createWriteStream: originalModule.createWriteStream,
-    readdirSync: vi.fn(() => ['iframe.html', 'index.html', 'preview-stats.json']),
+    readdirSync: vi.fn((path, options) =>
+      isConfigPath(path)
+        ? originalModule.readdirSync(path, options)
+        : ['iframe.html', 'index.html', 'preview-stats.json']
+    ),
+    realpathSync: originalModule.realpathSync,
     stat: originalModule.stat,
     statSync: vi.fn((path) => {
       // readNearestPackageJson stats each package.json up from the working directory.
       if (path.endsWith('/package.json')) return originalModule.statSync(path);
-      return { isDirectory: () => false, size: 42 };
+      if (isConfigPath(path)) return originalModule.statSync(path);
+      return { isDirectory: () => false, isFile: () => true, size: 42 };
     }),
     existsSync: vi.fn((path) => {
       // No chromatic config file exists in the test environment
@@ -322,6 +339,10 @@ vi.mock('fs', async (importOriginal) => {
 });
 
 // The functions that run git, so no test runs it.
+vi.mock('./git/untrackedPaths', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./git/untrackedPaths')>()),
+  getUntrackedPaths: () => Promise.resolve({ has: () => false }),
+}));
 vi.mock('./git/checkout', () => ({
   assertRepository: () => Promise.resolve(),
   hasPreviousCommit: () => Promise.resolve(true),
@@ -426,6 +447,7 @@ beforeEach(() => {
     DISABLE_LOGGING: 'true',
     CHROMATIC_PROJECT_TOKEN: undefined,
   };
+  uploadedHashes = undefined;
   execa.mockReset();
   execa.mockResolvedValue({ all: '1.2.3' } as any);
   getCommit.mockResolvedValue({
@@ -883,7 +905,11 @@ it('calls out to npm build script passed and uploads files', async () => {
 });
 
 it('skips building and uploads directly with storybook-build-dir', async () => {
-  const ctx = getContext(['--project-token=asdf1234', '--storybook-build-dir=dirname']);
+  // Metadata upload writes a trimmed stats file into the build directory, so give it its own.
+  const actualFs = await vi.importActual<typeof import('fs')>('fs');
+  const buildDirectory = actualFs.mkdtempSync(path.join(os.tmpdir(), 'storybook-build-dir-'));
+  onTestFinished(() => actualFs.rmSync(buildDirectory, { recursive: true, force: true }));
+  const ctx = getContext(['--project-token=asdf1234', `--storybook-build-dir=${buildDirectory}`]);
   await runAll(ctx);
   expect(ctx.exitCode).toBe(1);
   expect(execa).not.toHaveBeenCalled();
@@ -964,6 +990,14 @@ describe('with TurboSnap', () => {
     expect(ctx.exitCode).toBe(1);
     expect(ctx.onlyStoryFiles).toEqual(['./src/foo.stories.js']);
     expect(publishedBuild.onlyStoryFiles).toEqual(['./src/foo.stories.js']);
+  });
+
+  it('builds the TurboSnap 2.0 manifest and uploads its hashes', async () => {
+    const ctx = getContext(['--project-token=asdf1234', '--only-changed']);
+    await runAll(ctx);
+
+    expect(uploadedHashes).toMatchObject({ buildId: 'build-id', flags: { onlyChanged: true } });
+    expect(Object.keys(uploadedHashes.storyFileHashes)).not.toHaveLength(0);
   });
 });
 
@@ -1084,10 +1118,20 @@ it('prompts you to add a script to your package.json', async () => {
   expect(confirm).toHaveBeenCalled();
 });
 
-it('does not propmpt you to add a script to your package.json for E2E builds', async () => {
+it('does not prompt you to add a script to your package.json for E2E builds', async () => {
+  // The build has to get far enough to reach the check, so let it find Playwright's build script.
+  onTestFinished(
+    patchModulePath(
+      '@chromatic-com/playwright/bin/build-archive-storybook',
+      'path/to/@chromatic-com/playwright/bin/build-archive-storybook'
+    )
+  );
+  process.stdout.isTTY = true; // enable interactive mode, where the check would prompt
+  const spy = vi.spyOn(checkPackageJson, 'default');
   const ctx = getContext(['--project-token=asdf1234', '--playwright']);
   await runAll(ctx);
-  const spy = vi.spyOn(checkPackageJson, 'default');
+  expect(ctx.exitCode).toBe(1);
+  expect(ctx.options.interactive).toBe(true);
   expect(spy).not.toHaveBeenCalled();
   expect(confirm).not.toHaveBeenCalled();
 });
@@ -1331,9 +1375,10 @@ describe('getGitInfo', () => {
 
 describe('parsing package.json', () => {
   it('should handle invalid `version` strings', async () => {
-    vi.spyOn(process, 'cwd').mockReturnValue(
-      path.resolve('./node-src/__mocks__/invalidPackageJson')
-    );
+    const cwd = vi
+      .spyOn(process, 'cwd')
+      .mockReturnValue(path.resolve('./node-src/__mocks__/invalidPackageJson'));
+    onTestFinished(() => cwd.mockRestore());
 
     const result = await run({ flags: { dryRun: true } });
     expect(result.code).toBeDefined();
@@ -1365,6 +1410,11 @@ describe('parsing package.json', () => {
     });
 
     const error = await run({ flags: { dryRun: true } }).catch((err) => err);
+    // The decoy is a directory, which the lookup skips without the fault, so check the fault fired.
+    expect(vi.mocked(statSync).mock.results).toContainEqual({
+      type: 'throw',
+      value: expect.objectContaining({ code: 'ELOOP' }),
+    });
     expect(error).toMatchObject({ name: 'TaskFailure', userError: true });
     expect(error.message).toContain(`(line 5 column 3) in ${path.join(directory, 'package.json')}`);
   });
