@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/node';
 import { ExecaError, parseCommandString } from 'execa';
 import stripAnsi from 'strip-ansi';
 
+import { GitError } from './git';
 import { getRedactedSecrets } from './lib/log';
 import { isNotOurBug, markNotOurBug, TaskFailure } from './lib/setExitCode';
 import { scrubSecrets } from './lib/utilities';
@@ -78,22 +79,37 @@ function stoppedFromOutside(error: unknown): boolean {
 }
 
 /**
+ * Name a git command by its subcommand, such as `git log`, leaving out its arguments. A command
+ * with only options, such as `git --version`, is named by its first one.
+ *
+ * @param args The command's arguments, after `git`.
+ *
+ * @returns The command's name.
+ */
+function gitCommandName(args: readonly string[]) {
+  // The value of `-c` or `-C` is a separate argument, so it isn't the subcommand.
+  const subcommand = args.find(
+    (argument, index) => !argument.startsWith('-') && !['-c', '-C'].includes(args[index - 1])
+  );
+  return `git ${subcommand ?? args[0]}`;
+}
+
+/**
  * Groups a failed git command by its subcommand and how it failed, rather than by its message.
  * The message holds the full command line and exit code or signal, so Sentry would otherwise open a
  * new issue for every branch name, path, flag, or signal.
  *
- * @param error The captured exception, which for a failed command is execa's error.
+ * @param error The captured exception: a `GitError` from the git module, or execa's error for git
+ * run elsewhere.
  *
  * @returns The fingerprint, or `undefined` when the error is not a failed git command.
  */
 function gitCommandFingerprint(error: unknown): string[] | undefined {
+  if (error instanceof GitError) return gitErrorFingerprint(error);
   if (!(error instanceof ExecaError)) return;
   const [program, ...args] = parseCommandString(error.command);
   if (program !== 'git') return;
-  // A command with only options, such as `git --version`, is named by its first one. Options
-  // before the subcommand must use the `--option=value` form: the separate value of `-c` or `-C`
-  // would be taken for the subcommand.
-  const gitCommand = `git ${args.find((argument) => !argument.startsWith('-')) ?? args[0]}`;
+  const gitCommand = gitCommandName(args);
 
   // execa kills git when its output outgrows the buffer. That repeats on every run, so keep it
   // apart from other kills, such as the operating system's when memory runs out.
@@ -105,6 +121,22 @@ function gitCommandFingerprint(error: unknown): string[] | undefined {
   }
   // A command that never started, such as one with a missing `cwd`, has no exit code.
   return ['git-command-failed', gitCommand, `exit code ${error.exitCode ?? 'none'}`];
+}
+
+/**
+ * Groups a failure from the git module by its kind and the subcommand that hit it, such as a
+ * timeout of `git log`.
+ *
+ * @param error The git module's error.
+ *
+ * @returns The fingerprint.
+ */
+function gitErrorFingerprint(error: GitError) {
+  // A command that failed for no reason of its own kind keeps the grouping of execa's error, which
+  // tells a killed git from one that exited.
+  return error.kind === 'failed' && error.cause instanceof ExecaError
+    ? gitCommandFingerprint(error.cause)
+    : [`git-${error.kind}`, gitCommandName(error.command.slice(1))];
 }
 
 /**

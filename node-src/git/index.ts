@@ -16,6 +16,7 @@ export {
   pathExistsAt,
   readFileAt,
 } from './files';
+export { GitError } from './gitError';
 export {
   commitExists,
   commitsExist,

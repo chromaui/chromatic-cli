@@ -1,3 +1,5 @@
+import { GitError } from './gitError';
+
 /**
  * Reject a value from outside the CLI, such as a branch name, that git would read as an option
  * (`--output=<file>`) rather than a revision. `--end-of-options` would do the same, but needs git
@@ -12,11 +14,19 @@ export function assertNotOption(revision: string) {
 }
 
 /** Git can't resolve a ref from outside the CLI, such as a branch that only exists on a remote. */
-export class MissingReferenceError extends Error {
+export class MissingReferenceError extends GitError {
   readonly ref: string;
 
-  constructor(reference: string) {
-    super(`Git can't find '${reference}'`);
+  /**
+   * @param reference The ref git couldn't find.
+   * @param failure The failure git reported it in.
+   */
+  constructor(reference: string, failure: GitError) {
+    super('missing-reference', failure.command, `Git can't find '${reference}'`, {
+      cause: failure,
+      exitCode: failure.exitCode,
+      stderr: failure.stderr,
+    });
     this.name = 'MissingReferenceError';
     this.ref = reference;
   }

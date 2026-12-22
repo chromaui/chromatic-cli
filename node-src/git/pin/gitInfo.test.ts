@@ -257,9 +257,12 @@ describe('the gitInfo task', () => {
       Once you've done so, please run this build again.
 
       For more information on Git, feel free to check out the Pro Git book: https://git-scm.com/book/en/v2",
-        "name": "Error",
+        "name": "GitError",
         "sentry": {
-          "fingerprint": "default",
+          "fingerprint": [
+            "git-not-a-repository",
+            "git log",
+          ],
         },
       }
     `);
@@ -276,9 +279,12 @@ describe('the gitInfo task', () => {
         {
           "message": "Git command timed out after 200ms: git --version
         To give git more time, set \`gitTimeout\` (in seconds) in your Chromatic config file.",
-          "name": "Error",
+          "name": "GitError",
           "sentry": {
-            "fingerprint": "default",
+            "fingerprint": [
+              "git-timeout",
+              "git --version",
+            ],
           },
         }
       `);

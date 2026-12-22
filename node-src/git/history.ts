@@ -1,6 +1,7 @@
 import { AncestorMissingError, GitCommandError } from '../lib/turbosnap/v1/errors';
 import { NULL_BYTE } from '../lib/utilities';
 import type { VisitedCommit } from '../types';
+import { GitError } from './gitError';
 import { Repository, settingsOf } from './repository';
 import {
   assertNotOption,
@@ -157,7 +158,8 @@ export async function getChangedFilesSince(repository: Repository, commit: Sha) 
     const files = await runGit(settingsOf(repository), command);
     return files.split(newline).filter(Boolean);
   } catch (error) {
-    if (/bad object/.test(error.message)) {
+    // Read git's own diagnostic, not the message, which also holds the command.
+    if (error instanceof GitError && /bad object/.test(error.stderr ?? '')) {
       throw new AncestorMissingError(commit, { cause: error });
     }
     throw new GitCommandError(command.join(' '), { cause: error });
@@ -217,7 +219,7 @@ export async function findMergeBase(
     if (error.exitCode === 1) return undefined;
     const missingReference =
       error.exitCode === 128 && error.stderr?.match(/^fatal: Not a valid object name (.+)/m)?.[1];
-    if (missingReference) throw new MissingReferenceError(missingReference);
+    if (missingReference) throw new MissingReferenceError(missingReference, error);
     throw error;
   }
   // `git merge-base` prints only full SHAs.
