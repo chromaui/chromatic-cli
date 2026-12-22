@@ -1,7 +1,7 @@
 import { parseChunked } from '@discoveryjs/json-ext';
 import { createReadStream } from 'fs';
 
-import { Stats } from '../types';
+import { Stats } from '../../../types';
 
 /**
  * Reads a stats file such as `preview-stats.json`.

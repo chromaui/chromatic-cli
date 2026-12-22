@@ -3,7 +3,6 @@ import { copyFileSync, stat, writeFileSync } from 'fs';
 import path from 'path';
 import { dir, DirectoryResult, withFile } from 'tmp-promise';
 
-import { trimStatsFile } from '../../bin-src/trimStatsFile';
 import { HTTPClientError } from '../io/httpClient';
 import { Context, FileDesc } from '../types';
 import metadataHtml from '../ui/html/metadata.html';
@@ -13,6 +12,7 @@ import {
   MAIN_CONFIG_PATTERN,
   PREVIEW_CONFIG_PATTERN,
 } from './getStorybookMetadata';
+import { trimStatsFile } from './turbosnap/stats/trimStatsFile';
 import { getManifestPath } from './turbosnap/v2/manifest';
 import { uploadMetadata } from './upload';
 

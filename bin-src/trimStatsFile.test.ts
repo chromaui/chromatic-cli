@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'fs';
 import mockfs from 'mock-fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { readStatsFile } from '../node-src/tasks/readStatsFile';
+import { readStatsFile } from '../node-src/lib/turbosnap/stats/readStatsFile';
 import * as trimmedFile from './__mocks__/previewStatsJson/preview-stats.trimmed.json';
 import { main } from './trimStatsFile';
 

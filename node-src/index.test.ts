@@ -291,7 +291,7 @@ vi.mock('read-package-up', async (importOriginal) => {
   return { readPackageUp: vi.fn(actual.readPackageUp) };
 });
 
-vi.mock('./tasks/readStatsFile', () => ({
+vi.mock('./lib/turbosnap/stats/readStatsFile', () => ({
   readStatsFile: () => Promise.resolve(mockStats),
 }));
 

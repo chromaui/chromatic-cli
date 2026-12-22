@@ -13,7 +13,7 @@ import { getRepositoryRoot, GitTimeout, openRepository } from '../node-src/git';
 import { getStorybookProjectRoot } from '../node-src/lib/getStorybookProjectRoot';
 import { createLogger } from '../node-src/lib/log';
 import { parseCommand } from '../node-src/lib/parseCommand';
-import { readStatsFile } from '../node-src/tasks/readStatsFile';
+import { readStatsFile } from '../node-src/lib/turbosnap/stats/readStatsFile';
 import { createTurbosnapManifestCommand } from './commands';
 
 /**

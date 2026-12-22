@@ -5,8 +5,8 @@ import { getRepositoryRoot, GitTimeout, openRepository } from '../node-src/git';
 import { createLogger } from '../node-src/lib/log';
 import { parseCommand } from '../node-src/lib/parseCommand';
 import { posix } from '../node-src/lib/posix';
+import { readStatsFile } from '../node-src/lib/turbosnap/stats/readStatsFile';
 import { isPackageManifestFile } from '../node-src/lib/utilities';
-import { readStatsFile } from '../node-src/tasks/readStatsFile';
 import { Context } from '../node-src/types';
 import { createTraceCommand } from './commands';
 
