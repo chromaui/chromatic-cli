@@ -8,5 +8,6 @@ export const invalidStorybookBaseDirectory = () =>
     ${error} TurboSnap disabled until base directory is set correctly
     The base directory allows TurboSnap to trace files.
     Set the {bold --storybook-base-dir} option as the relative path from the repository root to the Storybook project root.
-    Run {bold @chromatic-com/turbosnap-helper} to get your base directory value.
+    For Storybook and Vitest, the relative source file paths in {bold preview-stats.json} resolve from that directory.
+    Run {bold npx chromatic doctor} to check your setup.
   `);
