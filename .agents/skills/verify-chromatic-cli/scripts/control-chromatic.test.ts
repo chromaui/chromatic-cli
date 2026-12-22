@@ -163,26 +163,32 @@ it('installs the ref its own dependencies with --install when manifests differ, 
   expect(git('worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1);
 });
 
-it('stops an --install that outlasts INSTALL_TIMEOUT and keeps its log', () => {
-  writeFileSync(join(root, 'yarn.lock'), '# changed\n');
-  // Ignores SIGTERM, so only the KILL that follows it stops the install.
-  writeFileSync(
-    join(root, 'bin/yarn'),
-    "#!/bin/sh\ntrap '' TERM\necho installing\nexec sleep 30\n",
-    { mode: 0o755 }
-  );
-  const started = Date.now();
-  const result = helperRun(['build-ref', 'baseline', 'HEAD', '--install'], {
-    INSTALL_TIMEOUT: '1',
-  });
-  expect(Date.now() - started).toBeLessThan(20_000);
-  expect(result.status).toBe(2);
-  expect(result.stdout).toBe('installing\n');
-  expect(result.stderr).toContain('timed out after 1s');
-  expect(readFileSync(join(root, 'runs/test/work/install-baseline.log'), 'utf8')).toBe(
-    'installing\n'
-  );
-}, 30_000);
+// One install stops on SIGTERM (exit 124); one ignores it, so only the KILL that follows stops it
+// (exit 137, which other killers such as the OOM killer also cause).
+it.each([
+  ['stops on SIGTERM', '', 'timed out after 1s (log:'],
+  ['ignores SIGTERM', "trap '' TERM\n", 'was killed, or timed out after 1s and ignored SIGTERM'],
+])(
+  'stops an --install that outlasts INSTALL_TIMEOUT and %s, keeping its log',
+  (_, trap, message) => {
+    writeFileSync(join(root, 'yarn.lock'), '# changed\n');
+    writeFileSync(join(root, 'bin/yarn'), `#!/bin/sh\n${trap}echo installing\nexec sleep 30\n`, {
+      mode: 0o755,
+    });
+    const started = Date.now();
+    const result = helperRun(['build-ref', 'baseline', 'HEAD', '--install'], {
+      INSTALL_TIMEOUT: '1',
+    });
+    expect(Date.now() - started).toBeLessThan(20_000);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe('installing\n');
+    expect(result.stderr).toContain(message);
+    expect(readFileSync(join(root, 'runs/test/work/install-baseline.log'), 'utf8')).toBe(
+      'installing\n'
+    );
+  },
+  30_000
+);
 
 it('prints only a usable bundle path when manifests match', () => {
   const result = buildRef();
