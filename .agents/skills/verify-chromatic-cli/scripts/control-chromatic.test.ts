@@ -99,7 +99,7 @@ beforeEach(() => {
   // The build boundary is a stub; git comparisons and worktrees are real.
   writeFileSync(
     join(root, 'bin/yarn'),
-    "#!/bin/sh\necho \"$*\" >> yarn-calls\n[ \"$1\" = install ] && mkdir -p node_modules/example\nenv | grep -E '^(CI|SENTRY_RELEASE)=' | sort > build-env\n[ -f no-dist ] && exit 0\nmkdir -p dist\nif [ -f bundle.cjs ]; then cp bundle.cjs dist/bin.cjs; else echo bundle > dist/bin.cjs; fi\n",
+    '#!/bin/sh\necho "$*" >> yarn-calls\n[ "$1" = install ] && mkdir -p node_modules/example\nenv | grep -E \'^(CI|SENTRY_RELEASE)=\' | sort > build-env\n[ -f no-dist ] && exit 0\nmkdir -p dist\nif [ -f bundle.cjs ]; then cp bundle.cjs dist/bin.cjs; else echo bundle > dist/bin.cjs; fi\n',
     { mode: 0o755 }
   );
 });
@@ -469,6 +469,48 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
   expect(command).toContain(
     String.raw`argv=\[\"-t\"\,\"REDACTED\"\,\"--project-token=REDACTED\"\,\"-tREDACTED\"\,\{\"userToken\":\"REDACTED\"\}\]`
   );
+});
+
+it('drives runAll() with context= on top of the initial context run() builds', () => {
+  const build = helperRun(['build-ref', 'node', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // Stands in for dist/node.cjs: run() rejects the options it is given and hands over its initial context,
+  // and runAll() encodes what it received in the exit code it leaves on the context.
+  writeFileSync(
+    join(bundle, '../node.cjs'),
+    `exports.createLogger = () => ({});
+    exports.run = async ({ options }) => {
+      options.experimental_onTaskError({ env: { FROM_RUN: 1 }, pkg: {}, sessionId: 's' }, {});
+      return { code: 254 };
+    };
+    exports.runAll = async (ctx) => {
+      ctx.exitCode = 100 * ctx.env.FROM_RUN + 10 * ctx.runtimeErrors.length + ctx.projectToken.length;
+    };`
+  );
+  const drive = helperRun([
+    'run',
+    'node-run-all',
+    '--cli',
+    bundle,
+    '--node',
+    '--cwd',
+    root,
+    '--',
+    'context={"runtimeErrors":[{"message":"a"},{"message":"b"}],"projectToken":"chpt_ctx","argv":["-t","chpt_argv_a","--project-token=chpt_argv_b","-tchpt_argv_c"]}',
+  ]);
+  expect(drive.status, drive.stderr).toBe(0);
+  expect(drive.stdout).toContain('runAll() returned code 128');
+  const evidence = join(root, 'runs/test/evidence/node-run-all');
+  expect(JSON.parse(readFileSync(join(evidence, 'node-api.json'), 'utf8'))).toMatchObject({
+    entry: 'runAll',
+    code: 128,
+  });
+  const command = readFileSync(join(evidence, 'command.txt'), 'utf8');
+  expect(command).toContain('(runAll() via node-api.cjs)');
+  for (const secret of ['chpt_ctx', 'chpt_argv_a', 'chpt_argv_b', 'chpt_argv_c']) {
+    expect(command + drive.stdout).not.toContain(secret);
+  }
 });
 
 it('drives getGitInfo() from the node.cjs beside the bundle with --git-info', () => {

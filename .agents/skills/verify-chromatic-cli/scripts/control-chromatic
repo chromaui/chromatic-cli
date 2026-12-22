@@ -535,14 +535,17 @@ cmd_checkout_storybook() {
 }
 
 REDACT_NODE_JQ='
-  walk(if type == "object" then with_entries(if (.key | test("token"; "i")) then .value |= "REDACTED" else . end) else . end)
-  | if type == "array" then
+  def redact_argv: if type == "array" then
       . as $argv | [range(length) as $i | $argv[$i]
         | if $i > 0 and ($argv[$i - 1] | tostring | test("^(-t|--project-token|--projectToken)$")) then "REDACTED"
           elif type == "string" and test("^(--project-token|--projectToken)=") then sub("=.*"; "=REDACTED")
           elif type == "string" and test("^-t.") then "-tREDACTED"
           else . end]
-    else . end'
+    else . end;
+  # argv= is an argv at the root; context= can carry one under an argv key.
+  walk(if type == "object" then with_entries(if (.key | test("token"; "i")) then .value |= "REDACTED"
+      elif .key == "argv" then .value |= redact_argv else . end) else . end)
+  | redact_argv'
 
 # Evidence gets shared, so a token passed with -t never reaches command.txt verbatim.
 redacted_args() {
@@ -551,7 +554,7 @@ redacted_args() {
     if (( redact_next )); then printf ' REDACTED'; redact_next=0; continue; fi
     a="$(sed -E 's#(://[^:/]*):[^/]*@#\1:REDACTED@#g' <<< "$a")" # a password in a URL, such as a proxy's
     # A run --node argument: every value under a key naming a token, and the token flags in argv.
-    if [[ "$a" =~ ^(flags|options|argv)=(.*)$ ]]; then
+    if [[ "$a" =~ ^(flags|options|argv|context)=(.*)$ ]]; then
       # jq reads a stream of values, so require exactly one, as JSON.parse in node-api.cjs does.
       local json; json="$(jq -cs "if length == 1 then .[0] | ($REDACT_NODE_JQ) else error end" <<< "${BASH_REMATCH[2]}" 2> /dev/null)" \
         || json='<not valid JSON>'
@@ -653,7 +656,7 @@ is_e2e_drive() {
 is_e2e_node_drive() {
   local arg
   for arg in "$@"; do
-    [[ "$arg" =~ ^(flags|options|argv)=(.*)$ ]] || continue
+    [[ "$arg" =~ ^(flags|options|argv|context)=(.*)$ ]] || continue
     jq -e 'if type == "array" then any(.[]; tostring | test("^--(vitest|playwright|cypress)(=|$)"))
       else (.vitest or .playwright or .cypress) end' <<< "${BASH_REMATCH[2]}" > /dev/null 2>&1 && return 0
   done
@@ -673,6 +676,7 @@ is_e2e_node_drive() {
 # GITHUB_REF guessed as refs/heads/master, so the Action finds the branch from git in its working directory.
 # --node calls run() from the chromatic/node bundle beside it (dist/node.cjs) through scripts/node-api.cjs;
 # its args are flags=<json>, options=<json> and argv=<json>, and what run() gave back lands in node-api.json.
+# With context=<json> it calls runAll() instead, with run()'s initial context plus those fields, and records its exit code.
 # --git-info calls getGitInfo() from the same bundle through scripts/git-info-api.cjs, with only a logger or with
 # options=<json>; what it resolved or rejected with, and every log line, land in git-info.json.
 # --configuration calls getConfiguration() from the same bundle in --cwd through scripts/configuration-api.cjs, with no
@@ -767,7 +771,7 @@ cmd_run() {
   elif (( share_api )); then
     start=(node "$SKILL_DIR/scripts/share-api.cjs" "$CLI" "$out/share-api.json")
   elif is_e2e_drive "$@"; then e2e=1; fi
-  local mode=""; (( action )) && mode=" (action inputs)"; (( node_api )) && mode=" (run() via node-api.cjs)"; (( git_info )) && mode=" (getGitInfo() via git-info-api.cjs)"; (( configuration )) && mode=" (getConfiguration() via configuration-api.cjs)"; (( share_api )) && mode=" (share() via share-api.cjs)"
+  local mode=""; (( action )) && mode=" (action inputs)"; (( node_api )) && mode=" (run() via node-api.cjs)" && [[ " $* " == *" context="* ]] && mode=" (runAll() via node-api.cjs)"; (( git_info )) && mode=" (getGitInfo() via git-info-api.cjs)"; (( configuration )) && mode=" (getConfiguration() via configuration-api.cjs)"; (( share_api )) && mode=" (share() via share-api.cjs)"
   (( close_stdout )) && mode+=" (stdout piped into head -n 1)"
   (( record_git )) && mode+=" (git calls recorded in git.jsonl)"
   [[ -n "$fail_git" ]] && mode+=" (git calls starting with $(printf %q "$fail_git") fail with exit $fail_git_exit and stderr $(printf %q "$fail_git_stderr"))"
@@ -849,7 +853,7 @@ report_configuration() {
 # report_node_api <node-api.json>: print what a run --node drive's caller received.
 report_node_api() {
   [[ -s "$1" ]] || { echo "-- node API: no record, so node-api.cjs died before run() returned"; return 0; }
-  jq -r --arg record "$1" '"-- node API: run() \(if .returned then "returned code \(.code)" elif .threw then "threw \(.threw.name): \(.threw.message)" else "exited the process" end), \(.onTaskError | length) experimental_onTaskError calls  (record: \($record))",
+  jq -r --arg record "$1" '"-- node API: \(.entry // "run")() \(if .returned then "returned code \(.code)" elif .threw then "threw \(.threw.name): \(.threw.message)" else "exited the process" end), \(.onTaskError | length) experimental_onTaskError calls  (record: \($record))",
     (.onTaskError[] | "   task \(.task // "none"): userError \(.userError), exitCode \(.exitCode), \(.originalError | map("\(.name): \(.message | split("\n")[0])") | join("; "))")' "$1"
 }
 
