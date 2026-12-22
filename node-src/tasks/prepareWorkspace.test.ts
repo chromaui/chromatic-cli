@@ -22,6 +22,7 @@ vi.mock('../git', async (importOriginal) => ({
   checkoutMergeBase: vi.fn(),
   discardChanges: vi.fn(),
   findMergeBase: vi.fn(),
+  getCloneDepth: vi.fn(),
   getUpdateMessage: vi.fn(),
   isUpToDate: vi.fn(),
   isWorkspaceClean: vi.fn(),
@@ -34,6 +35,7 @@ const restoreWorkspace = vi.mocked(git.restoreWorkspace);
 const isClean = vi.mocked(git.isWorkspaceClean);
 const isUpToDate = vi.mocked(git.isUpToDate);
 const findMergeBase = vi.mocked(git.findMergeBase);
+const getCloneDepth = vi.mocked(git.getCloneDepth);
 const installDependencies = vi.mocked(unmockedInstallDependencies);
 
 const log = new TestLogger();
@@ -93,18 +95,28 @@ describe('runPrepareWorkspace', () => {
     expect(error.userError).toBe(true);
   });
 
-  it('fails when no merge base is found', async () => {
+  it.each([
+    ['shallow', /shallow clone[\s\S]*fetch-depth: 0/],
+    ['full', /descendant/],
+    // When git can't say, the clone may well be full, so don't send the user to fetch history.
+    [undefined, /descendant/],
+  ] as const)('explains a missing merge base in a %s clone', async (depth, message) => {
     isClean.mockResolvedValue(true);
     isUpToDate.mockResolvedValue(true);
     findMergeBase.mockResolvedValue(undefined);
-    const deps = makeDeps();
+    getCloneDepth.mockResolvedValue(depth);
+    const logError = vi.spyOn(log, 'error');
 
-    const error = await catchError(runPrepareWorkspace(deps, input));
+    const error = await catchError(runPrepareWorkspace(makeDeps(), input));
 
     expect(error).toBeInstanceOf(TaskFailure);
     expect(error.message).toBe('Could not find a merge base');
     expect(error.exitCode).toBe(103);
     expect(error.userError).toBe(true);
+    expect(logError.mock.calls.at(-1)?.[0]).toMatch(message);
+    expect(logError.mock.calls.at(-1)?.[0]).not.toMatch(
+      depth === 'shallow' ? /descendant/ : /shallow/
+    );
   });
 
   it('names the ref git cannot find', async () => {

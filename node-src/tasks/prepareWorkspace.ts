@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/node';
 import {
   checkoutMergeBase,
   findMergeBase,
+  getCloneDepth,
   getUpdateMessage,
   isUpToDate,
   isWorkspaceClean,
@@ -80,7 +81,9 @@ const runPrepareWorkspace: TaskFunction<
     return undefined;
   });
   if (!mergeBase) {
-    deps.log.error(mergeBaseNotFound({ ...deps.options, missingRef: missingReference }));
+    // In a shallow clone, git also finds no merge base when the shared history wasn't fetched.
+    const shallow = !missingReference && (await getCloneDepth(deps.repository)) === 'shallow';
+    deps.log.error(mergeBaseNotFound({ ...deps.options, missingRef: missingReference, shallow }));
     throw new TaskFailure('Could not find a merge base', {
       exitCode: exitCodes.GIT_NO_MERGE_BASE,
       userError: true,
