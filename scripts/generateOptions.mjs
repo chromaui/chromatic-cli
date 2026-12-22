@@ -57,7 +57,11 @@ function createPrinter(checker) {
     checker
       .typeToString(type, undefined, FORMAT)
       .replaceAll(/import\("([^"]+)"\)\.(\w+)/g, (_, file, name) => {
-        const from = path.relative(path.dirname(OUTPUT), file).replace(/\/index$/, '');
+        // TypeScript gives the file with forward slashes, but path.relative uses backslashes on Windows.
+        const from = path
+          .relative(path.dirname(OUTPUT), file)
+          .replaceAll('\\', '/')
+          .replace(/\/index$/, '');
         imports.set(from, new Set([...(imports.get(from) ?? []), name]));
         return name;
       });
