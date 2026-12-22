@@ -32,7 +32,9 @@ describe('getProxyAgent', () => {
 
   it("ends each request's CONNECT that the proxy never answers when its own signal aborts", async () => {
     // A proxy that accepts the connection, reads the CONNECT, and never answers it.
+    const sockets = new Set<net.Socket>();
     const server = net.createServer((socket) => {
+      sockets.add(socket);
       socket.resume();
       socket.on('error', () => {});
     });
@@ -59,6 +61,8 @@ describe('getProxyAgent', () => {
       controllers[1].abort();
       await vi.waitFor(async () => expect(await open()).toBe(0));
     } finally {
+      // close() only refuses new connections, so end the accepted ones when an assertion failed.
+      for (const socket of sockets) socket.destroy();
       server.close();
     }
   });
