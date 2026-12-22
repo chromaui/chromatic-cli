@@ -528,7 +528,10 @@ it('drives getConfiguration() from the node.cjs beside the bundle in --cwd with 
   );
   const project = join(root, 'project');
   mkdirSync(project);
-  writeFileSync(join(project, 'chromatic.config.json'), '{"zip":true}');
+  writeFileSync(
+    join(project, 'chromatic.config.json'),
+    '{"zip":true,"projectToken":"chpt_secret"}'
+  );
   writeFileSync(join(project, 'other.json'), '{"zip":false}');
   const evidence = (label: string) =>
     JSON.parse(readFileSync(join(root, 'runs/test/evidence', label, 'configuration.json'), 'utf8'));
@@ -536,12 +539,12 @@ it('drives getConfiguration() from the node.cjs beside the bundle in --cwd with 
   const found = helperRun(['run', 'config', '--cli', bundle, '--configuration', '--cwd', project]);
   expect(found.status, found.stderr).toBe(0);
   expect(found.stdout).toContain(
-    'getConfiguration() resolved with keys ["configFile","zip","fileHashing"]'
+    'getConfiguration() resolved with keys ["configFile","zip","projectToken","fileHashing"]'
   );
   expect(evidence('config')).toEqual({
     returned: true,
-    result: { configFile: 'chromatic.config.json', zip: true },
-    keys: ['configFile', 'zip', 'fileHashing'],
+    result: { configFile: 'chromatic.config.json', zip: true, projectToken: 'REDACTED' },
+    keys: ['configFile', 'zip', 'projectToken', 'fileHashing'],
   });
 
   helperRun([

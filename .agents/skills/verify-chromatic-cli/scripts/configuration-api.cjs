@@ -29,7 +29,9 @@ const finish = (code) => {
 const { getConfiguration } = require(bundle);
 getConfiguration(...(configFile === undefined ? [] : [configFile])).then(
   (result) => {
-    Object.assign(record, { returned: true, result, keys: Object.keys(result) });
+    // A config file can hold the project token, which the helper's redaction misses unless it's also in the env.
+    const redacted = 'projectToken' in result ? { ...result, projectToken: 'REDACTED' } : result;
+    Object.assign(record, { returned: true, result: redacted, keys: Object.keys(result) });
     finish(0);
   },
   (error) => {
