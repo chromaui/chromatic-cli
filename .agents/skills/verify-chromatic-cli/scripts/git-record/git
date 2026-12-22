@@ -18,7 +18,8 @@ for argument in "$@"; do
   if [[ $argument == --stdin ]]; then
     input=$(mktemp) && cat > "$input" || lost "$@"
     # jq writes a record this size in several writes, and a git call running alongside could append between them,
-    # so jq writes it to a file and node appends that to the record in one write, which no other append can split.
+    # so jq writes it to a file and node appends that to the record in one append. That keeps it whole unless the
+    # system takes it in more than one write; the helper finds a record torn that way and marks the drive incomplete.
     jq -cn --arg cwd "$PWD" --rawfile stdin "$input" '{cwd: $cwd, argv: $ARGS.positional, stdin: $stdin}' \
       --args -- "$@" > "$input.json" &&
       node -e 'const fs = require("fs"); fs.appendFileSync(process.argv[1], fs.readFileSync(process.argv[2]))' \

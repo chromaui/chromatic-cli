@@ -534,6 +534,18 @@ it('records every git call of a --record-git drive and runs the git the caller w
     '1 ""\n'
   );
 
+  // A record another call's append tore, which a short write allows, marks the drive incomplete rather than counted.
+  writeFileSync(
+    bundle,
+    `const { appendFileSync } = require('node:fs');
+    const { spawnSync } = require('node:child_process');
+    appendFileSync(process.env.VCC_GIT_RECORD, '{"cwd": "/torn", "argv": [');
+    console.log(spawnSync('git', ['--version']).status);`
+  );
+  const torn = helperRun(['run', 'git-record-torn', '--cli', bundle, '--record-git']);
+  expect(torn.stdout).toContain('-- git calls: INCOMPLETE, a git call could not be recorded whole');
+  expect(torn.stdout).not.toContain('recorded in');
+
   // Without the wrapper, the drive would record nothing, so it refuses to run at all.
   rmSync(join(root, '.agents/skills/verify-chromatic-cli/scripts/git-record/git'));
   const refused = helperRun(['run', 'git-record-missing', '--cli', bundle, '--record-git']);
