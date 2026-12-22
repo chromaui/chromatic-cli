@@ -17,6 +17,6 @@ export async function runRestoreWorkspace(ctx: RestoreWorkspaceDeps, restorePoin
   ctx.log.info(pending().output);
   await restoreWorkspace(ctx.repository, restorePoint);
   await installDependencies();
-  await discardChanges(ctx.repository); // drop lockfile changes
+  await discardChanges(ctx.repository, restorePoint); // drop lockfile changes
   ctx.log.info(success().title);
 }

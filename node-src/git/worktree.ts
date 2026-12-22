@@ -2,7 +2,7 @@ import { EOL } from 'os';
 
 import { Repository, settingsOf } from './repository';
 import type { Sha } from './revisions';
-import { runGit } from './runner';
+import { runGit, runGitEntries } from './runner';
 
 const newline = /\r\n|\r|\n/; // Git may return \n even on Windows, so we can't use EOL
 
@@ -12,12 +12,23 @@ declare const recorded: unique symbol;
 
 /**
  * Where HEAD pointed before `checkoutMergeBase` moved it: a branch, or a commit when HEAD was
- * detached. Only `checkoutMergeBase` creates one, so a restore always has a starting point to go
- * back to.
+ * detached, and the untracked lockfiles the workspace had then. Only `checkoutMergeBase` creates
+ * one, so a restore always has a starting point to go back to.
  */
 export type RestorePoint = ({ branch: string } | { commit: string }) & {
+  readonly untrackedLockfiles: readonly string[];
   readonly [recorded]: true;
 };
+
+// The lockfiles a package manager's install writes when the project has none, anywhere in the
+// repository, since a workspace package's install writes one at the workspace root. Not under
+// `node_modules`, where installed packages can ship their own.
+const lockfilePathspecs = [
+  ...['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb'].map(
+    (lockfile) => `:(top,glob)**/${lockfile}`
+  ),
+  ':(top,exclude,glob)**/node_modules/**',
+];
 
 /**
  * Whether the checkout has no changes and no untracked files.
@@ -97,22 +108,24 @@ export async function getUpdateMessage(repository: Repository): Promise<string> 
  *
  * @returns The current branch, or the current commit when HEAD is detached.
  */
-async function recordHead(repository: Repository) {
+async function recordHead(
+  repository: Repository
+): Promise<{ branch: string } | { commit: string }> {
   const settings = settingsOf(repository);
   try {
     // Not `--short`: when a tag has the branch's name, it prints `heads/<branch>`, and checking
     // that out detaches HEAD instead of returning to the branch.
     const reference = await runGit(settings, ['git', 'symbolic-ref', '-q', 'HEAD']);
-    return { branch: reference.replace(/^refs\/heads\//, '') } as RestorePoint;
+    return { branch: reference.replace(/^refs\/heads\//, '') };
   } catch (error) {
     // With -q, git exits 1 without a message only when HEAD is detached.
     if (error.exitCode !== 1) throw error;
   }
-  return { commit: await runGit(settings, ['git', 'rev-parse', 'HEAD']) } as RestorePoint;
+  return { commit: await runGit(settings, ['git', 'rev-parse', 'HEAD']) };
 }
 
 /**
- * Record where HEAD points, then check out the merge base.
+ * Record where HEAD points and which lockfiles are untracked, then check out the merge base.
  *
  * @param repository The repository to check out in.
  * @param target The merge base commit.
@@ -125,8 +138,20 @@ export async function checkoutMergeBase(
 ): Promise<RestorePoint> {
   // Recorded after the checkout, the restore point would be the merge base itself.
   const point = await recordHead(repository);
+  // Ignored ones too: the merge base can lack the rule that ignores a lockfile the user has.
+  const untrackedLockfiles: readonly string[] = await Array.fromAsync(
+    runGitEntries(settingsOf(repository), [
+      'git',
+      'ls-files',
+      '-z',
+      '--others',
+      '--full-name',
+      '--',
+      ...lockfilePathspecs,
+    ])
+  );
   await runGit(settingsOf(repository), ['git', 'checkout', target]);
-  return point;
+  return { ...point, untrackedLockfiles } as RestorePoint;
 }
 
 /**
@@ -137,7 +162,7 @@ export async function checkoutMergeBase(
  */
 export async function restoreWorkspace(repository: Repository, point: RestorePoint) {
   const settings = settingsOf(repository);
-  await discardChanges(repository); // we need a clean state before checkout
+  await discardChanges(repository, point); // we need a clean state before checkout
   // With `--`, git can't fall back to checking out a file named like the branch, which would exit 0
   // and leave HEAD on the merge base when the branch was deleted during the build.
   await ('branch' in point
@@ -146,10 +171,23 @@ export async function restoreWorkspace(repository: Repository, point: RestorePoi
 }
 
 /**
- * Discard every change to tracked files with `git reset --hard`.
+ * Discard every change to tracked files with `git reset --hard`, and delete the untracked
+ * lockfiles that weren't there when `checkoutMergeBase` ran, so the patch build's installs wrote
+ * them. Other untracked files stay, and so do ignored ones, even a lockfile an install wrote.
  *
  * @param repository The repository to reset.
+ * @param point What `checkoutMergeBase` returned.
  */
-export async function discardChanges(repository: Repository) {
-  await runGit(settingsOf(repository), ['git', 'reset', '--hard']);
+export async function discardChanges(repository: Repository, point: RestorePoint) {
+  const settings = settingsOf(repository);
+  await runGit(settings, ['git', 'reset', '--hard']);
+  await runGit(settings, [
+    'git',
+    'clean',
+    '-f',
+    '-q',
+    '--',
+    ...lockfilePathspecs,
+    ...point.untrackedLockfiles.map((lockfile) => `:(top,exclude,literal)${lockfile}`),
+  ]);
 }

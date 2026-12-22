@@ -27,7 +27,7 @@ describe('runRestoreWorkspace', () => {
     await runRestoreWorkspace(ctx, restorePoint);
 
     expect(restoreWorkspace).toHaveBeenCalledWith(repository, restorePoint);
-    expect(discardChanges).toHaveBeenCalledWith(repository);
+    expect(discardChanges).toHaveBeenCalledWith(repository, restorePoint);
     expect(installDependencies).toHaveBeenCalled();
   });
 

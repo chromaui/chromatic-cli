@@ -46,6 +46,64 @@ describe('checkoutMergeBase and restoreWorkspace', () => {
   });
 });
 
+function onFeature(headFiles: Record<string, string> = {}) {
+  const checkout = createRepository();
+  const mergeBase = checkout.commit('merge base', {
+    'package.json': '{}\n',
+    'packages/ui/package.json': '{}\n',
+  }) as Sha;
+  checkout.git('checkout', '-q', '-b', 'feature');
+  checkout.commit('feature', { 'a.txt': 'a\n', ...headFiles });
+  // From a workspace package, as a monorepo runs the CLI.
+  const repository = openRepository({
+    log: new TestLogger(),
+    timeout: GitTimeout.default(),
+    cwd: path.join(checkout.root, 'packages/ui'),
+  });
+  return { checkout, mergeBase, repository };
+}
+
+describe('restoreWorkspace after an install wrote lockfiles', () => {
+  it('deletes only the lockfiles that appeared since the merge base checkout', async () => {
+    // The merge base lacks the rule that ignores the user's `manual/yarn.lock`.
+    const { checkout, mergeBase, repository } = onFeature({ '.gitignore': 'manual/yarn.lock\n' });
+    checkout.write({
+      'packages/ui/yarn.lock': 'mine\n',
+      'manual/yarn.lock': 'mine\n',
+      'notes.txt': 'mine\n',
+    });
+
+    const point = await checkoutMergeBase(repository, mergeBase);
+    checkout.write({
+      'package-lock.json': '{}\n',
+      'yarn.lock': 'installed\n',
+      'bun.lock': 'installed\n',
+      'bun.lockb': 'installed\n',
+      'packages/ui/pnpm-lock.yaml': 'installed\n',
+      'node_modules/dep/package-lock.json': '{}\n',
+    });
+    await restoreWorkspace(repository, point);
+
+    expect(checkout.git('ls-files', '--others').split('\n').sort()).toEqual([
+      'manual/yarn.lock',
+      'node_modules/dep/package-lock.json',
+      'notes.txt',
+      'packages/ui/yarn.lock',
+    ]);
+  });
+
+  it('returns to a branch that commits a lockfile the merge base lacks', async () => {
+    const { checkout, mergeBase, repository } = onFeature({ 'package-lock.json': '{}\n' });
+
+    const point = await checkoutMergeBase(repository, mergeBase);
+    checkout.write({ 'package-lock.json': '{\n  "installed": true\n}\n' });
+    await restoreWorkspace(repository, point);
+
+    expect(checkout.git('rev-parse', '--symbolic-full-name', 'HEAD')).toBe('refs/heads/feature');
+    expect(checkout.git('status', '--porcelain')).toBe('');
+  });
+});
+
 // Without a reflog, `git checkout -` has no earlier checkout to return to.
 function withoutReflog() {
   const checkout = createRepository();
@@ -77,7 +135,7 @@ describe('restoreWorkspace without a reflog', () => {
     expect(head().commit).toBe(mergeBase);
     await restoreWorkspace(repository, point);
 
-    expect(point).toEqual({ branch: 'feature' });
+    expect(point).toEqual({ branch: 'feature', untrackedLockfiles: [] });
     expect(head()).toEqual(start);
   });
 
@@ -89,7 +147,7 @@ describe('restoreWorkspace without a reflog', () => {
     const point = await checkoutMergeBase(repository, mergeBase);
     await restoreWorkspace(repository, point);
 
-    expect(point).toEqual({ commit: start.commit });
+    expect(point).toEqual({ commit: start.commit, untrackedLockfiles: [] });
     expect(head()).toEqual({ reference: 'HEAD', commit: start.commit });
   });
 
