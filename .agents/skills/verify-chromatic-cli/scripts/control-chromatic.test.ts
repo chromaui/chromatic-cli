@@ -546,6 +546,10 @@ it('records every git call of a --record-git drive and runs the git the caller w
   const torn = helperRun(['run', 'git-record-torn', '--cli', bundle, '--record-git']);
   expect(torn.stdout).toContain('-- git calls: INCOMPLETE, a git call could not be recorded whole');
   expect(torn.stdout).not.toContain('recorded in');
+  // The call itself still ran git and succeeded; only the record is torn.
+  expect(readFileSync(join(root, 'runs/test/evidence/git-record-torn/stdout.txt'), 'utf8')).toBe(
+    '0\n'
+  );
 
   // Without the wrapper, the drive would record nothing, so it refuses to run at all.
   rmSync(join(root, '.agents/skills/verify-chromatic-cli/scripts/git-record/git'));
