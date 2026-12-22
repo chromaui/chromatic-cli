@@ -177,11 +177,14 @@ const yamlString = (text) => `'${text.replaceAll("'", "''")}'`;
  * Prints `action.yml` with its inputs as the rows describe them: each row's `action` column and
  * the Action-only inputs, sorted by name. Everything outside the marker comments stays as it is.
  *
- * @param yml The committed `action.yml`.
+ * @param committed The committed `action.yml`, with LF or CRLF line endings.
  *
  * @returns The file's contents.
  */
-export function printActionYml(yml = readActionYml()) {
+export function printActionYml(committed = readActionYml()) {
+  // Git for Windows checks files out with CRLF by default, so read in LF and write the file's own.
+  const eol = committed.includes('\r\n') ? '\r\n' : '\n';
+  const yml = committed.replaceAll('\r\n', '\n');
   const begin = yml.indexOf(BEGIN);
   const end = yml.indexOf(END);
   if (begin === -1 || end < begin) {
@@ -204,7 +207,7 @@ export function printActionYml(yml = readActionYml()) {
       )
     );
   const block = `${ACTION_HEADER}${lines.join('\n')}\n`;
-  return `${yml.slice(0, begin + BEGIN.length)}${block}${yml.slice(end)}`;
+  return `${yml.slice(0, begin + BEGIN.length)}${block}${yml.slice(end)}`.replaceAll('\n', eol);
 }
 
 /**
