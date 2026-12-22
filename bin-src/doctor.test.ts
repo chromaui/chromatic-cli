@@ -825,6 +825,96 @@ describe('doctor at a monorepo root', () => {
   });
 });
 
+// Sets the root build-storybook script.
+function script(build: string) {
+  writeFileSync(
+    path.join(root, 'package.json'),
+    JSON.stringify({
+      name: 'root',
+      scripts: { 'build-storybook': build },
+      devDependencies: { chromatic: '^18.0.0' },
+    })
+  );
+}
+
+// Writes a Storybook main config into a folder under the root.
+function mainConfig(...folder: string[]) {
+  mkdirSync(path.join(root, ...folder), { recursive: true });
+  writeFileSync(path.join(root, ...folder, 'main.ts'), 'export default {}\n');
+}
+
+describe("a prebuilt Storybook and the build script's -c", () => {
+  const prebuilt = ['--project', '.', '--storybook-build-dir', 'sb', '--skip-update-check'];
+  const warning = async (argv = prebuilt) => {
+    const checks = await collectChecks(root, argv);
+    return checks.find((check) => check.title.startsWith('The build reads'));
+  };
+
+  beforeEach(() => {
+    mainConfig('packages', 'ui', '.storybook');
+    mkdirSync(path.join(root, 'sb'));
+    writeFileSync(path.join(root, 'sb', 'iframe.html'), '<html></html>');
+    writeFileSync(path.join(root, 'sb', 'index.html'), '<html></html>');
+    writeFileSync(path.join(root, 'chromatic.config.json'), '{}\n');
+    script('storybook build -c ./packages/ui/.storybook');
+    commit();
+    process.chdir(root);
+  });
+
+  it('warns when the build reads another folder, and sets storybookConfigDir to the -c', async () => {
+    expect(await warning()).toMatchObject({
+      status: 'warn',
+      title:
+        'The build reads .storybook, but the "build-storybook" script uses -c ./packages/ui/.storybook',
+      detail:
+        "With storybookBuildDir, Chromatic doesn't run the script, so TurboSnap 2.0 can't find your Storybook config and skips the build.",
+      fix: {
+        id: 'storybookConfigDir.fromScript',
+        question: 'Does the "build-storybook" script build the Storybook in sb?',
+      },
+    });
+    // Without a prebuilt Storybook, the build runs the script and reads its -c.
+    expect(await warning(['--project', '.', '--skip-update-check'])).toBeUndefined();
+
+    await main([...prebuilt, '--apply', 'storybookConfigDir.fromScript']);
+    expect(JSON.parse(readFileSync(path.join(root, 'chromatic.config.json'), 'utf8'))).toEqual({
+      storybookConfigDir: './packages/ui/.storybook',
+    });
+    expect(await warning()).toBeUndefined();
+    const info = vi.spyOn(clack.log, 'info');
+    await expect(
+      main([...prebuilt, '--apply', 'storybookConfigDir.fromScript'])
+    ).resolves.toBeUndefined();
+    expect(info.mock.calls.map(([message]) => String(message))).toContainEqual(
+      "Already in place, so there's nothing to apply: storybookConfigDir.fromScript"
+    );
+  });
+
+  it('warns only when the -c names another folder with a main config', async () => {
+    // A -c that names the folder the build reads anyway, spelled differently, isn't a mismatch.
+    mainConfig('.storybook');
+    script('storybook build -c ./.storybook/');
+    expect(await warning()).toBeUndefined();
+    // With a config in both, the build reads the wrong one rather than none.
+    script('storybook build -c packages/ui/.storybook');
+    const both = await warning();
+    expect(both?.detail).toBe(
+      "With storybookBuildDir, Chromatic doesn't run the script, so it reads the Storybook config in .storybook instead."
+    );
+    // A -c with no main config in it, such as a typo, gets no fix that points the build there.
+    script('storybook build -c packages/iu/.storybook');
+    expect(await warning()).toBeUndefined();
+
+    // With storybookBaseDir, the build reads -c and storybookConfigDir from that folder, not cwd.
+    mainConfig('packages', 'ui', 'config');
+    script('storybook build -c config');
+    const based = await warning([...prebuilt, '--storybook-base-dir', 'packages/ui']);
+    expect(based?.title).toBe(
+      'The build reads packages/ui/.storybook, but the "build-storybook" script uses -c config'
+    );
+  });
+});
+
 describe('fixes already in place', () => {
   it('are named by the checks that show them, so naming one with --apply again does nothing', async () => {
     writeFileSync(

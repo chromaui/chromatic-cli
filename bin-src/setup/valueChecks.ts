@@ -10,6 +10,7 @@ import { matchesBranch } from './checks';
 import { configFix, DoctorInput } from './doctorInput';
 import { globChecks } from './globChecks';
 import { reactNativeOnlyChangedChecks } from './reactNativeChecks';
+import { scriptConfigChecks } from './scriptConfigChecks';
 import { scriptTurnsOnTurboSnap } from './scriptTurboSnap';
 import { relativeOrDot, tokenEnvironmentEdits } from './shared';
 import { vitestOffCheck, vitestPluginNote } from './vitestChecks';
@@ -291,7 +292,11 @@ function configDirectoryChecks(input: DoctorInput): Check[] {
         group: 'Values',
         status: 'pass',
         title: `storybookConfigDir ${value} exists`,
-        inPlace: ['storybookConfigDir.rebase', 'storybookConfigDir.set'],
+        inPlace: [
+          'storybookConfigDir.rebase',
+          'storybookConfigDir.set',
+          'storybookConfigDir.fromScript',
+        ],
       },
     ];
   }
@@ -464,6 +469,7 @@ export async function valueChecks(input: DoctorInput): Promise<Check[]> {
     ...configDirectoryChecks(input),
     ...baseDirectoryChecks(input),
     ...buildDirectoryChecks(input),
+    ...scriptConfigChecks(input),
     ...globChecks(input),
     ...(await tokenInConfigChecks(input)),
   ];
