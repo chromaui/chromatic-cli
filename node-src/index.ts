@@ -62,7 +62,6 @@ import fetchError from './ui/messages/errors/fetchError';
 import graphqlError from './ui/messages/errors/graphqlError';
 import missingStories from './ui/messages/errors/missingStories';
 import noPackageJson from './ui/messages/errors/noPackageJson';
-import runtimeError from './ui/messages/errors/runtimeError';
 import taskError from './ui/messages/errors/taskError';
 import intro from './ui/messages/info/intro';
 import skipNoProjectToken from './ui/messages/warnings/skipNoProjectToken';
@@ -387,16 +386,6 @@ async function runBuild(ctx: Context) {
             `Failed to restore your workspace to its original branch: ${restoreError.message}`
           );
         }
-      }
-
-      // Handle potential runtime errors from JSDOM
-      const { runtimeErrors, runtimeWarnings } = ctx;
-      if (
-        (runtimeErrors && runtimeErrors.length > 0) ||
-        (runtimeWarnings && runtimeWarnings.length > 0)
-      ) {
-        ctx.log.info('');
-        ctx.log.error(runtimeError(ctx));
       }
 
       ctx.log.flush();
