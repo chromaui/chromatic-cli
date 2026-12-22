@@ -24,7 +24,6 @@ import { findChangedDependencies } from './findChangedDependencies';
 vi.mock('snyk-nodejs-lockfile-parser');
 vi.mock('snyk-nodejs-plugin');
 vi.mock('@snyk/dep-graph');
-vi.mock('yarn-or-npm');
 vi.mock('../../../git', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../git')>()),
   copyFileAt: vi.fn(),
