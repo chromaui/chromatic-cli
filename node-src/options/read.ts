@@ -8,8 +8,9 @@ import {
   parseCommand,
   takeValueAfterNegation,
 } from '../lib/parseCommand';
-import { hasFlag, type Row } from './rows';
+import { hasActionInput, hasFlag, type Row } from './rows';
 import { SECTIONS } from './sections';
+import type { Flags } from './types.generated';
 
 const OFF = '--no-only-changed';
 
@@ -79,4 +80,38 @@ export function parseMainCommand(command: Command, argv: string[]) {
     ...parsed,
     flags: onlyChangedOff === undefined ? flags : { ...flags, noOnlyChanged: onlyChangedOff },
   };
+}
+
+// An input that parses as JSON is that value, so `true` is a boolean and `2024` a number
+// (CAP-6293 pins the number); anything else is the text.
+function parseInput(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * Reads the GitHub Action's inputs as flags, one for each row with an `action` column. A multi-line
+ * input is a list, one value per line, and an empty list when unset, as the Action has always passed
+ * it; the diagnostics file shows it in `flags`.
+ *
+ * @param read Reads one input by name: with `getMultilineInput` when `multiline`, else `getInput`.
+ *
+ * @returns The flags for the inputs the user set, and empty lists for unset multi-line inputs.
+ */
+export function readActionInputs(
+  read: (name: string, multiline: boolean) => string | string[]
+): Flags {
+  const flags: Record<string, unknown> = {};
+  for (const { rows } of SECTIONS) {
+    for (const [name, row] of Object.entries<Row>(rows)) {
+      if (!hasActionInput(row)) continue;
+      const value = read(name, row.action.multiline ?? false);
+      if (value === '') continue;
+      flags[name] = Array.isArray(value) ? value : parseInput(value);
+    }
+  }
+  return flags;
 }

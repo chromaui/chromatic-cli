@@ -9,22 +9,7 @@ import { run as runNode } from '../node-src';
 import { getBranch, GitTimeout, openRepository } from '../node-src/git';
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
 import { createLogger } from '../node-src/lib/log';
-
-const maybe = (a: string | string[], b: any = undefined) => {
-  if (!a) {
-    return b;
-  }
-
-  if (Array.isArray(a)) {
-    return a;
-  }
-
-  try {
-    return JSON.parse(a);
-  } catch {
-    return a;
-  }
-};
+import { KNOWN_QUIRKS, readActionInputs } from '../node-src/options';
 
 // The checkout's branch, or undefined on a detached HEAD or when git fails. The Action hasn't read
 // its config yet, so git gets the default timeout.
@@ -128,45 +113,16 @@ async function run() {
   if (!sha || !branch || !slug) return;
 
   try {
-    // Remember to keep this list in sync with ../action.yml
-    const autoAcceptChanges = getInput('autoAcceptChanges');
-    const branchName = getInput('branchName');
-    const buildScriptName = getInput('buildScriptName');
-    const buildCommand = getInput('buildCommand');
-    const configFile = getInput('configFile');
-    const cypress = getInput('cypress');
-    const debug = getInput('debug');
-    const diagnosticsFile = getInput('diagnosticsFile');
-    const dryRun = getInput('dryRun');
-    const exitOnceUploaded = getInput('exitOnceUploaded');
-    const exitZeroOnChanges = getInput('exitZeroOnChanges');
-    const externals = getMultilineInput('externals');
-    const fileHashing = getInput('fileHashing');
-    const forceRebuild = getInput('forceRebuild');
-    const ignoreLastBuildOnBranch = getInput('ignoreLastBuildOnBranch');
-    const logFile = getInput('logFile');
-    const logLevel = getInput('logLevel');
-    const logPrefix = getInput('logPrefix');
-    const onlyChanged = getInput('onlyChanged');
-    const onlyStoryFiles = getMultilineInput('onlyStoryFiles');
-    const onlyStoryNames = getMultilineInput('onlyStoryNames');
-    const outputDirectory = getInput('outputDir');
-    const playwright = getInput('playwright');
-    const projectToken = getInput('projectToken');
-    const repositorySlug = getInput('repositorySlug');
+    const mergeQueue = context.eventName === 'merge_group';
+    const inputs = readActionInputs((name, multiline) =>
+      multiline ? getMultilineInput(name) : getInput(name)
+    );
+    // The environment and the merge queue warning take these inputs as typed; the flags parse them
+    // as JSON.
     const shaInput = getInput('chromaticSha');
-    const skip = getInput('skip');
-    const skipUpdateCheck = getInput('skipUpdateCheck');
-    const storybookBaseDirectory = getInput('storybookBaseDir');
-    const storybookBuildDirectory = getInput('storybookBuildDir');
-    const storybookConfigDirectory = getInput('storybookConfigDir');
-    const storybookLogFile = getInput('storybookLogFile');
-    const traceChanged = getInput('traceChanged');
-    const untraced = getMultilineInput('untraced');
-    const uploadMetadata = getInput('uploadMetadata');
-    const vitest = getInput('vitest');
-    const zip = getInput('zip');
-    const junitReport = getInput('junitReport');
+    const branchName = getInput('branchName');
+    const repositorySlug = getInput('repositorySlug');
+    const exitZeroOnChanges = getInput('exitZeroOnChanges');
 
     if (shaInput) {
       warning(`Chromatic sha was overridden by user to: ${shaInput}`);
@@ -182,8 +138,7 @@ async function run() {
 
     process.chdir(path.resolve(process.cwd(), workingDirectory || ''));
 
-    const isMergeQueueBuild = context.eventName === 'merge_group';
-    if (isMergeQueueBuild && exitZeroOnChanges === 'true') {
+    if (mergeQueue && exitZeroOnChanges === 'true') {
       warning(
         '`exitZeroOnChanges` is set to `true`, but you are running in a GitHub merge queue. Changes will not cause this build to fail. Consider removing this flag for merge queue runs to catch unexpected changes.'
       );
@@ -193,46 +148,7 @@ async function run() {
       options: {
         inAction: true,
       },
-      flags: {
-        autoAcceptChanges: maybe(autoAcceptChanges),
-        branchName: maybe(branchName),
-        buildScriptName: maybe(buildScriptName),
-        buildCommand: maybe(buildCommand),
-        configFile: maybe(configFile),
-        cypress: maybe(cypress),
-        debug: maybe(debug),
-        diagnosticsFile: maybe(diagnosticsFile),
-        dryRun: maybe(dryRun),
-        exitOnceUploaded: maybe(exitOnceUploaded),
-        exitZeroOnChanges: maybe(exitZeroOnChanges, !isMergeQueueBuild),
-        externals: maybe(externals),
-        fileHashing: maybe(fileHashing, true),
-        forceRebuild: maybe(forceRebuild),
-        ignoreLastBuildOnBranch: maybe(ignoreLastBuildOnBranch),
-        interactive: false,
-        logFile: maybe(logFile),
-        logLevel: maybe(logLevel),
-        logPrefix: maybe(logPrefix),
-        onlyChanged: maybe(onlyChanged),
-        onlyStoryFiles: maybe(onlyStoryFiles),
-        onlyStoryNames: maybe(onlyStoryNames),
-        outputDir: maybe(outputDirectory),
-        playwright: maybe(playwright),
-        projectToken: maybe(projectToken),
-        repositorySlug: maybe(repositorySlug),
-        skip: maybe(skip),
-        skipUpdateCheck: maybe(skipUpdateCheck, false),
-        storybookBaseDir: maybe(storybookBaseDirectory),
-        storybookBuildDir: maybe(storybookBuildDirectory),
-        storybookConfigDir: maybe(storybookConfigDirectory),
-        storybookLogFile: maybe(storybookLogFile),
-        traceChanged: maybe(traceChanged),
-        untraced: maybe(untraced),
-        uploadMetadata: maybe(uploadMetadata),
-        vitest: maybe(vitest),
-        zip: maybe(zip, false),
-        junitReport: maybe(junitReport),
-      },
+      flags: { ...KNOWN_QUIRKS.actionDefaults({ mergeQueue }), ...inputs, interactive: false },
     });
 
     for (const [key, value] of Object.entries(output)) setOutput(key, String(value));
