@@ -5,6 +5,7 @@ import * as clack from '@clack/prompts';
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { findConfigFlags } from '../../node-src/lib/getStorybookMetadata';
 import { isDirectory, isFile } from '../../node-src/lib/pathKind';
+import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import { SubcommandFailure } from '../subcommandFailure';
 import { findMainFile } from './checks';
 import {
@@ -19,7 +20,7 @@ import {
   runsAbove,
   TEST_FRAMEWORKS,
 } from './detect';
-import { answered, color, readJson, relativeOrDot } from './shared';
+import { answered, readJson, relativeOrDot } from './shared';
 import type { Session } from './token';
 
 /**

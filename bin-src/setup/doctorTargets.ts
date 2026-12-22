@@ -4,6 +4,7 @@ import path from 'node:path';
 import * as clack from '@clack/prompts';
 
 import { isDirectory, isFile } from '../../node-src/lib/pathKind';
+import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import type { Flags } from '../../node-src/types';
 import { SubcommandFailure } from '../subcommandFailure';
 import {
@@ -19,7 +20,7 @@ import {
   TEST_FRAMEWORKS,
 } from './detect';
 import { configGitOptions, findGitRoot } from './git';
-import { color, readJson, relativeOrDot } from './shared';
+import { readJson, relativeOrDot } from './shared';
 
 /**
  * Whether a package's scripts run the chromatic CLI.

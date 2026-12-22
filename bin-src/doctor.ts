@@ -8,6 +8,7 @@ import getStorybookInfo from '../node-src/lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../node-src/lib/getStorybookProjectRoot';
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
 import { parseMainCommand } from '../node-src/lib/parseArguments';
+import { CLI_COLORS as color } from '../node-src/renderer/engine/clack/colors';
 import { Flags } from '../node-src/types';
 import pkg from '../package.json';
 import { createDoctorCommand } from './commands';
@@ -31,7 +32,7 @@ import { previewReachChecks } from './setup/previewReach';
 import { lookUpToken } from './setup/projectId';
 import { applyFixes, printChecks, skillsHint, summarize } from './setup/report';
 import { doctorCommand } from './setup/rerunHint';
-import { answered, color, relativeOrDot } from './setup/shared';
+import { answered, relativeOrDot } from './setup/shared';
 import { withStorybookBuild } from './setup/storybookBuild';
 import { SubcommandFailure } from './subcommandFailure';
 

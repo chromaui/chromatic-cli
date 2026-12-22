@@ -13,11 +13,12 @@ import { readInstalledPackage } from '../../node-src/lib/installedPackages/readI
 import { createLogger } from '../../node-src/lib/log';
 import { isFile } from '../../node-src/lib/pathKind';
 import { runCommand } from '../../node-src/lib/shell/shell';
+import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import { getStatsFlag } from '../../node-src/tasks/build/setBuildCommand';
 import { SubcommandFailure } from '../subcommandFailure';
 import type { Check } from './checks';
 import type { DoctorInput } from './doctorInput';
-import { answered, color } from './shared';
+import { answered } from './shared';
 
 /** What doctor runs to build Storybook's stats: Storybook's own binary, from the project. */
 export interface StorybookBuildTarget {
