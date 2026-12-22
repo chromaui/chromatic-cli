@@ -3,11 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, type WriteStream } from 'fs
 import os from 'os';
 import path from 'path';
 
-import { Configuration, getConfiguration } from '../node-src/lib/getConfiguration';
+import { getConfiguration } from '../node-src/lib/getConfiguration';
 import { openLogFileStream } from '../node-src/lib/logFile';
 import { parseCommand } from '../node-src/lib/parseCommand';
 import { buildAndroid, buildIos } from '../node-src/lib/react-native/build';
 import { ExpoConfig, readExpoConfig } from '../node-src/lib/react-native/expoConfig';
+import type { Configuration } from '../node-src/options';
 import { createReactNativeBuildCommand } from './commands';
 
 const SUPPORTED_PLATFORMS = ['android', 'ios'];

@@ -92,6 +92,7 @@
     "prepare": "yarn run build",
     "dev": "tsdown --watch",
     "fixture": "node e2e/prepare.mjs",
+    "generate:options": "node scripts/generateOptions.mjs",
     "clean:sourcemaps": "rm -f dist/*.map && rm -f action/*.map"
   },
   "resolutions": {

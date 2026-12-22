@@ -11,9 +11,8 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 
-import type { Configuration } from '../../lib/getConfiguration';
-import { addMainOptions } from '../../lib/parseArguments';
-import type { Options } from '../../types';
+import type { Configuration, Options } from '../../types';
+import { addMainOptions } from '..';
 
 interface Surface {
   /** The parser's names for the flags that set it, such as `ci` for --ci and --no-ci. */

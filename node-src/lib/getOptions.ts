@@ -1,6 +1,7 @@
 import path from 'path';
 
 import { InitialContext, Options } from '..';
+import { configurationInOptionUnits } from '../options';
 import dependentOption from '../ui/messages/errors/dependentOption';
 import duplicatePatchBuild from '../ui/messages/errors/duplicatePatchBuild';
 import incompatibleOptions from '../ui/messages/errors/incompatibleOptions';
@@ -170,18 +171,11 @@ export const getPartialOptions = (ctx: InitialContext): Partial<Options> => {
   });
 
   // We need to parse boolean values and set their defaults
-  const {
-    logFile,
-    diagnosticsFile,
-    junitReport,
-    storybookLogFile,
-    gitTimeout,
-    ...restOfConfiguration
-  } = configuration || {};
+  // In the units options use, such as gitTimeout in milliseconds where the file has seconds.
+  const { logFile, diagnosticsFile, junitReport, storybookLogFile, ...restOfConfiguration } =
+    configurationInOptionUnits(configuration || {});
   const configurationOptions: Partial<Options> = stripUndefined({
     ...restOfConfiguration,
-    // The configuration file sets gitTimeout in seconds; options carry milliseconds.
-    gitTimeout: gitTimeout === undefined ? undefined : gitTimeout * 1000,
     logFile: defaultUnlessSetOrFalse(logFile, DEFAULT_LOG_FILE),
     diagnosticsFile: defaultUnlessSetOrFalse(diagnosticsFile, DEFAULT_DIAGNOSTICS_FILE),
     junitReport: defaultUnlessSetOrFalse(junitReport, DEFAULT_REPORT_FILE),

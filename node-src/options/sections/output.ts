@@ -1,0 +1,63 @@
+import { z } from 'zod';
+
+import { defineSection, notOn, optional, required } from '../rows';
+
+const LOG_LEVELS = ['silent', 'error', 'warn', 'info', 'debug'] as const;
+
+export const OUTPUT = defineSection('Output and debugging:', {
+  dryRun: {
+    flag: '--dry-run',
+    help: 'Run without actually publishing to Chromatic.',
+    config: notOn('a dry run is per run'),
+    value: required<boolean | undefined>(),
+  },
+  debug: {
+    flag: '--debug',
+    help: 'Output verbose debugging information. This option implies --no-interactive, --diagnostics-file, --log-file.',
+    config: z.boolean(),
+    value: required<boolean>(),
+  },
+  logLevel: {
+    flag: '--log-level <level>',
+    help: 'Defaults to "info".',
+    choices: LOG_LEVELS,
+    config: notOn('the flag or LOG_LEVEL sets the logger, before the config file is read'),
+    value: optional<(typeof LOG_LEVELS)[number] | undefined>(),
+  },
+  logFile: {
+    flag: '--log-file [filepath]',
+    help: 'Write log output to a file. Disable via --no-log-file. [chromatic.log]',
+    config: z.union([z.string(), z.boolean()]),
+    value: optional<string | undefined>(),
+  },
+  logPrefix: {
+    flag: '--log-prefix <prefix>',
+    help: 'Prefix for each log line. Defaults to current timestamp except in interactive mode. Set to "" to disable.',
+    config: notOn('the flag or LOG_PREFIX sets the logger, before the config file is read'),
+    value: optional<string | undefined>(),
+  },
+  diagnosticsFile: {
+    flag: '--diagnostics-file [filepath]',
+    help: 'Write process context information to a JSON file. Disable via --no-diagnostics-file. [chromatic-diagnostics.json]',
+    config: z.union([z.string(), z.boolean()]),
+    value: optional<string | undefined>(),
+  },
+  storybookLogFile: {
+    flag: '--storybook-log-file [filepath]',
+    help: 'Write Storybook build output to a file. Disable via --no-storybook-log-file. [build-storybook.log, or build-archive.log for E2E builds]',
+    config: z.union([z.string(), z.boolean()]),
+    value: required<string | undefined>(),
+  },
+  junitReport: {
+    flag: '--junit-report [filepath]',
+    help: 'Write build results to a JUnit XML file. {buildNumber} will be replaced with the actual build number. [chromatic-build-{buildNumber}.xml]',
+    config: z.union([z.string(), z.boolean()]),
+    value: optional<string | undefined>(),
+  },
+  interactive: {
+    flag: '--no-interactive',
+    help: "Don't ask interactive questions about your setup and don't overwrite output. Always true in non-TTY environments.",
+    config: notOn('whether to ask depends on the terminal the run has'),
+    value: required<boolean>(),
+  },
+});

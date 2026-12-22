@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { createDoctorCommand, createTraceCommand } from '../../bin-src/commands';
-import parseArguments, { parseMainCommand } from './parseArguments';
+import { parseMainCommand } from '../options';
+import parseArguments from './parseArguments';
 import { adaptArgv, ArgumentError, parseCommand } from './parseCommand';
 
 // Parses, expecting the arguments to be refused with exit 254 before anything runs.

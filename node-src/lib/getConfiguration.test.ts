@@ -199,6 +199,20 @@ it('handles other side of union options', async () => {
   });
 });
 
+it('returns keys in the order the schema has always listed them', async () => {
+  // Diagnostics and callers that write the configuration back keep this order.
+  mockedReadFile.mockReturnValue(
+    JSON.stringify({ buildScriptName: 'build-storybook', debug: true, onlyChanged: true })
+  );
+
+  expect(Object.keys(await getConfiguration())).toEqual([
+    'configFile',
+    'onlyChanged',
+    'debug',
+    'buildScriptName',
+  ]);
+});
+
 describe('resolveConfigFileName', () => {
   describe('when only chromatic.config.json exists', () => {
     beforeEach(() => {
