@@ -1,65 +1,11 @@
 import { existsSync, readFileSync } from 'fs';
 import JSON5 from 'json5';
-import { z, ZodError } from 'zod';
+import { ZodError } from 'zod';
 
-import { MINIMUM_GIT_TIMEOUT_SECONDS } from '../git';
+import { type Configuration, configurationSchema } from '../options';
 import { invalidConfigurationFile } from '../ui/messages/errors/invalidConfigurationFile';
 import { missingConfigurationFile } from '../ui/messages/errors/missingConfigurationFile';
 import { unparseableConfigurationFile } from '../ui/messages/errors/unparseableConfigurationFile';
-
-const configurationSchema = z
-  .object({
-    $schema: z.string(),
-
-    projectId: z.string(),
-    projectToken: z.string(), // deprecated
-
-    onlyChanged: z.union([z.string(), z.boolean()]),
-    onlyStoryFiles: z.array(z.string()),
-    onlyStoryNames: z.array(z.string()),
-    traceChanged: z.union([z.string(), z.boolean()]),
-    untraced: z.array(z.string()),
-    externals: z.array(z.string()),
-    debug: z.boolean(),
-    diagnosticsFile: z.union([z.string(), z.boolean()]),
-    fileHashing: z.boolean(),
-    junitReport: z.union([z.string(), z.boolean()]),
-    zip: z.boolean(),
-    autoAcceptChanges: z.union([z.string(), z.boolean()]),
-    exitZeroOnChanges: z.union([z.string(), z.boolean()]),
-    exitOnceUploaded: z.union([z.string(), z.boolean()]),
-    ignoreLastBuildOnBranch: z.string(),
-    gitTimeout: z.number().min(MINIMUM_GIT_TIMEOUT_SECONDS).optional(),
-
-    buildScriptName: z.string(),
-    buildCommand: z.string(),
-    playwright: z.boolean(),
-    cypress: z.boolean(),
-    vitest: z.boolean(),
-    outputDir: z.string(),
-    skip: z.union([z.string(), z.boolean()]),
-    skipUpdateCheck: z.boolean(),
-
-    storybookBuildDir: z.string(),
-    storybookBaseDir: z.string(),
-    storybookConfigDir: z.string(),
-    storybookLogFile: z.union([z.string(), z.boolean()]),
-    logFile: z.union([z.string(), z.boolean()]),
-    uploadMetadata: z.boolean(),
-
-    reactNative: z
-      .object({
-        iosBuildCommand: z.string(),
-        androidBuildCommand: z.string(),
-        androidBuildArchitectures: z.array(z.string()),
-        excludeStoryIds: z.array(z.string()),
-      })
-      .partial(),
-  })
-  .partial()
-  .strict();
-
-export type Configuration = z.infer<typeof configurationSchema>;
 
 /**
  * An explicit path always wins, even if it doesn't exist; otherwise the first

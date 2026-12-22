@@ -1,7 +1,7 @@
 import { Command, Help, Option } from 'commander';
 
-import { addMainOptions } from '../node-src/lib/parseArguments';
 import { collect } from '../node-src/lib/parseCommand';
+import { addMainOptions } from '../node-src/options';
 import pkg from '../package.json';
 
 // Help wraps at the terminal's width, or at 100 columns when output isn't a terminal.

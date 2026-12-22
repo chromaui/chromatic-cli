@@ -33,10 +33,11 @@ A deep module lives in its own folder directly under `node-src/`, named for the 
 
 ## Input
 
-- **Command line.** `addMainOptions` in `node-src/lib/parseArguments.ts` declares the main command's flags, and `node-src/lib/parseCommand.ts` parses argv with them into `Flags`.
-- **Config file.** `getConfiguration` (`node-src/lib/getConfiguration.ts`) reads `chromatic.config.json` as JSONC and validates it with a zod schema into `Configuration`.
+- **Option rows.** Each option is one row in `node-src/options/sections/`, under the heading `--help` lists it. `yarn generate:options` writes `Flags`, `Configuration` and `Options` from the rows into `node-src/options/types.generated.ts`, which `node-src/types.ts` re-exports. Code outside `node-src/options/` imports only its `index.ts`.
+- **Command line.** `addMainOptions` in `node-src/options/read.ts` declares the main command's flags from the rows, and `parseMainCommand` there parses argv with them, through `node-src/lib/parseCommand.ts`, into `Flags`.
+- **Config file.** `getConfiguration` (`node-src/lib/getConfiguration.ts`) reads `chromatic.config.json` as JSONC and validates it into `Configuration` with `configurationSchema` (`node-src/options/configuration.ts`), which the rows build.
 - **Environment.** `getEnvironment` (`node-src/lib/getEnvironment.ts`) reads every `CHROMATIC_*` variable with its default into `ctx.env`. `node-src/errorMonitoring.ts`, `node-src/lib/getCommitAndBranch.ts`, `bin-src/setup/projectId.ts` and `bin-src/setup/buildCommandChecks.ts` read `process.env` directly instead.
-- **Options.** `node-src/lib/getOptions.ts`. `getPartialOptions` merges flags, the config file, the environment and the Node API's `options`, and `getOptions` checks combinations and fills defaults into `ctx.options`. One option is declared in 7 to 9 places; `add-option` in `scripts/fanout.json` lists them.
+- **Options.** `node-src/lib/getOptions.ts`. `getPartialOptions` merges flags, the config file, the environment and the Node API's `options`, and `getOptions` checks combinations and fills defaults into `ctx.options`. Beside its row, an option is still named in `getOptions`, `action.yml`, `action-src/main.ts` and the surface table in `node-src/options/pins/parity.test.ts`; `add-option` in `scripts/fanout.json` lists every file adding one reads.
 - **Project token.** `node-src/lib/projectToken.ts`, which init and doctor also use to load the token from a project's `.env`.
 
 ## Pipeline

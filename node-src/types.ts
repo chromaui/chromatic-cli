@@ -1,169 +1,13 @@
-import { InitialContext } from '.';
 import type { Repository } from './git';
 import GraphQLClient from './io/graphqlClient';
 import HTTPClient from './io/httpClient';
 import type { AnalyticsClient } from './lib/analytics';
-import type { Configuration } from './lib/getConfiguration';
 import { Environment } from './lib/getEnvironment';
 import { Logger } from './lib/log';
 import type { StorybookConfigFileKind } from './lib/turbosnap/storybookConfigFiles';
+import type { Configuration, Flags, Options } from './options';
 
 type FilePath = string;
-
-export interface Flags {
-  // Required options
-  projectToken?: string[] | string;
-
-  // Storybook options
-  buildScriptName?: string;
-  buildCommand?: string;
-  outputDir?: string[];
-  storybookBuildDir?: string[];
-
-  // E2E options
-  playwright?: boolean;
-  cypress?: boolean;
-  vitest?: boolean;
-
-  // Chromatic options
-  autoAcceptChanges?: string;
-  branchName?: string;
-  ci?: boolean;
-  configFile?: string;
-  exitOnceUploaded?: string;
-  exitZeroOnChanges?: string;
-  externals?: string[];
-  ignoreLastBuildOnBranch?: string;
-  onlyChanged?: string;
-  noOnlyChanged?: string;
-  onlyStoryFiles?: string[];
-  onlyStoryNames?: string[];
-  patchBuild?: string;
-  repositorySlug?: string;
-  skip?: string;
-  storybookBaseDir?: string;
-  storybookConfigDir?: string;
-  untraced?: string[];
-  zip?: boolean;
-  skipUpdateCheck?: boolean;
-
-  // Debug options
-  debug?: boolean;
-  diagnosticsFile?: string;
-  dryRun?: boolean;
-  fileHashing?: boolean;
-  forceRebuild?: string;
-  interactive?: boolean;
-  junitReport?: string;
-  list?: boolean;
-  logFile?: string;
-  logLevel?: 'silent' | 'error' | 'warn' | 'info' | 'debug';
-  logPrefix?: string;
-  storybookLogFile?: string;
-  traceChanged?: string;
-  uploadMetadata?: boolean;
-}
-
-export interface Options extends Omit<Configuration, 'gitTimeout'> {
-  projectToken: string;
-  /**
-   * Timeout for each git command, in milliseconds. The configuration file's `gitTimeout` is in
-   * seconds; `getOptions` converts it.
-   */
-  gitTimeout?: number;
-  userToken?: string;
-
-  configFile?: Flags['configFile'];
-  logFile?: Flags['logFile'];
-  /**
-   * Whether the log file should be kept after the run (true when a path was explicitly
-   * configured or --debug is set).
-   */
-  persistLogFile?: boolean;
-  logLevel?: Flags['logLevel'];
-  logPrefix?: Flags['logPrefix'];
-  // Unset turns TurboSnap on by default; see resolveOnlyChanged.
-  onlyChanged?: boolean | string;
-  // Branch glob where TurboSnap stays off even when onlyChanged turns it on.
-  noOnlyChanged?: string;
-  onlyStoryFiles: Flags['onlyStoryFiles'];
-  onlyStoryNames: Flags['onlyStoryNames'];
-  untraced: Flags['untraced'];
-  externals: Flags['externals'];
-  traceChanged: boolean | string;
-  list: Flags['list'];
-  fromCI: boolean;
-  inAction: boolean;
-  skip: boolean | string;
-  dryRun: Flags['dryRun'];
-  forceRebuild: boolean | string;
-  debug: boolean;
-  diagnosticsFile?: Flags['diagnosticsFile'];
-  /**
-   * Whether the diagnostics file should be kept after the run (true when a path was explicitly
-   * configured or --debug is set).
-   */
-  persistDiagnosticsFile?: boolean;
-  fileHashing: Flags['fileHashing'];
-  interactive: boolean;
-  junitReport?: Flags['junitReport'];
-  uploadMetadata?: Flags['uploadMetadata'];
-  zip: Flags['zip'];
-
-  autoAcceptChanges: boolean | string;
-  exitZeroOnChanges: boolean | string;
-  exitOnceUploaded: boolean | string;
-  isLocalBuild: boolean;
-  ignoreLastBuildOnBranch: Flags['ignoreLastBuildOnBranch'];
-  originalArgv: string[];
-
-  buildScriptName: Flags['buildScriptName'];
-  buildCommand: Flags['buildCommand'];
-  playwright: Flags['playwright'];
-  cypress: Flags['cypress'];
-  vitest: Flags['vitest'];
-  outputDir: string;
-  url?: string;
-  storybookBuildDir: string;
-  storybookBaseDir: Flags['storybookBaseDir'];
-  storybookConfigDir: Flags['storybookConfigDir'];
-  storybookLogFile: Flags['storybookLogFile'];
-
-  ownerName: string;
-  repositorySlug: Flags['repositorySlug'];
-  branchName: string;
-  patchHeadRef: string;
-  patchBaseRef: string;
-
-  /** A callback that is called at the start of each task */
-  experimental_onTaskStart?: (ctx: PublicContext) => void;
-
-  /** A callback that is called if a task fails */
-  experimental_onTaskError?: (
-    ctx: InitialContext,
-    { formattedError, originalError }: { formattedError: string; originalError: Error | Error[] }
-  ) => void;
-
-  /** A callback that is called during tasks that have incremental progress */
-  experimental_onTaskProgress?: (ctx: PublicContext, status: TaskProgress) => void;
-
-  /** A callback that is called at the completion of each task */
-  experimental_onTaskComplete?: (ctx: PublicContext) => void;
-
-  /** An AbortSignal that terminates the build if aborted */
-  experimental_abortSignal?: AbortSignal;
-
-  /** Logger object */
-  log?: Logger;
-
-  /** Sessiond Id */
-  sessionId?: string;
-
-  /** Environment variables */
-  env?: Environment;
-
-  skipUpdateCheck: Flags['skipUpdateCheck'];
-}
 
 interface StorybookReferenceConfig {
   title: string;
@@ -583,7 +427,7 @@ export interface Task {
   progress?: TaskProgress;
 }
 
-interface TaskProgress {
+export interface TaskProgress {
   progress: number;
   total: number;
   unit: string;
@@ -762,4 +606,4 @@ export type TurboSnapOutcome =
 // Mirrors the TurboSnap status values defined by the backend.
 export type TurboSnapStatus = 'APPLIED' | 'BAILED' | 'UNAVAILABLE' | 'UNUSED';
 
-export { type Configuration } from './lib/getConfiguration';
+export type { Configuration, Flags, Options } from './options';

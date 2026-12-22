@@ -7,7 +7,7 @@ import type { StorybookInfoDeps } from '../node-src/lib/getStorybookInfo';
 import getStorybookInfo from '../node-src/lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../node-src/lib/getStorybookProjectRoot';
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
-import { parseMainCommand } from '../node-src/lib/parseArguments';
+import { parseMainCommand } from '../node-src/options';
 import { CLI_COLORS as color } from '../node-src/renderer/engine/clack/colors';
 import { Flags } from '../node-src/types';
 import pkg from '../package.json';
