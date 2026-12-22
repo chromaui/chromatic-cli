@@ -163,6 +163,24 @@ it('installs the ref its own dependencies with --install when manifests differ, 
   expect(git('worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1);
 });
 
+it('stops an --install that outlasts INSTALL_TIMEOUT and keeps its log', () => {
+  writeFileSync(join(root, 'yarn.lock'), '# changed\n');
+  writeFileSync(join(root, 'bin/yarn'), '#!/bin/sh\necho installing\nexec sleep 30\n', {
+    mode: 0o755,
+  });
+  const started = Date.now();
+  const result = helperRun(['build-ref', 'baseline', 'HEAD', '--install'], {
+    INSTALL_TIMEOUT: '1',
+  });
+  expect(Date.now() - started).toBeLessThan(20_000);
+  expect(result.status).toBe(2);
+  expect(result.stdout).toBe('installing\n');
+  expect(result.stderr).toContain('timed out after 1s');
+  expect(readFileSync(join(root, 'runs/test/work/install-baseline.log'), 'utf8')).toBe(
+    'installing\n'
+  );
+});
+
 it('prints only a usable bundle path when manifests match', () => {
   const result = buildRef();
   expect(result.status, result.stderr).toBe(0);

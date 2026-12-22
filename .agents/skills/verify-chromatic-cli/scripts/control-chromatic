@@ -450,9 +450,16 @@ cmd_build_ref() {
     git -C "$REPO" worktree add -q --detach "$dir" "$ref"
   fi
   if [[ -n "$install" ]]; then
+    # A cold cache downloads every package; INSTALL_TIMEOUT (seconds) stops a hung install instead of waiting forever.
+    local install_timeout="${INSTALL_TIMEOUT:-900}" install_status=0
     echo "==> yarn install --immutable ($ref in $dir)" >&2
-    (cd "$dir" && YARN_CACHE_FOLDER="$REPO/.yarn/cache" yarn install --immutable > "$WORK/install-$name.log" 2>&1) \
-      || { tail -30 "$WORK/install-$name.log"; die "install of $ref failed (log: $WORK/install-$name.log)"; }
+    (cd "$dir" && YARN_CACHE_FOLDER="$REPO/.yarn/cache" timeout "$install_timeout" yarn install --immutable > "$WORK/install-$name.log" 2>&1) \
+      || install_status=$?
+    if (( install_status == 124 )); then
+      tail -30 "$WORK/install-$name.log"; die "install of $ref timed out after ${install_timeout}s (log: $WORK/install-$name.log)"
+    elif (( install_status != 0 )); then
+      tail -30 "$WORK/install-$name.log"; die "install of $ref failed (log: $WORK/install-$name.log)"
+    fi
   else
     ln -s "$REPO/node_modules" "$dir/node_modules"
   fi
