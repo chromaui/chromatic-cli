@@ -391,8 +391,10 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
     `exports.run = async ({ flags, argv, options }) => {
       console.log(\`Invalid --project-token '\${JSON.stringify({ flags, argv, options })}'\`);
       console.error(JSON.stringify(argv.map((arg) => typeof arg === 'string' ? arg.replace(/^(-t=?|--project-token=|--projectToken=)/, '') : arg)));
-      options.experimental_onTaskStart({ task: 'gitInfo', runtime: {}, git: {} });
-      options.experimental_onTaskComplete({ task: 'gitInfo', runtime: { forceRebuild: true }, git: { matchesBranch: (glob) => glob === true || glob === 'main' } });
+      const runtime = {};
+      options.experimental_onTaskStart({ task: 'gitInfo', runtime, git: {} });
+      runtime.forceRebuild = true;
+      options.experimental_onTaskComplete({ task: 'gitInfo', runtime, git: { matchesBranch: (glob) => glob === true || glob === 'main' } });
       options.experimental_onTaskError({ task: 'initialize', userError: true, exitCode: 255 }, {
         formattedError: 'Remove the flag',
         originalError: Object.assign(new Error('Remove the flag'), { name: 'TaskFailure', userError: true, exitCode: 255 }),

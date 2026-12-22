@@ -62,7 +62,8 @@ const onTask = (callback) => (ctx) => {
   record.onTask.push({
     callback,
     task: ctx.task,
-    runtime: ctx.runtime,
+    // A copy, since a later step changes the same object and the record is written at exit.
+    runtime: ctx.runtime && { ...ctx.runtime },
     matchesBranch: typeof matchesBranch,
     ...(typeof matchesBranch === 'function' &&
       input.globs && { matches: input.globs.map((glob) => [glob, matchesBranch(glob)]) }),
