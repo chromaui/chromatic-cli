@@ -17,7 +17,7 @@ const runCommand = vi.mocked(unmockedRunCommand);
 const install = async (script: string) => {
   const { execa } = await vi.importActual<typeof import('execa')>('execa');
   getCliCommand.mockResolvedValue({ command: 'npm', args: ['install'] });
-  const failure = await execa('node', ['-e', script]).then(
+  const failure = await execa('node', ['-e', script], { timeout: 10_000 }).then(
     () => {
       throw new Error('Expected the script to fail');
     },
