@@ -2,6 +2,7 @@ import { parseNa } from '@antfu/ni';
 import semver from 'semver';
 
 import { Context } from '..';
+import getProxyAgent from '../io/getProxyAgent';
 import outdatedPackage from '../ui/messages/warnings/outdatedPackage';
 import { getPackageManagerCommand } from './getPackageManager';
 import { runCommand } from './shell/shell';
@@ -78,7 +79,12 @@ export async function fetchReleases(ctx: Pick<Context, 'http' | 'log' | 'pkg'>) 
   const pkgUrl = new URL(ctx.pkg.name, registryUrl).href;
   const controller = new AbortController();
   const lookup = async () => {
-    const result = await ctx.http.fetch(pkgUrl, { signal: controller.signal });
+    const { signal } = controller;
+    const result = await ctx.http.fetch(pkgUrl, {
+      signal,
+      // The signal also ends a CONNECT the proxy never answers, which would keep the process alive.
+      agent: getProxyAgent(ctx.http, pkgUrl, { signal }),
+    });
     const { 'dist-tags': distributionTags = {}, time = {} } = (await result.json()) as any;
     return {
       latest: distributionTags.latest as string | undefined,
