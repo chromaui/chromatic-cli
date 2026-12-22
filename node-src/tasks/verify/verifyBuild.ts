@@ -114,7 +114,8 @@ export interface VerifyBuildInput {
   storybookUrl?: string;
   options: Context['options'];
   onlyStoryFiles?: string[];
-  matchesBranch?: Context['git']['matchesBranch'];
+  // Whether exitOnceUploaded is on for the build's branch, from ctx.branchDecisions.
+  exitOnceUploaded: boolean;
   turboSnap?: Context['turboSnap'];
   turboSnapOutcome?: Context['turboSnapOutcome'];
   isReactNativeApp?: boolean;
@@ -136,7 +137,7 @@ export const verifyBuild = async (
   input: VerifyBuildInput
 ): Promise<VerifyBuildResult> => {
   const { client, env, log, report } = deps;
-  const { announcedBuild, storybookUrl, turboSnap, turboSnapOutcome, matchesBranch } = input;
+  const { announcedBuild, storybookUrl, turboSnap, turboSnapOutcome, exitOnceUploaded } = input;
   const { list, onlyStoryNames, onlyStoryFiles = input.onlyStoryFiles } = input.options;
 
   // It's not possible to set both --only-changed and --only-story-files and/or --only-story-names
@@ -245,11 +246,7 @@ export const verifyBuild = async (
     );
   }
 
-  const skipSnapshots = !!(
-    list ||
-    isPublishOnly ||
-    matchesBranch?.(input.options.exitOnceUploaded)
-  );
+  const skipSnapshots = !!(list || isPublishOnly || exitOnceUploaded);
 
   return { build, isPublishOnly, skipSnapshots, limitExitCode };
 };

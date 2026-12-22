@@ -27,7 +27,6 @@ import getCommitAndBranch from './lib/getCommitAndBranch';
 import getEnvironment from './lib/getEnvironment';
 import getRunOutput, { Output } from './lib/getRunOutput';
 import { createLogger } from './lib/log';
-import matchesBranch from './lib/matchesBranch';
 import parseArguments from './lib/parseArguments';
 import { getPatchBuildRestorePoint } from './lib/patchBuildRestorePoint';
 import { readNearestPackageJson } from './lib/readNearestPackageJson';
@@ -39,7 +38,12 @@ import {
   removeChromaticDiagnostics,
   writeChromaticDiagnostics,
 } from './lib/writeChromaticDiagnostics';
-import { DEFAULT_DIAGNOSTICS_FILE, requireProjectToken, resolveOptions } from './options';
+import {
+  decideBranchOptions,
+  DEFAULT_DIAGNOSTICS_FILE,
+  requireProjectToken,
+  resolveOptions,
+} from './options';
 import { intro as clackIntro } from './renderer';
 import { runSteps } from './renderer/steps';
 import { withBuildScriptName } from './storybook';
@@ -285,11 +289,7 @@ async function shouldSkipWithoutProjectToken(
     return false;
   }
 
-  if (!matchesBranch(branch, partialOptions.skip)) {
-    return false;
-  }
-
-  return true;
+  return decideBranchOptions(partialOptions, branch).skip;
 }
 
 async function getBranchForSkip(ctx: InitialContext, partialOptions: Partial<Options>) {

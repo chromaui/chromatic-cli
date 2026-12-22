@@ -3,8 +3,9 @@ import path from 'node:path';
 import semver from 'semver';
 
 import { MINIMUM_STORYBOOK_REACT_NATIVE_VERSION } from '../../node-src/lib/react-native/constants';
+import { decideBranchOptions } from '../../node-src/options';
 import type { Check, Fix } from './checks';
-import { findMainFile, matchesBranch } from './checks';
+import { findMainFile } from './checks';
 import { configFix, DoctorInput } from './doctorInput';
 import { relativeOrDot } from './shared';
 import { needsOnlyChanged, onlyChangedScript, withQuestion } from './valueChecks';
@@ -111,7 +112,7 @@ const scriptBranches = (command = '') => {
 
 // Whether TurboSnap is only on for other branches than this one.
 const offBranch = (branch?: string, branches?: string) =>
-  !!branch && !!branches && !matchesBranch(branch, branches);
+  !!branch && !!branches && !decideBranchOptions({ onlyChanged: branches }, branch).onlyChanged;
 
 // When Chromatic says the project is React Native, its build is one, so a fix that only a React
 // Native build needs applies. Otherwise React Native is a guess from local files, which can't tell

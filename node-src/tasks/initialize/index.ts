@@ -60,6 +60,7 @@ async function initialize(
 const extractInitializeInput = (ctx: Context): InitializeInput => {
   const partialAnnounceBuildInput: InitializeInput['partialAnnounceBuildInput'] = {
     git: ctx.git,
+    autoAcceptChanges: ctx.branchDecisions.autoAcceptChanges,
     turboSnap: ctx.turboSnap,
     rebuildForBuildId: ctx.rebuildForBuildId,
     storybook: ctx.storybook,

@@ -22,11 +22,11 @@ import { getChangedFilesWithReplacement } from '../lib/baselines/getChangedFiles
 import { getParentCommits } from '../lib/baselines/getParentCommits';
 import getCommitAndBranch from '../lib/getCommitAndBranch';
 import { getHasRouter } from '../lib/getHasRouter';
-import matchesBranch from '../lib/matchesBranch';
 import { exitCodes, setExitCode } from '../lib/setExitCode';
 import { resolveOnlyChanged } from '../lib/turbosnap/onlyChanged';
 import { classifyInvalidChangedFilesDetail } from '../lib/turbosnap/v1/classifyBailDetail';
 import { isPackageMetadataFile, matchesFile } from '../lib/utilities';
+import { type BranchDecisions, branchGlobMatcher, decideBranchOptions } from '../options';
 import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
 import { step } from '../renderer/steps';
 import {
@@ -72,10 +72,8 @@ export interface GitInfoInput {
   fromCI: boolean;
   interactive: boolean;
   isLocalBuild: boolean;
-  skip: boolean | string;
-  ignoreLastBuildOnBranch?: string;
+  // The onlyChanged the build uses: the user's, or whether TurboSnap is on by default.
   onlyChanged: boolean | string;
-  noOnlyChanged?: string;
   // Whether onlyChanged is on only because the user left it unset.
   turboSnapByDefault: boolean;
   externals?: string[];
@@ -88,6 +86,7 @@ type LastBuild = NonNullable<Context['rebuildForBuild']>;
 export interface GitInfoOutput {
   git: Git;
   projectMetadata: ProjectMetadata;
+  branchDecisions: BranchDecisions;
   isOnboarding: boolean;
   turboSnap?: TurboSnap;
   build?: BaselineBuild;
@@ -96,11 +95,17 @@ export interface GitInfoOutput {
 }
 
 type GitInfoPartial =
-  | { phase: 'skip-commit'; git: Git; projectMetadata: ProjectMetadata }
+  | {
+      phase: 'skip-commit';
+      git: Git;
+      projectMetadata: ProjectMetadata;
+      branchDecisions: BranchDecisions;
+    }
   | {
       phase: 'rebuild-noop';
       git: Git;
       projectMetadata: ProjectMetadata;
+      branchDecisions: BranchDecisions;
       isOnboarding: boolean;
       rebuildForBuildId: string;
       rebuildForBuild: LastBuild;
@@ -174,10 +179,7 @@ async function gatherGitInfo(
     fromCI,
     interactive,
     isLocalBuild,
-    skip,
-    ignoreLastBuildOnBranch,
     onlyChanged,
-    noOnlyChanged,
     turboSnapByDefault,
     externals,
     untraced,
@@ -252,16 +254,18 @@ async function gatherGitInfo(
 
   const { branch, commit, slug } = git;
 
-  git.matchesBranch = (glob: string | boolean) => matchesBranch(branch, glob);
+  // Runtime overrides options mid-pipeline, so its forceRebuild wins.
+  const branchDecisions = decideBranchOptions({ ...options, ...runtime, onlyChanged }, branch);
+  git.matchesBranch = branchGlobMatcher(branch);
 
-  if (git.matchesBranch(skip)) {
+  if (branchDecisions.skip) {
     const { title, output } = skippingBuild(git);
     report({ title, output });
     // The SkipBuildMutation ensures the commit is tagged properly.
     if (await client.runQuery(SkipBuildMutation, { commit, branch, slug })) {
       return {
         kind: 'partial',
-        output: { phase: 'skip-commit', git, projectMetadata },
+        output: { phase: 'skip-commit', git, projectMetadata, branchDecisions },
         reason: 'skipped-for-commit',
       };
     }
@@ -272,7 +276,7 @@ async function gatherGitInfo(
     { log, client, options, repository },
     {
       git,
-      ignoreLastBuildOnBranch: git.matchesBranch(ignoreLastBuildOnBranch || false),
+      ignoreLastBuildOnBranch: branchDecisions.ignoreLastBuildOnBranch,
     }
   );
   git.parentCommits = parentCommits;
@@ -296,7 +300,7 @@ async function gatherGitInfo(
       rebuildForBuildId = mostRecentAncestor.id;
       if (
         ['PASSED', 'ACCEPTED'].includes(mostRecentAncestor.status) &&
-        !git.matchesBranch(isOnboarding ? true : runtime.forceRebuild)
+        !(isOnboarding || branchDecisions.forceRebuild)
       ) {
         log.info(forceRebuildHint());
         return {
@@ -305,6 +309,7 @@ async function gatherGitInfo(
             phase: 'rebuild-noop',
             git,
             projectMetadata,
+            branchDecisions,
             isOnboarding,
             rebuildForBuildId,
             rebuildForBuild: result.app.lastBuild,
@@ -317,11 +322,9 @@ async function gatherGitInfo(
     }
   }
 
-  // Match noOnlyChanged and invert the result; negating the glob text misreads some globs.
-  const turboSnap: TurboSnap | undefined =
-    git.matchesBranch(onlyChanged) && !(noOnlyChanged && git.matchesBranch(noOnlyChanged))
-      ? { ...(turboSnapByDefault && { byDefault: true }) }
-      : undefined;
+  const turboSnap: TurboSnap | undefined = branchDecisions.onlyChanged
+    ? { ...(turboSnapByDefault && { byDefault: true }) }
+    : undefined;
   let build: BaselineBuild | undefined;
 
   // Retrieve a list of changed file paths since the actual baseline commit(s), which will be used
@@ -337,6 +340,7 @@ async function gatherGitInfo(
         output: {
           git,
           projectMetadata,
+          branchDecisions,
           isOnboarding,
           turboSnap,
           build,
@@ -354,6 +358,7 @@ async function gatherGitInfo(
         output: {
           git,
           projectMetadata,
+          branchDecisions,
           isOnboarding,
           turboSnap,
           build,
@@ -375,6 +380,7 @@ async function gatherGitInfo(
         output: {
           git,
           projectMetadata,
+          branchDecisions,
           isOnboarding,
           turboSnap: undefined,
           build,
@@ -471,6 +477,7 @@ async function gatherGitInfo(
     output: {
       git,
       projectMetadata,
+      branchDecisions,
       isOnboarding,
       turboSnap,
       build,
@@ -488,42 +495,48 @@ const extractGitInfoInput = (ctx: Context): GitInfoInput => ({
   fromCI: ctx.options.fromCI,
   interactive: ctx.options.interactive,
   isLocalBuild: ctx.options.isLocalBuild,
-  skip: ctx.options.skip,
-  ignoreLastBuildOnBranch: ctx.options.ignoreLastBuildOnBranch,
   // With hash collection turned off, main adds no stats flag to the build, so TurboSnap stays off
   // by default rather than add one.
   onlyChanged:
     ctx.options.onlyChanged === undefined && ctx.env.CHROMATIC_TURBOSNAP_DISABLE_HASHES
       ? false
       : resolveOnlyChanged(ctx.options),
-  noOnlyChanged: ctx.options.noOnlyChanged,
   turboSnapByDefault: ctx.options.onlyChanged === undefined,
   externals: ctx.options.externals,
   untraced: ctx.options.untraced,
 });
 
+// An onboarding project's builds are always new, so gitInfo turns forceRebuild on for the rest of
+// the run. Context.runtime stays set for chromatic/node callers until 20.0.0.
+const forceRebuild = (ctx: Context) => {
+  ctx.runtime.forceRebuild = true;
+  ctx.branchDecisions = { ...ctx.branchDecisions, forceRebuild: true };
+};
+
 const applyGitInfoOutput = (ctx: Context, output: GitInfoOutput) => {
   ctx.git = output.git;
   ctx.projectMetadata = output.projectMetadata;
+  ctx.branchDecisions = output.branchDecisions;
   ctx.isOnboarding = output.isOnboarding;
   if (output.turboSnap) ctx.turboSnap = output.turboSnap;
   // Have to cast as unknown first here, as there's not enough overlap to direct cast. This value gets overwritten
   // by the full build later in the pipeline. Could be worth a refactor to split out these types.
   if (output.build) ctx.build = output.build as unknown as Context['build'];
   if (output.rebuildForBuildId) ctx.rebuildForBuildId = output.rebuildForBuildId;
-  if (output.setForceRebuild) ctx.runtime.forceRebuild = true;
+  if (output.setForceRebuild) forceRebuild(ctx);
 };
 
 const applyGitInfoPartial = (ctx: Context, partial: GitInfoPartial) => {
   ctx.git = partial.git;
   ctx.projectMetadata = partial.projectMetadata;
+  ctx.branchDecisions = partial.branchDecisions;
   setExitCode(ctx, exitCodes.OK);
   if (partial.phase === 'rebuild-noop') {
     ctx.isOnboarding = partial.isOnboarding;
     ctx.rebuildForBuildId = partial.rebuildForBuildId;
     ctx.rebuildForBuild = partial.rebuildForBuild;
     ctx.storybookUrl = partial.storybookUrl;
-    if (partial.setForceRebuild) ctx.runtime.forceRebuild = true;
+    if (partial.setForceRebuild) forceRebuild(ctx);
   }
 };
 

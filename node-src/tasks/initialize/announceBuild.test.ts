@@ -28,6 +28,7 @@ describe('announceBuild', () => {
       commit: 'abc',
       fromCI: false,
     },
+    autoAcceptChanges: false,
     environment: { foo: 'bar' },
     runtimeMetadata: {
       nodePlatform: 'darwin',

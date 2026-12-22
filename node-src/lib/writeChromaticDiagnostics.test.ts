@@ -44,7 +44,15 @@ describe('diagnostics file contents', () => {
   });
 
   it('omits certain fields', async () => {
-    const ctx = { analytics: {}, argv: [], client: {}, env: {}, pkg: {}, repository: {} };
+    const ctx = {
+      analytics: {},
+      argv: [],
+      branchDecisions: { skip: false },
+      client: {},
+      env: {},
+      pkg: {},
+      repository: {},
+    };
     expect(await writtenDiagnostics(ctx)).toEqual({ options: { diagnosticsFile } });
   });
 

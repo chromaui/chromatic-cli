@@ -16,7 +16,7 @@ const buildDeps = (client: { runQuery: ReturnType<typeof vi.fn> }) =>
 
 const defaultInput = {
   options: {},
-  matchesBranch: () => false,
+  exitOnceUploaded: false,
   announcedBuild: { number: 1, reportToken: 'report-token' },
   storybookUrl: 'https://61b0a4b8ebf0e344c2aa231c-wdooytetbw.dev-chromatic.com/',
 } as any;

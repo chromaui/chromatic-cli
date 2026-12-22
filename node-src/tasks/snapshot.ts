@@ -136,7 +136,8 @@ interface SnapshotInput {
   build: Context['build'];
   skipSnapshots?: boolean;
   uploadedBytes?: number;
-  matchesBranch: Context['git']['matchesBranch'];
+  // Whether exitZeroOnChanges is on for the build's branch, from ctx.branchDecisions.
+  exitZeroOnChanges: boolean;
   turboSnapOutcome?: Context['turboSnapOutcome'];
 }
 
@@ -158,7 +159,7 @@ async function snapshotProject(
   input: SnapshotInput
 ): Promise<TaskResult<SnapshotOutput>> {
   const { client, log, env, options } = deps;
-  const { skipSnapshots, uploadedBytes, matchesBranch, turboSnapOutcome } = input;
+  const { skipSnapshots, uploadedBytes, exitZeroOnChanges, turboSnapOutcome } = input;
 
   if (skipSnapshots || options.dryRun) {
     return { kind: 'skip-self' };
@@ -220,29 +221,18 @@ async function snapshotProject(
     await waitForBuildToCompleteAndHandleErrors(deps, build.id, uiStateUpdater, reportToken);
   }
 
-  const output = completedOutput(await getCompletedBuild(), options, matchesBranch);
+  const output = completedOutput(await getCompletedBuild(), exitZeroOnChanges);
   if (listsTests(output)) {
     output.build = { ...output.build, ...(await getResultTests(deps, number, reportToken)) };
   }
   return { kind: 'continue', output };
 }
 
-// A build with changes passes when they were auto-accepted or --exit-zero-on-changes applies.
-const changesPass = (
-  completedBuild: Context['build'],
-  options: SnapshotDeps['options'],
-  matchesBranch: SnapshotInput['matchesBranch']
-) =>
-  completedBuild.autoAcceptChanges ||
-  // The boolean version of this check is handled by ctx.git.matchesBranch
-  options?.exitZeroOnChanges === 'true' ||
-  matchesBranch?.(options?.exitZeroOnChanges || false);
-
-// Maps a completed build's status to its exit code and the message that reports it.
+// Maps a completed build's status to its exit code and the message that reports it. A build with
+// changes passes when they were auto-accepted or --exit-zero-on-changes applies.
 function completedOutput(
   completedBuild: Context['build'],
-  options: SnapshotDeps['options'],
-  matchesBranch: SnapshotInput['matchesBranch']
+  exitZeroOnChanges: boolean
 ): SnapshotOutput {
   switch (completedBuild.status) {
     case 'PASSED':
@@ -252,7 +242,7 @@ function completedOutput(
     case 'ACCEPTED':
     case 'PENDING':
     case 'DENIED': {
-      return changesPass(completedBuild, options, matchesBranch)
+      return completedBuild.autoAcceptChanges || exitZeroOnChanges
         ? { exitCode: exitCodes.OK, userError: false, log: 'passed', build: completedBuild }
         : {
             exitCode: exitCodes.BUILD_HAS_CHANGES,
@@ -348,7 +338,7 @@ const extractSnapshotInput = (ctx: Context): SnapshotInput => ({
   build: ctx.build,
   skipSnapshots: ctx.skipSnapshots,
   uploadedBytes: ctx.uploadedBytes,
-  matchesBranch: ctx.git.matchesBranch,
+  exitZeroOnChanges: ctx.branchDecisions.exitZeroOnChanges,
   turboSnapOutcome: ctx.turboSnapOutcome,
 });
 

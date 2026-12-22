@@ -5,7 +5,7 @@ import type { AnalyticsClient } from './lib/analytics';
 import { Environment } from './lib/getEnvironment';
 import { Logger } from './lib/log';
 import type { StorybookConfigFileKind } from './lib/turbosnap/storybookConfigFiles';
-import type { Configuration, Flags, Options } from './options';
+import type { BranchDecisions, Configuration, Flags, Options } from './options';
 
 type FilePath = string;
 
@@ -251,7 +251,7 @@ export interface BuildTest {
  * TODO: On the next major release, replace this `Omit` with an explicit public type that lists
  * only the fields Node API callers read, so internal fields stop reaching `chromatic/node`.
  */
-export type PublicContext = Omit<Context, 'repository'>;
+export type PublicContext = Omit<Context, 'repository' | 'branchDecisions'>;
 
 // Make keys of `T` outside of `R` optional.
 type AtLeast<T, R extends keyof T> = Partial<T> & Pick<T, R>;
@@ -316,6 +316,8 @@ export interface Context {
   client: GraphQLClient;
   /** The checkout the build runs git in, opened once options are parsed. */
   repository: Repository;
+  /** The branch-glob options decided for `git.branch`, set by gitInfo once it knows the branch. */
+  branchDecisions: BranchDecisions;
 
   git: Git;
   storybook: Storybook;

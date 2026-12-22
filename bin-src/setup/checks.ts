@@ -481,5 +481,3 @@ export async function runChecks(
   // A fix would rewrite a config file that failed to load and lose what's in it.
   return configError ? checks.map(({ fix: _fix, ...check }) => check) : checks;
 }
-
-export { default as matchesBranch } from '../../node-src/lib/matchesBranch';

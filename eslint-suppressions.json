@@ -150,11 +150,6 @@
       "count": 2
     }
   },
-  "node-src/tasks/snapshot.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
   "node-src/tasks/storybookInfo.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1

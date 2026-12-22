@@ -58,8 +58,21 @@ export function removeChromaticDiagnostics(ctx: Context) {
 function getDiagnostics(ctx: Context) {
   // Drop some fields that are not useful to have and redact sensitive fields. The analytics
   // client holds the authenticated GraphQL client, and originalArgv may contain a raw token.
-  // Tokens can also appear inside other strings, such as a package.json script.
-  const { analytics, argv, client, env, help, http, log, pkg, repository, ...rest } = ctx;
+  // Tokens can also appear inside other strings, such as a package.json script. The branch
+  // decisions stay out so the file keeps the schema it had before they existed.
+  const {
+    analytics,
+    argv,
+    branchDecisions,
+    client,
+    env,
+    help,
+    http,
+    log,
+    pkg,
+    repository,
+    ...rest
+  } = ctx;
   // `--patch-build`'s restore point isn't on the context, so add it to keep it in the file.
   const restorePoint = getPatchBuildRestorePoint(ctx);
   const data = scrubSecrets(

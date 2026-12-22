@@ -37,12 +37,11 @@ const environment = {
   CHROMATIC_NOTIFY_SERVICE_URL: 'wss://test.com',
 };
 const log = new TestLogger();
-const matchesBranch = () => false;
 
 const createBaseTestContext = () => ({
   client: { runQuery: vi.fn(), setAuthorization: vi.fn() },
   env: environment,
-  git: { matchesBranch },
+  branchDecisions: { exitZeroOnChanges: false },
   log,
   options: {},
 });
@@ -177,11 +176,11 @@ describe('snapshotProject', () => {
     expect(ctx.exitCode).toBe(1);
   });
 
-  it('sets exitCode to 0 and routes to the passed log when build has changes but --exit-zero-on-changes is set with `true` string', async () => {
+  it('sets exitCode to 0 and routes to the passed log when build has changes but --exit-zero-on-changes is on', async () => {
     const build = { app: { repository: { provider: 'github' } }, number: 1, features: {} };
     const ctx = {
       ...createBaseTestContext(),
-      options: { exitZeroOnChanges: 'true' },
+      branchDecisions: { exitZeroOnChanges: true },
       build,
       announcedBuild: build,
     } as any;
@@ -197,30 +196,11 @@ describe('snapshotProject', () => {
     expect(result).toMatchObject({ kind: 'continue', output: { log: 'passed' } });
   });
 
-  it('routes to the passed log when the branch-glob form of --exit-zero-on-changes matches', async () => {
-    const build = { app: { repository: { provider: 'github' } }, number: 1, features: {} };
-    const ctx = {
-      ...createBaseTestContext(),
-      git: { matchesBranch: (branch: string) => branch === 'release/*' },
-      options: { exitZeroOnChanges: 'release/*' },
-      build,
-      announcedBuild: build,
-    } as any;
-
-    ctx.client.runQuery.mockReturnValueOnce({
-      app: { build: { changeCount: 2, status: 'PENDING', completedAt: 1 } },
-    });
-
-    const { result } = await runSnapshot(ctx);
-    expect(ctx.exitCode).toBe(0);
-    expect(result).toMatchObject({ kind: 'continue', output: { log: 'passed' } });
-  });
-
   it('routes to the passed log for auto-accepted builds even with --exit-zero-on-changes set', async () => {
     const build = { app: { repository: { provider: 'github' } }, number: 1, features: {} };
     const ctx = {
       ...createBaseTestContext(),
-      options: { exitZeroOnChanges: 'true' },
+      branchDecisions: { exitZeroOnChanges: true },
       build,
       announcedBuild: build,
     } as any;
@@ -335,7 +315,7 @@ describe('snapshotProject', () => {
       'fetches the lists for a %s build under --exit-zero-on-changes (onboarding: %s): %i calls',
       async (status, isOnboarding, calls) => {
         const ctx = contextFor(status, () => ({ app: { build: { pendingTests } } }));
-        ctx.options = { exitZeroOnChanges: 'true' };
+        ctx.branchDecisions = { exitZeroOnChanges: true };
         ctx.isOnboarding = isOnboarding;
 
         await runSnapshot(ctx);

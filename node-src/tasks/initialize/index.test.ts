@@ -96,6 +96,7 @@ describe('extractInitializeInput', () => {
   it('extracts announceBuild input fields from context', () => {
     const ctx = {
       git: { rootPath: '/repo', commit: 'abc123', parentCommits: ['def456'] },
+      branchDecisions: { autoAcceptChanges: true },
       turboSnap: { unavailable: false },
       rebuildForBuildId: 'build-id',
       storybook: { version: '7.0.0' },
@@ -111,6 +112,7 @@ describe('extractInitializeInput', () => {
     expect(result).toEqual({
       partialAnnounceBuildInput: {
         git: ctx.git,
+        autoAcceptChanges: true,
         turboSnap: ctx.turboSnap,
         rebuildForBuildId: ctx.rebuildForBuildId,
         storybook: ctx.storybook,
@@ -122,6 +124,7 @@ describe('extractInitializeInput', () => {
   it('passes through undefined optional fields', () => {
     const ctx = {
       git: { commit: 'abc123' },
+      branchDecisions: { autoAcceptChanges: false },
       storybook: { version: '7.0.0' },
       projectMetadata: { name: 'my-project' },
       isOnboarding: true,

@@ -9,16 +9,13 @@ import { getBaselineBuilds as getBaselineBuildsUnmocked } from '../lib/baselines
 import { getChangedFilesWithReplacement as getChangedFilesWithReplacementUnmocked } from '../lib/baselines/getChangedFilesWithReplacement';
 import { getParentCommits as getParentCommitsUnmocked } from '../lib/baselines/getParentCommits';
 import * as getCommitInfo from '../lib/getCommitAndBranch';
-import getEnvironment from '../lib/getEnvironment';
 import { getHasRouter as getHasRouterUnmocked } from '../lib/getHasRouter';
-import parseArguments from '../lib/parseArguments';
 import TestLogger from '../lib/testLogger';
 import {
   BaselineDirtyError,
   NetworkError,
   ReplacementFailedError,
 } from '../lib/turbosnap/v1/errors';
-import { resolveOptions } from '../options';
 import { GitInfoDeps, GitInfoInput, GitInfoOutput, gitInfoStep } from './gitInfo';
 
 const applyGitInfoOutput = gitInfoStep.applyOutput;
@@ -104,7 +101,6 @@ const buildInput = (overrides: Partial<GitInfoInput> = {}): GitInfoInput => ({
   fromCI: false,
   interactive: false,
   isLocalBuild: false,
-  skip: false,
   onlyChanged: false,
   turboSnapByDefault: false,
   ...overrides,
@@ -240,8 +236,8 @@ describe('gatherGitInfo', () => {
       getCommitAndBranch.mockResolvedValue({ ...commitInfo, branch });
 
       const off = await gatherGitInfo(
-        buildDeps(),
-        buildInput({ onlyChanged: true, noOnlyChanged: glob })
+        buildDeps({ options: { noOnlyChanged: glob } as any }),
+        buildInput({ onlyChanged: true })
       );
       const only = await gatherGitInfo(buildDeps(), buildInput({ onlyChanged: glob }));
 
@@ -259,8 +255,8 @@ describe('gatherGitInfo', () => {
   ])('combines onlyChanged and noOnlyChanged globs on %s', async (branch, on) => {
     getCommitAndBranch.mockResolvedValue({ ...commitInfo, branch });
     const result = await gatherGitInfo(
-      buildDeps(),
-      buildInput({ onlyChanged: 'feature/**', noOnlyChanged: 'feature/legacy-*' })
+      buildDeps({ options: { noOnlyChanged: 'feature/legacy-*' } as any }),
+      buildInput({ onlyChanged: 'feature/**' })
     );
     expectKind(result, 'continue');
     expect(!!result.output.turboSnap).toBe(on);
@@ -413,13 +409,15 @@ describe('gatherGitInfo', () => {
     });
     client.runQuery.mockReturnValue({ app: { isOnboarding: false, lastBuild } });
 
+    // Runtime overrides options mid-pipeline, so its forceRebuild wins over the flag's false.
     const result = await gatherGitInfo(
-      buildDeps({ runtime: { forceRebuild: true } }),
+      buildDeps({ options: { forceRebuild: false } as any, runtime: { forceRebuild: true } }),
       buildInput()
     );
 
     expectKind(result, 'continue');
     expect(result.output.rebuildForBuildId).toBe('last-build-id');
+    expect(result.output.branchDecisions.forceRebuild).toBe(true);
   });
 
   it('returns rebuild-noop partial when ancestor is fully passed', async () => {
@@ -475,7 +473,10 @@ describe('gatherGitInfo', () => {
   it('returns skip-commit partial when skip matches branch and mutation succeeds', async () => {
     client.runQuery.mockResolvedValue(true);
     const report = vi.fn();
-    const result = await gatherGitInfo(buildDeps({ report }), buildInput({ skip: true }));
+    const result = await gatherGitInfo(
+      buildDeps({ report, options: { skip: true } as any }),
+      buildInput()
+    );
 
     expectKind(result, 'partial');
     expectPhase(result.output, 'skip-commit');
@@ -489,9 +490,8 @@ describe('gatherGitInfo', () => {
 
   it('throws when skip matches branch but mutation returns falsy', async () => {
     client.runQuery.mockResolvedValue(false);
-    await expect(gatherGitInfo(buildDeps(), buildInput({ skip: true }))).rejects.toThrow(
-      /Failed to skip build/
-    );
+    const deps = buildDeps({ options: { skip: true } as any });
+    await expect(gatherGitInfo(deps, buildInput())).rejects.toThrow(/Failed to skip build/);
   });
 
   it('removes undefined owner prefix from branch', async () => {
@@ -572,12 +572,23 @@ describe('invalidChangedFiles bail detail', () => {
   });
 });
 
+// What decideBranchOptions returns for a build that turns none of the options on.
+const branchDecisions = {
+  onlyChanged: false,
+  skip: false,
+  autoAcceptChanges: false,
+  exitZeroOnChanges: false,
+  exitOnceUploaded: false,
+  forceRebuild: false,
+  ignoreLastBuildOnBranch: false,
+};
+
 describe('applyGitInfoPartial', () => {
   it('writes git, projectMetadata, and exit code on skip-commit', () => {
     const ctx = { runtime: {} } as any;
     const git = { commit: 'abc' } as any;
     const projectMetadata = { hasRouter: true };
-    applyGitInfoPartial(ctx, { phase: 'skip-commit', git, projectMetadata });
+    applyGitInfoPartial(ctx, { phase: 'skip-commit', git, projectMetadata, branchDecisions });
 
     expect(ctx.git).toBe(git);
     expect(ctx.projectMetadata).toBe(projectMetadata);
@@ -593,6 +604,7 @@ describe('applyGitInfoPartial', () => {
       phase: 'rebuild-noop' as const,
       git: { commit: 'abc' } as any,
       projectMetadata: {},
+      branchDecisions,
       isOnboarding: true,
       rebuildForBuildId: 'b1',
       rebuildForBuild: { id: 'b1' } as any,
@@ -606,6 +618,7 @@ describe('applyGitInfoPartial', () => {
     expect(ctx.storybookUrl).toBe('https://x');
     expect(ctx.isOnboarding).toBe(true);
     expect(ctx.runtime.forceRebuild).toBe(true);
+    expect(ctx.branchDecisions).toEqual({ ...branchDecisions, forceRebuild: true });
     expect(ctx.exitCode).toBe(0);
   });
 
@@ -615,6 +628,7 @@ describe('applyGitInfoPartial', () => {
       phase: 'rebuild-noop',
       git: {} as any,
       projectMetadata: {},
+      branchDecisions,
       isOnboarding: false,
       rebuildForBuildId: 'b1',
       rebuildForBuild: { id: 'b1' } as any,
@@ -629,6 +643,7 @@ describe('applyGitInfoPartial', () => {
 const baseOutput = (overrides: Partial<GitInfoOutput> = {}): GitInfoOutput => ({
   git: { commit: 'abc' } as any,
   projectMetadata: { hasRouter: true },
+  branchDecisions,
   isOnboarding: false,
   turboSnap: undefined,
   build: undefined,
@@ -659,14 +674,16 @@ describe('applyGitInfoOutput', () => {
     expect(ctx.rebuildForBuildId).toBe('r1');
   });
 
-  it('sets runtime.forceRebuild only when setForceRebuild is true', () => {
+  it('forces a rebuild only when setForceRebuild is true', () => {
     const ctx = { runtime: {} } as any;
     applyGitInfoOutput(ctx, baseOutput({ setForceRebuild: true }));
     expect(ctx.runtime.forceRebuild).toBe(true);
+    expect(ctx.branchDecisions).toEqual({ ...branchDecisions, forceRebuild: true });
 
     const ctx2 = { runtime: {} } as any;
     applyGitInfoOutput(ctx2, baseOutput({ setForceRebuild: false }));
     expect(ctx2.runtime.forceRebuild).toBeUndefined();
+    expect(ctx2.branchDecisions).toBe(branchDecisions);
   });
 });
 
@@ -700,8 +717,6 @@ describe('extractGitInfoInput', () => {
       fromCI: true,
       interactive: false,
       isLocalBuild: false,
-      skip: false,
-      ignoreLastBuildOnBranch: false,
       onlyChanged: false,
       externals: ['foo'],
       untraced: ['bar'],
@@ -723,19 +738,6 @@ describe('extractGitInfoInput', () => {
     const input = extractGitInfoInput({ runtime: {}, env: {}, options } as any);
 
     expect(input).toMatchObject({ onlyChanged, turboSnapByDefault });
-  });
-
-  it('passes the branch glob from --no-only-changed', () => {
-    const { argv, flags } = parseArguments([
-      '--project-token',
-      'token',
-      '--no-only-changed',
-      'release/**',
-    ]);
-    const { options } = resolveOptions({ argv, flags, env: getEnvironment() });
-    const input = extractGitInfoInput({ runtime: {}, env: {}, options } as any);
-
-    expect(input).toMatchObject({ onlyChanged: true, noOnlyChanged: 'release/**' });
   });
 
   it.each([

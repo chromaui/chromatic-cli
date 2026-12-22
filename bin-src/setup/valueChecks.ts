@@ -3,10 +3,10 @@ import path from 'node:path';
 
 import { isDirectory } from '../../node-src/lib/pathKind';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
+import { decideBranchOptions } from '../../node-src/options';
 import { findBuildScriptName } from '../../node-src/storybook';
 import { buildCommandChecks } from './buildCommandChecks';
 import type { Check, Fix } from './checks';
-import { matchesBranch } from './checks';
 import { configFix, DoctorInput } from './doctorInput';
 import { globChecks } from './globChecks';
 import { reactNativeOnlyChangedChecks } from './reactNativeChecks';
@@ -219,7 +219,7 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
         },
       ];
     }
-    if (input.branch && !matchesBranch(input.branch, onlyChanged)) {
+    if (input.branch && !decideBranchOptions({ onlyChanged }, input.branch).onlyChanged) {
       return [
         {
           group: 'Values',
@@ -234,7 +234,11 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
   // As in a build, --branch-name names the branch over the checkout's, unless it's HEAD.
   const { branchName } = input.options;
   const branch = (branchName !== 'HEAD' && branchName) || input.branch;
-  if (noOnlyChanged && branch && matchesBranch(branch, noOnlyChanged)) {
+  if (
+    noOnlyChanged &&
+    branch &&
+    !decideBranchOptions({ onlyChanged: true, noOnlyChanged }, branch).onlyChanged
+  ) {
     return [
       {
         group: 'Values',
