@@ -5,6 +5,7 @@ import { v4 as uuid } from 'uuid';
 
 import { setupContext } from './context';
 import {
+  assertRepository,
   getBranch,
   getCloneDepth,
   getCloneFilter,
@@ -462,8 +463,7 @@ export async function getGitInfo(
     log: deps.log,
     timeout: GitTimeout.fromPublicOptions(deps.options),
   });
-  // Outside a repository, the first command to fail is `git rev-parse --abbrev-ref HEAD`, the last
-  // way `branch` tries, so it names that command.
+  await assertRepository(repository);
   const slug = (await getSlug(repository)) ?? '';
   const branch = await getBranch(repository);
   const commit = await getCommit(repository);

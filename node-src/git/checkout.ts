@@ -18,6 +18,19 @@ import { runGit } from './runner';
 const newline = /\r\n|\r|\n/; // Git may return \n even on Windows, so we can't use EOL
 
 /**
+ * Check that git finds a repository, so a caller can fail with one message outside a repository
+ * whatever it reads first.
+ *
+ * @param repository The repository to check.
+ *
+ * @throws {GitError} `GitError.notARepository`, naming `git rev-parse --git-dir`, outside a
+ * repository.
+ */
+export async function assertRepository(repository: Repository) {
+  await runGit(settingsOf(repository), ['git', 'rev-parse', '--git-dir']);
+}
+
+/**
  * The version of git on the host, such as `2.39.5`.
  *
  * @param repository The repository git runs in.
