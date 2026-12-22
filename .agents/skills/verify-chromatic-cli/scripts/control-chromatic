@@ -660,7 +660,7 @@ is_e2e_node_drive() {
   return 1
 }
 
-# run <label> [--cwd DIR] [--cli BUNDLE] [--action|--node|--git-info|--share] [--record-git]
+# run <label> [--cwd DIR] [--cli BUNDLE] [--action|--node|--git-info|--configuration|--share] [--record-git]
 #     [--fail-git '<argv prefix>' [--fail-git-exit N] [--fail-git-stderr TEXT]] -- <cli args...>
 # --record-git puts scripts/git-record/git first on PATH, so every git call the drive makes, the build's included,
 # lands in git.jsonl as {"cwd", "argv"}, plus "stdin" for a --stdin call, before the real git runs it.
@@ -675,6 +675,8 @@ is_e2e_node_drive() {
 # its args are flags=<json>, options=<json> and argv=<json>, and what run() gave back lands in node-api.json.
 # --git-info calls getGitInfo() from the same bundle through scripts/git-info-api.cjs, with only a logger or with
 # options=<json>; what it resolved or rejected with, and every log line, land in git-info.json.
+# --configuration calls getConfiguration() from the same bundle in --cwd through scripts/configuration-api.cjs, with no
+# argument or with configFile=<path>; what it resolved with, its keys, or what it rejected with land in configuration.json.
 # --close-stdout pipes stdout into `head -n 1`, which closes the pipe after the first line, as a CI runner or
 # a pipe into `head` can; stdout.txt then holds only that line, and the exit code is still the CLI's.
 # --share calls share() from the same bundle through scripts/share-api.cjs, against a local fake index and S3;
@@ -683,7 +685,7 @@ cmd_run() {
   local label="${1:-}"; shift || true
   [[ -n "$label" ]] || die "run needs a label"
   require_safe_name label "$label"
-  local cwd="$REPO" CLI="$CLI" action=0 EMPTY_PUSH="" node_api=0 git_info=0 share_api=0 close_stdout=0 record_git=0 record_lost=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
+  local cwd="$REPO" CLI="$CLI" action=0 EMPTY_PUSH="" node_api=0 git_info=0 configuration=0 share_api=0 close_stdout=0 record_git=0 record_lost=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
   local fail_git="" fail_git_set=0 fail_git_exit=128 fail_git_exit_set=0 fail_git_stderr="" fail_git_stderr_set=0
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
@@ -693,6 +695,7 @@ cmd_run() {
       --empty-push) EMPTY_PUSH=1; shift ;;
       --node) node_api=1; shift ;;
       --git-info) git_info=1; shift ;;
+      --configuration) configuration=1; shift ;;
       --close-stdout) close_stdout=1; shift ;;
       --record-git) record_git=1; shift ;;
       --share) share_api=1; shift ;;
@@ -704,7 +707,7 @@ cmd_run() {
     esac
   done
   [[ "${1:-}" == "--" ]] && shift
-  (( action + node_api + git_info + share_api > 1 )) && die "run takes one of --action, --node, --git-info and --share"
+  (( action + node_api + git_info + configuration + share_api > 1 )) && die "run takes one of --action, --node, --git-info, --configuration and --share"
   if (( fail_git_set )); then
     [[ "$fail_git" =~ [^[:space:]] ]] || die "--fail-git needs at least one word, such as 'rev-parse --is-shallow-repository'"
     # The shim reads one line, and compares from the git command on, so an option there (or a missing value that
@@ -720,10 +723,10 @@ cmd_run() {
   fi
   [[ -n "$EMPTY_PUSH" ]] && (( ! action )) && die "--empty-push needs --action"
   if (( action )); then CLI="$(cli_path "$(dirname "$CLI")/../action/register.cjs")"; fi
-  if (( node_api || git_info || share_api )); then CLI="$(cli_path "$(dirname "$CLI")/node.cjs")"; fi
+  if (( node_api || git_info || configuration || share_api )); then CLI="$(cli_path "$(dirname "$CLI")/node.cjs")"; fi
   local out="$EVIDENCE/$label"; mkdir -p "$out"
   # From an earlier drive with this label, so a drive refused below doesn't leave that drive's result behind.
-  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json,node-api.json,git-info.json,share-api.json,git.jsonl,git.jsonl.incomplete,git-failed.txt}
+  rm -f "$out"/{sentry.jsonl,sentry-sink.log,stdout.txt,stderr.txt,exit_code,github-event.json,github_output,outputs.json,node-api.json,git-info.json,configuration.json,share-api.json,git.jsonl,git.jsonl.incomplete,git-failed.txt}
   drive_env "$CLI"
   local real_git="" drive_path="$PATH"
   if (( record_git )) || [[ -n "$fail_git" ]]; then
@@ -759,10 +762,12 @@ cmd_run() {
     is_e2e_node_drive "$@" && e2e=1
   elif (( git_info )); then
     start=(node "$SKILL_DIR/scripts/git-info-api.cjs" "$CLI" "$out/git-info.json")
+  elif (( configuration )); then
+    start=(node "$SKILL_DIR/scripts/configuration-api.cjs" "$CLI" "$out/configuration.json")
   elif (( share_api )); then
     start=(node "$SKILL_DIR/scripts/share-api.cjs" "$CLI" "$out/share-api.json")
   elif is_e2e_drive "$@"; then e2e=1; fi
-  local mode=""; (( action )) && mode=" (action inputs)"; (( node_api )) && mode=" (run() via node-api.cjs)"; (( git_info )) && mode=" (getGitInfo() via git-info-api.cjs)"; (( share_api )) && mode=" (share() via share-api.cjs)"
+  local mode=""; (( action )) && mode=" (action inputs)"; (( node_api )) && mode=" (run() via node-api.cjs)"; (( git_info )) && mode=" (getGitInfo() via git-info-api.cjs)"; (( configuration )) && mode=" (getConfiguration() via configuration-api.cjs)"; (( share_api )) && mode=" (share() via share-api.cjs)"
   (( close_stdout )) && mode+=" (stdout piped into head -n 1)"
   (( record_git )) && mode+=" (git calls recorded in git.jsonl)"
   [[ -n "$fail_git" ]] && mode+=" (git calls starting with $(printf %q "$fail_git") fail with exit $fail_git_exit and stderr $(printf %q "$fail_git_stderr"))"
@@ -805,6 +810,7 @@ cmd_run() {
   if [[ -n "$SINK_PORT" ]]; then report_sink "$out"; fi
   if (( node_api )); then report_node_api "$out/node-api.json"; fi
   if (( git_info )); then report_git_info "$out/git-info.json"; fi
+  if (( configuration )); then report_configuration "$out/configuration.json"; fi
   if (( share_api )); then report_share_api "$out/share-api.json"; fi
   if [[ -n "$fail_git" ]]; then
     # Arithmetic drops the spaces BSD wc pads its count with.
@@ -832,6 +838,12 @@ report_share_api() {
 report_git_info() {
   [[ -s "$1" ]] || { echo "-- git info: no record, so git-info-api.cjs died before getGitInfo() settled"; return 0; }
   jq -r --arg record "$1" '"-- git info: getGitInfo() \(if .returned then "resolved with branch \(.result.branch | tojson), commit \(.result.commit | tojson)" else "rejected with \(.threw.name): \(.threw.message | split("\n")[0])" end), \(.log | length) log lines (\([.log[] | select(.level != "debug")] | length) above debug)  (record: \($record))"' "$1"
+}
+
+# report_configuration <configuration.json>: print what a run --configuration drive's caller received.
+report_configuration() {
+  [[ -s "$1" ]] || { echo "-- configuration: no record, so configuration-api.cjs died before getConfiguration() settled"; return 0; }
+  jq -r --arg record "$1" '"-- configuration: getConfiguration() \(if .returned then "resolved with keys \(.keys | tojson)" else "rejected with \(.threw.name): \(.threw.message | split("\n")[0])" end)  (record: \($record))"' "$1"
 }
 
 # report_node_api <node-api.json>: print what a run --node drive's caller received.

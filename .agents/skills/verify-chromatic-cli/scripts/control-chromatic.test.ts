@@ -68,6 +68,10 @@ beforeEach(() => {
   copyFileSync(new URL('./sentry.sh', import.meta.url), join(scripts, 'sentry.sh'));
   copyFileSync(new URL('./node-api.cjs', import.meta.url), join(scripts, 'node-api.cjs'));
   copyFileSync(new URL('./git-info-api.cjs', import.meta.url), join(scripts, 'git-info-api.cjs'));
+  copyFileSync(
+    new URL('./configuration-api.cjs', import.meta.url),
+    join(scripts, 'configuration-api.cjs')
+  );
   copyFileSync(new URL('./share-api.cjs', import.meta.url), join(scripts, 'share-api.cjs'));
   mkdirSync(join(scripts, 'git-record'));
   copyFileSync(new URL('./git-record/git', import.meta.url), join(scripts, 'git-record/git'));
@@ -507,6 +511,65 @@ it('drives getGitInfo() from the node.cjs beside the bundle with --git-info', ()
   const rejected = helperRun(['run', 'git-info-fail', '--cli', bundle, '--git-info'], env);
   expect(rejected.stdout).toContain('getGitInfo() rejected with Error: not a git repository');
   expect(evidence('git-info-fail', 'exit_code')).toBe('1\n');
+});
+
+it('drives getConfiguration() from the node.cjs beside the bundle in --cwd with --configuration', () => {
+  const build = helperRun(['build-ref', 'configuration', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // Stands in for dist/node.cjs: reads the file it's given, or chromatic.config.json in its working directory,
+  // and keeps an undefined key, which JSON would drop.
+  writeFileSync(
+    join(bundle, '../node.cjs'),
+    `exports.getConfiguration = async (configFile = 'chromatic.config.json') => {
+      const config = JSON.parse(require('node:fs').readFileSync(configFile, 'utf8'));
+      return { configFile, ...config, fileHashing: undefined };
+    };`
+  );
+  const project = join(root, 'project');
+  mkdirSync(project);
+  writeFileSync(join(project, 'chromatic.config.json'), '{"zip":true}');
+  writeFileSync(join(project, 'other.json'), '{"zip":false}');
+  const evidence = (label: string) =>
+    JSON.parse(readFileSync(join(root, 'runs/test/evidence', label, 'configuration.json'), 'utf8'));
+
+  const found = helperRun(['run', 'config', '--cli', bundle, '--configuration', '--cwd', project]);
+  expect(found.status, found.stderr).toBe(0);
+  expect(found.stdout).toContain(
+    'getConfiguration() resolved with keys ["configFile","zip","fileHashing"]'
+  );
+  expect(evidence('config')).toEqual({
+    returned: true,
+    result: { configFile: 'chromatic.config.json', zip: true },
+    keys: ['configFile', 'zip', 'fileHashing'],
+  });
+
+  helperRun([
+    'run',
+    'config-named',
+    '--cli',
+    bundle,
+    '--configuration',
+    '--cwd',
+    project,
+    '--',
+    'configFile=other.json',
+  ]);
+  expect(evidence('config-named').result).toEqual({ configFile: 'other.json', zip: false });
+
+  const missing = helperRun([
+    'run',
+    'config-missing',
+    '--cli',
+    bundle,
+    '--configuration',
+    '--cwd',
+    root,
+  ]);
+  expect(missing.stdout).toContain('getConfiguration() rejected with Error: ENOENT');
+  expect(readFileSync(join(root, 'runs/test/evidence/config-missing/exit_code'), 'utf8')).toBe(
+    '1\n'
+  );
 });
 
 it('records every git call of a --record-git drive and runs the git the caller would', () => {
@@ -967,7 +1030,9 @@ it('drives share() from the node.cjs beside the bundle with --share against the 
     root,
   ]);
   expect(both.status).not.toBe(0);
-  expect(both.stderr).toContain('run takes one of --action, --node, --git-info and --share');
+  expect(both.stderr).toContain(
+    'run takes one of --action, --node, --git-info, --configuration and --share'
+  );
 });
 
 it('refuses to rewrite DSNs when a --sentry build makes no dist/bin.cjs', () => {
