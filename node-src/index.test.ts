@@ -308,8 +308,8 @@ vi.mock('fs', async (importOriginal) => {
     readdirSync: vi.fn(() => ['iframe.html', 'index.html', 'preview-stats.json']),
     stat: originalModule.stat,
     statSync: vi.fn((path) => {
-      const fsStatSync = originalModule.createWriteStream;
-      if (path.endsWith('/package.json')) return fsStatSync(path); // for meow
+      // readNearestPackageJson stats each package.json up from the working directory.
+      if (path.endsWith('/package.json')) return originalModule.statSync(path);
       return { isDirectory: () => false, size: 42 };
     }),
     existsSync: vi.fn((path) => {
@@ -1330,20 +1330,6 @@ describe('getGitInfo', () => {
 });
 
 describe('parsing package.json', () => {
-  // The fs mock's statSync opens package.json files for writing, which empties them, so finding
-  // the file needs the real one.
-  let mockStatSync: ReturnType<
-    ReturnType<typeof vi.mocked<typeof statSync>>['getMockImplementation']
-  >;
-  beforeEach(async () => {
-    const actualFs = await vi.importActual<typeof import('fs')>('fs');
-    mockStatSync = vi.mocked(statSync).getMockImplementation();
-    vi.mocked(statSync).mockImplementation(actualFs.statSync);
-  });
-  afterEach(() => {
-    if (mockStatSync) vi.mocked(statSync).mockImplementation(mockStatSync);
-  });
-
   it('should handle invalid `version` strings', async () => {
     vi.spyOn(process, 'cwd').mockReturnValue(
       path.resolve('./node-src/__mocks__/invalidPackageJson')
@@ -1374,6 +1360,9 @@ describe('parsing package.json', () => {
       if (file === decoy) throw Object.assign(new Error('ELOOP'), { code: 'ELOOP' });
       return actualFs.statSync(file, options);
     }) as typeof statSync);
+    onTestFinished(() => {
+      vi.mocked(statSync).mockReset();
+    });
 
     const error = await run({ flags: { dryRun: true } }).catch((err) => err);
     expect(error).toMatchObject({ name: 'TaskFailure', userError: true });
