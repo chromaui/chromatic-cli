@@ -23,16 +23,14 @@ const args = process.argv.slice(2);
 const name = Object.hasOwn(SUBCOMMANDS, args[0]) ? args[0] : 'main';
 const commandArguments = name === 'main' ? args : args.slice(1);
 // init and doctor take the project token from the .env of the project they set up or check
-// (projectEnvironment in node-src/lib/projectToken.ts), which may not be this folder. They still
-// load this folder's other settings, such as CHROMATIC_INDEX_URL, where a variable already set wins.
+// (projectEnvironment), which may not be this folder. They still load this folder's other
+// settings, such as CHROMATIC_INDEX_URL, where a variable already set wins.
 const loadEnvironment = ['init', 'doctor'].includes(name)
   ? () =>
-      import('dotenv').then(({ default: dotenv }) => {
-        // Load into a copy, so dotenv decides which value wins (DOTENV_CONFIG_OVERRIDE included),
-        // then take its result for every variable but the token.
-        const settings = { ...process.env };
-        dotenv.config({ processEnv: settings, quiet: true });
-        for (const [variable, value] of Object.entries(settings)) {
+      import('../node-src/lib/projectToken').then(({ projectEnvironment }) => {
+        // Take what a build from this folder sees, where dotenv decides which value wins
+        // (DOTENV_CONFIG_OVERRIDE included), for every variable but the token.
+        for (const [variable, value] of Object.entries(projectEnvironment(process.cwd()))) {
           // dotenv reads its own settings, such as DOTENV_CONFIG_OVERRIDE, before it loads .env, so
           // they don't apply to a build from there; keep them out of projectEnvironment's load too.
           if (variable !== 'CHROMATIC_PROJECT_TOKEN' && !variable.startsWith('DOTENV_')) {

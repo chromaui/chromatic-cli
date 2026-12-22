@@ -775,6 +775,45 @@ describe('doctor at a monorepo root', () => {
     }
   );
 
+  it("hides the token in the checked project's .env wherever a fix's diff shows it", async () => {
+    writePackage('ui', false);
+    const ui = path.join(root, 'packages', 'ui');
+    writeFileSync(
+      path.join(ui, 'package.json'),
+      JSON.stringify({
+        name: 'ui',
+        scripts: { 'build-storybook': 'storybook build' },
+        devDependencies: { chromatic: '^18.0.0' },
+      })
+    );
+    // Not chpt_ and not after a token flag, so only the token's own value can hide it.
+    writeFileSync(path.join(ui, '.env'), 'CHROMATIC_PROJECT_TOKEN=legacytoken5678\n');
+    writeFileSync(
+      path.join(ui, 'chromatic.config.json'),
+      '{"onlyChanged":"true","storybookLogFile":"legacytoken5678.log"}'
+    );
+    commit();
+    process.chdir(root);
+    vi.stubEnv('CI', '');
+    // A token in the shell wins over .env.
+    vi.stubEnv('CHROMATIC_PROJECT_TOKEN', undefined);
+    const written: string[] = [];
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
+
+    try {
+      await inTerminal(() => main(['--project', 'packages/ui', '--fix', '--yes']));
+    } finally {
+      write.mockRestore();
+    }
+    const output = written.join('');
+    expect(output).toContain('Applied: ');
+    expect(output).toContain('…5678.log');
+    expect(output).not.toContain('legacytoken5678');
+  });
+
   it('checks a set-up package even when no package has a Storybook or test config', async () => {
     mkdirSync(path.join(root, 'packages', 'lib'), { recursive: true });
     writeFileSync(path.join(root, 'packages', 'lib', 'package.json'), '{ "name": "lib" }');
@@ -1080,7 +1119,7 @@ describe('projectId', () => {
       expect(check).toMatchObject({
         status: 'warn',
         title: 'projectId is a project token, not a project ID',
-        fix: { id: 'projectId.set', secrets: [projectId] },
+        fix: { id: 'projectId.set', secrets: expect.arrayContaining([projectId]) },
       });
       expect(check?.title + (check?.detail ?? '')).not.toContain('0123456789ab');
     }

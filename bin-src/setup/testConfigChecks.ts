@@ -51,7 +51,7 @@ function archiveChecks(input: DoctorInput): Check[] {
   }
   const runsFrom = path.dirname(config);
   const archives = path.join(runsFrom, ARCHIVE_DIRECTORIES[framework]);
-  const location = input.archiveLocation;
+  const location = input.environment.CHROMATIC_ARCHIVE_LOCATION;
   // The tests create a missing folder; a file there leaves the build no archives to read.
   const locationPath = location === undefined ? undefined : path.resolve(cwd, location);
   // eslint-disable-next-line no-restricted-syntax -- Anything here that isn't a folder is reported as one.
