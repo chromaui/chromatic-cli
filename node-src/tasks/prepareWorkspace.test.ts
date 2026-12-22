@@ -147,6 +147,28 @@ describe('runPrepareWorkspace', () => {
     expect(error.cause).toBe(installError);
   });
 
+  it("fails with the install's exit code when the restore's install fails too", async () => {
+    isClean.mockResolvedValue(true);
+    isUpToDate.mockResolvedValue(true);
+    findMergeBase.mockResolvedValue('1234asd' as Sha);
+    const installError = new Error('merge base install failed');
+    installDependencies
+      .mockRejectedValueOnce(installError)
+      .mockRejectedValueOnce(new Error('head install failed'));
+    checkoutMergeBase.mockResolvedValue(restorePoint);
+    const deps = makeDeps();
+    const logError = vi.spyOn(log, 'error');
+
+    const error = await catchError(runPrepareWorkspace(deps, input));
+
+    expect(error).toBeInstanceOf(TaskFailure);
+    expect(error.exitCode).toBe(104);
+    expect(error.cause).toBe(installError);
+    expect(logError.mock.calls.at(-1)?.[0]).toBe(
+      'Failed to restore your workspace to its original branch: head install failed'
+    );
+  });
+
   it('keeps the restore point for the build to restore after it', async () => {
     const ctx = {} as Context;
 
