@@ -748,7 +748,8 @@ cmd_run() {
   if (( git_info )); then report_git_info "$out/git-info.json"; fi
   if (( share_api )); then report_share_api "$out/share-api.json"; fi
   if [[ -n "$fail_git" ]]; then
-    local failed; failed="$(wc -l < "$out/git-failed.txt")"
+    # Arithmetic drops the spaces BSD wc pads its count with.
+    local failed; failed=$(( $(wc -l < "$out/git-failed.txt") ))
     if (( failed == 0 )); then
       echo "-- fail-git: NEVER FIRED, no git call started with '$fail_git', so the drive proves nothing"
       return 3
