@@ -1,3 +1,6 @@
+// jsonc-parser's main entry is a UMD build whose require calls the bundler can't follow.
+import { createScanner, SyntaxKind } from 'jsonc-parser/lib/esm/main.js';
+
 import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 
 // In JSON, a line that only gains or loses a trailing comma, before a key added after it, isn't a
@@ -205,4 +208,35 @@ export function maskTokens(text: string, secrets: (string | undefined)[]) {
       (_, key: string, quote: string, token: string) => `${key}${quote}…${token.slice(-4)}`
     )
     .replaceAll(/chpt_[\dA-Za-z]+/g, (token) => `…${token.slice(-4)}`);
+}
+
+/**
+ * Masks project tokens that a JSON or JSONC file spells with escapes, as in "\u0063hpt_…", which
+ * maskTokens can't match in the file's raw lines. It reads the whole file, so a quote in a comment
+ * can't be taken for the start of a string.
+ *
+ * @param text The file's text.
+ * @param secrets Values to hide wherever they appear.
+ *
+ * @returns The text with each such string written as its masked value.
+ */
+export function maskEscapedTokens(text: string, secrets: (string | undefined)[]) {
+  const scanner = createScanner(text);
+  let masked = '';
+  let end = 0;
+  for (let kind = scanner.scan(); kind !== SyntaxKind.EOF; kind = scanner.scan()) {
+    const start = scanner.getTokenOffset();
+    if (
+      kind !== SyntaxKind.StringLiteral ||
+      !text.slice(start, scanner.getPosition()).includes('\\')
+    ) {
+      continue;
+    }
+    const value = scanner.getTokenValue();
+    const hidden = maskTokens(value, secrets);
+    if (hidden === value) continue;
+    masked += `${text.slice(end, start)}${JSON.stringify(hidden)}`;
+    end = scanner.getPosition();
+  }
+  return masked + text.slice(end);
 }
