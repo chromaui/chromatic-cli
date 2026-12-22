@@ -670,7 +670,7 @@ describe('showEdits', () => {
         file,
         String.raw`{
   "projectId": /* 27" */ "\u0063hpt_EXAMPLE0000",
-  "projectToken": "chpt_SECR\u0045T1111"
+  "projectToken": "legacy\u0053ECRET1111"
 }
 `
       );

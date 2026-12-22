@@ -1,5 +1,5 @@
 // jsonc-parser's main entry is a UMD build whose require calls the bundler can't follow.
-import { createScanner, SyntaxKind } from 'jsonc-parser/lib/esm/main.js';
+import { createScanner, parse as parseJsonc, SyntaxKind } from 'jsonc-parser/lib/esm/main.js';
 
 import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 
@@ -221,6 +221,10 @@ export function maskTokens(text: string, secrets: (string | undefined)[]) {
  * @returns The text with each such string written as its masked value.
  */
 export function maskEscapedTokens(text: string, secrets: (string | undefined)[]) {
+  // A token in projectToken may have no chpt_ prefix, and once decoded, nothing else marks it.
+  const config: unknown = parseJsonc(text, [], { allowTrailingComma: true });
+  const token = (config as { projectToken?: unknown } | undefined)?.projectToken;
+  const hidden = [...secrets, typeof token === 'string' ? token : undefined];
   const scanner = createScanner(text);
   let masked = '';
   let end = 0;
@@ -233,9 +237,9 @@ export function maskEscapedTokens(text: string, secrets: (string | undefined)[])
       continue;
     }
     const value = scanner.getTokenValue();
-    const hidden = maskTokens(value, secrets);
-    if (hidden === value) continue;
-    masked += `${text.slice(end, start)}${JSON.stringify(hidden)}`;
+    const shown = maskTokens(value, hidden);
+    if (shown === value) continue;
+    masked += `${text.slice(end, start)}${JSON.stringify(shown)}`;
     end = scanner.getPosition();
   }
   return masked + text.slice(end);
