@@ -535,14 +535,17 @@ cmd_checkout_storybook() {
 }
 
 REDACT_NODE_JQ='
-  walk(if type == "object" then with_entries(if (.key | test("token"; "i")) then .value |= "REDACTED" else . end) else . end)
-  | if type == "array" then
+  def redact_argv: if type == "array" then
       . as $argv | [range(length) as $i | $argv[$i]
         | if $i > 0 and ($argv[$i - 1] | tostring | test("^(-t|--project-token|--projectToken)$")) then "REDACTED"
           elif type == "string" and test("^(--project-token|--projectToken)=") then sub("=.*"; "=REDACTED")
           elif type == "string" and test("^-t.") then "-tREDACTED"
           else . end]
-    else . end'
+    else . end;
+  # argv= is an argv at the root; context= can carry one under an argv key.
+  walk(if type == "object" then with_entries(if (.key | test("token"; "i")) then .value |= "REDACTED"
+      elif .key == "argv" then .value |= redact_argv else . end) else . end)
+  | redact_argv'
 
 # Evidence gets shared, so a token passed with -t never reaches command.txt verbatim.
 redacted_args() {

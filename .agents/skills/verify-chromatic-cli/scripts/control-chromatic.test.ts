@@ -497,7 +497,7 @@ it('drives runAll() with context= on top of the initial context run() builds', (
     '--cwd',
     root,
     '--',
-    'context={"runtimeErrors":[{"message":"a"},{"message":"b"}],"projectToken":"chpt_ctx"}',
+    'context={"runtimeErrors":[{"message":"a"},{"message":"b"}],"projectToken":"chpt_ctx","argv":["-t","chpt_argv_a","--project-token=chpt_argv_b","-tchpt_argv_c"]}',
   ]);
   expect(drive.status, drive.stderr).toBe(0);
   expect(drive.stdout).toContain('runAll() returned code 128');
@@ -508,7 +508,9 @@ it('drives runAll() with context= on top of the initial context run() builds', (
   });
   const command = readFileSync(join(evidence, 'command.txt'), 'utf8');
   expect(command).toContain('(runAll() via node-api.cjs)');
-  expect(command + drive.stdout).not.toContain('chpt_ctx');
+  for (const secret of ['chpt_ctx', 'chpt_argv_a', 'chpt_argv_b', 'chpt_argv_c']) {
+    expect(command + drive.stdout).not.toContain(secret);
+  }
 });
 
 it('drives getGitInfo() from the node.cjs beside the bundle with --git-info', () => {
