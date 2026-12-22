@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -94,7 +95,7 @@ beforeEach(() => {
   // The build boundary is a stub; git comparisons and worktrees are real.
   writeFileSync(
     join(root, 'bin/yarn'),
-    "#!/bin/sh\nenv | grep -E '^(CI|SENTRY_RELEASE)=' | sort > build-env\n[ -f no-dist ] && exit 0\nmkdir -p dist\nif [ -f bundle.cjs ]; then cp bundle.cjs dist/bin.cjs; else echo bundle > dist/bin.cjs; fi\n",
+    "#!/bin/sh\necho \"$*\" >> yarn-calls\n[ \"$1\" = install ] && mkdir -p node_modules/example\nenv | grep -E '^(CI|SENTRY_RELEASE)=' | sort > build-env\n[ -f no-dist ] && exit 0\nmkdir -p dist\nif [ -f bundle.cjs ]; then cp bundle.cjs dist/bin.cjs; else echo bundle > dist/bin.cjs; fi\n",
     { mode: 0o755 }
   );
 });
@@ -146,6 +147,20 @@ it.each([
   expect(result.status).toBe(2);
   expect(result.stdout).toBe('');
   expect(existsSync(join(root, 'runs/test/work/cli-baseline'))).toBe(false);
+});
+
+it('installs the ref its own dependencies with --install when manifests differ, and cleans them up', () => {
+  writeFileSync(join(root, 'yarn.lock'), '# changed\n');
+  const result = helperRun(['build-ref', 'baseline', 'HEAD', '--install']);
+  expect(result.status, result.stderr).toBe(0);
+  const dir = join(root, 'runs/test/work/cli-baseline');
+  expect(result.stdout).toBe(`${join(dir, 'dist/bin.cjs')}\n`);
+  expect(lstatSync(join(dir, 'node_modules')).isDirectory()).toBe(true);
+  expect(readFileSync(join(dir, 'yarn-calls'), 'utf8')).toBe('install --immutable\nbuild\n');
+  const cleanup = helperRun(['cleanup']);
+  expect(cleanup.status, cleanup.stderr).toBe(0);
+  expect(existsSync(dir)).toBe(false);
+  expect(git('worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1);
 });
 
 it('prints only a usable bundle path when manifests match', () => {
