@@ -1,6 +1,6 @@
 # E2E build with Cypress
 
-`chromatic --cypress` builds and publishes the Storybook that `@chromatic-com/cypress` makes from a project's Cypress test archives. The CLI picks the package from the E2E flag: `--playwright` and `--vitest` name their own, and `--cypress` is the default when neither is set. There is no Cypress fixture, so this recipe drives `--cypress` up to the build step, where a project without the package shows which package and flag the CLI chose.
+`chromatic --cypress` builds and publishes the Storybook that `@chromatic-com/cypress` makes from a project's Cypress test archives. Without an E2E flag the CLI builds the project's Storybook. Once a build is an E2E build, the CLI picks the package from the flag: `--playwright` and `--vitest` name their own, and Cypress is the fallback when neither is set. There is no Cypress fixture, so this recipe drives `--cypress` up to the build step, where a project without the package shows which package and flag the CLI chose.
 
 ## Sub-features
 
