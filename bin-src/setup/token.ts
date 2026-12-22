@@ -1,11 +1,12 @@
 import * as clack from '@clack/prompts';
 
 import { projectEnvironment, resolveProjectToken } from '../../node-src/lib/projectToken';
+import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import { SubcommandFailure } from '../subcommandFailure';
 import { existingConfig, type Project } from './detect';
 import { type GitOptions } from './git';
 import { lookUpToken, projectHex } from './projectId';
-import { answered, color, FileWriter, tokenEnvironmentEdits } from './shared';
+import { answered, FileWriter, tokenEnvironmentEdits } from './shared';
 
 /** State shared by init's steps. */
 export interface Session {
