@@ -1,11 +1,12 @@
 import * as Sentry from '@sentry/node';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { StorybookInfoDeps } from '../lib/getStorybookInfo';
 import storybookInfo from '../lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../lib/getStorybookProjectRoot';
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
 import { Storybook } from '../types';
-import { StorybookInfoDeps, storybookInfoStep } from './storybookInfo';
+import { storybookInfoStep } from './storybookInfo';
 
 const applyStorybookInfoOutput = storybookInfoStep.applyOutput;
 const setStorybookInfo = storybookInfoStep.run;

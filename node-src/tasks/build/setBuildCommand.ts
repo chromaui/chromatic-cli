@@ -1,12 +1,11 @@
 import semver from 'semver';
 
 import { getE2EBuildCommand } from '../../lib/e2e';
-import { isE2EBuild } from '../../lib/e2eUtils';
+import { isE2EBuild, resolveE2EFramework } from '../../lib/e2eUtils';
 import { getPackageManagerRunCommand } from '../../lib/getPackageManager';
 import { isHashCollectionDisabled } from '../../lib/turbosnap/isHashCollectionDisabled';
 import { isTurboSnapV1Enabled } from '../../lib/turbosnap/shouldTraceWithV1';
 import { Context, Deps } from '../../types';
-import { resolveE2EFramework } from './resolveE2EFramework';
 
 type SetBuildCommandDeps = Pick<Deps, 'options' | 'log' | 'env'>;
 

@@ -5,7 +5,7 @@ import path from 'path';
 
 import { sanitizeStackTrace } from '../../lib/analytics/sanitization';
 import { buildBinName as e2eBuildBinName } from '../../lib/e2e';
-import { isE2EBuild } from '../../lib/e2eUtils';
+import { isE2EBuild, resolveE2EFramework } from '../../lib/e2eUtils';
 import { emailHash } from '../../lib/emailHash';
 import { openLogFileStream } from '../../lib/logFile';
 import { exitCodes, TaskFailure } from '../../lib/setExitCode';
@@ -15,7 +15,6 @@ import { buildFailed } from '../../ui/messages/errors/buildFailed';
 import buildTimedOut from '../../ui/messages/errors/buildTimedOut';
 import e2eBuildFailed from '../../ui/messages/errors/e2eBuildFailed';
 import missingDependency from '../../ui/messages/errors/missingDependency';
-import { resolveE2EFramework } from './resolveE2EFramework';
 
 type BuildStorybookDeps = Pick<Deps, 'options' | 'log' | 'env' | 'analytics' | 'pkg'>;
 
