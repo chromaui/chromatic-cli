@@ -76,11 +76,11 @@ describe('config file keys', () => {
     ],
     [{ diagnosticsFile: true }, { diagnosticsFile: DIAGNOSTICS, persistDiagnosticsFile: true }],
     [{ diagnosticsFile: 'd.json' }, { diagnosticsFile: 'd.json', persistDiagnosticsFile: true }],
-    [{ diagnosticsFile: false }, {}],
+    [{ diagnosticsFile: false }, { diagnosticsFile: false }],
     [{ fileHashing: true }, {}],
     [{ junitReport: true }, { junitReport: 'chromatic-build-{buildNumber}.xml' }],
     [{ junitReport: 'r.xml' }, { junitReport: 'r.xml' }],
-    [{ junitReport: false }, {}],
+    [{ junitReport: false }, { junitReport: false }],
     [{ zip: true }, { zip: true }],
     [{ autoAcceptChanges: 'ma*' }, { autoAcceptChanges: 'ma*' }],
     [{ exitZeroOnChanges: true }, { exitZeroOnChanges: true }],
@@ -108,8 +108,7 @@ describe('config file keys', () => {
     [{ storybookLogFile: false }, { storybookLogFile: false }],
     [{ logFile: 'my.log' }, { logFile: 'my.log', persistLogFile: true }],
     [{ logFile: true }, { logFile: LOG, persistLogFile: true }],
-    // Unlike --no-log-file, false still logs to the default file for the run (CAP-6291).
-    [{ logFile: false }, {}],
+    [{ logFile: false }, { logFile: false }],
     [{ uploadMetadata: true }, { uploadMetadata: true, diagnosticsFile: DIAGNOSTICS }],
     [{ reactNative: { iosBuildCommand: 'x' } }, { reactNative: { iosBuildCommand: 'x' } }],
   ])('%j', async (config, changed) => {

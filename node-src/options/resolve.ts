@@ -216,14 +216,13 @@ const isInteractive = (flags: Flags) =>
 // Works out the options that follow from the others, after every layer.
 function layerDerived(flags: Flags, options: Record<string, any>, layer: Layer) {
   layer('derived', { interactive: isInteractive(flags) });
-  // A log file is written by default. A path from a flag or the config file, or --debug, keeps it
-  // after the run; the default file is removed.
+  // A log file is written by default, unless it's set to false. A path from a flag or the config
+  // file, or --debug, keeps it after the run; the default file is removed.
   layer('derived', { persistLogFile: typeof options.logFile === 'string' || !!options.debug });
   if ((options.logFile ?? undefined) === undefined)
     layer('fallback', { logFile: DEFAULT_LOG_FILE });
   // The diagnostics file is kept on the same terms, and --debug or --upload-metadata turn it on
-  // when no path is set. A flag's or the config file's false reads as unset, so only an override's
-  // false keeps it off.
+  // unless it's set, to a path or to false.
   layer('derived', {
     persistDiagnosticsFile: typeof options.diagnosticsFile === 'string' || !!options.debug,
   });

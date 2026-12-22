@@ -149,21 +149,20 @@ describe.each<[string, [string[], Record<string, unknown>][]]>([
         ['--diagnostics-file', 'd.json'],
         { diagnosticsFile: 'd.json', persistDiagnosticsFile: true },
       ],
-      [['--no-diagnostics-file'], {}],
-      // --debug writes the diagnostics file anyway (CAP-6291).
+      [['--no-diagnostics-file'], { diagnosticsFile: false }],
+      // Neither --debug nor --upload-metadata turns it back on.
       [
         ['--debug', '--no-diagnostics-file'],
         {
           debug: true,
-          diagnosticsFile: DIAGNOSTICS,
+          diagnosticsFile: false,
           persistLogFile: true,
           persistDiagnosticsFile: true,
         },
       ],
-      // So does --upload-metadata (CAP-6291).
       [
         ['--upload-metadata', '--no-diagnostics-file'],
-        { uploadMetadata: true, diagnosticsFile: DIAGNOSTICS },
+        { uploadMetadata: true, diagnosticsFile: false },
       ],
       [['--storybook-log-file'], { storybookLogFile: 'build-storybook.log' }],
       [['--storybook-log-file', 'sb.log'], { storybookLogFile: 'sb.log' }],
