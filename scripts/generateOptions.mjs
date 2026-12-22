@@ -6,7 +6,7 @@
 //
 // The TypeScript compiler reads each row's types, so the printed interfaces are the types the rows
 // state, with an `import type` line for every name they refer to.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -230,7 +230,8 @@ export const readActionYml = () => readFileSync(ACTION_YML, 'utf8');
 export const readOptionTypes = () => readFileSync(OUTPUT, 'utf8');
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  writeFileSync(OUTPUT, await printOptionTypes());
+  // A checkout without the file, such as one that deleted it to regenerate it, gets LF.
+  writeFileSync(OUTPUT, await printOptionTypes(existsSync(OUTPUT) ? readOptionTypes() : ''));
   console.log(`Wrote ${path.relative(root, OUTPUT)}`);
   writeFileSync(ACTION_YML, printActionYml());
   console.log(`Wrote the inputs in ${path.relative(root, ACTION_YML)}`);
