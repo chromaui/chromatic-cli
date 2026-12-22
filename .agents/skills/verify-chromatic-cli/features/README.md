@@ -9,7 +9,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 - Run `$S setup` once per `RUN_ID`, then `eval "$($S env)"`.
 - `$S doctor` exits 0. It must report a matching `dist/bin.cjs --version`, a fresh `dist/`, and this run's `$SB_STATS`.
 - Preflight journeys run in `$FIXTURE`, created by `$S fixture`. A change under `node-src/git/` or to `--patch-build` also reruns its offline rows in every CI checkout from `$S fixture --ci <shape>` (see SKILL.md). Subcommand journeys run from the repo root. Journeys that build a Storybook, commit, or need another builder, package manager or a monorepo run in an e2e fixture from `$S e2e-fixture <name>` (see SKILL.md).
-- `publish-build` additionally needs `doctor` to report the backend as reachable and `CHROMATIC_PROJECT_TOKEN` as set, with a disposable project's token.
+- `publish-build` journeys that authenticate or publish additionally need `doctor` to report the backend as reachable and `CHROMATIC_PROJECT_TOKEN` as set, with a disposable project's token.
 
 ## Driving conventions
 

@@ -735,10 +735,40 @@ it.each([
   }
 );
 
-it('shows the HTTP status when the index fails with one', async () => {
-  const ctx = await runWithFailingRequest('AnnounceBuildMutation', forbidden);
+it.each([
+  { status: 403, statusText: 'Forbidden', proxyHint: true },
+  { status: 404, statusText: 'Not Found', proxyHint: false },
+])(
+  "doesn't blame the connection when the index fails with $status",
+  async ({ status, statusText, proxyHint }) => {
+    const ctx = await runWithFailingRequest('AnnounceBuildMutation', {
+      ...forbidden,
+      status,
+      statusText,
+    });
 
-  expect(ctx.testLogger.errors[0]).toContain('Status: 403 Forbidden');
+    const message = ctx.testLogger.errors[0];
+    expect(message).toContain('failed with the HTTP status below.');
+    expect(message.includes('proxy or firewall')).toBe(proxyHint);
+    expect(message).toContain(`Status: ${status} ${statusText}`);
+    expect(message).not.toContain('Could not connect');
+  }
+);
+
+it('keeps the connection and outage wording when the index fails with a 5xx', async () => {
+  const ctx = await runWithFailingRequest('AnnounceBuildMutation', {
+    ...forbidden,
+    status: 502,
+    statusText: 'Bad Gateway',
+  });
+
+  const message = ctx.testLogger.errors[0];
+  expect(message).toContain(
+    'Could not connect to the Chromatic API. Check your internet connection or try again later.'
+  );
+  expect(message).toContain('https://status.chromatic.com');
+  expect(message).toContain('Status: 502 Bad Gateway');
+  expect(message).not.toContain('failed with the HTTP status');
 });
 
 it.each([

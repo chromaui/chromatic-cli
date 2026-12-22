@@ -29,3 +29,15 @@ export const FetchError404 = () =>
     { title: 'Run a job' },
     { statusCode: 404, response: { statusText: 'Not found' } as Response }
   );
+
+export const FetchError403 = () =>
+  fetchError(
+    { title: 'Run a job' },
+    { statusCode: 403, response: { statusText: 'Forbidden' } as Response }
+  );
+
+export const FetchError502 = () =>
+  fetchError(
+    { title: 'Run a job' },
+    { statusCode: 502, response: { statusText: 'Bad Gateway' } as Response }
+  );

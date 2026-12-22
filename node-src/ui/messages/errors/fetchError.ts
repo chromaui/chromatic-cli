@@ -6,6 +6,21 @@ import { lcfirst } from '../../../lib/utilities';
 import { error as icon } from '../../components/icons';
 import link from '../../components/link';
 
+// A 4xx means an HTTP response arrived, from Chromatic or a proxy in front of it, so don't blame the network.
+const describeCause = (statusCode?: number) => {
+  if (!statusCode || statusCode < 400 || statusCode >= 500) {
+    return dedent`
+      Could not connect to the Chromatic API. Check your internet connection or try again later.
+      Service status updates are provided at ${link('https://status.chromatic.com')}
+    `;
+  }
+  const proxyHint =
+    statusCode === 403
+      ? "\nIf you're behind a proxy or firewall, check that it allows requests to Chromatic."
+      : '';
+  return `The request to the Chromatic API failed with the HTTP status below.${proxyHint}`;
+};
+
 /**
  * Generate a failure message for a fetch error.
  *
@@ -32,8 +47,7 @@ export default function fetchError(
   return dedent(chalk`
     ${icon} {bold Failed to ${lcfirst(title)}}
 
-    Could not connect to the Chromatic API. Check your internet connection or try again later.
-    Service status updates are provided at ${link('https://status.chromatic.com')}
+    ${describeCause(statusCode)}
     ${err}${status}
   `);
 }
