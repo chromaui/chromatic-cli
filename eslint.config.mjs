@@ -11,7 +11,11 @@ import tseslint from 'typescript-eslint';
 
 import { deepModuleRules } from './eslint/deepModules.mjs';
 import { gitThroughModule } from './eslint/gitThroughModule.mjs';
-import { optionsModule } from './eslint/optionsModule.mjs';
+import {
+  branchMatchingImports,
+  branchMatchingOutsideOptions,
+  optionsModule,
+} from './eslint/optionsModule.mjs';
 
 // Matches `false` or `[]` at the property `value`, also behind `as` or `satisfies`.
 const falseOrEmpty = (value) =>
@@ -435,6 +439,9 @@ export default [
       ],
     },
   },
+  // Only node-src/options/ matches a branch against an option's glob. It comes before the
+  // TurboSnap 2.0 block, which repeats its patterns because it sets the same rule.
+  ...branchMatchingOutsideOptions,
   // TurboSnap 2.0 reads and writes project files through ProjectFiles, so tests can use the fake
   // and the rules about what the project means live in one place.
   {
@@ -456,6 +463,7 @@ export default [
                 'Read and write files through the ProjectFiles passed in (node-src/lib/turbosnap/v2/projectFiles.ts). Add a method there if it lacks one, and to projectFiles.fake.ts for tests.',
             })
           ),
+          patterns: branchMatchingImports,
         },
       ],
     },
