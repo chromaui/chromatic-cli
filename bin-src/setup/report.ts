@@ -3,7 +3,6 @@ import { stripVTControlCharacters } from 'node:util';
 
 import * as clack from '@clack/prompts';
 
-import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import { PICK_IN_TERMINAL } from './apply';
 import { type Check, type Fix, fixIds, type Group } from './checks';
@@ -131,14 +130,14 @@ export function summarize(checks: Check[]) {
  * @param title What the change does.
  * @param edits The files and their new content.
  * @param cwd Directory paths are shown relative to.
- * @param secrets Values to hide wherever they appear.
+ * @param secrets Values to hide wherever they appear, such as the token a build from cwd uses.
  * @param terminal Whether someone can answer a prompt, as the command decides it.
  */
 export function showEdits(
   title: string,
   edits: { file: string; content: string }[],
   cwd: string,
-  secrets: string[] = [],
+  secrets: (string | undefined)[] = [],
   terminal = false
 ) {
   const preview = edits
@@ -147,13 +146,11 @@ export function showEdits(
       if (!terminal) return name;
       // eslint-disable-next-line no-restricted-syntax -- Read whatever is at the path, so a folder there fails instead of reading as empty.
       const before = existsSync(file) ? readFileSync(file, 'utf8') : '';
-      // Also the token a build from cwd uses, wherever it appears.
-      const hidden = [...secrets, projectEnvironment(cwd).CHROMATIC_PROJECT_TOKEN];
       // By what the file holds, not its name: --config-file can name a JSON file anything.
       const shown = (text: string) =>
-        isEditableJson(text) ? maskEscapedTokens(text, hidden) : text;
+        isEditableJson(text) ? maskEscapedTokens(text, secrets) : text;
       const diff = lineDiff(shown(before), shown(content), /\.json[5c]?$/.test(file));
-      return `${name}\n${maskTokens(diff, hidden)}`;
+      return `${name}\n${maskTokens(diff, secrets)}`;
     })
     .join('\n\n');
   clack.note(preview, title);

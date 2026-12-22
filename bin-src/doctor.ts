@@ -22,7 +22,7 @@ import {
 } from './setup/apply';
 import { statsFlagOptions } from './setup/buildCommandChecks';
 import { canAsk } from './setup/canAsk';
-import { Check, runChecks } from './setup/checks';
+import { Check, type Fix, runChecks } from './setup/checks';
 import { readCliVersions } from './setup/cliVersion';
 import { describeProject } from './setup/detect';
 import { DoctorInput, loadDoctorInput } from './setup/doctorInput';
@@ -105,12 +105,47 @@ export async function collectChecks(
       doctorInput.storybookVersion = await buildStorybookVersion(doctorInput);
     }
     const checks = await runChecks(doctorInput, configError, optionsError);
-    if (configError || optionsError) return checks;
-    return [...checks, ...(await previewReachChecks(doctorInput, builtStatsFile))];
+    const all =
+      configError || optionsError
+        ? checks
+        : [...checks, ...(await previewReachChecks(doctorInput, builtStatsFile))];
+    // Previews also hide the token a build from cwd uses, wherever it appears.
+    const token = doctorInput.environment.CHROMATIC_PROJECT_TOKEN;
+    if (!token) return all;
+    return all.map((check) => (check.fix ? { ...check, fix: hiding(check.fix, token) } : check));
   } finally {
     process.chdir(previous);
   }
 }
+
+/**
+ * A fix whose previews hide one more value: its own, its choices', and the fix for picked files.
+ *
+ * @param fix The fix.
+ * @param secret The value to hide.
+ *
+ * @returns The fix with the value in its secrets.
+ */
+function hiding(fix: Fix, secret: string): Fix {
+  const { choices, pick } = fix;
+  return {
+    ...fix,
+    secrets: [...new Set([...(fix.secrets ?? []), secret])],
+    ...(choices && {
+      choices: choices.map((choice) => ({ ...choice, fix: hiding(choice.fix, secret) })),
+    }),
+    ...(pick && {
+      pick: {
+        ...pick,
+        fixFor: (files: string[]) => {
+          const picked = pick.fixFor(files);
+          return picked && hiding(picked, secret);
+        },
+      },
+    }),
+  };
+}
+
 /**
  * The Storybook version the chromatic script's build finds, by the build's own lookup with its
  * options, when the build command check needs it. Call it once a Yarn Plug'n'Play runtime may load,

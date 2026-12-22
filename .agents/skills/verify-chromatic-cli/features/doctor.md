@@ -206,6 +206,28 @@ Preconditions:
     - `$S run doc-pid-other-yes --cwd "$FIXTURE" -- doctor --skip-update-check --fix --yes`. Exit code `0`. stdout has `▲ Skipped: Set "projectId": "Project:<id>" in the config file. It asks: Is the project token here this project's?`, then `If the answer is yes, run npx chromatic doctor --skip-update-check --project . --apply projectId.set`, and the file is unchanged.
     - `$S run doc-pid-other-set --cwd "$FIXTURE" -- doctor --skip-update-check --apply projectId.set`. Exit code `0`. stdout has `◆ Applied: Set "projectId": "Project:<id>" in the config file`, and `jq -r .projectId "$FIXTURE/chromatic.config.json"` is `Project:<id>`.
     - On fresh fixtures with `{"projectId":"0123456789abcdef01234567"}`, `$S run doc-pid-other-bare --cwd "$FIXTURE" -- doctor --skip-update-check --fix --yes`, and with `{"projectId":"project:0123456789abcdef01234567"}`, `$S run doc-pid-other-lower --cwd "$FIXTURE" -- doctor --skip-update-check --fix --yes`. Each exits `0`. The line is `▲ projectId isn't Project: followed by 24 hex characters (fixable: projectId.set)`, stdout has the same `Skipped` line, and the file is unchanged.
+- **Which token init and doctor pick, against a fake index.** These journeys check which project token init and doctor use and which `.env` they read, offline. Start the repo's fake index, which maps two fake tokens to two project IDs, and point the CLI at it:
+
+  ```bash
+  node --experimental-strip-types --no-warnings --input-type=module -e "
+  const { startFakeIndex } = await import('./bin-src/setup/chromaticIndex.fake.ts');
+  const { url } = await startFakeIndex({ chpt_tokenA: 'a'.repeat(24), chpt_tokenB: 'b'.repeat(24) });
+  console.log(url);" > "$WORK/fake-index.url" 2>&1 &
+  echo $! > "$WORK/fake-index.pid"; sleep 1
+  export CHROMATIC_INDEX_URL=$(head -1 "$WORK/fake-index.url")
+  unset CHROMATIC_PROJECT_TOKEN DOTENV_CONFIG_PATH DOTENV_PATH DOTENV_CONFIG_OVERRIDE
+  ```
+
+  Run it from the repo root, and stop it with `kill $(cat "$WORK/fake-index.pid")` after the last journey. Unset `CHROMATIC_PROJECT_TOKEN` in your shell first, because a shell token wins over `.env`. Prepare each journey as the projectId journeys do, add `.env` to `.gitignore`, and commit. A monorepo journey moves `.storybook` and the Storybook scripts into `packages/ui` with its own `package.json` and `chromatic.config.json` of `{}`, and gives the root `"workspaces": ["packages/*"]`. Each exits `0`, and `A` and `B` below stand for `Project:aaaaaaaaaaaaaaaaaaaaaaaa` and `Project:bbbbbbbbbbbbbbbbbbbbbbbb`.
+  - `doc-tok-config`: config `{"projectToken":"chpt_tokenB"}`, `env CHROMATIC_PROJECT_TOKEN=chpt_tokenA $S run doc-tok-config --cwd "$FIXTURE" -- init --yes --skip-install`. stdout has `● Using projectToken in the config file (ends in …kenB).` and `◆ Updated chromatic.config.json ("projectId": "B")`.
+  - `doc-tok-project`: monorepo, `CHROMATIC_PROJECT_TOKEN=chpt_tokenA` in the root `.env` and `chpt_tokenB` in `packages/ui/.env`, `$S run doc-tok-project --cwd "$FIXTURE" -- doctor --skip-update-check --project packages/ui --apply projectId.add`. stdout has `◆ Applied: Add "projectId": "B" to the config file`, and `packages/ui/chromatic.config.json` has it.
+  - `doc-tok-path`: config `{}`, `chpt_tokenA` in `.env` and `chpt_tokenB` in `.env.custom`, `env DOTENV_CONFIG_PATH=.env.custom $S run doc-tok-path --cwd "$FIXTURE" -- doctor --skip-update-check --apply projectId.add`. It writes `B`. With `DOTENV_CONFIG_PATH=` (empty) and `chpt_tokenB` in `.env` it writes `B` too, and so does a `~/…` path to a file with `chpt_tokenB`.
+  - `doc-tok-override`: config `{}`, `.env` of `DOTENV_CONFIG_OVERRIDE=true` and `CHROMATIC_PROJECT_TOKEN=chpt_tokenB`, `env CHROMATIC_PROJECT_TOKEN=chpt_tokenA $S run doc-tok-override --cwd "$FIXTURE" -- doctor --skip-update-check --apply projectId.add`. It writes `A`: dotenv reads its settings before it loads `.env`, so the shell token wins, as in a build. With `DOTENV_CONFIG_OVERRIDE=true` in the shell instead and only `chpt_tokenB` in `.env`, it writes `B`.
+  - `doc-tok-index`: config `{}`, `.env` of `CHROMATIC_INDEX_URL=<the fake's URL>` and `CHROMATIC_PROJECT_TOKEN=chpt_tokenB`, `env -u CHROMATIC_INDEX_URL $S run doc-tok-index --cwd "$FIXTURE" -- doctor --skip-update-check --apply projectId.add`. It writes `B`, so the index URL in `.env` reached the fake.
+  - `doc-tok-stale`: config `{"projectToken":"chpt_tokenB","projectId":"A"}`, `env CHROMATIC_PROJECT_TOKEN=chpt_tokenA $S run doc-tok-stale --cwd "$FIXTURE" -- init --yes --skip-install`. stdout has `▲ chromatic.config.json has "projectId": "A", but the project token is for B. Check that both are this project's.` and the closing check `▲ projectId A is another project's (fixable: projectId.set)`. The file keeps `A`.
+  - `doc-tok-mask`: config `{"onlyChanged":"true","outputDir":"sb-out","buildCommand":"KEY=legacytokenzz1234 build"}`, `.env` of `CHROMATIC_PROJECT_TOKEN=legacytokenzz1234`, `env -u CI $S tty doc-tok-mask --cwd "$FIXTURE" --timeout 60 -- doctor --skip-update-check --fix --yes`. The pane's diff lines show `KEY=…1234 build`, and `legacytokenzz1234` appears only in the diagnostic `Command:` line. A token without the `chpt_` prefix is hidden only because it's the project's token, so with `legacyother5678` in the config instead, the diff shows it in full.
+
+  To compare two CLIs, run each journey on a fresh fixture with `--cli` for each and diff the label dirs' `stdout.txt`, `stderr.txt`, `exit_code` and the files left.
 
 ## Gotchas
 

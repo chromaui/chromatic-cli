@@ -5,6 +5,7 @@ import * as clack from '@clack/prompts';
 import { execa } from 'execa';
 
 import { parseCommand } from '../../node-src/lib/parseCommand';
+import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import pkg from '../../package.json';
 import { createInitCommand } from '../commands';
@@ -72,7 +73,9 @@ async function confirmEdit(
   // eslint-disable-next-line no-restricted-syntax -- Read whatever is at the path, so a folder there fails instead of reading as empty.
   if (!session.interactive || session.flags.dryRun || !existsSync(edit.file)) return true;
   if (readFileSync(edit.file, 'utf8') === edit.content) return true;
-  showEdits(title, [edit], process.cwd(), [], true);
+  // Hide the token a build from here uses, wherever it appears.
+  const { CHROMATIC_PROJECT_TOKEN } = projectEnvironment(process.cwd());
+  showEdits(title, [edit], process.cwd(), [CHROMATIC_PROJECT_TOKEN], true);
   return answered(await clack.confirm({ message: question }));
 }
 

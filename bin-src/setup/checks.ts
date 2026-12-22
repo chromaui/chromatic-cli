@@ -2,7 +2,6 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { isDirectory, isFile } from '../../node-src/lib/pathKind';
-import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { findBuildScriptName } from '../../node-src/storybook';
 import pkg from '../../package.json';
 import { cliVersionChecks } from './cliVersion';
@@ -430,7 +429,7 @@ function environmentChecks(input: DoctorInput): Check[] {
 
   const inPlace = input.configKeys.has('projectToken') ? [] : ['projectToken.moveToEnv'];
   // Options are empty when the config or the options don't load, so also read the environment.
-  if (input.options.projectToken || projectEnvironment(input.cwd).CHROMATIC_PROJECT_TOKEN) {
+  if (input.options.projectToken || input.environment.CHROMATIC_PROJECT_TOKEN) {
     checks.push({ group: 'Environment', status: 'pass', title: 'Project token is set', inPlace });
   } else {
     checks.push({

@@ -52,8 +52,8 @@ export interface DoctorInput {
    * package manager's minimum release age lets it install.
    */
   chromaticVersion: string;
-  /** CHROMATIC_ARCHIVE_LOCATION as a build from cwd sees it, from the environment or its .env. */
-  archiveLocation?: string;
+  /** The variables a build from cwd sees: the environment plus its .env, read once per load. */
+  environment: ReturnType<typeof projectEnvironment>;
   /**
    * Whether this is a React Native Storybook, which Chromatic builds as an app: the project's own
    * setting when Chromatic told it, else a guess from the config a build reads.
@@ -121,23 +121,9 @@ async function readConfigFile(cwd: string, flags: Flags) {
 }
 
 /**
- * The environment a build from cwd sees.
- *
- * @param cwd Working directory Chromatic runs from.
- *
- * @returns The main command's environment settings.
- */
-function buildEnvironment(cwd: string) {
-  return {
-    ...getEnvironment(),
-    CHROMATIC_PROJECT_TOKEN: projectEnvironment(cwd).CHROMATIC_PROJECT_TOKEN,
-  };
-}
-
-/**
  * The options a build from cwd would see.
  *
- * @param cwd Working directory Chromatic runs from.
+ * @param environment The variables a build from cwd sees, for its project token.
  * @param argv The arguments doctor got.
  * @param flags The main command's flags parsed from argv.
  * @param parserDefaults The flags the parser filled in, which the user didn't pass.
@@ -146,14 +132,21 @@ function buildEnvironment(cwd: string) {
  * @returns The options, or none and the error a build would stop with.
  */
 function readOptions(
-  cwd: string,
+  environment: DoctorInput['environment'],
   argv: string[],
   flags: Flags,
   parserDefaults: ReadonlySet<string> | undefined,
   configuration: Record<string, any>
 ): { options: CheckedOptions; optionsError?: string } {
   try {
-    const input = { argv, flags, parserDefaults, configuration, env: buildEnvironment(cwd) };
+    const { CHROMATIC_PROJECT_TOKEN } = environment;
+    const input = {
+      argv,
+      flags,
+      parserDefaults,
+      configuration,
+      env: { ...getEnvironment(), CHROMATIC_PROJECT_TOKEN },
+    };
     const { options } = resolveOptions(input);
     return { options };
   } catch (err) {
@@ -215,11 +208,12 @@ export async function loadDoctorInput(input: {
   lookUp?: (optionsToken?: string) => Promise<TokenLookup> | undefined;
 }): Promise<{ doctorInput: DoctorInput; configError?: string; optionsError?: string }> {
   const { cwd, flags, argv } = input;
+  const environment = projectEnvironment(cwd);
   const config = await readConfigFile(cwd, flags);
   const { configError } = config;
   const { options, optionsError } = configError
     ? { options: {}, optionsError: undefined }
-    : readOptions(cwd, argv, flags, input.parserDefaults, config.configuration);
+    : readOptions(environment, argv, flags, input.parserDefaults, config.configuration);
   const flagKeys = flagSet(flags, input.parserDefaults);
   const { gitRoot, branch } = await readCheckout(cwd, options);
   const packageJsonPath = nearestPackageJson(cwd, gitRoot);
@@ -245,7 +239,7 @@ export async function loadDoctorInput(input: {
       packageJsonPath,
       packageJson,
       chromaticVersion: await chromaticVersion(packageJsonPath, packageJson, options),
-      archiveLocation: projectEnvironment(cwd).CHROMATIC_ARCHIVE_LOCATION,
+      environment,
       prebuilt: !!options.storybookBuildDir || scriptUploadsPrebuilt(packageJson?.scripts),
       projectLookup,
       ...(await resolveStorybook({

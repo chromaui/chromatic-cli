@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { isDirectory } from '../../node-src/lib/pathKind';
-import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import { findBuildScriptName } from '../../node-src/storybook';
 import { buildCommandChecks } from './buildCommandChecks';
@@ -396,7 +395,7 @@ function buildDirectoryChecks(input: DoctorInput): Check[] {
 async function moveTokenFix(input: DoctorInput) {
   const token = input.configJson?.projectToken;
   if (!input.gitRoot || typeof token !== 'string') return {};
-  const fromEnvironment = projectEnvironment(input.cwd).CHROMATIC_PROJECT_TOKEN;
+  const fromEnvironment = input.environment.CHROMATIC_PROJECT_TOKEN;
   // One from the shell or CI wins over .env, so moving this one there would switch projects. Doctor
   // reads the shell's and the project's .env together, as a build does, and holds back for either.
   if (fromEnvironment && fromEnvironment !== token) {
