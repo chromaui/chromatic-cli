@@ -165,9 +165,12 @@ it('installs the ref its own dependencies with --install when manifests differ, 
 
 it('stops an --install that outlasts INSTALL_TIMEOUT and keeps its log', () => {
   writeFileSync(join(root, 'yarn.lock'), '# changed\n');
-  writeFileSync(join(root, 'bin/yarn'), '#!/bin/sh\necho installing\nexec sleep 30\n', {
-    mode: 0o755,
-  });
+  // Ignores SIGTERM, so only the KILL that follows it stops the install.
+  writeFileSync(
+    join(root, 'bin/yarn'),
+    "#!/bin/sh\ntrap '' TERM\necho installing\nexec sleep 30\n",
+    { mode: 0o755 }
+  );
   const started = Date.now();
   const result = helperRun(['build-ref', 'baseline', 'HEAD', '--install'], {
     INSTALL_TIMEOUT: '1',
@@ -179,7 +182,7 @@ it('stops an --install that outlasts INSTALL_TIMEOUT and keeps its log', () => {
   expect(readFileSync(join(root, 'runs/test/work/install-baseline.log'), 'utf8')).toBe(
     'installing\n'
   );
-});
+}, 30_000);
 
 it('prints only a usable bundle path when manifests match', () => {
   const result = buildRef();
