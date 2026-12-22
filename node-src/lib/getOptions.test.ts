@@ -1,6 +1,7 @@
 import chalk from 'chalk';
 import { describe, expect, it, vi } from 'vitest';
 
+import { withBuildScriptName } from '../storybook';
 import { Context } from '../types';
 import getEnvironment from './getEnvironment';
 import getOptions from './getOptions';
@@ -30,7 +31,8 @@ const getContext = (argv: string[]): Context => {
 
 describe('getOptions', () => {
   it('sets reasonable defaults', async () => {
-    expect(getOptions(getContext(['--project-token', 'cli-code']))).toMatchObject({
+    const ctx = getContext(['--project-token', 'cli-code']);
+    expect(withBuildScriptName(ctx, getOptions(ctx))).toMatchObject({
       projectToken: 'cli-code',
       fromCI: !!process.env.CI,
       dryRun: false,
@@ -409,20 +411,4 @@ describe('getOptions', () => {
       expect(getOptions(ctx).gitTimeout).toBe(expected);
     }
   );
-});
-
-const withScripts = (scripts: Record<string, string>) => ({
-  ...getContext([]),
-  packageJson: { scripts },
-});
-
-describe('buildScriptName', () => {
-  it('falls back to a script that runs build-storybook under another name', () => {
-    const ctx = withScripts({ otherBuildStorybook: 'build-storybook --stats-json' });
-    expect(getOptions(ctx).buildScriptName).toBe('otherBuildStorybook');
-  });
-
-  it('names the conventional script when there is nothing to find', () => {
-    expect(getOptions(withScripts({ lint: 'eslint .' })).buildScriptName).toBe('build-storybook');
-  });
 });

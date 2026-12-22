@@ -7,13 +7,14 @@ import type { InitialContext } from '../../node-src';
 import { getBranch } from '../../node-src/git';
 import { getConfiguration } from '../../node-src/lib/getConfiguration';
 import getEnvironment from '../../node-src/lib/getEnvironment';
-import { findBuildScriptName, getPartialOptions } from '../../node-src/lib/getOptions';
+import { getPartialOptions } from '../../node-src/lib/getOptions';
 import type { StorybookInfoDeps } from '../../node-src/lib/getStorybookInfo';
 import { findConfigDirectory, findConfigFlags } from '../../node-src/lib/getStorybookMetadata';
 import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
 import { isFile } from '../../node-src/lib/pathKind';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { matchesFile } from '../../node-src/lib/utilities';
+import { findBuildScriptName } from '../../node-src/storybook';
 import type { Flags, Options } from '../../node-src/types';
 import pkg from '../../package.json';
 import type { Fix } from './checks';
@@ -409,7 +410,7 @@ async function resolveStorybook({
 }) {
   const log = silentLog();
   const deps = { log, options, packageJson: packageJson ?? {} } as unknown as StorybookInfoDeps;
-  // As getOptions does: the build script only counts when Chromatic builds Storybook itself.
+  // As withBuildScriptName does: a script only counts when Chromatic builds Storybook itself.
   const buildScriptName =
     options.storybookBuildDir || options.buildCommand
       ? options.buildScriptName

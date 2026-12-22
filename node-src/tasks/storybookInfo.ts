@@ -30,11 +30,10 @@ const setStorybookInfo: TaskFunction<
   StorybookInfoOutput,
   StorybookInfoDeps
 > = async (deps, input) => {
-  // Validate the build script for web storybooks. The throw that was previously in
-  // getOptions.ts has moved here because it must be gated on isReactNativeApp, which
-  // is only known after auth runs. The script-finding/defaulting logic remains in
-  // getOptions.ts because getStorybookMetadata reads options.buildScriptName during
-  // this task and needs the value resolved in advance.
+  // Validate the build script for web storybooks. The throw lives here because it must be
+  // gated on isReactNativeApp, which is only known after auth runs. Finding and defaulting
+  // the script happens before the steps, in withBuildScriptName (node-src/storybook/),
+  // because getStorybookMetadata reads options.buildScriptName during this task.
   // Skip validation when a build script is not needed: react-native apps use their
   // own build process, a pre-built storybook dir was provided, a custom build command
   // was specified, or an E2E runner is in use.

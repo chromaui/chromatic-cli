@@ -42,6 +42,7 @@ import {
 } from './lib/writeChromaticDiagnostics';
 import { intro as clackIntro } from './renderer';
 import { runSteps } from './renderer/steps';
+import { withBuildScriptName } from './storybook';
 import { authStep } from './tasks/auth';
 import { buildStep } from './tasks/build';
 import { gitInfoStep } from './tasks/gitInfo';
@@ -184,7 +185,7 @@ export async function runAll(initialContext: InitialContext) {
     }
 
     ctx = initialContext as Context;
-    ctx.options = getOptions(ctx, partialOptions);
+    ctx.options = withBuildScriptName(ctx, getOptions(ctx, partialOptions));
     ctx.runtime = { forceRebuild: ctx.options.forceRebuild };
     ctx.repository = openRepository({
       log: ctx.log,

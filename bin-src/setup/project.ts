@@ -2,10 +2,10 @@ import path from 'node:path';
 
 import * as clack from '@clack/prompts';
 
-import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { findConfigFlags } from '../../node-src/lib/getStorybookMetadata';
 import { isDirectory, isFile } from '../../node-src/lib/pathKind';
 import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
+import { findBuildScriptName } from '../../node-src/storybook';
 import { SubcommandFailure } from '../subcommandFailure';
 import { findMainFile } from './checks';
 import {

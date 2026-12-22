@@ -6,13 +6,11 @@ import duplicatePatchBuild from '../ui/messages/errors/duplicatePatchBuild';
 import incompatibleOptions from '../ui/messages/errors/incompatibleOptions';
 import invalidOnlyStoryNames from '../ui/messages/errors/invalidOnlyStoryNames';
 import invalidOwnerName from '../ui/messages/errors/invalidOwnerName';
-import invalidPackageJson from '../ui/messages/errors/invalidPackageJson';
 import invalidPatchBuild from '../ui/messages/errors/invalidPatchBuild';
 import invalidReportPath from '../ui/messages/errors/invalidReportPath';
 import invalidRepositorySlug from '../ui/messages/errors/invalidRepositorySlug';
 import invalidSingularOptions from '../ui/messages/errors/invalidSingularOptions';
 import missingProjectToken from '../ui/messages/errors/missingProjectToken';
-import { isE2EBuild } from './e2eUtils';
 import { resolveProjectToken } from './projectToken';
 
 export const DEFAULT_LOG_FILE = 'chromatic.log';
@@ -339,66 +337,10 @@ export default function getOptions(
   ctx: InitialContext,
   partialOptions = getPartialOptions(ctx)
 ): Options {
-  const { packageJson, packagePath } = ctx;
-  const { storybookBuildDir } = partialOptions;
-  let { buildScriptName } = partialOptions;
-
   if (!partialOptions.projectToken && !partialOptions.userToken) {
     throw new Error(missingProjectToken());
   }
 
   // All options are validated and can now be used
-  const options = partialOptions as Options;
-
-  // Build Storybook
-  if (storybookBuildDir) {
-    return options;
-  }
-
-  if (partialOptions.buildCommand) {
-    return options;
-  }
-
-  if (isE2EBuild(options)) {
-    return options;
-  }
-
-  if (typeof packageJson !== 'object' || typeof packageJson.scripts !== 'object') {
-    throw new TypeError(invalidPackageJson(packagePath));
-  }
-
-  buildScriptName = findBuildScriptName(packageJson.scripts, buildScriptName);
-
-  // The missingBuildScriptName throw that previously lived here has moved to
-  // storybookInfo.ts, where it is gated on !isReactNativeApp. It could not remain
-  // here because isReactNativeApp is only known after auth runs — too late for
-  // option parsing. The finding/defaulting logic above stays here because
-  // getStorybookMetadata reads options.buildScriptName during the storybookInfo task
-  // and needs the value resolved before that task runs.
-  return { ...options, buildScriptName };
-}
-
-/**
- * Resolves the package.json script that builds Storybook.
- *
- * @param scripts The project's package.json scripts.
- * @param buildScriptName The script name the user asked for, if any.
- *
- * @returns The user's script name, or the one that looks like a Storybook build.
- */
-export function findBuildScriptName(
-  scripts: Record<string, string> = {},
-  buildScriptName?: string
-) {
-  if (buildScriptName) {
-    return buildScriptName;
-  }
-
-  if (scripts['build-storybook']) {
-    return 'build-storybook';
-  }
-
-  const [key] =
-    Object.entries(scripts).find(([, command]) => command.startsWith('build-storybook')) || [];
-  return key ?? 'build-storybook';
+  return partialOptions as Options;
 }

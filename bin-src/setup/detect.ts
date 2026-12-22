@@ -3,9 +3,9 @@ import path from 'node:path';
 
 import JSON5 from 'json5';
 
-import { findBuildScriptName } from '../../node-src/lib/getOptions';
 import { findConfigFlags, MAIN_CONFIG_PATTERN } from '../../node-src/lib/getStorybookMetadata';
 import { isDirectory } from '../../node-src/lib/pathKind';
+import { findBuildScriptName } from '../../node-src/storybook';
 import { forEachRepoFile, type GitOptions } from './git';
 import type { PackageManager } from './install';
 import { isEditableJson, readJson, relativeOrDot } from './shared';
