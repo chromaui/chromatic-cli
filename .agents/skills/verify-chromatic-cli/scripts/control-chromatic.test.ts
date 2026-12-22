@@ -497,7 +497,8 @@ it('records every git call of a --record-git drive and runs the git the caller w
     bundle,
     `const { spawn } = require('node:child_process');
     const calls = [0, 1, 2, 3].map((index) => new Promise((resolve) => {
-      const child = spawn('git', ['hash-object', '--stdin'], { stdio: ['pipe', 'ignore', 'inherit'] });
+      // A child that hangs is killed and closes with a null code, which fails the assertion instead of the worker.
+      const child = spawn('git', ['hash-object', '--stdin'], { stdio: ['pipe', 'ignore', 'inherit'], timeout: 60_000 });
       child.on('close', resolve);
       child.stdin.end(String(index).repeat(2_500_000));
     }));
@@ -540,7 +541,7 @@ it('records every git call of a --record-git drive and runs the git the caller w
     `const { appendFileSync } = require('node:fs');
     const { spawnSync } = require('node:child_process');
     appendFileSync(process.env.VCC_GIT_RECORD, '{"cwd": "/torn", "argv": [');
-    console.log(spawnSync('git', ['--version']).status);`
+    console.log(spawnSync('git', ['--version'], { timeout: 60_000 }).status);`
   );
   const torn = helperRun(['run', 'git-record-torn', '--cli', bundle, '--record-git']);
   expect(torn.stdout).toContain('-- git calls: INCOMPLETE, a git call could not be recorded whole');
