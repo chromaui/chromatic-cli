@@ -649,6 +649,11 @@ it('prints nothing on stdout when git-version fails, so a failed build never bec
     expect(result.stdout, version).toBe('');
   }
   expect(helperRun(['git-version', '9.9.9']).stderr).toContain('could not build git 9.9.9');
+  // An install that stopped after copying bin/git, such as one killed mid-way, is built again, not reused.
+  const partial = join(root, 'runs/test/work/git-9.9.9/bin');
+  mkdirSync(partial, { recursive: true });
+  writeFileSync(join(partial, 'git'), '#!/bin/sh\necho "git version 9.9.9"\n', { mode: 0o755 });
+  expect(helperRun(['git-version', '9.9.9']).status).toBe(2);
 });
 
 it('names a sibling branch after the copy e2e-fixture prepared, and refuses any other repo', () => {

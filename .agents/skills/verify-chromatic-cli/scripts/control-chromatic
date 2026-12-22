@@ -487,7 +487,9 @@ cmd_git_version() {
   local version="${1:-}"
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "usage: git-version <major.minor.patch>, such as 2.15.0"
   local prefix="$WORK/git-$version" src="$WORK/git-src/git-$version" log="$WORK/git-$version.log"
-  if [[ "$("$prefix/bin/git" --version 2> /dev/null)" != "git version $version" ]]; then
+  # The marker is written only after the install and its version check succeed, so an install that failed or was
+  # killed after copying bin/git is built again.
+  if [[ ! -f "$prefix/.vcc-installed" ]]; then
     rm -rf "$prefix" "$src"; mkdir -p "$WORK/git-src"
     echo "==> building git $version into $prefix (log: $log)" >&2
     # A download that stalls for a minute fails instead of hanging the drive.
@@ -496,6 +498,7 @@ cmd_git_version() {
         NO_OPENSSL=YesPlease NO_CURL=YesPlease install; } > "$log" 2>&1 \
       || { tail -20 "$log" >&2; die "could not build git $version (log: $log)"; }
     [[ "$("$prefix/bin/git" --version)" == "git version $version" ]] || die "$prefix/bin/git doesn't report version $version"
+    touch "$prefix/.vcc-installed"
   fi
   echo "$prefix/bin"
 }
