@@ -16,6 +16,7 @@ import {
   NetworkError,
   ReplacementFailedError,
 } from '../lib/turbosnap/v1/errors';
+import { branchOption } from '../options';
 import { GitInfoDeps, GitInfoInput, GitInfoOutput, gitInfoStep } from './gitInfo';
 
 const applyGitInfoOutput = gitInfoStep.applyOutput;
@@ -618,7 +619,7 @@ describe('applyGitInfoPartial', () => {
     expect(ctx.storybookUrl).toBe('https://x');
     expect(ctx.isOnboarding).toBe(true);
     expect(ctx.runtime.forceRebuild).toBe(true);
-    expect(ctx.branchDecisions).toEqual({ ...branchDecisions, forceRebuild: true });
+    expect(branchOption(ctx, 'forceRebuild')).toBe(true);
     expect(ctx.exitCode).toBe(0);
   });
 
@@ -678,12 +679,12 @@ describe('applyGitInfoOutput', () => {
     const ctx = { runtime: {} } as any;
     applyGitInfoOutput(ctx, baseOutput({ setForceRebuild: true }));
     expect(ctx.runtime.forceRebuild).toBe(true);
-    expect(ctx.branchDecisions).toEqual({ ...branchDecisions, forceRebuild: true });
+    expect(branchOption(ctx, 'forceRebuild')).toBe(true);
 
     const ctx2 = { runtime: {} } as any;
     applyGitInfoOutput(ctx2, baseOutput({ setForceRebuild: false }));
     expect(ctx2.runtime.forceRebuild).toBeUndefined();
-    expect(ctx2.branchDecisions).toBe(branchDecisions);
+    expect(branchOption(ctx2, 'forceRebuild')).toBe(false);
   });
 });
 

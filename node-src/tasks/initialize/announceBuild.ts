@@ -16,7 +16,7 @@ export type AnnounceBuildDeps = Pick<Deps, 'log' | 'client' | 'options' | 'pkg'>
 
 export interface AnnounceBuildInput {
   git: Git;
-  // Whether autoAcceptChanges is on for the build's branch, from ctx.branchDecisions.
+  // Whether autoAcceptChanges is on for the build's branch, from branchOption.
   autoAcceptChanges: boolean;
   environment?: Record<string, string>;
   turboSnap?: TurboSnap;

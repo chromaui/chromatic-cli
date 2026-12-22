@@ -4,6 +4,7 @@ import { TaskFailure } from '@cli/setExitCode';
 import TestLogger from '@cli/testLogger';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { type BranchDecisions, keepBranchDecisions } from '../../options';
 import { runSteps } from '../../renderer/steps';
 import { AnnouncedBuild, RuntimeMetadata } from '../../types';
 import { announceBuild as announceBuildDefault } from './announceBuild';
@@ -96,7 +97,6 @@ describe('extractInitializeInput', () => {
   it('extracts announceBuild input fields from context', () => {
     const ctx = {
       git: { rootPath: '/repo', commit: 'abc123', parentCommits: ['def456'] },
-      branchDecisions: { autoAcceptChanges: true },
       turboSnap: { unavailable: false },
       rebuildForBuildId: 'build-id',
       storybook: { version: '7.0.0' },
@@ -106,6 +106,7 @@ describe('extractInitializeInput', () => {
       client: {},
       options: {},
     } as any;
+    keepBranchDecisions(ctx, { autoAcceptChanges: true } as BranchDecisions);
 
     const result = extractInitializeInput(ctx);
 
@@ -124,11 +125,11 @@ describe('extractInitializeInput', () => {
   it('passes through undefined optional fields', () => {
     const ctx = {
       git: { commit: 'abc123' },
-      branchDecisions: { autoAcceptChanges: false },
       storybook: { version: '7.0.0' },
       projectMetadata: { name: 'my-project' },
       isOnboarding: true,
     } as any;
+    keepBranchDecisions(ctx, { autoAcceptChanges: false } as BranchDecisions);
 
     const result = extractInitializeInput(ctx);
 

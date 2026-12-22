@@ -3,6 +3,7 @@ import { trySetComponentOwnersIfPresent } from '@cli/componentowners';
 import { validateStorybookReactNativeVersion } from '@cli/react-native/validateStorybookVersion';
 import { exitCodes, TaskFailure } from '@cli/setExitCode';
 
+import { branchOption } from '../../options';
 import { fallbackFailureState } from '../../renderer/engine';
 import { clackTaskLogRenderer } from '../../renderer/engine/clack/taskLogRenderer';
 import { step } from '../../renderer/steps';
@@ -60,7 +61,7 @@ async function initialize(
 const extractInitializeInput = (ctx: Context): InitializeInput => {
   const partialAnnounceBuildInput: InitializeInput['partialAnnounceBuildInput'] = {
     git: ctx.git,
-    autoAcceptChanges: ctx.branchDecisions.autoAcceptChanges,
+    autoAcceptChanges: branchOption(ctx, 'autoAcceptChanges'),
     turboSnap: ctx.turboSnap,
     rebuildForBuildId: ctx.rebuildForBuildId,
     storybook: ctx.storybook,

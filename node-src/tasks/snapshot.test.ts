@@ -10,6 +10,7 @@ import * as Sentry from '@sentry/node';
 import { describe, expect, it, vi } from 'vitest';
 
 import TestLogger from '../lib/testLogger';
+import { keepBranchDecisions } from '../options';
 import { runSteps } from '../renderer/steps';
 import { buildTests } from '../ui/components/__fixtures__/buildTests';
 import { snapshotStep } from './snapshot';
@@ -41,16 +42,28 @@ const log = new TestLogger();
 const createBaseTestContext = () => ({
   client: { runQuery: vi.fn(), setAuthorization: vi.fn() },
   env: environment,
-  branchDecisions: { exitZeroOnChanges: false },
   log,
   options: {},
 });
 
 const mockWaitForBuildToComplete = vi.mocked(waitForBuildToComplete);
 
+// What gitInfo decides for a branch that turns none of the branch-glob options on.
+const noBranchOptions = {
+  onlyChanged: false,
+  skip: false,
+  autoAcceptChanges: false,
+  exitZeroOnChanges: false,
+  exitOnceUploaded: false,
+  forceRebuild: false,
+  ignoreLastBuildOnBranch: false,
+};
+
 // Project ctx into the (deps, input) seam the way `runTask` would, run the task body, then fold its
-// result back onto ctx so the legacy assertions (ctx.build, ctx.exitCode) keep holding.
-const runSnapshot = async (ctx: any) => {
+// result back onto ctx so the legacy assertions (ctx.build, ctx.exitCode) keep holding. gitInfo
+// would have kept the branch decisions first, with exitZeroOnChanges as given.
+const runSnapshot = async (ctx: any, exitZeroOnChanges = false) => {
+  keepBranchDecisions(ctx, { ...noBranchOptions, exitZeroOnChanges });
   const report = vi.fn();
   const deps = { report, client: ctx.client, log: ctx.log, env: ctx.env, options: ctx.options };
   const input = extractSnapshotInput(ctx);
@@ -180,7 +193,6 @@ describe('snapshotProject', () => {
     const build = { app: { repository: { provider: 'github' } }, number: 1, features: {} };
     const ctx = {
       ...createBaseTestContext(),
-      branchDecisions: { exitZeroOnChanges: true },
       build,
       announcedBuild: build,
     } as any;
@@ -190,7 +202,7 @@ describe('snapshotProject', () => {
       app: { build: { changeCount: 2, status: 'PENDING', completedAt: 1 } },
     });
 
-    const { result } = await runSnapshot(ctx);
+    const { result } = await runSnapshot(ctx, true);
     expect(ctx.build).toEqual({ ...build, changeCount: 2, status: 'PENDING', completedAt: 1 });
     expect(ctx.exitCode).toBe(0);
     expect(result).toMatchObject({ kind: 'continue', output: { log: 'passed' } });
@@ -200,7 +212,6 @@ describe('snapshotProject', () => {
     const build = { app: { repository: { provider: 'github' } }, number: 1, features: {} };
     const ctx = {
       ...createBaseTestContext(),
-      branchDecisions: { exitZeroOnChanges: true },
       build,
       announcedBuild: build,
     } as any;
@@ -211,7 +222,7 @@ describe('snapshotProject', () => {
       },
     });
 
-    const { result } = await runSnapshot(ctx);
+    const { result } = await runSnapshot(ctx, true);
     expect(ctx.exitCode).toBe(0);
     expect(result).toMatchObject({ kind: 'continue', output: { log: 'passed' } });
   });
@@ -315,10 +326,9 @@ describe('snapshotProject', () => {
       'fetches the lists for a %s build under --exit-zero-on-changes (onboarding: %s): %i calls',
       async (status, isOnboarding, calls) => {
         const ctx = contextFor(status, () => ({ app: { build: { pendingTests } } }));
-        ctx.branchDecisions = { exitZeroOnChanges: true };
         ctx.isOnboarding = isOnboarding;
 
-        await runSnapshot(ctx);
+        await runSnapshot(ctx, true);
 
         expect(testsQueryCalls(ctx)).toHaveLength(calls);
         expect(ctx.exitCode).toBe(0);
@@ -663,12 +673,16 @@ describe('applySnapshotOutput', () => {
 
 // A fresh logger per test, and `actualTestCount: 0` keeps the `pending` transition off the stats
 // path. The task self-skips before it polls.
-const createSkipContext = (overrides: any): any => ({
-  ...createBaseTestContext(),
-  log: new TestLogger(),
-  build: { actualTestCount: 0 },
-  ...overrides,
-});
+const createSkipContext = (overrides: any): any => {
+  const ctx = {
+    ...createBaseTestContext(),
+    log: new TestLogger(),
+    build: { actualTestCount: 0 },
+    ...overrides,
+  };
+  keepBranchDecisions(ctx, noBranchOptions);
+  return ctx;
+};
 
 describe('snapshot step skip frames', () => {
   it('renders the dry-run frame and does not set an exit code', async () => {

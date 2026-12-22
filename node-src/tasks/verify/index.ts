@@ -1,4 +1,5 @@
 import { exitCodes, setExitCode } from '../../lib/setExitCode';
+import { branchOption } from '../../options';
 import { clackSpinnerRenderer } from '../../renderer/engine/clack/spinnerRenderer';
 import { step } from '../../renderer/steps';
 import { Context, Deps, TaskResult } from '../../types';
@@ -67,7 +68,7 @@ const extractVerifyInput = (ctx: Context): VerifyInput => ({
   replacementBuildIds: ctx.git.replacementBuildIds,
   options: ctx.options,
   onlyStoryFiles: ctx.onlyStoryFiles,
-  exitOnceUploaded: ctx.branchDecisions.exitOnceUploaded,
+  exitOnceUploaded: branchOption(ctx, 'exitOnceUploaded'),
   turboSnap: ctx.turboSnap,
   turboSnapOutcome: ctx.turboSnapOutcome,
   isReactNativeApp: ctx.isReactNativeApp,

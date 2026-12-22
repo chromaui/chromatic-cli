@@ -9,6 +9,7 @@ import * as Sentry from '@sentry/node';
 
 import { exitCodes, setExitCode } from '../lib/setExitCode';
 import { delay, throttle } from '../lib/utilities';
+import { branchOption } from '../options';
 import { clackProgressBarRenderer } from '../renderer/engine/clack/progressRenderer';
 import { step } from '../renderer/steps';
 import { Context, Deps, TaskResult } from '../types';
@@ -136,7 +137,7 @@ interface SnapshotInput {
   build: Context['build'];
   skipSnapshots?: boolean;
   uploadedBytes?: number;
-  // Whether exitZeroOnChanges is on for the build's branch, from ctx.branchDecisions.
+  // Whether exitZeroOnChanges is on for the build's branch, from branchOption.
   exitZeroOnChanges: boolean;
   turboSnapOutcome?: Context['turboSnapOutcome'];
 }
@@ -338,7 +339,7 @@ const extractSnapshotInput = (ctx: Context): SnapshotInput => ({
   build: ctx.build,
   skipSnapshots: ctx.skipSnapshots,
   uploadedBytes: ctx.uploadedBytes,
-  exitZeroOnChanges: ctx.branchDecisions.exitZeroOnChanges,
+  exitZeroOnChanges: branchOption(ctx, 'exitZeroOnChanges'),
   turboSnapOutcome: ctx.turboSnapOutcome,
 });
 

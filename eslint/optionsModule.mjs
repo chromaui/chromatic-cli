@@ -51,10 +51,10 @@ export const optionsModule = [
 ];
 
 // Branch-glob options are decided once, by decideBranchOptions, so a build step reads a boolean
-// from ctx.branchDecisions instead of matching the glob itself. Past mistake: 07459cc3 taught one
-// of five readers to read exitZeroOnChanges=true as true and left the other four.
+// with branchOption(ctx, key) instead of matching the glob itself. Past mistake: 07459cc3 taught
+// one of five readers to read exitZeroOnChanges=true as true and left the other four.
 const branchMatchingMessage =
-  'Branch globs are decided in one place. In a build step, read ctx.branchDecisions, which gitInfo sets; elsewhere, call decideBranchOptions (node-src/options) with the branch you found. A second matcher can read an option differently from the first.';
+  'Branch globs are decided in one place. In a build step, call branchOption(ctx, key) (node-src/options), which reads what gitInfo decided; elsewhere, call decideBranchOptions (node-src/options) with the branch you found. A second matcher can read an option differently from the first.';
 
 const matchesBranchImport = {
   regex: String.raw`(^|/)matchesBranch(\.[cm]?[jt]s)?$`,

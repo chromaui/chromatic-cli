@@ -5,7 +5,13 @@
  * name: a builder or class would hide each option behind generic calls, and an adapter per source
  * would declare each option once per source again.
  */
-export { type BranchDecisions, branchGlobMatcher, decideBranchOptions } from './branchDecisions';
+export {
+  type BranchDecisions,
+  branchGlobMatcher,
+  branchOption,
+  decideBranchOptions,
+  keepBranchDecisions,
+} from './branchDecisions';
 export { configurationSchema } from './configuration';
 export { KNOWN_QUIRKS } from './quirks';
 export { addMainOptions, inActionFlagOrder, parseMainCommand, readActionInputs } from './read';

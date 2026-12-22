@@ -26,7 +26,12 @@ import { exitCodes, setExitCode } from '../lib/setExitCode';
 import { resolveOnlyChanged } from '../lib/turbosnap/onlyChanged';
 import { classifyInvalidChangedFilesDetail } from '../lib/turbosnap/v1/classifyBailDetail';
 import { isPackageMetadataFile, matchesFile } from '../lib/utilities';
-import { type BranchDecisions, branchGlobMatcher, decideBranchOptions } from '../options';
+import {
+  type BranchDecisions,
+  branchGlobMatcher,
+  decideBranchOptions,
+  keepBranchDecisions,
+} from '../options';
 import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
 import { step } from '../renderer/steps';
 import {
@@ -506,37 +511,40 @@ const extractGitInfoInput = (ctx: Context): GitInfoInput => ({
   untraced: ctx.options.untraced,
 });
 
-// An onboarding project's builds are always new, so gitInfo turns forceRebuild on for the rest of
-// the run. Context.runtime stays set for chromatic/node callers until 20.0.0.
-const forceRebuild = (ctx: Context) => {
-  ctx.runtime.forceRebuild = true;
-  ctx.branchDecisions = { ...ctx.branchDecisions, forceRebuild: true };
+// Keeps the run's decisions for branchOption. An onboarding project's builds are always new, so
+// gitInfo turns forceRebuild on for the rest of the run, in the decisions and in Context.runtime,
+// which stays set for chromatic/node callers until 20.0.0.
+const keepDecisions = (ctx: Context, decisions: BranchDecisions, setForceRebuild: boolean) => {
+  if (setForceRebuild) ctx.runtime.forceRebuild = true;
+  keepBranchDecisions(ctx, setForceRebuild ? { ...decisions, forceRebuild: true } : decisions);
 };
 
 const applyGitInfoOutput = (ctx: Context, output: GitInfoOutput) => {
   ctx.git = output.git;
   ctx.projectMetadata = output.projectMetadata;
-  ctx.branchDecisions = output.branchDecisions;
+  keepDecisions(ctx, output.branchDecisions, output.setForceRebuild);
   ctx.isOnboarding = output.isOnboarding;
   if (output.turboSnap) ctx.turboSnap = output.turboSnap;
   // Have to cast as unknown first here, as there's not enough overlap to direct cast. This value gets overwritten
   // by the full build later in the pipeline. Could be worth a refactor to split out these types.
   if (output.build) ctx.build = output.build as unknown as Context['build'];
   if (output.rebuildForBuildId) ctx.rebuildForBuildId = output.rebuildForBuildId;
-  if (output.setForceRebuild) forceRebuild(ctx);
 };
 
 const applyGitInfoPartial = (ctx: Context, partial: GitInfoPartial) => {
   ctx.git = partial.git;
   ctx.projectMetadata = partial.projectMetadata;
-  ctx.branchDecisions = partial.branchDecisions;
+  keepDecisions(
+    ctx,
+    partial.branchDecisions,
+    partial.phase === 'rebuild-noop' && partial.setForceRebuild
+  );
   setExitCode(ctx, exitCodes.OK);
   if (partial.phase === 'rebuild-noop') {
     ctx.isOnboarding = partial.isOnboarding;
     ctx.rebuildForBuildId = partial.rebuildForBuildId;
     ctx.rebuildForBuild = partial.rebuildForBuild;
     ctx.storybookUrl = partial.storybookUrl;
-    if (partial.setForceRebuild) forceRebuild(ctx);
   }
 };
 

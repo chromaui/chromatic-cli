@@ -114,7 +114,7 @@ export interface VerifyBuildInput {
   storybookUrl?: string;
   options: Context['options'];
   onlyStoryFiles?: string[];
-  // Whether exitOnceUploaded is on for the build's branch, from ctx.branchDecisions.
+  // Whether exitOnceUploaded is on for the build's branch, from branchOption.
   exitOnceUploaded: boolean;
   turboSnap?: Context['turboSnap'];
   turboSnapOutcome?: Context['turboSnapOutcome'];
