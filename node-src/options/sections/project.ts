@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { lastOf } from '../readers';
 import { defineSection, notOn, optional, required } from '../rows';
 
 export const PROJECT = defineSection('Project:', {
@@ -9,6 +10,7 @@ export const PROJECT = defineSection('Project:', {
     repeatable: true,
     // The Action passes one token as text.
     flagType: optional<string[] | string>(),
+    fromFlag: lastOf,
     // Deprecated in the config file, in favor of projectId and the variable.
     config: z.string(),
     action: {
@@ -19,6 +21,7 @@ export const PROJECT = defineSection('Project:', {
   configFile: {
     flag: '-c, --config-file <path>',
     help: 'Path to a configuration file containing the options listed in JSON format. Uses "chromatic.config.json" by default.',
+    fromFlag: notOn('the run loads the file it names, which sets this to its path'),
     config: notOn('the path is chosen before the config file is read'),
     action: { description: 'Path from where to load the Chromatic config JSON file.' },
     value: optional<string | undefined>(),

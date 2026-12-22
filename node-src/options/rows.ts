@@ -1,5 +1,7 @@
 import type { ZodTypeAny } from 'zod';
 
+import type { Flags } from './types.generated';
+
 /** Why a row has no flag, config key or `Options` field, such as `notOn('becomes fromCI')`. */
 export interface NotOn {
   readonly notOn: string;
@@ -69,6 +71,12 @@ export interface UserOption {
    * takes a value, a list for a repeatable one, and a boolean otherwise.
    */
   flagType?: FieldType<unknown, true>;
+  /**
+   * Reads the flag into `Options`, or says why `resolveOptions` doesn't. Without it, a repeatable
+   * flag is a list of its non-empty values and any other flag is taken as it is; see
+   * `node-src/options/readers.ts`. It returns undefined for an unset flag.
+   */
+  fromFlag?: ((value: never, flags: Flags) => unknown) | NotOn;
   /** The config file's key, checked with this schema. */
   config: ZodTypeAny | NotOn;
   /** Converts the config file's value to the unit `Options` uses. */

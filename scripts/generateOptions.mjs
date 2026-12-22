@@ -6,7 +6,7 @@
 //
 // The TypeScript compiler reads each row's types, so the printed interfaces are the types the rows
 // state, with an `import type` line for every name they refer to.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -149,9 +149,12 @@ function loadRows() {
 /**
  * Prints `types.generated.ts` as the rows describe it.
  *
- * @returns The file's contents, formatted with the repository's Prettier config.
+ * @param committed The committed `types.generated.ts`, with LF or CRLF line endings.
+ *
+ * @returns The file's contents, formatted with the repository's Prettier config, in the committed
+ * file's line endings.
  */
-export async function printOptionTypes() {
+export async function printOptionTypes(committed = readOptionTypes()) {
   const { printer, rows } = loadRows();
   const fields = { Flags: flagsField, Configuration: configurationField, Options: optionsField };
   const lines = { Flags: [], Configuration: [], Options: [] };
@@ -167,7 +170,9 @@ export async function printOptionTypes() {
   );
   const text = [HEADER, printer.importLines().join('\n'), ...interfaces].join('\n\n');
   const prettierConfig = await prettier.resolveConfig(OUTPUT);
-  return prettier.format(text, { ...prettierConfig, filepath: OUTPUT });
+  const printed = await prettier.format(text, { ...prettierConfig, filepath: OUTPUT });
+  // Git for Windows checks files out with CRLF by default, and Prettier prints LF.
+  return committed.includes('\r\n') ? printed.replaceAll('\n', '\r\n') : printed;
 }
 
 // A single-quoted YAML string, which doubles any single quote inside it.
@@ -225,7 +230,8 @@ export const readActionYml = () => readFileSync(ACTION_YML, 'utf8');
 export const readOptionTypes = () => readFileSync(OUTPUT, 'utf8');
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  writeFileSync(OUTPUT, await printOptionTypes());
+  // A checkout without the file, such as one that deleted it to regenerate it, gets LF.
+  writeFileSync(OUTPUT, await printOptionTypes(existsSync(OUTPUT) ? readOptionTypes() : ''));
   console.log(`Wrote ${path.relative(root, OUTPUT)}`);
   writeFileSync(ACTION_YML, printActionYml());
   console.log(`Wrote the inputs in ${path.relative(root, ACTION_YML)}`);

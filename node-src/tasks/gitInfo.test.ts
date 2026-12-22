@@ -11,7 +11,6 @@ import { getParentCommits as getParentCommitsUnmocked } from '../lib/baselines/g
 import * as getCommitInfo from '../lib/getCommitAndBranch';
 import getEnvironment from '../lib/getEnvironment';
 import { getHasRouter as getHasRouterUnmocked } from '../lib/getHasRouter';
-import getOptions from '../lib/getOptions';
 import parseArguments from '../lib/parseArguments';
 import TestLogger from '../lib/testLogger';
 import {
@@ -19,6 +18,7 @@ import {
   NetworkError,
   ReplacementFailedError,
 } from '../lib/turbosnap/v1/errors';
+import { resolveOptions } from '../options';
 import { GitInfoDeps, GitInfoInput, GitInfoOutput, gitInfoStep } from './gitInfo';
 
 const applyGitInfoOutput = gitInfoStep.applyOutput;
@@ -726,12 +726,13 @@ describe('extractGitInfoInput', () => {
   });
 
   it('passes the branch glob from --no-only-changed', () => {
-    const options = getOptions({
-      env: getEnvironment(),
-      log: new TestLogger(),
-      packageJson: { scripts: { 'build-storybook': 'build-storybook' } },
-      ...parseArguments(['--project-token', 'token', '--no-only-changed', 'release/**']),
-    } as any);
+    const { argv, flags } = parseArguments([
+      '--project-token',
+      'token',
+      '--no-only-changed',
+      'release/**',
+    ]);
+    const { options } = resolveOptions({ argv, flags, env: getEnvironment() });
     const input = extractGitInfoInput({ runtime: {}, env: {}, options } as any);
 
     expect(input).toMatchObject({ onlyChanged: true, noOnlyChanged: 'release/**' });

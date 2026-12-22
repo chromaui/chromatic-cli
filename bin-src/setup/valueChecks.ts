@@ -81,7 +81,7 @@ function hasStatsFile(input: DoctorInput) {
 
 // externals, untraced and traceChanged need onlyChanged, so a fix that turns it off would break
 // the options.
-// As getOptions does: an empty list counts as set.
+// As validateOptions does: an empty list counts as set.
 export const needsOnlyChanged = ({ options }: DoctorInput) =>
   !!(options.externals || options.untraced || options.traceChanged);
 

@@ -47,11 +47,6 @@
       "count": 1
     }
   },
-  "node-src/lib/getOptions.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "node-src/lib/getStorybookMetadata.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2

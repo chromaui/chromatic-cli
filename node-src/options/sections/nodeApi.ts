@@ -1,7 +1,6 @@
-import type { InitialContext } from '../..';
 import type { Environment } from '../../lib/getEnvironment';
 import type { Logger } from '../../lib/log';
-import type { PublicContext, TaskProgress } from '../../types';
+import type { InitialContext, PublicContext, TaskProgress } from '../../types';
 import { defineSection, optional, required } from '../rows';
 
 export const NODE_API = defineSection('Node API only', {

@@ -7,10 +7,9 @@
 //   optional and allowed to be undefined.
 // - Options: every row with a value, as required<T>() or optional<T>() states it.
 
-import type { InitialContext } from '..';
 import type { Environment } from '../lib/getEnvironment';
 import type { Logger } from '../lib/log';
-import type { PublicContext, TaskProgress } from '../types';
+import type { InitialContext, PublicContext, TaskProgress } from '../types';
 
 export interface Flags {
   projectToken?: string | string[];

@@ -5,11 +5,11 @@ import { InitialContext } from '.';
 import { setupContext } from './context';
 import { GitTimeout, openRepository } from './git';
 import getEnvironment from './lib/getEnvironment';
-import getOptions from './lib/getOptions';
 import { createLogger } from './lib/log';
 import parseArguments from './lib/parseArguments';
 import { confirmShare, ConfirmShareStatus, reserveShare } from './lib/share';
 import { getSecrets } from './lib/utilities';
+import { requireProjectToken, resolveOptions } from './options';
 import { runSteps } from './renderer/steps';
 import { withBuildScriptName } from './storybook';
 import { buildStep } from './tasks/build';
@@ -154,7 +154,16 @@ async function setupShareContext(shareOptions: ShareOptions): Promise<Context> {
 
   initialContext = await setupContext(initialContext);
   const ctx = initialContext as Context;
-  ctx.options = withBuildScriptName(initialContext, getOptions(initialContext));
+  const { options } = resolveOptions({
+    argv: initialContext.argv,
+    flags: initialContext.flags,
+    configuration: initialContext.configuration,
+    env: initialContext.env,
+    overrides: initialContext.extraOptions,
+    log: initialContext.log,
+  });
+  requireProjectToken(options);
+  ctx.options = withBuildScriptName(initialContext, options);
   ctx.repository = openRepository({ log, timeout: GitTimeout.fromOptions(ctx.options) });
   ctx.options.logFile = logFile;
   ctx.log.setSecrets(getSecrets(ctx));

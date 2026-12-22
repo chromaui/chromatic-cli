@@ -115,3 +115,67 @@ export function readActionInputs(
   }
   return flags;
 }
+
+/**
+ * The order `action-src/main.ts` listed the Action's flags in before the option rows. The error
+ * output's support block and the diagnostics file print `flags` in this order. Flags added since
+ * follow in the order they're given; don't add them here.
+ */
+const ACTION_FLAG_ORDER_BEFORE_ROWS = [
+  'autoAcceptChanges',
+  'branchName',
+  'buildScriptName',
+  'buildCommand',
+  'configFile',
+  'cypress',
+  'debug',
+  'diagnosticsFile',
+  'dryRun',
+  'exitOnceUploaded',
+  'exitZeroOnChanges',
+  'externals',
+  'fileHashing',
+  'forceRebuild',
+  'ignoreLastBuildOnBranch',
+  'interactive',
+  'logFile',
+  'logLevel',
+  'logPrefix',
+  'onlyChanged',
+  'onlyStoryFiles',
+  'onlyStoryNames',
+  'outputDir',
+  'playwright',
+  'projectToken',
+  'repositorySlug',
+  'skip',
+  'skipUpdateCheck',
+  'storybookBaseDir',
+  'storybookBuildDir',
+  'storybookConfigDir',
+  'storybookLogFile',
+  'traceChanged',
+  'untraced',
+  'uploadMetadata',
+  'vitest',
+  'zip',
+  'junitReport',
+] as const satisfies readonly (keyof Flags)[];
+
+const actionFlagPosition = (key: string) => {
+  const index = (ACTION_FLAG_ORDER_BEFORE_ROWS as readonly string[]).indexOf(key);
+  return index === -1 ? ACTION_FLAG_ORDER_BEFORE_ROWS.length : index;
+};
+
+/**
+ * The Action's flags in the order it has always passed them to `run()`.
+ *
+ * @param flags The flags the Action passes: its defaults, the inputs the user set, and its own.
+ *
+ * @returns The same flags, in that order.
+ */
+export function inActionFlagOrder(flags: Flags): Flags {
+  return Object.fromEntries(
+    Object.entries(flags).sort(([a], [b]) => actionFlagPosition(a) - actionFlagPosition(b))
+  );
+}

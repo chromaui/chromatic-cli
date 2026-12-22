@@ -4,12 +4,10 @@ import path from 'node:path';
 import { Command } from 'commander';
 import { parseArgsStringToArgv } from 'string-argv';
 
-import type { InitialContext } from '../../node-src';
 import getEnvironment from '../../node-src/lib/getEnvironment';
-import { getPartialOptions } from '../../node-src/lib/getOptions';
 import parseArguments from '../../node-src/lib/parseArguments';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
-import { addMainOptions } from '../../node-src/options';
+import { addMainOptions, resolveOptions } from '../../node-src/options';
 import { getStatsFlag, isStatsFlagSupported } from '../../node-src/tasks/build/setBuildCommand';
 import type { Flags, Options } from '../../node-src/types';
 import { extraWords, extraWordsMessage } from '../unknownInput';
@@ -18,7 +16,6 @@ import type { Check, Fix } from './checks';
 import { matchesBranch } from './checks';
 import { chromaticArguments, chromaticScript } from './chromaticScript';
 import { configFix, DoctorInput } from './doctorInput';
-import { silentLog } from './git';
 
 /**
  * The options doctor got as flags, which win over the chromatic script's, as later flags do in a
@@ -89,15 +86,12 @@ export function buildOptions(input: DoctorInput) {
   // A backslash escapes in a shell, which string-argv doesn't do, so the command may be misread.
   const readable = !args.includes('\\');
   try {
-    // getPartialOptions reads only these fields of a build's context.
-    const options = getPartialOptions({
+    const { options } = resolveOptions({
       argv,
-      env: getEnvironment(),
       flags: scriptFlags,
       configuration: input.configJson ?? {},
-      extraOptions: {},
-      log: silentLog(),
-    } as unknown as InitialContext);
+      env: getEnvironment(),
+    });
     // Flags doctor got win over the script's, as later flags do in a build.
     return { options: { ...options, ...doctorOptions(input) }, scriptFlags, scriptName, readable };
   } catch (err) {

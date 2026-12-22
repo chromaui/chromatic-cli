@@ -7,11 +7,7 @@ import { stat } from 'fs/promises';
 import pLimit from 'p-limit';
 import path from 'path';
 
-import {
-  DEFAULT_DIAGNOSTICS_FILE,
-  DEFAULT_LOG_FILE,
-  DEFAULT_STORYBOOK_LOG_FILE,
-} from '../lib/getOptions';
+import { DEFAULT_DIAGNOSTICS_FILE, DEFAULT_LOG_FILE, DEFAULT_STORYBOOK_LOG_FILE } from '../options';
 import { orUndefined, Repository, settingsOf } from './repository';
 import { runGit } from './runner';
 

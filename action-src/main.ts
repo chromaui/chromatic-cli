@@ -9,7 +9,7 @@ import { run as runNode } from '../node-src';
 import { getBranch, GitTimeout, openRepository } from '../node-src/git';
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
 import { createLogger } from '../node-src/lib/log';
-import { KNOWN_QUIRKS, readActionInputs } from '../node-src/options';
+import { inActionFlagOrder, KNOWN_QUIRKS, readActionInputs } from '../node-src/options';
 
 // The checkout's branch, or undefined on a detached HEAD or when git fails. The Action hasn't read
 // its config yet, so git gets the default timeout.
@@ -148,7 +148,11 @@ async function run() {
       options: {
         inAction: true,
       },
-      flags: { ...KNOWN_QUIRKS.actionDefaults({ mergeQueue }), ...inputs, interactive: false },
+      flags: inActionFlagOrder({
+        ...KNOWN_QUIRKS.actionDefaults({ mergeQueue }),
+        ...inputs,
+        interactive: false,
+      }),
     });
 
     for (const [key, value] of Object.entries(output)) setOutput(key, String(value));

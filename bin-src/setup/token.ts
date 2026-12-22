@@ -1,6 +1,7 @@
 import * as clack from '@clack/prompts';
 
-import { projectEnvironment, resolveProjectToken } from '../../node-src/lib/projectToken';
+import { projectEnvironment } from '../../node-src/lib/projectToken';
+import { resolveOptions } from '../../node-src/options';
 import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import { SubcommandFailure } from '../subcommandFailure';
 import { existingConfig, type Project } from './detect';
@@ -93,8 +94,19 @@ export async function tokenStep(session: Session, project: Project) {
   const environment = projectEnvironment(project.directory);
   // The token a build from the project uses, and the one it uses without --project-token, which
   // the prompt offers.
-  const chosen = resolveProjectToken({ flag: flags.projectToken, configToken, env: environment });
-  const unflagged = resolveProjectToken({ configToken, env: environment });
+  const tokenFrom = (projectToken?: string) => {
+    const { options, sources } = resolveOptions({
+      argv: [],
+      flags: { projectToken },
+      configuration: { projectToken: configToken },
+      env: environment,
+    });
+    return options.projectToken
+      ? { token: options.projectToken, source: sources.projectToken }
+      : undefined;
+  };
+  const chosen = tokenFrom(flags.projectToken);
+  const unflagged = tokenFrom();
   let offered = unflagged?.token;
   const where =
     unflagged?.source === 'config' ? 'projectToken in the config file' : 'CHROMATIC_PROJECT_TOKEN';

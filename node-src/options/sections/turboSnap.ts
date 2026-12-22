@@ -1,10 +1,14 @@
 import { z } from 'zod';
 
+import { booleanIfText, trueIfEmpty } from '../readers';
 import { defineSection, notOn, optional, required } from '../rows';
 
 export const TURBOSNAP = defineSection('TurboSnap:', {
   onlyChanged: {
     flag: '--only-changed [branch]',
+    // An empty `--no-only-changed=` turns TurboSnap off, like the bare flag.
+    fromFlag: (value: string | undefined, flags) =>
+      flags.noOnlyChanged === '' ? false : booleanIfText(trueIfEmpty(value)),
     help: 'TurboSnap, on by default: Only run stories potentially affected by files changed since the baseline build. Only for [branch], if specified. Globs are supported via picomatch. For all other snapshots, TurboSnap will copy the baselines from the previous commit. Turn it off with --no-only-changed, or only for [branch] with --no-only-changed <branch>. Off by default with --vitest, --playwright, --cypress, --only-story-files or --only-story-names, and when CHROMATIC_TURBOSNAP_DISABLE_HASHES is true.',
     config: z.union([z.string(), z.boolean()]),
     action: {
@@ -19,6 +23,7 @@ export const TURBOSNAP = defineSection('TurboSnap:', {
       '--no-only-changed <branch> sets it, through a hidden option that parseMainCommand reads'
     ),
     flagType: optional<string>(),
+    fromFlag: (value: string | undefined) => value || undefined,
     config: notOn('the config file turns TurboSnap off on branches with onlyChanged'),
     action: notOn('the onlyChanged input turns TurboSnap off with false'),
     value: optional<string>(),
@@ -66,6 +71,7 @@ export const TURBOSNAP = defineSection('TurboSnap:', {
   },
   traceChanged: {
     flag: '--trace-changed [mode]',
+    fromFlag: trueIfEmpty,
     help: 'Print dependency trace for changed files to potentially affected story files. Set to "expanded" to list individual modules. Not with --no-only-changed unless it names a branch.',
     config: z.union([z.string(), z.boolean()]),
     action: {

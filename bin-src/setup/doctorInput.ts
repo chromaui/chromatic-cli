@@ -3,17 +3,16 @@ import path from 'node:path';
 
 import JSON5 from 'json5';
 
-import type { InitialContext } from '../../node-src';
 import { getBranch } from '../../node-src/git';
 import { getConfiguration } from '../../node-src/lib/getConfiguration';
 import getEnvironment from '../../node-src/lib/getEnvironment';
-import { getPartialOptions } from '../../node-src/lib/getOptions';
 import type { StorybookInfoDeps } from '../../node-src/lib/getStorybookInfo';
 import { findConfigDirectory, findConfigFlags } from '../../node-src/lib/getStorybookMetadata';
 import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
 import { isFile } from '../../node-src/lib/pathKind';
 import { projectEnvironment } from '../../node-src/lib/projectToken';
 import { matchesFile } from '../../node-src/lib/utilities';
+import { resolveOptions } from '../../node-src/options';
 import { findBuildScriptName } from '../../node-src/storybook';
 import type { Flags, Options } from '../../node-src/types';
 import pkg from '../../package.json';
@@ -41,7 +40,7 @@ export interface DoctorInput {
   configJson?: Record<string, any>;
   /** Which keys came from the config file, so fixes only touch the file for those. */
   configKeys: Set<string>;
-  /** Which options were passed as flags. A flag wins over the config file, so fixing it there does nothing. */
+  /** The options a flag sets, which wins over the config file, so a fix there does nothing. */
   flagKeys: Set<string>;
   /** Whether fixes can edit the config file: JSON or JSONC, which keeps its comments, or no file yet. */
   configEditable: boolean;
@@ -92,9 +91,6 @@ function nearestPackageJson(cwd: string, stopAt?: string) {
   }
 }
 
-// Flags the parser fills in with a default, which aren't the user's choice.
-const FLAG_DEFAULTS = new Set(['fileHashing', 'interactive']);
-
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
@@ -139,11 +135,12 @@ function buildEnvironment(cwd: string) {
 }
 
 /**
- * The options a build from cwd would see, as the main command's parser reads them.
+ * The options a build from cwd would see.
  *
  * @param cwd Working directory Chromatic runs from.
  * @param argv The arguments doctor got.
  * @param flags The main command's flags parsed from argv.
+ * @param parserDefaults The flags the parser filled in, which the user didn't pass.
  * @param configuration The config file's contents.
  *
  * @returns The options, or none and the error a build would stop with.
@@ -152,22 +149,33 @@ function readOptions(
   cwd: string,
   argv: string[],
   flags: Flags,
+  parserDefaults: ReadonlySet<string> | undefined,
   configuration: Record<string, any>
 ): { options: CheckedOptions; optionsError?: string } {
   try {
-    // getPartialOptions reads only these fields of a build's context.
-    const options = getPartialOptions({
-      argv,
-      env: buildEnvironment(cwd),
-      flags,
-      configuration,
-      extraOptions: {},
-      log: silentLog(),
-    } as unknown as InitialContext);
+    const input = { argv, flags, parserDefaults, configuration, env: buildEnvironment(cwd) };
+    const { options } = resolveOptions(input);
     return { options };
   } catch (err) {
     return { options: {}, optionsError: errorMessage(err) };
   }
+}
+
+/**
+ * The options a flag sets, which a config file fix can't change. These are the flags passed, not
+ * the options whose value came from a flag, so --no-externals still counts; CAP-6296 moves this to
+ * `resolveOptions`' sources, which changes what doctor reports.
+ *
+ * @param flags The main command's flags.
+ * @param parserDefaults The flags the parser filled in, which aren't the user's choice.
+ *
+ * @returns The flag names.
+ */
+function flagSet(flags: Flags, parserDefaults: ReadonlySet<string> | undefined) {
+  const keys = Object.entries(flags)
+    .filter(([key, value]) => !parserDefaults?.has(key) && value !== undefined)
+    .filter(([, value]) => !Array.isArray(value) || value.length > 0);
+  return new Set(keys.map(([key]) => key));
 }
 
 /**
@@ -194,6 +202,7 @@ async function readCheckout(cwd: string, options: CheckedOptions) {
  * @param input.cwd Working directory Chromatic runs from.
  * @param input.argv The arguments doctor got, which the main command's parser reads.
  * @param input.flags The main command's flags parsed from argv.
+ * @param input.parserDefaults The flags the parser filled in, which the user didn't pass.
  * @param input.lookUp Asks Chromatic about the project token, given the one the options name.
  *
  * @returns The input for runChecks, plus an error if the config file or the options are broken.
@@ -202,20 +211,16 @@ export async function loadDoctorInput(input: {
   cwd: string;
   argv: string[];
   flags: Flags;
+  parserDefaults?: ReadonlySet<string>;
   lookUp?: (optionsToken?: string) => Promise<TokenLookup> | undefined;
 }): Promise<{ doctorInput: DoctorInput; configError?: string; optionsError?: string }> {
   const { cwd, flags, argv } = input;
   const config = await readConfigFile(cwd, flags);
   const { configError } = config;
-  const { options, optionsError }: { options: CheckedOptions; optionsError?: string } = configError
-    ? { options: {} }
-    : readOptions(cwd, argv, flags, config.configuration);
-  const flagKeys = new Set(
-    Object.entries(flags)
-      .filter(([key, value]) => !FLAG_DEFAULTS.has(key) && value !== undefined)
-      .filter(([, value]) => !Array.isArray(value) || value.length > 0)
-      .map(([key]) => key)
-  );
+  const { options, optionsError } = configError
+    ? { options: {}, optionsError: undefined }
+    : readOptions(cwd, argv, flags, input.parserDefaults, config.configuration);
+  const flagKeys = flagSet(flags, input.parserDefaults);
   const { gitRoot, branch } = await readCheckout(cwd, options);
   const packageJsonPath = nearestPackageJson(cwd, gitRoot);
   const packageJson = packageJsonPath ? readJson(packageJsonPath) : undefined;
