@@ -69,10 +69,11 @@ export const fileIfEmpty = (file: string) => (value?: unknown) => (value === '' 
  *
  * @param file The default file.
  *
- * @returns The reader, which gives undefined for `false`.
+ * @returns The reader, which keeps `false`, so `--debug` and `--upload-metadata` don't turn the file
+ * back on.
  */
 export const fileUnlessOff = (file: string) => (value?: unknown) => {
-  if (typeof value === 'boolean') return value ? file : undefined;
+  if (typeof value === 'boolean') return value && file;
   if (typeof value === 'string') return value || file;
   return undefined;
 };
