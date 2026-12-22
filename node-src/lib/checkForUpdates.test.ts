@@ -1,7 +1,10 @@
+import net from 'node:net';
+
 import * as Sentry from '@sentry/node';
 import stripAnsi from 'strip-ansi';
 import { describe, expect, it, vi } from 'vitest';
 
+import HTTPClient from '../io/httpClient';
 import checkForUpdates from './checkForUpdates';
 import { runCommand } from './shell/shell';
 import TestLogger from './testLogger';
@@ -26,7 +29,8 @@ vi.mock('./shell/shell', () => ({
 const mockedRunCommand = vi.mocked(runCommand);
 const resolveRegistry = (registry: string) =>
   mockedRunCommand.mockResolvedValue({ stdout: `${registry}\n` } as any);
-const http = { fetch: vi.fn() };
+// No proxy in the environment, so the lookup makes no proxy agent.
+const http = { env: {}, fetch: vi.fn() };
 
 const getContext = (skipUpdateCheck = false, version = '13.0.0') => {
   return {
@@ -176,6 +180,42 @@ describe('checkForUpdates', () => {
         expect(http.fetch.mock.lastCall?.[1].signal.aborted).toBe(true);
       } finally {
         vi.useRealTimers();
+      }
+    });
+
+    it('closes the connection to a proxy that never answers CONNECT once it gives up', async () => {
+      // A proxy that accepts the connection, reads the CONNECT, and never answers it.
+      const sockets = new Set<net.Socket>();
+      const server = net.createServer((socket) => {
+        sockets.add(socket);
+        socket.resume();
+        socket.on('error', () => {});
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const { port } = server.address() as net.AddressInfo;
+      const open = () =>
+        new Promise<number>((resolve) => server.getConnections((_, count) => resolve(count)));
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+      try {
+        const log = new TestLogger();
+        const environment = { HTTPS_PROXY: `http://127.0.0.1:${port}`, CHROMATIC_DNS_SERVERS: [] };
+        const ctx = {
+          ...getContext(),
+          log,
+          http: new HTTPClient({ env: environment as any, log }),
+        };
+        resolveRegistry('https://registry.npmjs.org/');
+        const promise = checkForUpdates(ctx as any);
+        await vi.waitFor(async () => expect(await open()).toBe(1));
+        await vi.advanceTimersByTimeAsync(5000);
+        await expect(promise).resolves.toBeUndefined();
+        // An open connection keeps the process alive after the command is done.
+        await vi.waitFor(async () => expect(await open()).toBe(0));
+      } finally {
+        vi.useRealTimers();
+        // close() only refuses new connections, so end the accepted ones when an assertion failed.
+        for (const socket of sockets) socket.destroy();
+        server.close();
       }
     });
   });
