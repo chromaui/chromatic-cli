@@ -626,6 +626,10 @@ it('fails only the git calls a --fail-git prefix names and runs the rest, record
     ['--fail-git', '\nrev-parse --is-shallow-repository'],
     ['--fail-git', 'diff', '--fail-git-exit', '0377'],
     ['--fail-git', 'diff', '--fail-git-exit', '256'],
+    // An unset shell variable passed as the exit code must not fall back to the default.
+    ['--fail-git', 'diff', '--fail-git-exit', ''],
+    ['--fail-git-exit', '7'],
+    ['--fail-git-exit', ''],
     ['--fail-git-stderr', 'fatal: boom'],
   ]) {
     const refused = helperRun(['run', 'fail-git-refused', '--cli', bundle, ...args]);

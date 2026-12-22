@@ -631,7 +631,7 @@ cmd_run() {
   [[ -n "$label" ]] || die "run needs a label"
   require_safe_name label "$label"
   local cwd="$REPO" CLI="$CLI" action=0 node_api=0 git_info=0 share_api=0 close_stdout=0 record_git=0 record_lost=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
-  local fail_git="" fail_git_set=0 fail_git_exit="" fail_git_stderr="" fail_git_stderr_set=0
+  local fail_git="" fail_git_set=0 fail_git_exit=128 fail_git_exit_set=0 fail_git_stderr="" fail_git_stderr_set=0
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
       --cwd) cwd="$2"; shift 2 ;;
@@ -644,7 +644,7 @@ cmd_run() {
       --share) share_api=1; shift ;;
       --sentry-default) SENTRY_DEFAULT=1; shift ;;
       --fail-git) fail_git="${2:-}" fail_git_set=1; shift 2 || die "--fail-git needs an argv prefix" ;;
-      --fail-git-exit) fail_git_exit="${2:-}"; shift 2 || die "--fail-git-exit needs an exit code" ;;
+      --fail-git-exit) fail_git_exit="${2:-}" fail_git_exit_set=1; shift 2 || die "--fail-git-exit needs an exit code" ;;
       --fail-git-stderr) fail_git_stderr="${2:-}" fail_git_stderr_set=1; shift 2 || die "--fail-git-stderr needs a text" ;;
       *) die "unknown run option $1" ;;
     esac
@@ -658,10 +658,10 @@ cmd_run() {
     [[ "$fail_git" != *$'\n'* && ! "$fail_git" =~ ^[[:space:]]*- ]] \
       || die "--fail-git takes one line that starts with the git command, such as 'rev-parse --is-shallow-repository' (got '$fail_git')"
     # An exit code of 0 would let the call succeed without running git. Decimal only, as `exit` reads it.
-    [[ "${fail_git_exit:=128}" =~ ^[1-9][0-9]{0,2}$ ]] && (( fail_git_exit <= 255 )) \
+    [[ "$fail_git_exit" =~ ^[1-9][0-9]{0,2}$ ]] && (( fail_git_exit <= 255 )) \
       || die "--fail-git-exit must be an exit code from 1 to 255 (got '$fail_git_exit')"
     (( fail_git_stderr_set )) || fail_git_stderr="fatal: control-chromatic run --fail-git failed this call"
-  elif [[ -n "$fail_git_exit" ]] || (( fail_git_stderr_set )); then
+  elif (( fail_git_exit_set || fail_git_stderr_set )); then
     die "--fail-git-exit and --fail-git-stderr need --fail-git"
   fi
   if (( action )); then CLI="$(cli_path "$(dirname "$CLI")/../action/register.cjs")"; fi
