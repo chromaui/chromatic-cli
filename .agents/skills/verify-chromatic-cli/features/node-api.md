@@ -35,6 +35,13 @@ Preconditions:
 - **`argv` instead of `flags`.** `'argv=["--only-changed","--skip-update-check"]'` parses the arguments as the binary does. A `flags` value replaces the parsed `argv` entirely, so pass one or the other.
 - **Branch against its base.** `BASE=$(git merge-base HEAD origin/main)`, `MAIN_CLI=$($S build-ref main "$BASE")`, then drive the same arguments with `--cli "$MAIN_CLI"` (label `<label>-main`) and without it (`<label>-branch`), and compare `jq '{code, calls: [.onTaskError[] | del(.formattedError)]}'` of both records.
 
+### `runAll()`
+
+`chromatic/node` also exports `runAll(initialContext)`, which `run()` calls with the context it builds. A caller of `runAll()` builds that context itself, so it can set any `Context` field, including ones nothing in the CLI sets.
+
+- **Drive it.** Add `'context=<json>'` to a `run --node` drive. The drive then calls `runAll()` with the initial context `run()` builds (its `env`, `pkg`, `packageJson` and `sessionId`, taken from a `run()` whose options are rejected before any build), `flags=` as its `flags`, `options=` as its `extraOptions`, and the `context=` fields on top. `argv=` can't be combined with it. `node-api.json` has `entry` `runAll` and `code`, the exit code `runAll()` left on the context; the output ends with `-- node API: runAll() returned code <n>`. Token values in `context=` are `REDACTED` in `command.txt`, as in the other JSON arguments.
+- **A field only a caller can set.** `CHROMATIC_INDEX_URL=http://127.0.0.1:9 $S run runall-fields --node --cwd "$FIXTURE" -- 'flags={"interactive":false,"skipUpdateCheck":true,"projectToken":"chpt_0000000000000000"}' 'context={"runtimeErrors":[{"message":"probe error"}],"runtimeWarnings":[{"message":"probe warning"}]}'`. `code` `201`, one call with `task` `auth`. Through 19.0.3, stderr also has `✖ Detected 1 runtime error and 1 warning in your Storybook`, printed after the build fails; since CAP-6230 it doesn't, because nothing in the CLI sets those fields. With `'context={}'` the same drive is the control: `code` `201` and no `Detected` line on either version.
+
 ### `getGitInfo()`
 
 - **Drive it.** `$S run <label> --git-info [--cli BUNDLE] --cwd DIR [-- 'options=<json>']` calls `getGitInfo({ log })` from the `node.cjs` beside the bundle, or `getGitInfo({ log, options })` with `options=` given, and writes `$EVIDENCE/<label>/git-info.json`: `returned`, `result` (the `GitInfo`), `threw` (`name`, `message`) and `log`, every line the logger got with its `level`. The output ends with `-- git info: getGitInfo() resolved with branch …, commit …` or `rejected with …`, and the number of log lines. `exit_code` is `0` when it resolved and `1` when it rejected. It runs git, not the network, so it needs no token.
