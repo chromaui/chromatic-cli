@@ -647,8 +647,10 @@ it('prints nothing on stdout when git-version fails, so a failed build never bec
     const result = helperRun(['git-version', version]);
     expect(result.status, version).toBe(2);
     expect(result.stdout, version).toBe('');
+    expect(result.stderr, version).toContain(
+      version === '9.9.9' ? 'could not build git 9.9.9' : 'usage: git-version'
+    );
   }
-  expect(helperRun(['git-version', '9.9.9']).stderr).toContain('could not build git 9.9.9');
   // An install that stopped after copying bin/git, such as one killed mid-way, is built again, not reused.
   const partial = join(root, 'runs/test/work/git-9.9.9/bin');
   mkdirSync(partial, { recursive: true });
