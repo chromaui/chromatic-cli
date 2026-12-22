@@ -3,10 +3,10 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { isE2EBuild } from '../../node-src/lib/e2eUtils';
+import type { StorybookInfoDeps } from '../../node-src/lib/getStorybookInfo';
 import { isDirectory, isFile } from '../../node-src/lib/pathKind';
 import { getInstalledStorybookReactNativeVersion } from '../../node-src/lib/react-native/validateStorybookVersion';
 import { validateFiles, ValidateFilesInput } from '../../node-src/tasks/prepare/validateFiles';
-import type { StorybookInfoDeps } from '../../node-src/tasks/storybookInfo';
 import type { Options } from '../../node-src/types';
 import { isReactNativeStorybook, RN_STORYBOOK_DIRECTORY } from './detect';
 

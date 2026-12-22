@@ -410,17 +410,26 @@ cmd_checkout() {
   echo "$CHECKOUT"
 }
 
-# build-ref <name> <git-ref|WORKTREE> [--sentry|--sentry-dev]: build the CLI at another ref (usually the merge base with main) in a
+# build-ref <name> <git-ref|WORKTREE> [--sentry|--sentry-dev] [--install]: build the CLI at another ref (usually the merge base with main) in a
 # detached worktree at $WORK/cli-<name>, sharing the repo's node_modules, so a change can be compared against it.
 # WORKTREE copies this checkout's files instead, uncommitted changes included. Prints the bundle path to pass
 # as `run --cli`; the Action bundle is ../action/register.cjs from it. Running a dist/ copied out of the repo
 # fails with "Cannot find module 'semver'", because the bundle resolves its externals from node_modules next to it.
 # Sharing node_modules means <ref> is built and run against this checkout's dependencies, so when the
 # manifests differ, refuse the comparison before creating a worktree or printing a bundle path.
+# --install gives <ref> its own node_modules instead, installed from its own yarn.lock with --immutable (reusing
+# this checkout's Yarn cache), so a branch that changes package.json or yarn.lock can be compared with its merge base.
 cmd_build_ref() {
-  local name="${1:-}" ref="${2:-}" sentry="${3:-}"
-  [[ -n "$name" && -n "$ref" && ( -z "$sentry" || "$sentry" == --sentry || "$sentry" == --sentry-dev ) ]] \
-    || die "usage: build-ref <name> <git-ref|WORKTREE> [--sentry|--sentry-dev]"
+  local name="${1:-}" ref="${2:-}" sentry="" install="" arg
+  local usage="usage: build-ref <name> <git-ref|WORKTREE> [--sentry|--sentry-dev] [--install]"
+  for arg in "${@:3}"; do
+    case "$arg" in
+      --sentry|--sentry-dev) [[ -z "$sentry" ]] || die "$usage"; sentry="$arg" ;;
+      --install) install=1 ;;
+      *) die "$usage" ;;
+    esac
+  done
+  [[ -n "$name" && -n "$ref" ]] || die "$usage"
   require_safe_name name "$name"
   local dir="$WORK/cli-$name"
   [[ -e "$dir" ]] && die "$dir already exists; run cleanup first"
@@ -434,13 +443,30 @@ cmd_build_ref() {
   else
     git -C "$REPO" rev-parse --verify --quiet "$ref^{commit}" > /dev/null || die "unknown git ref $ref"
     local manifest
-    for manifest in package.json yarn.lock; do
+    [[ -n "$install" ]] || for manifest in package.json yarn.lock; do
       git -C "$REPO" show "$ref:$manifest" | cmp -s - "$REPO/$manifest" \
-        || die "package.json or yarn.lock differ between $ref and this checkout. build-ref shares this checkout's node_modules and requires matching manifests. For a branch-only comparison, try the merge base with main (git merge-base HEAD origin/main). If those manifests also differ, compare against a published release or canary (install-published) instead."
+        || die "package.json or yarn.lock differ between $ref and this checkout. build-ref shares this checkout's node_modules and requires matching manifests. For a branch-only comparison, try the merge base with main (git merge-base HEAD origin/main). If those manifests also differ, pass --install to give $ref its own install, or compare against a published release or canary (install-published)."
     done
     git -C "$REPO" worktree add -q --detach "$dir" "$ref"
   fi
-  ln -s "$REPO/node_modules" "$dir/node_modules"
+  if [[ -n "$install" ]]; then
+    # A cold cache downloads every package; INSTALL_TIMEOUT (seconds) stops a hung install instead of waiting forever.
+    # An install that ignores SIGTERM gets SIGKILL 5 seconds later (exit 137 instead of 124).
+    local install_timeout="${INSTALL_TIMEOUT:-900}" install_status=0
+    echo "==> yarn install --immutable ($ref in $dir)" >&2
+    (cd "$dir" && YARN_CACHE_FOLDER="$REPO/.yarn/cache" timeout --kill-after=5 "$install_timeout" yarn install --immutable > "$WORK/install-$name.log" 2>&1) \
+      || install_status=$?
+    if (( install_status == 124 )); then
+      tail -30 "$WORK/install-$name.log"; die "install of $ref timed out after ${install_timeout}s (log: $WORK/install-$name.log)"
+    elif (( install_status == 137 )); then
+      # SIGKILL: timeout's follow-up after an ignored SIGTERM, or something else such as the OOM killer.
+      tail -30 "$WORK/install-$name.log"; die "install of $ref was killed, or timed out after ${install_timeout}s and ignored SIGTERM (log: $WORK/install-$name.log)"
+    elif (( install_status != 0 )); then
+      tail -30 "$WORK/install-$name.log"; die "install of $ref failed (log: $WORK/install-$name.log)"
+    fi
+  else
+    ln -s "$REPO/node_modules" "$dir/node_modules"
+  fi
   echo "==> yarn build ($ref in $dir${sentry:+, Sentry on})" >&2
   # --sentry builds like the release scripts: SENTRY_RELEASE makes a release build, and the release names
   # this run, so a stray event would be easy to find in Sentry. --sentry-dev builds like this repo's CI,
@@ -906,7 +932,8 @@ cmd_cleanup() {
   local wt
   for wt in "$WORK"/cli-*; do
     [[ -e "$wt/.git" ]] || continue # build-ref WORKTREE copies are plain directories
-    rm -f "$wt/node_modules"
+    # Unlink this checkout's node_modules; a build-ref --install has its own, which the removal below deletes.
+    if [[ -L "$wt/node_modules" ]]; then rm -f "$wt/node_modules"; fi
     git -C "$REPO" worktree remove --force "$wt" || true
   done
   rm -rf "$WORK"

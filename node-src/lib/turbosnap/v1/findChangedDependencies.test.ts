@@ -13,16 +13,12 @@ import snyk from 'snyk-nodejs-plugin';
 import { afterEach, beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 
 import * as git from '../../../git';
-import { GitTimeout, openRepository } from '../../../git';
+import { BaselineCheckoutFailedError, GitTimeout, openRepository } from '../../../git';
 import { Context } from '../../../types';
 import getEnvironment from '../../getEnvironment';
 import { isFile as unMockedIsFile } from '../../pathKind';
 import TestLogger from '../../testLogger';
-import {
-  BaselineCheckoutFailedError,
-  LockFileMissingError,
-  LockFileUnresolvedError,
-} from './errors';
+import { LockFileMissingError, LockFileUnresolvedError } from './errors';
 import { findChangedDependencies } from './findChangedDependencies';
 
 vi.mock('snyk-nodejs-lockfile-parser');

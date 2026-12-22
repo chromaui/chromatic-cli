@@ -2,7 +2,6 @@ import * as Sentry from '@sentry/node';
 import { readdir, realpath } from 'fs/promises';
 import semver from 'semver';
 
-import { readStatsFile } from '../../tasks/readStatsFile';
 import { HashBasedTurboSnap, Stats, TurboSnapOutcome, UntracedFile } from '../../types';
 import missingStatsFile from '../../ui/messages/errors/missingStatsFile';
 import untracedStorybookConfig from '../../ui/messages/warnings/untracedStorybookConfig';
@@ -12,6 +11,7 @@ import { getE2EPackage } from './e2ePackage';
 import { isHashCollectionDisabled } from './isHashCollectionDisabled';
 import { withOutdatedViteBuilder } from './outdatedViteBuilder';
 import { isTurboSnapV1Enabled, shouldTraceWithV1 } from './shouldTraceWithV1';
+import { readStatsFile } from './stats/readStatsFile';
 import { storybookConfigFileKind } from './storybookConfigFiles';
 import {
   TraceChangedFilesResult,

@@ -10,10 +10,10 @@ import {
 import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
 import { createLogger } from '../../node-src/lib/log';
 import { isDirectory } from '../../node-src/lib/pathKind';
+import { readStatsFile } from '../../node-src/lib/turbosnap/stats/readStatsFile';
 import { buildManifest } from '../../node-src/lib/turbosnap/v2/manifest';
 import { isInstalledPackagePath, isSyntheticFile } from '../../node-src/lib/turbosnap/v2/paths';
 import { realProjectFiles } from '../../node-src/lib/turbosnap/v2/projectFiles';
-import { readStatsFile } from '../../node-src/tasks/readStatsFile';
 import type { Check } from './checks';
 import type { DoctorInput } from './doctorInput';
 import { isGitTimeout, repositoryAt } from './git';

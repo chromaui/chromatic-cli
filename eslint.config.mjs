@@ -9,6 +9,7 @@ import unicorn from 'eslint-plugin-unicorn';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+import { deepModuleRules } from './eslint/deepModules.mjs';
 import { gitThroughModule } from './eslint/gitThroughModule.mjs';
 
 // Matches `false` or `[]` at the property `value`, also behind `as` or `satisfies`.
@@ -56,6 +57,11 @@ const askDecision = {
   message:
     'Decide whether doctor or init may ask with canAsk() from bin-src/setup/canAsk.ts, which also rules out questions under --yes, CI, --ci, --debug and --no-interactive.',
 };
+
+// Deep modules: folders under node-src/ that code outside imports only through their index.ts, and
+// that don't import the code above them (see eslint/deepModules.mjs). A module's reshape adds its
+// folder here in the PR that creates it.
+const deepModules = ['git'];
 
 // "Something is there" isn't "a file is there". These are in each no-restricted-syntax list for
 // CLI code, because a later config block's list replaces an earlier one's instead of adding to it.
@@ -389,26 +395,8 @@ export default [
       'no-restricted-syntax': ['error', projectTokenRead, swallowedGitFailure, ...pathKindChecks],
     },
   },
-  // node-src/git/index.ts lists everything git can do, so code outside the module imports only it.
-  {
-    files: ['**/*.{js,mjs,cjs,ts,tsx}'],
-    ignores: ['node-src/git/**', '**/*.test.*'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              // A relative path into the module's folder, such as `../git/runner`, except its index.
-              regex: String.raw`^(\.\.?/)+(node-src/)?git/(?!index(\.[cm]?[jt]s)?$)`,
-              message:
-                'Import from node-src/git (its index.ts), which re-exports everything the git module offers. Export what you need there.',
-            },
-          ],
-        },
-      ],
-    },
-  },
+  // Imports into a module name its index.ts, and lower code doesn't import higher code.
+  ...deepModuleRules(deepModules),
   // Only the git module runs git.
   ...gitThroughModule,
   // Each block replaces no-restricted-syntax for its files, so the bin-src/*.ts block below repeats

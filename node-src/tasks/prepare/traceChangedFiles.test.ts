@@ -7,7 +7,7 @@ import { traceChangedFiles } from './traceChangedFiles';
 
 vi.mock('fs');
 vi.mock('@cli/turbosnap');
-vi.mock('../readStatsFile', () => ({
+vi.mock('../../lib/turbosnap/stats/readStatsFile', () => ({
   readStatsFile: () =>
     Promise.resolve({
       modules: [

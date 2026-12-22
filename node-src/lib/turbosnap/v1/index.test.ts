@@ -5,13 +5,12 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GitTimeout, openRepository } from '../../../git';
+import { BaselineCheckoutFailedError, GitTimeout, openRepository } from '../../../git';
 import { Module } from '../../../types';
 import { exitCodes } from '../../setExitCode';
 import TestLogger from '../../testLogger';
 import { traceChangedFiles as traceChangedFilesV1 } from '.';
 import {
-  BaselineCheckoutFailedError,
   LockFileParseFailedError,
   LockFileSizeExceededError,
   LockFileUnresolvedError,

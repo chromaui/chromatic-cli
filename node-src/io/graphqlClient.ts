@@ -1,8 +1,8 @@
 import retry from 'async-retry';
 import { FetchError } from 'node-fetch';
 
-import { InitialContext } from '..';
 import { exitCodes, markNotOurBug, TaskFailure } from '../lib/setExitCode';
+import { Context } from '../types';
 import indexUnavailable from '../ui/messages/errors/indexUnavailable';
 import HTTPClient, { HTTPClientOptions } from './httpClient';
 
@@ -76,7 +76,11 @@ export default class GraphQLClient {
   headers: Record<string, string>;
   client: HTTPClient;
 
-  constructor(ctx: InitialContext, endpoint: string, httpClientOptions: HTTPClientOptions) {
+  constructor(
+    ctx: Pick<Context, 'env' | 'log'>,
+    endpoint: string,
+    httpClientOptions: HTTPClientOptions
+  ) {
     if (!endpoint) throw new Error('Option `endpoint` required.');
     this.endpoint = endpoint;
     this.client = new HTTPClient(ctx, httpClientOptions);

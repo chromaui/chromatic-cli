@@ -5,9 +5,9 @@ import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GitTimeout, openRepository } from '../../git';
-import { readStatsFile } from '../../tasks/readStatsFile';
 import TestLogger from '../testLogger';
 import { traceChangedFiles } from '.';
+import { readStatsFile } from './stats/readStatsFile';
 import { traceChangedFiles as traceChangedFilesV1 } from './v1';
 import { traceChangedFiles as traceChangedFilesV2 } from './v2';
 import { realProjectFiles } from './v2/projectFiles';
@@ -24,7 +24,7 @@ vi.mock('@sentry/node', () => ({
   ),
 }));
 
-vi.mock('../../tasks/readStatsFile', () => ({
+vi.mock('./stats/readStatsFile', () => ({
   readStatsFile: vi.fn(),
 }));
 

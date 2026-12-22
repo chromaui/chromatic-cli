@@ -1,10 +1,12 @@
 import { pathExistsSync } from 'fs-extra';
 import path from 'path';
 
-import type { StorybookInfoDeps } from '../tasks/storybookInfo';
-import { AbsolutePath, Storybook } from '../types';
+import { AbsolutePath, Deps, Storybook } from '../types';
 import { getStorybookMetadataFromProjectJson } from './getPrebuiltStorybookMetadata';
 import { findConfigDirectory, getStorybookMetadata } from './getStorybookMetadata';
+
+/** What finding a project's Storybook reads: the logger, options, environment and package.json. */
+export type StorybookInfoDeps = Pick<Deps, 'log' | 'options' | 'env' | 'packageJson'>;
 
 /**
  * Get Storybook information from the user's local project.

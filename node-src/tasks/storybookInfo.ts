@@ -1,16 +1,14 @@
 import * as Sentry from '@sentry/node';
 
 import { isE2EBuild } from '../lib/e2eUtils';
-import getStorybookInfo from '../lib/getStorybookInfo';
+import getStorybookInfo, { type StorybookInfoDeps } from '../lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../lib/getStorybookProjectRoot';
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
 import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
 import { step } from '../renderer/steps';
-import { AbsolutePath, Context, Deps, Storybook, TaskFunction } from '../types';
+import { AbsolutePath, Context, Storybook, TaskFunction } from '../types';
 import missingBuildScriptName from '../ui/messages/errors/missingBuildScriptName';
 import { initial, pending, success } from '../ui/tasks/storybookInfo';
-
-export type StorybookInfoDeps = Pick<Deps, 'log' | 'options' | 'env' | 'packageJson'>;
 
 interface StorybookInfoInput {
   gitRootPath?: AbsolutePath;

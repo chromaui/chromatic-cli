@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getRepositoryRoot } from '../node-src/git';
 import TestLogger from '../node-src/lib/testLogger';
-import { readStatsFile } from '../node-src/tasks/readStatsFile';
+import { readStatsFile } from '../node-src/lib/turbosnap/stats/readStatsFile';
 import { main } from './turbosnapManifest';
 
 const testLogger = new TestLogger();
@@ -37,7 +37,7 @@ vi.mock('../node-src/git', async (importOriginal) => ({
   getRepositoryRoot: vi.fn(() => '/repo'),
 }));
 
-vi.mock('../node-src/tasks/readStatsFile', () => ({
+vi.mock('../node-src/lib/turbosnap/stats/readStatsFile', () => ({
   readStatsFile: vi.fn(() => ({ modules: [] })),
 }));
 

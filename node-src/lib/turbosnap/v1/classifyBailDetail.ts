@@ -1,5 +1,6 @@
 import path from 'path';
 
+import { AncestorMissingError, BaselineCheckoutFailedError, GitCommandError } from '../../../git';
 import {
   ChangedPackageFilesBailReason,
   ChangedStorybookFilesBailReason,
@@ -9,10 +10,7 @@ import { SUPPORTED_LOCK_FILES } from '../../utilities';
 import { stripConcatenatedModuleSuffix } from '../statsPaths';
 import { storybookConfigFileKind } from '../storybookConfigFiles';
 import {
-  AncestorMissingError,
-  BaselineCheckoutFailedError,
   BaselineDirtyError,
-  GitCommandError,
   LockFileParseFailedError,
   LockFileSizeExceededError,
   NetworkError,

@@ -3,11 +3,11 @@ import path from 'node:path';
 import * as clack from '@clack/prompts';
 
 import getEnvironment from '../node-src/lib/getEnvironment';
+import type { StorybookInfoDeps } from '../node-src/lib/getStorybookInfo';
 import getStorybookInfo from '../node-src/lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../node-src/lib/getStorybookProjectRoot';
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
 import { parseMainCommand } from '../node-src/lib/parseArguments';
-import type { StorybookInfoDeps } from '../node-src/tasks/storybookInfo';
 import { Flags } from '../node-src/types';
 import pkg from '../package.json';
 import { createDoctorCommand } from './commands';

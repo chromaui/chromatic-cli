@@ -1,6 +1,5 @@
-import { resolveE2EFramework } from '../../tasks/build/resolveE2EFramework';
 import { Options } from '../../types';
-import { isE2EBuild } from '../e2eUtils';
+import { isE2EBuild, resolveE2EFramework } from '../e2eUtils';
 
 /**
  * Names the package whose bundled Storybook an E2E build uploads, the same package the build step

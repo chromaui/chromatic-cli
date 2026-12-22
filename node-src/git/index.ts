@@ -11,6 +11,7 @@ export {
 } from './checkout';
 export { DEFAULT_GIT_TIMEOUT_SECONDS, MINIMUM_GIT_TIMEOUT_SECONDS } from './constants';
 export {
+  BaselineCheckoutFailedError,
   copyFileAt,
   findFilesFromRepositoryRoot,
   isIgnored,
@@ -23,12 +24,14 @@ export {
 } from './files';
 export { GitError } from './gitError';
 export {
+  AncestorMissingError,
   commitExists,
   commitsExist,
   findMergeBase,
   getChangedFilesSince,
   getCommit,
   getVisitedCommitDetails,
+  GitCommandError,
   listCommits,
 } from './history';
 export {

@@ -1,12 +1,12 @@
 import path from 'node:path';
 
 import { findBuildScriptName } from '../../node-src/lib/getOptions';
+import type { StorybookInfoDeps } from '../../node-src/lib/getStorybookInfo';
 import getStorybookInfo from '../../node-src/lib/getStorybookInfo';
 import { createLogger } from '../../node-src/lib/log';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import { isSyntheticFile } from '../../node-src/lib/turbosnap/v2/paths';
 import { matchesFile } from '../../node-src/lib/utilities';
-import type { StorybookInfoDeps } from '../../node-src/tasks/storybookInfo';
 import type { Check, Fix } from './checks';
 import { configFix, type DoctorInput } from './doctorInput';
 import { forEachRepoFile, isGitTimeout } from './git';

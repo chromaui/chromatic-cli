@@ -7,10 +7,10 @@ import semver from 'semver';
 import { printConfig, readConfig } from 'storybook/internal/csf-tools';
 import { parseArgsStringToArgv } from 'string-argv';
 
-import type { StorybookInfoDeps } from '../tasks/storybookInfo';
 import { AbsolutePath, Storybook } from '../types';
 import packageDoesNotExist from '../ui/messages/errors/noViewLayerPackage';
 import { builders } from './builders';
+import type { StorybookInfoDeps } from './getStorybookInfo';
 import {
   ensurePnpRuntime,
   readFrameworkStorybookVersion,
