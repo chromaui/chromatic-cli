@@ -2,7 +2,7 @@
 import * as Sentry from '@sentry/node';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GitTimeout, openRepository } from '../git';
+import { AncestorMissingError, GitCommandError, GitTimeout, openRepository } from '../git';
 import * as checkout from '../git/checkout';
 import * as metadata from '../git/metadata';
 import { getBaselineBuilds as getBaselineBuildsUnmocked } from '../lib/baselines/getBaselineBuilds';
@@ -15,9 +15,7 @@ import getOptions from '../lib/getOptions';
 import parseArguments from '../lib/parseArguments';
 import TestLogger from '../lib/testLogger';
 import {
-  AncestorMissingError,
   BaselineDirtyError,
-  GitCommandError,
   NetworkError,
   ReplacementFailedError,
 } from '../lib/turbosnap/v1/errors';

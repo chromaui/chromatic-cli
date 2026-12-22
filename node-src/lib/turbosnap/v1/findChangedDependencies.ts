@@ -6,6 +6,7 @@ import path from 'path';
 import semver from 'semver';
 
 import {
+  BaselineCheckoutFailedError,
   copyFileAt,
   findFilesFromRepositoryRoot,
   getRepositoryRoot,
@@ -17,11 +18,7 @@ import { matchesFile, SUPPORTED_LOCK_FILES } from '../../utilities';
 import { getStatsProjectRoot } from '../statsPaths';
 import { TurboSnapV1Input } from '../types';
 import { compareBaseline } from './compareBaseline';
-import {
-  BaselineCheckoutFailedError,
-  LockFileMissingError,
-  LockFileUnresolvedError,
-} from './errors';
+import { LockFileMissingError, LockFileUnresolvedError } from './errors';
 import { getDependencies, getWorkspaceName } from './getDependencies';
 import { getStatsScope } from './getStatsScope';
 

@@ -1,4 +1,3 @@
-import { AncestorMissingError, GitCommandError } from '../lib/turbosnap/v1/errors';
 import { NULL_BYTE } from '../lib/utilities';
 import type { VisitedCommit } from '../types';
 import { GitError } from './gitError';
@@ -129,6 +128,33 @@ export async function commitsExist(
     return checkEachCommit(repository, commits);
   }
   return new Set(commits.filter((_, index) => lines[index]?.split(' ')[1] === 'commit'));
+}
+
+/**
+ * Error thrown when the baseline commit can't be resolved locally (e.g. `git diff` rejects with
+ * "bad object").
+ */
+export class AncestorMissingError extends Error {
+  constructor(
+    public commit: string,
+    options?: { cause?: unknown }
+  ) {
+    super(`Baseline commit not resolvable locally: ${commit}`, options);
+    this.name = 'AncestorMissingError';
+  }
+}
+
+/**
+ * Error thrown when a `git` subprocess fails for an unknown reason.
+ */
+export class GitCommandError extends Error {
+  constructor(
+    public command: string,
+    options?: { cause?: unknown }
+  ) {
+    super(`Git command failed: ${command}`, options);
+    this.name = 'GitCommandError';
+  }
 }
 
 /**

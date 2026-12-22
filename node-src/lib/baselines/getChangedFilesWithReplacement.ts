@@ -1,6 +1,6 @@
-import { getChangedFilesSince, type Repository, Sha } from '../../git';
+import { AncestorMissingError, getChangedFilesSince, type Repository, Sha } from '../../git';
 import { Deps } from '../../types';
-import { AncestorMissingError, BaselineDirtyError } from '../turbosnap/v1/errors';
+import { BaselineDirtyError } from '../turbosnap/v1/errors';
 import { findAncestorBuildWithCommit } from './findAncestorBuildWithCommit';
 
 export interface BuildWithCommitInfo {

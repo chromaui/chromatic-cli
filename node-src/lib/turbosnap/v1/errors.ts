@@ -53,37 +53,6 @@ export class LockFileParseFailedError extends Error {
 }
 
 /**
- * Error thrown when checking out a baseline file via `git show` fails.
- */
-export class BaselineCheckoutFailedError extends Error {
-  /** Whether git reported that the file isn't at the baseline, as for a file added since. */
-  public readonly fileMissing: boolean;
-
-  constructor(
-    public pathspec: string,
-    { fileMissing = false, ...options }: { cause?: unknown; fileMissing?: boolean } = {}
-  ) {
-    super(`Failed to check out baseline file: ${pathspec}`, options);
-    this.name = 'BaselineCheckoutFailedError';
-    this.fileMissing = fileMissing;
-  }
-}
-
-/**
- * Error thrown when the baseline commit can't be resolved locally (e.g. `git diff` rejects with
- * "bad object").
- */
-export class AncestorMissingError extends Error {
-  constructor(
-    public commit: string,
-    options?: { cause?: unknown }
-  ) {
-    super(`Baseline commit not resolvable locally: ${commit}`, options);
-    this.name = 'AncestorMissingError';
-  }
-}
-
-/**
  * Error thrown when the baseline build was a local build with uncommitted changes.
  */
 export class BaselineDirtyError extends Error {
@@ -113,19 +82,6 @@ export class NetworkError extends Error {
   constructor(options?: { cause?: unknown }) {
     super('Network error', options);
     this.name = 'NetworkError';
-  }
-}
-
-/**
- * Error thrown when a `git` subprocess fails for an unknown reason.
- */
-export class GitCommandError extends Error {
-  constructor(
-    public command: string,
-    options?: { cause?: unknown }
-  ) {
-    super(`Git command failed: ${command}`, options);
-    this.name = 'GitCommandError';
   }
 }
 

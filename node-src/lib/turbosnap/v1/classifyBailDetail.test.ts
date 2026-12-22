@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { AncestorMissingError, BaselineCheckoutFailedError, GitCommandError } from '../../../git';
 import {
   classifyChangedPackageFilesDetail,
   classifyInvalidChangedFilesDetail,
 } from './classifyBailDetail';
 import {
-  AncestorMissingError,
-  BaselineCheckoutFailedError,
   BaselineDirtyError,
-  GitCommandError,
   LockFileParseFailedError,
   LockFileSizeExceededError,
   NetworkError,

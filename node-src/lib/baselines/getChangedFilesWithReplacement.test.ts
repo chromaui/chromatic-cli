@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GitTimeout, openRepository } from '../../git';
+import { AncestorMissingError, GitCommandError, GitTimeout, openRepository } from '../../git';
 import * as history from '../../git/history';
 import TestLogger from '../testLogger';
-import { AncestorMissingError, BaselineDirtyError, GitCommandError } from '../turbosnap/v1/errors';
+import { BaselineDirtyError } from '../turbosnap/v1/errors';
 import { getChangedFilesWithReplacement } from './getChangedFilesWithReplacement';
 
 // Commits are SHAs, as the index sends them. The mocked repository has only `c0ffee`.

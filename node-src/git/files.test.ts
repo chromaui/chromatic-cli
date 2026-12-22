@@ -3,8 +3,8 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import TestLogger from '../lib/testLogger';
-import { BaselineCheckoutFailedError } from '../lib/turbosnap/v1/errors';
 import {
+  BaselineCheckoutFailedError,
   copyFileAt,
   findFilesFromRepositoryRoot,
   GitTimeout,

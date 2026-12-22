@@ -3,7 +3,6 @@ import { tmpdir } from 'os';
 import pLimit, { type LimitFunction } from 'p-limit';
 import path from 'path';
 
-import { BaselineCheckoutFailedError } from '../lib/turbosnap/v1/errors';
 import { NULL_BYTE } from '../lib/utilities';
 import { Repository, settingsOf } from './repository';
 import { assertNotOption, type Revision } from './revisions';
@@ -266,6 +265,23 @@ async function resolveSymlinkAt(repository: Repository, revision: string, fileNa
 }
 
 const limitCopies = pLimit(10);
+
+/**
+ * Error thrown when checking out a baseline file via `git show` fails.
+ */
+export class BaselineCheckoutFailedError extends Error {
+  /** Whether git reported that the file isn't at the baseline, as for a file added since. */
+  public readonly fileMissing: boolean;
+
+  constructor(
+    public pathspec: string,
+    { fileMissing = false, ...options }: { cause?: unknown; fileMissing?: boolean } = {}
+  ) {
+    super(`Failed to check out baseline file: ${pathspec}`, options);
+    this.name = 'BaselineCheckoutFailedError';
+    this.fileMissing = fileMissing;
+  }
+}
 
 /**
  * Write a file as a revision has it to the same path under a directory, so files copied together

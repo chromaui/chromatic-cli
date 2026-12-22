@@ -3,14 +3,15 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import TestLogger from '../lib/testLogger';
-import { AncestorMissingError, GitCommandError } from '../lib/turbosnap/v1/errors';
 import {
+  AncestorMissingError,
   commitExists,
   commitsExist,
   findMergeBase,
   getChangedFilesSince,
   getCommit,
   getVisitedCommitDetails,
+  GitCommandError,
   GitTimeout,
   listCommits,
   MissingReferenceError,
