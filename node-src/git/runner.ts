@@ -1,7 +1,7 @@
 /**
  * The runner behind the git module: each git process it starts gets `LANG=C`, the repository's
  * timeout and working directory, and the same translation of failures into a `GitError`.
- * Some git still runs elsewhere, such as env-ci's, init and doctor's, and the Action's.
+ * The only git the CLI runs without it is env-ci's; a lint check keeps it that way.
  */
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';

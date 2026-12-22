@@ -306,6 +306,33 @@ fs.appendFileSync(process.env.GITHUB_OUTPUT, 'code<<ghadelimiter_1\\n0\\nghadeli
   }
 });
 
+it('sends an empty push payload with --action --empty-push, as act does without an event file', () => {
+  const build = helperRun(['build-ref', 'empty-push', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // Stands in for action/register.cjs: records the event and the ref it was given.
+  mkdirSync(join(bundle, '../../action'));
+  writeFileSync(
+    join(bundle, '../../action/register.cjs'),
+    `const fs = require('fs');
+fs.writeFileSync('event.json', JSON.stringify({ event: JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')), ref: process.env.GITHUB_REF }));`
+  );
+  const run = (...options: string[]) =>
+    helperRun(['run', 'empty-push', '--cli', bundle, ...options, '--cwd', root, '--', 'skip=true']);
+  // Not master, so the ref can only be the one act guesses, never the checkout's own.
+  git('switch', '-q', '-c', 'my-feature');
+
+  expect(run('--action', '--empty-push').status).toBe(0);
+  expect(JSON.parse(readFileSync(join(root, 'event.json'), 'utf8'))).toEqual({
+    event: {},
+    ref: 'refs/heads/master',
+  });
+
+  const refused = run('--empty-push');
+  expect(refused.status).toBe(2);
+  expect(refused.stderr).toContain('--empty-push needs --action');
+});
+
 it('drives run() from the node.cjs beside the bundle with --node and keeps tokens out of command.txt', () => {
   const build = helperRun(['build-ref', 'node', 'WORKTREE']);
   expect(build.status, build.stderr).toBe(0);

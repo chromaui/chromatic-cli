@@ -18,7 +18,8 @@ import {
   scriptConfigDirectory,
   TEST_FRAMEWORKS,
 } from './detect';
-import { color, git, readJson, relativeOrDot } from './shared';
+import { configGitOptions, findGitRoot } from './git';
+import { color, readJson, relativeOrDot } from './shared';
 
 /**
  * Whether a package's scripts run the chromatic CLI.
@@ -81,10 +82,10 @@ const hasStorybookFolder = (directory: string) =>
  *
  * @returns The failure to throw: exit code 2, as for --project.
  */
-export function noProject(cwd: string, directory: string, mainFlags: Flags) {
+export async function noProject(cwd: string, directory: string, mainFlags: Flags) {
   const relative = relativeOrDot(cwd, directory);
   const missing = `No Storybook or test config found in ${relative === '.' ? 'this folder' : relative}.`;
-  const gitRoot = git(['rev-parse', '--show-toplevel'], directory);
+  const gitRoot = await findGitRoot(directory, await configGitOptions(mainFlags.configFile));
   const above = runsAbove(
     directory,
     gitRoot,
@@ -136,8 +137,10 @@ function packageDirectory(directory: string, gitRoot: string) {
  */
 // eslint-disable-next-line complexity -- target selection has one branch per way to run doctor
 export async function chooseTargets(cwd: string, flags: Record<string, any>, mainFlags: Flags) {
-  const gitRoot = git(['rev-parse', '--show-toplevel'], cwd);
-  const files = gitRoot ? await listProjectFiles(gitRoot) : [];
+  // Before doctor picks a project, git gets the timeout from the config file where doctor runs.
+  const gitOptions = await configGitOptions(mainFlags.configFile);
+  const gitRoot = await findGitRoot(cwd, gitOptions);
+  const files = gitRoot ? await listProjectFiles(gitRoot, gitOptions) : [];
   const projects = gitRoot
     ? findProjects(gitRoot, files).filter(
         (p, index, all) => all.findIndex((other) => other.directory === p.directory) === index

@@ -9,7 +9,8 @@ import { matchesFile } from '../../node-src/lib/utilities';
 import type { StorybookInfoDeps } from '../../node-src/tasks/storybookInfo';
 import type { Check, Fix } from './checks';
 import { configFix, type DoctorInput } from './doctorInput';
-import { forEachRepoFile, relativeOrDot } from './shared';
+import { forEachRepoFile, isGitTimeout } from './git';
+import { relativeOrDot } from './shared';
 import { onlyChangedOffScript } from './valueChecks';
 
 // Whether a build rejects externals: TurboSnap is off by onlyChanged, the build's defaults, or a
@@ -178,19 +179,32 @@ export async function unseenFileChecks(
   const unseen: string[] = [];
   let covered = 0;
   try {
-    await forEachRepoFile(gitRoot, (file) => {
-      if (!STYLESHEET.test(file) && !ASSET.test(file)) return;
-      if (!under(file, project) || inGraph.has(file)) return;
-      if (seen.some((directory) => under(file, directory))) return;
-      if (named.some((glob) => matchesFile(glob, file))) {
-        covered += 1;
-        return;
-      }
-      unseen.push(file);
-    });
-  } catch {
-    // Without git's file list there's nothing to compare the graph with.
-    return [];
+    await forEachRepoFile(
+      gitRoot,
+      (file) => {
+        if (!STYLESHEET.test(file) && !ASSET.test(file)) return;
+        if (!under(file, project) || inGraph.has(file)) return;
+        if (seen.some((directory) => under(file, directory))) return;
+        if (named.some((glob) => matchesFile(glob, file))) {
+          covered += 1;
+          return;
+        }
+        unseen.push(file);
+      },
+      input.options
+    );
+  } catch (err) {
+    // Without git's file list there's nothing to compare the graph with. A timeout says so, as the
+    // preview check does when it can't read the manifest, so doctor carries on.
+    if (!isGitTimeout(err as Error)) return [];
+    return [
+      {
+        group: 'Values',
+        status: 'info',
+        title: "Couldn't list the files outside the module graph and staticDirs",
+        detail: (err as Error).message,
+      },
+    ];
   }
   if (unseen.length === 0) {
     // Globs cover every such file, as after --apply externals.addUnseen, so naming it again does nothing.

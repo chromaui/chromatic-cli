@@ -457,11 +457,11 @@ function environmentChecks(input: DoctorInput): Check[] {
  *
  * @returns One result per check.
  */
-export function runChecks(
+export async function runChecks(
   input: DoctorInput,
   configError?: string,
   optionsError?: string
-): Check[] {
+): Promise<Check[]> {
   const checks = [
     ...loadingChecks(input, configError),
     ...(optionsError
@@ -474,7 +474,7 @@ export function runChecks(
           },
         ]
       : []),
-    ...(configError || optionsError ? [] : valueChecks(input)),
+    ...(configError || optionsError ? [] : await valueChecks(input)),
     ...environmentChecks(input),
     // Without the config, or with options that don't load, there's no projectId to check.
     ...(configError || optionsError ? [] : [projectIdCheck(input)]),

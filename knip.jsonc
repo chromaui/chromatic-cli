@@ -19,6 +19,8 @@
     "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
     // Release and e2e tooling that only CI runs.
     "!{scripts,e2e}/**!",
+    // Lint rules that eslint.config.mjs imports, which the package never ships.
+    "!eslint/**!",
     // Agent tooling, such as the verify skill's scripts, which the package never ships.
     "!.agents/**!",
     "!**/__fixtures__/**!",

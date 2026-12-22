@@ -13,7 +13,17 @@ import type { Check } from './checks';
 import { applyFixes, showEdits } from './report';
 import { doctorCommand } from './rerunHint';
 
-vi.mock('execa', () => ({ execa: vi.fn() }));
+// Git runs for real through execa, so only the package manager's commands are faked.
+vi.mock('execa', async (importOriginal) => {
+  const actual: Record<string, any> = await importOriginal();
+  return {
+    ...actual,
+    execa: vi.fn((file: string, ...rest: unknown[]) =>
+      file === 'git' ? actual.execa(file, ...rest) : undefined
+    ),
+  };
+});
+const installs = () => vi.mocked(execa).mock.calls.filter(([file]) => file !== 'git');
 vi.mock('@clack/prompts', async (importOriginal) => {
   const original = await importOriginal<typeof import('@clack/prompts')>();
   // A test cancels a prompt by answering any symbol.
@@ -475,11 +485,11 @@ describe('applyFixes installs', () => {
 
     // The checks it returns come from after the install, not from before it.
     const installed: Check[] = [{ group: 'Loading', status: 'pass', title: 'Installed' }];
-    const recheck = async () => (vi.mocked(execa).mock.calls.length > 0 ? installed : checks);
+    const recheck = async () => (installs().length > 0 ? installed : checks);
     expect(
       await applyFixes(recheck, { cwd: root, yes: true, terminal: false, applyCommand })
     ).toEqual(installed);
-    expect(execa).toHaveBeenCalledOnce();
+    expect(installs()).toHaveLength(1);
     expect(execa).toHaveBeenCalledWith('npm', ['install'], expect.objectContaining({ cwd: root }));
 
     vi.mocked(execa).mockRejectedValueOnce(
@@ -502,7 +512,7 @@ describe('applyFixes installs', () => {
       apply: new Set(['b.add']),
       applyCommand,
     });
-    expect(execa).toHaveBeenCalledOnce();
+    expect(installs()).toHaveLength(1);
   });
 
   it('says how to install when cancelled after a fix that changed dependencies', async () => {
@@ -530,7 +540,7 @@ describe('applyFixes installs', () => {
     await expect(
       applyFixes(async () => checks, { cwd: root, yes: false, terminal: true, applyCommand })
     ).rejects.toThrow('Cancelled');
-    expect(execa).not.toHaveBeenCalled();
+    expect(installs()).toEqual([]);
     const where = path.relative(process.cwd(), root);
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining(`Run npm install in ${where} to install them.`)

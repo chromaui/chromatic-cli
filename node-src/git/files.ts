@@ -1,4 +1,5 @@
-import { mkdir } from 'fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
+import { tmpdir } from 'os';
 import pLimit, { type LimitFunction } from 'p-limit';
 import path from 'path';
 
@@ -54,6 +55,112 @@ export function listTrackedFiles(
   // Run from the root because git lists only the current directory's subtree, and the CLI may run
   // from a subdirectory.
   return runGitEntries(settings, ['git', 'ls-files', '--full-name', '-z'], { cwd: root });
+}
+
+/**
+ * Stream every file in the working tree that git doesn't ignore, tracked or not. Like
+ * `listTrackedFiles`, nothing holds the whole listing, and breaking out of the loop stops git.
+ *
+ * @param repository The repository to list.
+ * @param root The repository root, from `getRepositoryRoot`. Git runs there, because it lists only
+ * the subtree of the directory it runs in.
+ *
+ * @returns Paths relative to the root, including tracked files missing from disk.
+ */
+export function listUnignoredFiles(repository: Repository, root: string): AsyncIterable<string> {
+  return runGitEntries(
+    settingsOf(repository),
+    ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+    { cwd: root }
+  );
+}
+
+/**
+ * Stream the files each recent commit changed, newest commit first. A busy repository's log runs
+ * to many megabytes, so it is read one commit at a time.
+ *
+ * @param repository The repository to read. Open it at the root: paths are relative to it.
+ * @param days How far back to go.
+ *
+ * @yields {string[]} Each commit's changed paths, unquoted.
+ */
+export async function* listFilesChangedByCommit(
+  repository: Repository,
+  days: number
+): AsyncGenerator<string[]> {
+  for await (const commit of runGitEntries(settingsOf(repository), [
+    'git',
+    '-c',
+    'core.quotePath=false',
+    'log',
+    `--since=${days}.days`,
+    '--format=%x00%H',
+    '--name-only',
+  ])) {
+    // Each commit starts with a NUL, so the text before the first one is empty.
+    if (!commit) continue;
+    yield commit.split('\n').slice(1).filter(Boolean);
+  }
+}
+
+/**
+ * Whether git tracks a file.
+ *
+ * @param repository The repository the file is in.
+ * @param file The file's absolute path.
+ *
+ * @returns True when the file, or a folder at its path, is in the index.
+ */
+export async function isTracked(repository: Repository, file: string) {
+  // From the file's own folder, so the folders above it can't hold characters git reads as a glob.
+  const listed = await runGit(
+    settingsOf(repository),
+    ['git', 'ls-files', '-z', '--', path.basename(file)],
+    { cwd: path.dirname(file) }
+  );
+  return listed !== '';
+}
+
+/**
+ * Whether git ignores a file, by every ignore rule it reads, optionally with one more pattern in
+ * an excludes file. An excludes file ranks below every .gitignore, so a rule there that un-ignores
+ * the file still wins over the extra pattern.
+ *
+ * @param repository The repository the file is in.
+ * @param file The file's absolute path.
+ * @param extraPattern A pattern to add, relative to the repository root.
+ *
+ * @returns True when git ignores the file.
+ */
+export async function isIgnored(repository: Repository, file: string, extraPattern?: string) {
+  if (extraPattern === undefined) return checkIgnore(repository, [], file);
+  const directory = await mkdtemp(path.join(tmpdir(), 'chromatic-exclude-'));
+  try {
+    const excludes = path.join(directory, 'exclude');
+    await writeFile(excludes, `${extraPattern}\n`);
+    return await checkIgnore(repository, ['-c', `core.excludesFile=${excludes}`], file);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function checkIgnore(repository: Repository, config: string[], file: string) {
+  try {
+    await runGit(settingsOf(repository), [
+      'git',
+      ...config,
+      'check-ignore',
+      '-q',
+      '--no-index',
+      '--',
+      file,
+    ]);
+    return true;
+  } catch (error) {
+    // With -q, git exits 1 only to say no rule ignores the file.
+    if (error.exitCode !== 1) throw error;
+  }
+  return false;
 }
 
 /**

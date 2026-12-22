@@ -9,6 +9,8 @@ import unicorn from 'eslint-plugin-unicorn';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+import { gitThroughModule } from './eslint/gitThroughModule.mjs';
+
 // Matches `false` or `[]` at the property `value`, also behind `as` or `satisfies`.
 const falseOrEmpty = (value) =>
   [value, `${value}.expression`]
@@ -407,6 +409,8 @@ export default [
       ],
     },
   },
+  // Only the git module runs git.
+  ...gitThroughModule,
   // Each block replaces no-restricted-syntax for its files, so the bin-src/*.ts block below repeats
   // these selectors.
   {

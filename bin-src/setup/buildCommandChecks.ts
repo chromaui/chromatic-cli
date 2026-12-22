@@ -16,7 +16,8 @@ import { classify, type Kind, STATS_FLAG } from './buildCommandKind';
 import type { Check, Fix } from './checks';
 import { matchesBranch } from './checks';
 import { chromaticArguments, chromaticScript } from './chromaticScript';
-import { configFix, DoctorInput, silentLog } from './doctorInput';
+import { configFix, DoctorInput } from './doctorInput';
+import { silentLog } from './git';
 
 /**
  * The options doctor got as flags, which win over the chromatic script's, as later flags do in a
