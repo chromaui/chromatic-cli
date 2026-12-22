@@ -490,7 +490,8 @@ cmd_git_version() {
   if [[ "$("$prefix/bin/git" --version 2> /dev/null)" != "git version $version" ]]; then
     rm -rf "$prefix" "$src"; mkdir -p "$WORK/git-src"
     echo "==> building git $version into $prefix (log: $log)" >&2
-    { curl -fsSL "https://mirrors.edge.kernel.org/pub/software/scm/git/git-$version.tar.gz" | tar -xzf - -C "$WORK/git-src" \
+    # A download that stalls for a minute fails instead of hanging the drive.
+    { curl -fsSL --connect-timeout 30 --speed-limit 1024 --speed-time 60 "https://mirrors.edge.kernel.org/pub/software/scm/git/git-$version.tar.gz" | tar -xzf - -C "$WORK/git-src" \
       && make -C "$src" -j"$(nproc)" prefix="$prefix" NO_RUST=1 NO_GETTEXT=YesPlease NO_TCLTK=YesPlease \
         NO_OPENSSL=YesPlease NO_CURL=YesPlease install; } > "$log" 2>&1 \
       || { tail -20 "$log" >&2; die "could not build git $version (log: $log)"; }
