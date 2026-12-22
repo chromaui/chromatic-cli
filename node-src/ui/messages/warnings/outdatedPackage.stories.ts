@@ -6,4 +6,6 @@ export default {
 
 const ctx = { pkg: { version: '3.0.1' } };
 
-export const OutdatedPackage = () => outdatedPackage(ctx as any, '4.0.0');
+export const OutdatedPackage = () => outdatedPackage(ctx as any, '4.0.0', false);
+
+export const OutdatedPackageInAction = () => outdatedPackage(ctx as any, '4.0.0', true);
