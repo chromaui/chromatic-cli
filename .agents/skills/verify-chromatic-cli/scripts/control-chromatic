@@ -695,6 +695,8 @@ is_e2e_node_drive() {
 # of --cwd's HEAD; its args are inputs, such as skip=true or projectToken=chpt_0000000000000000.
 # --empty-push, with --action, sends the push as nektos/act does without an event file: an empty payload, and
 # GITHUB_REF guessed as refs/heads/master, so the Action finds the branch from git in its working directory.
+# --merge-queue, with --action, runs the Action for a GitHub merge queue (a merge_group event) on --cwd's HEAD,
+# with the build's branch gh-readonly-queue/<branch>/pr-1-<sha>, as GitHub names it.
 # --node calls run() from the chromatic/node bundle beside it (dist/node.cjs) through scripts/node-api.cjs;
 # its args are flags=<json>, options=<json>, argv=<json> and globs=<json>, and what run() gave back lands in
 # node-api.json.
@@ -711,7 +713,7 @@ cmd_run() {
   local label="${1:-}"; shift || true
   [[ -n "$label" ]] || die "run needs a label"
   require_safe_name label "$label"
-  local cwd="$REPO" CLI="$CLI" action=0 EMPTY_PUSH="" node_api=0 git_info=0 configuration=0 share_api=0 close_stdout=0 record_git=0 record_lost=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
+  local cwd="$REPO" CLI="$CLI" action=0 EMPTY_PUSH="" MERGE_QUEUE="" node_api=0 git_info=0 configuration=0 share_api=0 close_stdout=0 record_git=0 record_lost=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
   local fail_git="" fail_git_set=0 fail_git_exit=128 fail_git_exit_set=0 fail_git_stderr="" fail_git_stderr_set=0
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
@@ -719,6 +721,7 @@ cmd_run() {
       --cli) CLI="$(cli_path "$2")"; shift 2 ;;
       --action) action=1; shift ;;
       --empty-push) EMPTY_PUSH=1; shift ;;
+      --merge-queue) MERGE_QUEUE=1; shift ;;
       --node) node_api=1; shift ;;
       --git-info) git_info=1; shift ;;
       --configuration) configuration=1; shift ;;
@@ -748,6 +751,8 @@ cmd_run() {
     die "--fail-git-exit and --fail-git-stderr need --fail-git"
   fi
   [[ -n "$EMPTY_PUSH" ]] && (( ! action )) && die "--empty-push needs --action"
+  [[ -n "$MERGE_QUEUE" ]] && (( ! action )) && die "--merge-queue needs --action"
+  [[ -n "$EMPTY_PUSH" && -n "$MERGE_QUEUE" ]] && die "run takes one of --empty-push and --merge-queue"
   if (( action )); then CLI="$(cli_path "$(dirname "$CLI")/../action/register.cjs")"; fi
   if (( node_api || git_info || configuration || share_api )); then CLI="$(cli_path "$(dirname "$CLI")/node.cjs")"; fi
   local out="$EVIDENCE/$label"; mkdir -p "$out"

@@ -89,9 +89,10 @@ report_sink() {
 }
 
 # action_env <out dir> <cwd> <inputs...>: add the GitHub Actions environment for a push of <cwd>'s HEAD
-# to DRIVE_ENV. Each input is name=value and becomes INPUT_<NAME>, as action.yml inputs do on a runner.
+# to DRIVE_ENV, or for a merge queue run of it with MERGE_QUEUE set. Each input is name=value and becomes
+# INPUT_<NAME>, as action.yml inputs do on a runner.
 action_env() {
-  local out="$1" cwd="$2" sha branch input; shift 2
+  local out="$1" cwd="$2" sha branch input event_name=push; shift 2
   # Check the inputs before writing anything, so a refused drive leaves no event or output file behind.
   for input in "$@"; do [[ "$input" == ?*=* ]] || die "run --action takes inputs as name=value (got '$input')"; done
   sha="$(git -C "$cwd" rev-parse HEAD 2> /dev/null)" || die "--action needs --cwd in a git repo with a commit (try: control-chromatic fixture)"
@@ -100,11 +101,17 @@ action_env() {
     '{after: $sha, ref: $ref, repository: {full_name: "my-org/my-app"}}' > "$out/github-event.json"
   # act guesses master for a commit no branch points to, so the Action must not read its branch from GITHUB_REF.
   [[ -n "${EMPTY_PUSH:-}" ]] && { echo '{}' > "$out/github-event.json"; branch=master; }
+  # A merge queue checks HEAD out on a gh-readonly-queue branch, and the Action reads the build's branch from head_ref.
+  if [[ -n "${MERGE_QUEUE:-}" ]]; then
+    event_name=merge_group branch="gh-readonly-queue/$branch/pr-1-$sha"
+    jq -n --arg sha "$sha" --arg ref "refs/heads/$branch" \
+      '{merge_group: {head_sha: $sha, head_ref: $ref}, repository: {full_name: "my-org/my-app"}}' > "$out/github-event.json"
+  fi
   : > "$out/github_output"
   # Clear the shell's inputs, and the variables that would replace HEAD or turn the push into a pull request.
   for input in $(compgen -e | grep -E '^(INPUT_|CHROMATIC_SHA$|CHROMATIC_PULL_REQUEST_SHA$|GITHUB_(HEAD|BASE)_REF$)' || true); do DRIVE_ENV=(-u "$input" "${DRIVE_ENV[@]}"); done
   # A runner always sets CI and GITHUB_ACTIONS, and the CLI reads both.
-  DRIVE_ENV+=(CI=true GITHUB_ACTIONS=true GITHUB_EVENT_NAME=push "GITHUB_EVENT_PATH=$out/github-event.json" "GITHUB_SHA=$sha"
+  DRIVE_ENV+=(CI=true GITHUB_ACTIONS=true "GITHUB_EVENT_NAME=$event_name" "GITHUB_EVENT_PATH=$out/github-event.json" "GITHUB_SHA=$sha"
     "GITHUB_REF=refs/heads/$branch" GITHUB_REPOSITORY=my-org/my-app "GITHUB_OUTPUT=$out/github_output")
   for input in "$@"; do
     DRIVE_ENV+=("INPUT_$(tr '[:lower:]' '[:upper:]' <<< "${input%%=*}")=${input#*=}")
