@@ -108,6 +108,7 @@ describe('--patch-build', () => {
             "mergeBase": "<base>",
             "restorePoint": {
               "branch": "feature",
+              "untrackedLockfiles": [],
             },
           },
         },
