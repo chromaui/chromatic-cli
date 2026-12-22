@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# The git that `control-chromatic run --fail-git '<argv prefix>'` puts first on PATH. A call whose command, the
+# arguments after git's own options such as `-c name=value` and `-C dir`, starts with the words of $VCC_FAIL_GIT
+# fails: it writes $VCC_FAIL_GIT_STDERR to stderr, exits $VCC_FAIL_GIT_EXIT, and appends the call to
+# $VCC_FAIL_GIT_LOG, which the helper counts after the drive. Every other call runs the real git
+# ($VCC_FAIL_GIT_REAL) in its place, with the same arguments, stdin and environment.
+read -ra prefix <<< "$VCC_FAIL_GIT"
+i=1
+while (( i <= $# )); do
+  case "${!i}" in
+    -c | -C | --git-dir | --work-tree | --namespace | --config-env | --super-prefix) i=$((i + 2)) ;; # take a value
+    -*) i=$((i + 1)) ;;
+    *) break ;;
+  esac
+done
+command=("${@:i}")
+for j in "${!prefix[@]}"; do
+  [[ "${command[j]-}" == "${prefix[j]}" ]] || exec "$VCC_FAIL_GIT_REAL" "$@"
+done
+printf 'git%s\n' "$(printf ' %q' "$@")" >> "$VCC_FAIL_GIT_LOG" \
+  || echo "git-fail: could not log this call in $VCC_FAIL_GIT_LOG, so the helper's count misses it" >&2
+[[ -n "$VCC_FAIL_GIT_STDERR" ]] && printf '%s\n' "$VCC_FAIL_GIT_STDERR" >&2
+exit "$VCC_FAIL_GIT_EXIT"
