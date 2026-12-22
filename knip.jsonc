@@ -30,6 +30,8 @@
     "!node-src/lib/baselines/generateGitRepository.ts!",
     "!node-src/git/pin/repository.ts!",
     "!node-src/lib/{testLogger,testUtilities}.ts!",
+    // The option pins' shared harness and branch table.
+    "!node-src/options/pins/**!",
     // The harness that renders `*.frames.ts` and the stories.
     "!node-src/renderer/storybook/**!",
     "!node-src/ui/components/task.ts!",
