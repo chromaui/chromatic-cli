@@ -32,9 +32,9 @@ const resolveRegistry = (registry: string) =>
 // No proxy in the environment, so the lookup makes no proxy agent.
 const http = { env: {}, fetch: vi.fn() };
 
-const getContext = (skipUpdateCheck = false, version = '13.0.0') => {
+const getContext = (skipUpdateCheck = false, version = '13.0.0', inAction = false) => {
   return {
-    options: { skipUpdateCheck },
+    options: { skipUpdateCheck, inAction },
     log: new TestLogger(),
     http,
     pkg: { name: 'chromatic', version },
@@ -58,13 +58,34 @@ describe('checkForUpdates', () => {
     expect(ctx.http.fetch).not.toHaveBeenCalled();
   });
 
-  it('warns about a new major with the upgrade command', async () => {
-    const ctx = getContext();
+  it.each([
+    [
+      'outside the Action, with the upgrade command',
+      false,
+      [
+        '⚠ Using outdated package',
+        'You are using an outdated version of the Chromatic CLI (v13.2.1).',
+        'A new major version is available (v14.1.0).',
+        'Run npx chromatic@latest doctor --fix to upgrade.',
+      ],
+    ],
+    [
+      'in the Action, telling users to update the Action',
+      true,
+      [
+        '⚠ Using outdated GitHub Action',
+        'You are using an outdated version of the Chromatic GitHub Action (v13.2.1).',
+        'A new major version is available (v14.1.0).',
+        'Update chromaui/action to v14 in your workflow to upgrade.',
+      ],
+    ],
+  ])('warns about a new major %s', async (_, inAction, lines) => {
+    const ctx = getContext(false, '13.2.1', inAction);
     resolveRegistry('https://registry.npmjs.org/');
-    http.fetch.mockResolvedValue({ json: async () => ({ 'dist-tags': { latest: '14.0.0' } }) });
+    http.fetch.mockResolvedValue({ json: async () => ({ 'dist-tags': { latest: '14.1.0' } }) });
     await checkForUpdates(ctx as any);
     const [message] = vi.mocked(ctx.log.warn).mock.calls[0];
-    expect(stripAnsi(message)).toContain('Run npx chromatic@latest doctor --fix to upgrade.');
+    expect(stripAnsi(message).split('\n')).toEqual(lines);
   });
 
   describe('registry url', () => {
