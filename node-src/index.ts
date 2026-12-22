@@ -6,6 +6,7 @@ import { v4 as uuid } from 'uuid';
 import { setupContext } from './context';
 import {
   assertRepository,
+  DEFAULT_GIT_TIMEOUT_SECONDS,
   getBranch,
   getCloneDepth,
   getCloneFilter,
@@ -189,10 +190,13 @@ export async function runAll(initialContext: InitialContext) {
     ctx = initialContext as Context;
     ctx.options = withBuildScriptName(ctx, partialOptions);
     ctx.runtime = { forceRebuild: ctx.options.forceRebuild };
-    ctx.repository = openRepository({
-      log: ctx.log,
-      timeout: GitTimeout.fromOptions(ctx.options),
-    });
+    const gitTimeout = GitTimeout.fromOptions(ctx.options);
+    ctx.repository = openRepository({ log: ctx.log, timeout: gitTimeout });
+    if (gitTimeout !== GitTimeout.default()) {
+      ctx.log.debug(
+        `git timeout was set to ${gitTimeout / 1000}, which is different than the default ${DEFAULT_GIT_TIMEOUT_SECONDS} seconds`
+      );
+    }
     ctx.log.setSecrets(getSecrets(ctx));
     ctx.log.setLogFile(ctx.options.logFile);
 
