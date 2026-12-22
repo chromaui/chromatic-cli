@@ -7,10 +7,11 @@ import semver from 'semver';
 import { parseArgsStringToArgv } from 'string-argv';
 
 import getEnvironment from '../../node-src/lib/getEnvironment';
+import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
 import { ensurePnpRuntime, findPnpFile } from '../../node-src/lib/installedPackages';
 import { readInstalledPackage } from '../../node-src/lib/installedPackages/readInstalledVersion';
 import { createLogger } from '../../node-src/lib/log';
-import { isFile } from '../../node-src/lib/pathKind';
+import { isDirectory, isFile } from '../../node-src/lib/pathKind';
 import { runCommand } from '../../node-src/lib/shell/shell';
 import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import { findBuildScriptName } from '../../node-src/storybook';
@@ -22,7 +23,7 @@ import { answered } from './shared';
 
 /** What doctor runs to build Storybook's stats: Storybook's own binary, from the project. */
 export interface StorybookBuildTarget {
-  /** Where the user's build script runs, and where the binary resolved from. */
+  /** Where Storybook builds, and where the binary resolved from: storybookBaseDir when it's set. */
   cwd: string;
   configDirectory: string;
   /** Storybook's CLI entry, a JavaScript file run with this Node. */
@@ -83,8 +84,8 @@ function pnpHooks(cwd: string, nodeOptions: string | undefined) {
 }
 
 /**
- * Storybook's CLI entry, resolved from where the build script runs, which in a monorepo may differ
- * from where the config folder is.
+ * Storybook's CLI entry, resolved from where doctor builds, which in a monorepo may differ from
+ * where the config folder is.
  *
  * @param cwd Where the build runs.
  *
@@ -131,8 +132,17 @@ function buildsFromSource({ options, packageJson, storybookConfigDirectory }: Do
  * @returns The target, or undefined when doctor shouldn't build this project.
  */
 export function storybookBuildTarget(input: DoctorInput): StorybookBuildTarget | undefined {
-  const { cwd, options, packageJson } = input;
-  const storybook = buildsFromSource(input) ? storybookEntry(cwd) : undefined;
+  const { options, packageJson } = input;
+  // Storybook names the files in its stats from the folder it builds in, and doctor reads them from
+  // storybookBaseDir when it's set, as a build's TurboSnap does.
+  const cwd = options.storybookBaseDir
+    ? getStorybookProjectRoot({
+        storybookBaseDir: options.storybookBaseDir,
+        gitRootPath: input.gitRoot,
+      })
+    : input.cwd;
+  // A storybookBaseDir that isn't a folder fails its own check, and no build can start in it.
+  const storybook = buildsFromSource(input) && isDirectory(cwd) ? storybookEntry(cwd) : undefined;
   if (!storybook) return undefined;
   // The script a build runs, found as the build finds it when no --build-script-name is given.
   const scripts = packageJson?.scripts;

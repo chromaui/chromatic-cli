@@ -190,6 +190,21 @@ describe('building Storybook', () => {
     );
   });
 
+  it('builds in storybookBaseDir, from the git root, where the stats file is read from', async () => {
+    const project = writeProject('9.1.0', 'cd app && storybook build');
+    const input = {
+      ...project,
+      // Neither the git root nor the base folder, so each is told apart from where doctor runs.
+      cwd: path.join(root, 'tmp dir'),
+      gitRoot: root,
+      options: { storybookBaseDir: 'app' },
+    } as DoctorInput;
+
+    await build(storybookBuildTarget(input));
+
+    expect(readRecord().cwd).toBe(project.cwd);
+  });
+
   it('uses --webpack-stats-json before Storybook 8.5', async () => {
     await build(storybookBuildTarget(writeProject('8.4.7')));
 
@@ -230,6 +245,15 @@ describe('storybookBuildTarget', () => {
 
   it('keeps a project whose chromatic script uploads with -d', () => {
     expect(storybookBuildTarget({ ...writeProject('9.1.0'), prebuilt: true })).toBeDefined();
+  });
+
+  it("leaves out a storybookBaseDir that isn't a folder", () => {
+    const input = { ...writeProject('9.1.0'), gitRoot: root };
+    writeFileSync(path.join(root, 'app', 'notes.txt'), 'a file');
+    for (const baseDirectory of ['app/notes.txt', 'app/missing']) {
+      const options = { storybookBaseDir: baseDirectory };
+      expect(storybookBuildTarget({ ...input, options })).toBeUndefined();
+    }
   });
 
   it('leaves out Storybook 6 and a project where Storybook does not resolve', () => {
