@@ -1,3 +1,5 @@
+import * as Sentry from '@sentry/node';
+
 import {
   checkoutMergeBase,
   findMergeBase,
@@ -93,7 +95,16 @@ const runPrepareWorkspace: TaskFunction<
     await installDependencies(); // this might modify a lockfile
   } catch (err) {
     deps.log.error(err);
-    await runRestoreWorkspace(deps, restorePoint); // checkout already happened; don't strand the user
+    try {
+      await runRestoreWorkspace(deps, restorePoint); // checkout already happened; don't strand the user
+    } catch (restoreError) {
+      // Like the build's own restore, a failed restore must not replace the install failure, such
+      // as when the install fails on the user's branch too.
+      Sentry.captureException(restoreError);
+      deps.log.error(
+        `Failed to restore your workspace to its original branch: ${restoreError.message}`
+      );
+    }
     throw new TaskFailure('Failed to install dependencies', {
       exitCode: exitCodes.NPM_INSTALL_FAILED,
       cause: err,
