@@ -27,6 +27,9 @@ const resolve = (
   return resolveOptions({ argv, flags, env: {}, ...input });
 };
 
+// A package script's flags, as doctor reads them.
+const script = (argv: string[]) => parseMainCommand(addMainOptions(new Command()), argv).flags;
+
 describe('sources', () => {
   it('names no flag, config file or override when nothing is set', () => {
     const { sources } = resolve([]);
@@ -94,6 +97,29 @@ describe('sources', () => {
     expect(resolveOptions({ argv: [], flags, env: {} }).options).toMatchObject({
       storybookLogFile: 'build-storybook.log',
     });
+  });
+
+  it("puts a package script's flags between the config file and the command line", () => {
+    const configuration = { logFile: 'config.log', fileHashing: true };
+    const packageScript = script(['--log-file', 'script.log', '--no-file-hashing']);
+    expect(resolve([], { configuration, packageScript })).toMatchObject({
+      options: { logFile: 'script.log', fileHashing: false },
+      sources: { logFile: 'packageScript', fileHashing: 'packageScript' },
+    });
+    expect(resolve(['--log-file', 'flag.log'], { configuration, packageScript })).toMatchObject({
+      options: { logFile: 'flag.log', fileHashing: false },
+      sources: { logFile: 'flag', fileHashing: 'packageScript' },
+    });
+    // What the parser fills in for the script isn't the script's, so the config file still decides.
+    const unset = resolve([], { configuration: { fileHashing: false }, packageScript: script([]) });
+    expect(unset).toMatchObject({
+      options: { fileHashing: false },
+      sources: { fileHashing: 'config' },
+    });
+    // A build reads the script's flags with the command line's, so it stops on them too.
+    expect(() => resolve([], { packageScript: script(['--patch-build', 'a...a']) })).toThrow(
+      duplicatePatchBuild()
+    );
   });
 
   it('calls the flags that set other options flags', () => {

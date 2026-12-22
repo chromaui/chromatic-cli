@@ -18,7 +18,7 @@ import { findBuildScriptName } from '../../node-src/storybook';
 import { getStatsFlag } from '../../node-src/tasks/build/setBuildCommand';
 import { SubcommandFailure } from '../subcommandFailure';
 import type { Check } from './checks';
-import type { DoctorInput } from './doctorInput';
+import { type DoctorInput, uploadsOnlyPrebuilt } from './doctorInput';
 import { answered } from './shared';
 
 /** What doctor runs to build Storybook's stats: Storybook's own binary, from the project. */
@@ -109,12 +109,12 @@ function binEntry(packageJsonPath: string) {
   return typeof entry === 'string' ? path.join(path.dirname(packageJsonPath), entry) : undefined;
 }
 
-// Whether doctor may try `storybook build` from the config folder it found. A chromatic script's -d
-// only says what that script uploads, so it doesn't rule the build out.
-function buildsFromSource({ options, packageJson, storybookConfigDirectory }: DoctorInput) {
+// Whether doctor may try `storybook build` from the config folder it found.
+function buildsFromSource(input: DoctorInput) {
+  const { options, packageJson, storybookConfigDirectory } = input;
   const declared = { ...packageJson?.dependencies, ...packageJson?.devDependencies };
   return (
-    !options.storybookBuildDir &&
+    !uploadsOnlyPrebuilt(input) &&
     !options.buildCommand &&
     // eslint-disable-next-line no-restricted-syntax -- Doctor offers the build for whatever is at the config path, and the build reports what's wrong with it.
     existsSync(storybookConfigDirectory) &&

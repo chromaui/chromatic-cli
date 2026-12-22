@@ -1,5 +1,5 @@
 import type { Check } from './checks';
-import { configFix, DoctorInput } from './doctorInput';
+import { configFix, DoctorInput, optionName } from './doctorInput';
 import { globSuggestions, retargetCandidates } from './globMatches';
 import { relativeOrDot } from './shared';
 
@@ -24,7 +24,7 @@ export function globChecks(input: DoctorInput): Check[] {
           ? {
               group: 'Values',
               status: 'pass',
-              title: `${key} ${glob} matches ${count} file${count === 1 ? '' : 's'}`,
+              title: `${optionName(input, key)} ${glob} matches ${count} file${count === 1 ? '' : 's'}`,
               ...(matching && {
                 inPlace: retargetedTo(input, glob).map((g) => `${key}.retarget:${g}`),
               }),
@@ -100,7 +100,7 @@ function unmatchedGlobCheck(
   return {
     group: 'Values',
     status: 'warn',
-    title: `${key} ${glob} matches no files`,
+    title: `${optionName(input, key)} ${glob} matches no files`,
     detail: `Globs are matched from the repository root.${suggestion ? ` ${suggestion.glob} matches ${suggestion.count}${where}.` : ''}`,
     fix:
       suggestion && !folders

@@ -37,6 +37,7 @@ function inputFor(cwd: string, statsDirectory?: string) {
     cwd,
     gitRoot: cwd,
     options: { storybookBuildDir: statsDirectory },
+    sources: {},
     storybookConfigDirectory: path.join(cwd, '.storybook'),
   } as DoctorInput;
 }
@@ -285,6 +286,11 @@ Imports`
 const tickedFolders = ([check]: Check[]) =>
   (check.fix?.pick as FilePick).folders.filter((f) => f.ticked).map((f) => f.folder);
 
+const unseenCheck = (input: DoctorInput) =>
+  previewReachChecks(input).then((checks) =>
+    checks.find((check) => check.title.includes('staticDirs'))
+  );
+
 describe('files TurboSnap cannot see', () => {
   it('lists project stylesheets and assets outside the graph and staticDirs, from the repository root', async () => {
     root = mkdtempSync(path.join(tmpdir(), 'chromatic-unseen-'));
@@ -362,10 +368,10 @@ describe('files TurboSnap cannot see', () => {
       configEditable: true,
       configKeys: new Set<string>(),
       flagKeys: new Set<string>(),
+      sources: {},
     } as DoctorInput;
 
-    const all = await previewReachChecks(input);
-    const unseen = all.find((check) => check.title.includes('staticDirs'));
+    const unseen = await unseenCheck(input);
 
     expect(unseen).toMatchObject({
       status: 'info',
@@ -373,6 +379,10 @@ describe('files TurboSnap cannot see', () => {
       fix: { question: 'Does Storybook read these files when it builds?' },
     });
     expect(unseen?.detail).toContain(`- ${ui}/.storybook/fonts.css\n- ${ui}/docs/diagram.png`);
+    // With only the chromatic script's -d, CI builds with the script first, so its static dir counts.
+    await expect(
+      unseenCheck({ ...input, sources: { storybookBuildDir: 'packageScript' } })
+    ).resolves.toMatchObject({ detail: expect.not.stringContaining(`${ui}/src/_partial.scss`) });
     // Folders the build reads from start ticked: ones holding a module, the config folder, and a
     // stylesheet's folder below a stylesheet in the graph. Screenshots, docs and a folder of fonts
     // don't.
@@ -480,6 +490,7 @@ describe('files TurboSnap cannot see', () => {
           configEditable: true,
           configKeys: new Set<string>(),
           flagKeys: new Set<string>(),
+          sources: {},
         },
         {
           gitRoot: root ?? '',

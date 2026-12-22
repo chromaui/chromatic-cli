@@ -10,7 +10,13 @@ import { getStatsFlag, isStatsFlagSupported } from '../../node-src/tasks/build/s
 import type { Flags, Options } from '../../node-src/types';
 import { classify, type Kind, STATS_FLAG } from './buildCommandKind';
 import type { Check, Fix } from './checks';
-import { chromaticArguments, chromaticScript, openQuote, readScriptFlags } from './chromaticScript';
+import {
+  chromaticArguments,
+  chromaticScript,
+  openQuote,
+  readScriptFlags,
+  readsOtherConfigFile,
+} from './chromaticScript';
 import { configFix, DoctorInput } from './doctorInput';
 
 /**
@@ -118,7 +124,7 @@ function unreadableReason(input: DoctorInput, args: string, scriptFlags: Partial
   }
   // Doctor read another config file than the one the script names.
   const file = scriptFlags.configFile;
-  return file && path.resolve(input.cwd, file) !== input.configFile
+  return readsOtherConfigFile(scriptFlags, input.cwd, input.configFile)
     ? `it reads ${file}. Run doctor with --config-file ${file} to check that build`
     : undefined;
 }

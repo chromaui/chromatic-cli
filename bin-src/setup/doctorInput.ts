@@ -16,6 +16,7 @@ import { findBuildScriptName } from '../../node-src/storybook';
 import type { Flags, Options } from '../../node-src/types';
 import pkg from '../../package.json';
 import type { Fix } from './checks';
+import { packageScriptFlags } from './chromaticScript';
 import type { CliVersions } from './cliVersion';
 import { findGitRoot, repositoryAt, silentLog, unlessTimedOut } from './git';
 import { countGlobMatches } from './globMatches';
@@ -44,7 +45,15 @@ export interface DoctorInput {
   flagKeys: Set<string>;
   /** Whether fixes can edit the config file: JSON or JSONC, which keeps its comments, or no file yet. */
   configEditable: boolean;
+  /**
+   * The options a build sees: the chromatic script's flags doctor can read over the config file,
+   * with doctor's own on top.
+   */
   options: CheckedOptions;
+  /** Where each option's value came from, such as the config file or the chromatic script. */
+  sources: ReturnType<typeof resolveOptions>['sources'];
+  /** The package script that runs Chromatic, when doctor read its flags into the options. */
+  chromaticScript?: string;
   packageJsonPath?: string;
   packageJson?: Record<string, any>;
   /**
@@ -63,8 +72,16 @@ export interface DoctorInput {
   reactNativeGuess: boolean;
   /** The installed `@storybook/react-native`, as the build finds it. */
   reactNativeVersion?: string;
-  /** The Storybook config directory a build would read, resolved by the build's own code. */
+  /**
+   * The Storybook config directory a build would read, resolved by the build's own code. With only
+   * the chromatic script's -d, the one its build script names, since CI builds Storybook with it.
+   */
   storybookConfigDirectory: string;
+  /**
+   * With storybookBuildDir, the config directory the upload reads: Chromatic doesn't run the build
+   * script then, so not its -c.
+   */
+  uploadConfigDirectory?: string;
   /**
    * The Storybook version the build the chromatic script runs finds, which decides its stats flag.
    * Looked up after loading, and only when the build command check needs it.
@@ -127,27 +144,29 @@ async function readConfigFile(cwd: string, flags: Flags) {
  * @param argv The arguments doctor got.
  * @param flags The main command's flags parsed from argv.
  * @param configuration The config file's contents.
+ * @param packageScript The chromatic script's flags, if doctor reads them.
  *
- * @returns The options, or none and the error a build would stop with.
+ * @returns The options and their sources, or none and the error a build would stop with.
  */
 function readOptions(
   environment: DoctorInput['environment'],
   argv: string[],
   flags: Flags,
-  configuration: Record<string, any>
-): { options: CheckedOptions; optionsError?: string } {
+  configuration: Record<string, any>,
+  packageScript?: ReturnType<typeof packageScriptFlags>
+): { options: CheckedOptions; sources: DoctorInput['sources']; optionsError?: string } {
   try {
     const { CHROMATIC_PROJECT_TOKEN } = environment;
     const input = {
       argv,
       flags,
       configuration,
+      packageScript: packageScript?.flags,
       env: { ...getEnvironment(), CHROMATIC_PROJECT_TOKEN },
     };
-    const { options } = resolveOptions(input);
-    return { options };
+    return resolveOptions(input);
   } catch (err) {
-    return { options: {}, optionsError: errorMessage(err) };
+    return { options: {}, sources: {}, optionsError: errorMessage(err) };
   }
 }
 
@@ -166,6 +185,30 @@ function flagSet(flags: Flags, parserDefaults: ReadonlySet<string> | undefined) 
     .filter(([key, value]) => !parserDefaults?.has(key) && value !== undefined)
     .filter(([, value]) => !Array.isArray(value) || value.length > 0);
   return new Set(keys.map(([key]) => key));
+}
+
+/**
+ * The options of the build the chromatic script runs: the script's flags over the config file,
+ * with doctor's own on top.
+ *
+ * @param unscripted The options without the script's flags.
+ * @param read Reads the options with the script's flags.
+ * @param script The script's name and the flags doctor can read, or false when the config file
+ * didn't load.
+ *
+ * @returns Those options, their sources and the script's name, even when the options without
+ * them don't work, since a script flag can fix them, such as --only-changed with externals in the
+ * config file; or the options without the script's flags when there's no script doctor can read
+ * or a build stops on its flags, which the build-command checks name the script for.
+ */
+function withScriptFlags(
+  unscripted: ReturnType<typeof readOptions>,
+  read: (script: ReturnType<typeof packageScriptFlags>) => ReturnType<typeof readOptions>,
+  script: ReturnType<typeof packageScriptFlags> | false
+): ReturnType<typeof readOptions> & { chromaticScript?: string } {
+  if (!script) return unscripted;
+  const scripted = read(script);
+  return scripted.optionsError ? unscripted : { ...scripted, chromaticScript: script.name };
 }
 
 /**
@@ -208,13 +251,22 @@ export async function loadDoctorInput(input: {
   const environment = projectEnvironment(cwd);
   const config = await readConfigFile(cwd, flags);
   const { configError } = config;
-  const { options, optionsError } = configError
-    ? { options: {}, optionsError: undefined }
-    : readOptions(environment, argv, flags, config.configuration);
+  // A config file that doesn't load leaves no options.
+  const read = (script?: ReturnType<typeof packageScriptFlags>): ReturnType<typeof readOptions> =>
+    configError
+      ? { options: {}, sources: {} }
+      : readOptions(environment, argv, flags, config.configuration, script);
+  // The options without the chromatic script's flags find the repository and its package.json.
+  const unscripted = read();
   const flagKeys = flagSet(flags, input.parserDefaults);
-  const { gitRoot, branch } = await readCheckout(cwd, options);
+  const { gitRoot, branch } = await readCheckout(cwd, unscripted.options);
   const packageJsonPath = nearestPackageJson(cwd, gitRoot);
   const packageJson = packageJsonPath ? readJson(packageJsonPath) : undefined;
+  const { options, sources, chromaticScript, optionsError } = withScriptFlags(
+    unscripted,
+    read,
+    !configError && packageScriptFlags(packageJson, cwd, config.configFile, flagKeys)
+  );
   // A config or options error leaves no options, so no token to look up.
   const projectLookup =
     configError || optionsError ? undefined : await input.lookUp?.(options.projectToken);
@@ -233,6 +285,8 @@ export async function loadDoctorInput(input: {
       flagKeys,
       configEditable: config.configEditable,
       options,
+      sources,
+      chromaticScript,
       packageJsonPath,
       packageJson,
       chromaticVersion: await chromaticVersion(packageJsonPath, packageJson, options),
@@ -243,6 +297,8 @@ export async function loadDoctorInput(input: {
         cwd,
         gitRoot,
         options,
+        sources,
+        configJson: config.configJson,
         packageJson,
         isReactNativeApp: projectLookup?.isReactNativeApp,
       })),
@@ -294,6 +350,8 @@ function scriptUploadsPrebuilt(scripts: Record<string, string> = {}) {
  * @param input.cwd Working directory Chromatic runs from.
  * @param input.gitRoot Repository root, if in a git repository.
  * @param input.options The options a build would see.
+ * @param input.sources Where each option's value came from.
+ * @param input.configJson The config file's contents, if it loaded.
  * @param input.packageJson The project's package.json.
  * @param input.isReactNativeApp Whether Chromatic builds the project as React Native, when it said.
  *
@@ -304,27 +362,31 @@ async function resolveStorybook({
   cwd,
   gitRoot,
   options,
+  sources,
+  configJson,
   packageJson,
   isReactNativeApp,
-}: {
+}: Pick<DoctorInput, 'options' | 'sources' | 'configJson'> & {
   cwd: string;
   gitRoot?: string;
-  options: CheckedOptions;
   packageJson?: Record<string, any>;
   isReactNativeApp?: boolean;
 }) {
   const log = silentLog();
   const deps = { log, options, packageJson: packageJson ?? {} } as unknown as StorybookInfoDeps;
+  const projectRoot = getStorybookProjectRoot({
+    storybookBaseDir: options.storybookBaseDir,
+    gitRootPath: gitRoot,
+  });
+  const configDirectory = (buildScriptName?: string) => {
+    const { configDir } = findConfigFlags({ buildScriptName, packageJson: packageJson ?? {} });
+    return findConfigDirectory(deps, projectRoot, configDir);
+  };
   // As withBuildScriptName does: a script only counts when Chromatic builds Storybook itself.
-  const buildScriptName =
-    options.storybookBuildDir || options.buildCommand
+  const webConfigDirectory = await configDirectory(
+    uploadsOnlyPrebuilt({ options, sources, configJson }) || options.buildCommand
       ? options.buildScriptName
-      : findBuildScriptName(packageJson?.scripts, options.buildScriptName);
-  const { configDir } = findConfigFlags({ buildScriptName, packageJson: packageJson ?? {} });
-  const webConfigDirectory = await findConfigDirectory(
-    deps,
-    getStorybookProjectRoot({ storybookBaseDir: options.storybookBaseDir, gitRootPath: gitRoot }),
-    configDir
+      : findBuildScriptName(packageJson?.scripts, options.buildScriptName)
   );
   const { reactNative, reactNativeGuess } = decideReactNative(
     cwd,
@@ -339,6 +401,7 @@ async function resolveStorybook({
     reactNativeGuess,
     storybookConfigDirectory: webConfigDirectory,
     ...(buildDirectory && {
+      uploadConfigDirectory: await configDirectory(options.buildScriptName),
       buildDirectoryError: await validationError(deps, {
         isReactNativeApp: false,
         sourceDir: buildDirectory,
@@ -348,8 +411,45 @@ async function resolveStorybook({
 }
 
 /**
- * A fix that edits the config file, offered only when the file decides that option: a flag would
- * win over the edit, and JSON5 syntax beyond comments can't be edited in place.
+ * Whether the build uploads a prebuilt Storybook instead of building one. A chromatic script's -d
+ * only says what that script uploads, after CI builds Storybook, so it counts only when the config
+ * file sets storybookBuildDir too.
+ *
+ * @param input What loadDoctorInput read.
+ * @param input.options The options a build would see.
+ * @param input.sources Where each option's value came from.
+ * @param input.configJson The config file's contents, if it loaded.
+ *
+ * @returns True when storybookBuildDir rules out building Storybook from source.
+ */
+export function uploadsOnlyPrebuilt({
+  options,
+  sources,
+  configJson,
+}: Pick<DoctorInput, 'options' | 'sources' | 'configJson'>) {
+  if (!options.storybookBuildDir) return false;
+  return sources.storybookBuildDir !== 'packageScript' || !!configJson?.storybookBuildDir;
+}
+
+/**
+ * How a finding's title names an option: by its key, or as the chromatic script passes it when
+ * the build takes the value from there, so the finding points at the script to edit.
+ *
+ * @param input What loadDoctorInput read.
+ * @param key The option.
+ *
+ * @returns The name, to start a title with.
+ */
+export function optionName(input: DoctorInput, key: keyof Options) {
+  if (input.sources[key] !== 'packageScript') return key;
+  const flag = key.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+  return `The "${input.chromaticScript}" script's --${flag}`;
+}
+
+/**
+ * A fix that edits the config file, offered only when the file decides that option: a flag, in
+ * the chromatic script or not, would win over the edit, and JSON5 syntax beyond comments can't be
+ * edited in place.
  *
  * @param input What loadDoctorInput read.
  * @param key The option the fix changes.
@@ -370,6 +470,7 @@ export function configFix(
   { adds = false }: { adds?: boolean } = {}
 ): Fix | undefined {
   if (!input.configEditable || input.flagKeys.has(key)) return undefined;
+  if (input.sources[key as keyof Options] === 'packageScript') return undefined;
   if (!adds && !input.configKeys.has(key)) return undefined;
   return { id, summary, edits: [configEdit(input, change)] };
 }

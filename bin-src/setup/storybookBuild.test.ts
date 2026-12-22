@@ -88,6 +88,7 @@ function writeProject(version: string, script = 'storybook build', extra: object
     cwd: project,
     // As doctor reads them: no buildScriptName unless --build-script-name is passed.
     options: {},
+    sources: {},
     packageJson,
     prebuilt: false,
     storybookConfigDirectory: path.join(project, '.storybook'),
@@ -245,6 +246,16 @@ describe('storybookBuildTarget', () => {
 
   it('keeps a project whose chromatic script uploads with -d', () => {
     expect(storybookBuildTarget({ ...writeProject('9.1.0'), prebuilt: true })).toBeDefined();
+    // Doctor reads the script's -d into storybookBuildDir, which still says only what it uploads.
+    const fromScript = {
+      ...writeProject('9.1.0'),
+      options: { storybookBuildDir: 'storybook-static' },
+      sources: { storybookBuildDir: 'packageScript' as const },
+    };
+    expect(storybookBuildTarget(fromScript)).toBeDefined();
+    // The config file's storybookBuildDir still says the project uploads a prebuilt Storybook.
+    const alsoConfig = { ...fromScript, configJson: { storybookBuildDir: 'storybook-static' } };
+    expect(storybookBuildTarget(alsoConfig)).toBeUndefined();
   });
 
   it("leaves out a storybookBaseDir that isn't a folder", () => {

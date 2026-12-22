@@ -51,7 +51,7 @@ export function scriptConfigChecks(input: DoctorInput): Check[] {
     gitRootPath: input.gitRoot,
   });
   const scriptFolder = path.resolve(projectRoot, configDir);
-  const read = input.storybookConfigDirectory;
+  const read = input.uploadConfigDirectory ?? input.storybookConfigDirectory;
   if (scriptFolder === path.resolve(read) || !findMainFile(scriptFolder)) return [];
   const shown = relativeOrDot(input.cwd, read);
   const outcome = findMainFile(read)

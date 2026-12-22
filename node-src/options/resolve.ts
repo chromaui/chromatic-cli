@@ -20,16 +20,21 @@ import { validateOptions } from './validate';
  * - `fallback`: the value when nothing sets the option, such as `dryRun: false`.
  * - `environment`: a variable, such as `CI` for `fromCI`, or `CHROMATIC_PROJECT_TOKEN`.
  * - `config`: the config file.
+ * - `packageScript`: a flag the package.json script that runs Chromatic passes, such as
+ *   `--only-changed` in `"chromatic": "chromatic --only-changed"`. A build sees these as flags, so
+ *   only doctor, which reads the script, passes them apart, to name the script to edit. Flags on
+ *   the command line come after the script's, so they beat it.
  * - `flag`: a CLI flag, or a flag the Action or a Node API caller passes to `run()`.
  * - `override`: `run({ options })`, as the Action and the Visual Tests addon pass it.
  * - `derived`: worked out by the run, such as `originalArgv`, or from other options, such as
  *   `interactive` and `persistLogFile`.
  *
- * Init reads it to say where a build's project token comes from, and CAP-6296 has doctor read it
- * to find what to fix, since editing the config file changes nothing for an option a flag sets. To
+ * Init reads it to say where a build's project token comes from, and doctor to name the script an
+ * option came from, since editing the config file changes nothing for an option a flag sets. To
  * change which value wins, edit the layers in `resolveOptions`, never a reader of `sources`.
  */
-type OptionSource = 'fallback' | 'environment' | 'config' | 'flag' | 'override' | 'derived';
+type OptionSource =
+  'fallback' | 'environment' | 'config' | 'packageScript' | 'flag' | 'override' | 'derived';
 
 type Sources = { [K in keyof Options]?: OptionSource };
 
@@ -149,6 +154,8 @@ function flagValues(flags: Flags) {
  * @param input.argv The arguments the run started with.
  * @param input.flags The flags, as the parser or the Action read them.
  * @param input.configuration The config file's contents, in its own units.
+ * @param input.packageScript The flags the package.json script that runs Chromatic passes. Only
+ * doctor passes them.
  * @param input.env The run's environment, for `CHROMATIC_PROJECT_TOKEN`.
  * @param input.overrides `run({ options })`, which beats the config file and the flags. The
  * derived layer still sets `interactive`, `persistLogFile` and `persistDiagnosticsFile` after it.
@@ -163,6 +170,7 @@ export function resolveOptions(input: {
   argv: string[];
   flags: Flags;
   configuration?: Configuration;
+  packageScript?: Flags;
   env: Pick<Environment, 'CHROMATIC_PROJECT_TOKEN'>;
   overrides?: Partial<Options>;
   log?: Pick<Logger, 'setLevel' | 'setInteractive'>;
@@ -181,7 +189,8 @@ export function resolveOptions(input: {
     input.log?.setLevel('debug');
     input.log?.setInteractive(false);
   }
-  validateOptions(options, input.flags);
+  // A build reads the script's flags and the command line's as one list.
+  validateOptions(options, { ...input.packageScript, ...definedOnly({ ...input.flags }) });
   return { options, sources };
 }
 
@@ -205,7 +214,7 @@ function layerInputs(
   sources.originalArgv = 'derived';
   layer('environment', definedOnly({ projectToken: env.CHROMATIC_PROJECT_TOKEN }));
   layer('config', definedOnly({ ...configurationInOptionUnits(configuration) }));
-  layer('flag', flagValues(flags));
+  layerFlags(input, layer);
   // The first of the flag, the config file and the variable that is set wins, even when empty.
   if (options.projectToken === '') options.projectToken = undefined;
   // False keeps no log. True, empty or unset logs to the default file, which E2E builds name for
@@ -215,6 +224,12 @@ function layerInputs(
     options.storybookLogFile = e2e ? DEFAULT_E2E_LOG_FILE : DEFAULT_STORYBOOK_LOG_FILE;
   }
   layer('override', overrides && overridesRead(overrides));
+}
+
+// The package script's flags, then the command line's, which come after them in a build.
+function layerFlags({ packageScript, flags }: Parameters<typeof resolveOptions>[0], layer: Layer) {
+  if (packageScript) layer('packageScript', flagValues(packageScript));
+  layer('flag', flagValues(flags));
 }
 
 // Whether the run may ask questions and redraw its output: in a terminal, outside CI and tests,

@@ -8,7 +8,7 @@ import { isSyntheticFile } from '../../node-src/lib/turbosnap/v2/paths';
 import { matchesFile } from '../../node-src/lib/utilities';
 import { findBuildScriptName } from '../../node-src/storybook';
 import type { Check, Fix } from './checks';
-import { configFix, type DoctorInput } from './doctorInput';
+import { configFix, type DoctorInput, uploadsOnlyPrebuilt } from './doctorInput';
 import { forEachRepoFile, isGitTimeout } from './git';
 import { onlyChangedOffScript } from './scriptTurboSnap';
 import { relativeOrDot } from './shared';
@@ -127,9 +127,9 @@ function externalsFix(
  */
 async function staticDirectories(input: DoctorInput, projectRoot: string) {
   const { options, packageJson } = input;
-  // As withBuildScriptName does: a script only counts when Chromatic builds Storybook itself.
+  // As storybookConfigDirectory: the build script counts when Storybook is built from source.
   const buildScriptName =
-    options.storybookBuildDir || options.buildCommand
+    uploadsOnlyPrebuilt(input) || options.buildCommand
       ? options.buildScriptName
       : findBuildScriptName(packageJson?.scripts ?? {}, options.buildScriptName);
   const deps = {
