@@ -323,6 +323,7 @@ vi.mock('fs', async (importOriginal) => {
 
 // The functions that run git, so no test runs it.
 vi.mock('./git/checkout', () => ({
+  assertRepository: () => Promise.resolve(),
   hasPreviousCommit: () => Promise.resolve(true),
   getBranch: vi.fn(() => Promise.resolve('branch')),
   getSlug: vi.fn(),

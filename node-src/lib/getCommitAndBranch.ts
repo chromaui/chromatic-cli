@@ -92,7 +92,6 @@ export default async function getCommitAndBranch(
   const isGitHubAction = GITHUB_ACTIONS === 'true';
   const isGitHubPrBuild = GITHUB_EVENT_NAME === 'pull_request';
 
-  // Read after env-ci, which runs git commands of its own.
   if (!(await hasPreviousCommit(repository))) {
     const message = gitOneCommit(isGitHubAction);
     if (isCi) {

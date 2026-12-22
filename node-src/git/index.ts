@@ -1,5 +1,6 @@
 // Everything git can do for the CLI. This file only re-exports.
 export {
+  assertRepository,
   getBranch,
   getRepositoryRoot,
   getSlug,

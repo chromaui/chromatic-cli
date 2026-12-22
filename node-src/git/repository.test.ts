@@ -62,11 +62,11 @@ describe('getters in a repository', () => {
 });
 
 describe('getGitInfo', () => {
-  it('names the branch lookup when it runs outside a repository', async () => {
+  it('names the repository check when it runs outside a repository', async () => {
     process.chdir(createDirectory());
 
     await expect(getGitInfo({ log: new TestLogger() })).rejects.toThrow(
-      'git rev-parse --abbrev-ref HEAD'
+      'Unable to execute command: git rev-parse --git-dir'
     );
   });
 

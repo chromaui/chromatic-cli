@@ -244,7 +244,7 @@ describe('the gitInfo task', () => {
 
     expect(await failureOf(() => gather(fakeIndex([]).client))).toMatchInlineSnapshot(`
       {
-        "message": "✖ Unable to execute command: git --no-pager log -n 1 '--format=%H ## %ct ## %ae ## %an'
+        "message": "✖ Unable to execute command: git rev-parse --git-dir
       Chromatic only works from inside a Git repository.
 
       You can initialize a new Git repository with \`git init\`.
@@ -261,7 +261,7 @@ describe('the gitInfo task', () => {
         "sentry": {
           "fingerprint": [
             "git-not-a-repository",
-            "git log",
+            "git rev-parse",
           ],
         },
       }
@@ -277,13 +277,13 @@ describe('the gitInfo task', () => {
     expect(await failureOf(() => gather(fakeIndex([]).client, {}, { gitTimeout: 200 })))
       .toMatchInlineSnapshot(`
         {
-          "message": "Git command timed out after 200ms: git --version
+          "message": "Git command timed out after 200ms: git rev-parse --git-dir
         To give git more time, set \`gitTimeout\` (in seconds) in your Chromatic config file.",
           "name": "GitError",
           "sentry": {
             "fingerprint": [
               "git-timeout",
-              "git --version",
+              "git rev-parse",
             ],
           },
         }

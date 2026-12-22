@@ -3,6 +3,7 @@
 import pLimit from 'p-limit';
 
 import {
+  assertRepository,
   getCloneDepth,
   getCloneFilter,
   getCommittedFileCount,
@@ -182,8 +183,7 @@ async function gatherGitInfo(
     untraced,
   } = input;
 
-  // Git runs one getter at a time, because the code between them decides what the next one reads,
-  // or fails the build first. That keeps the git commands, and their order, as they were.
+  await assertRepository(repository);
   const version = await getVersion(repository);
   const commitAndBranchInfo = await getCommitAndBranch(
     { log, repository },
