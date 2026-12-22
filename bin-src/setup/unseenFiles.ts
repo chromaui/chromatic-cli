@@ -10,8 +10,8 @@ import { findBuildScriptName } from '../../node-src/storybook';
 import type { Check, Fix } from './checks';
 import { configFix, type DoctorInput } from './doctorInput';
 import { forEachRepoFile, isGitTimeout } from './git';
+import { onlyChangedOffScript } from './scriptTurboSnap';
 import { relativeOrDot } from './shared';
-import { onlyChangedOffScript } from './valueChecks';
 
 // Whether a build rejects externals: TurboSnap is off by onlyChanged, the build's defaults, or a
 // package script that passes --no-only-changed while the config file and flags don't say.

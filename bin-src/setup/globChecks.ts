@@ -1,5 +1,6 @@
 import type { Check } from './checks';
-import { configFix, DoctorInput, globSuggestions, retargetCandidates } from './doctorInput';
+import { configFix, DoctorInput } from './doctorInput';
+import { globSuggestions, retargetCandidates } from './globMatches';
 import { relativeOrDot } from './shared';
 
 /**

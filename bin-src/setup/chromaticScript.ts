@@ -1,3 +1,10 @@
+import { Command } from 'commander';
+
+import parseArguments from '../../node-src/lib/parseArguments';
+import { addMainOptions } from '../../node-src/options';
+import type { Flags } from '../../node-src/types';
+import { extraWords, extraWordsMessage } from '../unknownInput';
+
 const SUBCOMMANDS =
   /^(init|doctor|trace|turbosnap-manifest|trim-stats-file|generate-manifest|react-native-build)\b/;
 
@@ -37,4 +44,40 @@ const runsBuild = (script?: string) => chromaticArguments(script) !== undefined;
 export function chromaticScript(scripts: Record<string, string> = {}) {
   if (runsBuild(scripts.chromatic)) return 'chromatic';
   return Object.keys(scripts).find((name) => runsBuild(scripts[name]));
+}
+
+/**
+ * Reads the chromatic script's flags as a build does.
+ *
+ * @param argv The script's arguments.
+ *
+ * @returns The flags, or why the build would refuse them, such as an unknown flag.
+ */
+export function readScriptFlags(argv: string[]): { flags: Partial<Flags>; refused?: string } {
+  try {
+    const { flags } = parseArguments(argv);
+    // The CLI refuses words after the flags, such as --ci extra; `chromatic main` runs a build.
+    const command = addMainOptions(new Command('chromatic'));
+    const words = extraWords(command, argv[0] === 'main' ? argv.slice(1) : argv).length;
+    if (words > 0) return { flags: {}, refused: extraWordsMessage(words, 'chromatic') };
+    return { flags };
+  } catch (err) {
+    return { flags: {}, refused: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * The quote a text leaves open, counting a quote inside the other kind as text, as a shell does.
+ *
+ * @param text The text.
+ *
+ * @returns The open quote, or undefined when every quote closes.
+ */
+export function openQuote(text: string) {
+  let open: string | undefined;
+  for (const character of text) {
+    if (open === undefined && (character === '"' || character === "'")) open = character;
+    else if (character === open) open = undefined;
+  }
+  return open;
 }

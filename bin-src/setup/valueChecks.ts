@@ -11,44 +11,9 @@ import { configFix, DoctorInput } from './doctorInput';
 import { globChecks } from './globChecks';
 import { reactNativeOnlyChangedChecks } from './reactNativeChecks';
 import { scriptConfigChecks } from './scriptConfigChecks';
-import { scriptTurnsOnTurboSnap } from './scriptTurboSnap';
+import { onlyChangedOffScript, scriptTurnsOnTurboSnap } from './scriptTurboSnap';
 import { relativeOrDot, tokenEnvironmentEdits } from './shared';
 import { vitestOffCheck, vitestPluginNote } from './vitestChecks';
-
-/**
- * Finds a package script that turns TurboSnap on outside the config file.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns The script's name, or undefined.
- */
-export function onlyChangedScript(input: DoctorInput) {
-  const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
-  return Object.keys(scripts).find(
-    (name) =>
-      /\bchromatic\b/.test(scripts[name]) &&
-      /--only-changed(?!=false)(?=[\s=]|$)/.test(scripts[name])
-  );
-}
-
-/**
- * Finds a package script that turns TurboSnap off outside the config file.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns The script's name, or undefined.
- */
-export function onlyChangedOffScript(input: DoctorInput) {
-  const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
-  return Object.keys(scripts).find(
-    (name) =>
-      /\bchromatic\b/.test(scripts[name]) &&
-      // `--no-only-changed <branch>` only turns it off on that branch.
-      /--(?:no-only-changed(?:=|(?!\s+[^\s&|;-]))|only-changed=false)(?=[\s&|;]|$)/.test(
-        scripts[name]
-      )
-  );
-}
 
 /**
  * The question for fixes that are only right when CI runs Chromatic from this project, which

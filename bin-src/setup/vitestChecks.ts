@@ -4,7 +4,8 @@ import path from 'node:path';
 import type { Check } from './checks';
 import { findTestConfig } from './detect';
 import { configFix, DoctorInput } from './doctorInput';
-import { onlyChangedScript, withQuestion } from './valueChecks';
+import { onlyChangedScript } from './scriptTurboSnap';
+import { withQuestion } from './valueChecks';
 
 const VITEST_CONFIG = /^vite(?:st)?\.config\.[cm]?[jt]s$/;
 
