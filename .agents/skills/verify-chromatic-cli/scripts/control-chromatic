@@ -637,7 +637,7 @@ is_e2e_node_drive() {
 # run <label> [--cwd DIR] [--cli BUNDLE] [--action|--node|--git-info|--share] [--record-git]
 #     [--fail-git '<argv prefix>' [--fail-git-exit N] [--fail-git-stderr TEXT]] -- <cli args...>
 # --record-git puts scripts/git-record/git first on PATH, so every git call the drive makes, the build's included,
-# lands in git.jsonl as {"cwd", "argv"} before the real git runs it.
+# lands in git.jsonl as {"cwd", "argv"}, plus "stdin" for a --stdin call, before the real git runs it.
 # --fail-git puts scripts/git-fail/git first on PATH, so every git call whose command (after git's own options, such
 # as -c and -C) starts with the prefix's words fails with exit N (default 128) and TEXT on stderr, and every other
 # call runs the real git. The failed calls land in git-failed.txt; a prefix that fails no call makes the helper exit 3.
@@ -759,7 +759,11 @@ cmd_run() {
   if (( record_git )); then
     trap - USR1
     # Without the marker, the drive leaves no exit code, so the comparison still refuses it.
-    if (( record_lost )); then : > "$out/git.jsonl.incomplete" || die "could not mark $out/git.jsonl incomplete"; fi
+    # A record that isn't one whole line of JSON, such as one another call's append tore, is a call lost too.
+    if (( record_lost )) || ! jq -enR 'all(inputs; try (fromjson | type == "object" and (.cwd | type) == "string"
+      and (.argv | type) == "array") catch false)' "$out/git.jsonl" > /dev/null 2>&1; then
+      : > "$out/git.jsonl.incomplete" || die "could not mark $out/git.jsonl incomplete"
+    fi
   fi
   stop_sink
   echo "$code" > "$out/exit_code"
@@ -769,7 +773,7 @@ cmd_run() {
   echo "-- stderr ($(wc -l < "$out/stderr.txt") lines, first 20):"; head -20 "$out/stderr.txt"
   if (( action )); then action_outputs "$out"; fi
   if (( record_git )); then
-    if [[ -e "$out/git.jsonl.incomplete" ]]; then echo "-- git calls: INCOMPLETE, a git call could not be recorded, so $out/git.jsonl misses it and the drive's git calls can't be compared"
+    if [[ -e "$out/git.jsonl.incomplete" ]]; then echo "-- git calls: INCOMPLETE, a git call could not be recorded whole, so $out/git.jsonl misses or garbles it and the drive's git calls can't be compared"
     else echo "-- git calls: $(wc -l < "$out/git.jsonl") recorded in $out/git.jsonl"; fi
   fi
   if [[ -n "$SINK_PORT" ]]; then report_sink "$out"; fi

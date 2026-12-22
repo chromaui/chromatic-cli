@@ -253,7 +253,9 @@ const FULL_SHA = /^(?:[\da-f]{40}|[\da-f]{64})$/;
 
 /**
  * List commits with `git rev-list`, newest first: those reachable from `from` and not from
- * `exclude`. The revisions go on the command line.
+ * `exclude`. The revisions go on stdin, since a baseline walk can list enough of them to exceed the
+ * OS limit on command line length (E2BIG). Excluded ones are written as `^<rev>`, because `--not`
+ * on stdin needs git 2.42.
  *
  * @param repository The repository to read.
  * @param query Which commits to list.
@@ -273,15 +275,17 @@ export async function listCommits(
     max,
   }: { from: Revision[]; exclude: Revision[]; since?: number; max?: number }
 ): Promise<Sha[]> {
-  const output = await runGit(settingsOf(repository), [
-    'git',
-    'rev-list',
-    ...from,
-    ...(since ? ['--since', String(since)] : []),
-    ...(max === undefined ? [] : ['-n', String(max)]),
-    '--not',
-    ...exclude,
-  ]);
+  const output = await runGit(
+    settingsOf(repository),
+    [
+      'git',
+      'rev-list',
+      ...(since ? ['--since', String(since)] : []),
+      ...(max === undefined ? [] : ['-n', String(max)]),
+      '--stdin',
+    ],
+    { input: [...from, ...exclude.map((revision) => `^${revision}`)].join('\n') }
+  );
   return output.split(/\r?\n/).filter((line): line is Sha => FULL_SHA.test(line));
 }
 

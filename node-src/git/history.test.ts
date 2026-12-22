@@ -159,6 +159,30 @@ describe('commitExists and commitsExist', () => {
   });
 });
 
+describe('listCommits', () => {
+  it('lists commits from some revisions and not others, however many there are', async () => {
+    const repository = createRepository();
+    const first = repository.commit('first') as Sha;
+    const second = repository.commit('second') as Sha;
+    const third = repository.commit('third') as Sha;
+    const opened = open(repository.root);
+    // 60,000 revisions of 41 bytes each don't fit on Windows' or Linux's command line.
+    const many = (revision: Sha | Reference) => Array.from({ length: 60_000 }, () => revision);
+
+    expect(await listCommits(opened, { from: [head], exclude: many(first) })).toEqual([
+      third,
+      second,
+    ]);
+    // `<sha>^@` excludes the commit's parents, so a commit that is an ancestor of another drops out.
+    expect(
+      await listCommits(opened, {
+        from: [...many(third), first],
+        exclude: many(Reference.from(`${third}^@`)),
+      })
+    ).toEqual([third]);
+  });
+});
+
 // `main` and `feature`, each a commit past the commit they share.
 function branches() {
   const repository = createRepository();

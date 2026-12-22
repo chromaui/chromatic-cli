@@ -471,11 +471,13 @@ it('records every git call of a --record-git drive and runs the git the caller w
   const build = helperRun(['build-ref', 'git', 'WORKTREE']);
   expect(build.status, build.stderr).toBe(0);
   const bundle = build.stdout.trim();
+  // Several lines, as the revisions the CLI hands `git rev-list --stdin` are, so a recorder that keeps only one fails.
+  const piped = 'one\ntwo\n';
   // Stands in for a CLI that pipes input into git and reads a failing git's exit code, from two directories.
   writeFileSync(
     bundle,
     `const { spawnSync } = require('node:child_process');
-    const hash = spawnSync('git', ['hash-object', '--stdin'], { input: 'piped', encoding: 'utf8' });
+    const hash = spawnSync('git', ['hash-object', '--stdin'], { input: ${JSON.stringify(piped)}, encoding: 'utf8' });
     const missing = spawnSync('git', ['rev-parse', '--verify', '-q', 'no such ref'], { cwd: 'sub' });
     console.log(hash.stdout.trim(), missing.status);`
   );
@@ -488,7 +490,7 @@ it('records every git call of a --record-git drive and runs the git the caller w
     { mode: 0o755 }
   );
   const expectedHash = spawnSync('git', ['hash-object', '--stdin'], {
-    input: 'piped',
+    input: piped,
     encoding: 'utf8',
   }).stdout.trim();
 
@@ -498,7 +500,8 @@ it('records every git call of a --record-git drive and runs the git the caller w
   expect(readFileSync(join(evidence, 'stdout.txt'), 'utf8')).toBe(`${expectedHash} 1\n`);
   const calls = readFileSync(join(evidence, 'git.jsonl'), 'utf8').trim().split('\n');
   expect(calls.map((line) => JSON.parse(line))).toEqual([
-    { cwd: realpathSync(root), argv: ['hash-object', '--stdin'] },
+    // A `--stdin` call's input is recorded too, and git still reads all of it.
+    { cwd: realpathSync(root), argv: ['hash-object', '--stdin'], stdin: piped },
     { cwd: realpathSync(join(root, 'sub')), argv: ['rev-parse', '--verify', '-q', 'no such ref'] },
   ]);
   expect(readFileSync(join(root, 'caller-git'), 'utf8')).toBe(
@@ -515,6 +518,27 @@ it('records every git call of a --record-git drive and runs the git the caller w
   expect(
     readFileSync(join(root, 'runs/test/evidence/git-record-relative/stdout.txt'), 'utf8')
   ).toBe(`${expectedHash} 1\n`);
+
+  // Large --stdin records from git calls running at once stay whole lines, one per call, rather than interleaving.
+  writeFileSync(
+    bundle,
+    `const { spawn } = require('node:child_process');
+    const calls = [0, 1, 2, 3].map((index) => new Promise((resolve) => {
+      // A child that hangs is killed and closes with a null code, which fails the assertion instead of the worker.
+      const child = spawn('git', ['hash-object', '--stdin'], { stdio: ['pipe', 'ignore', 'inherit'], timeout: 60_000 });
+      child.on('close', resolve);
+      child.stdin.end(String(index).repeat(2_500_000));
+    }));
+    Promise.all(calls).then((codes) => console.log(codes.join(' ')));`
+  );
+  const parallel = helperRun(['run', 'git-record-parallel', '--cli', bundle, '--record-git']);
+  expect(parallel.stdout).toContain('-- git calls: 4 recorded in');
+  const parallelEvidence = join(root, 'runs/test/evidence/git-record-parallel');
+  expect(readFileSync(join(parallelEvidence, 'stdout.txt'), 'utf8')).toBe('0 0 0 0\n');
+  const records = readFileSync(join(parallelEvidence, 'git.jsonl'), 'utf8').trim().split('\n');
+  expect(records.map((line) => JSON.parse(line).stdin).sort()).toEqual(
+    [0, 1, 2, 3].map((index) => String(index).repeat(2_500_000))
+  );
 
   // A call the wrapper can't record fails instead of running git, and the drive reports its record incomplete
   // rather than a count that misses the call. Here the record becomes a directory and the evidence directory is
@@ -536,6 +560,22 @@ it('records every git call of a --record-git drive and runs the git the caller w
   expect(unrecorded.stdout).not.toContain('recorded in');
   expect(readFileSync(join(root, 'runs/test/evidence/git-record-lost/stdout.txt'), 'utf8')).toBe(
     '1 ""\n'
+  );
+
+  // A record another call's append tore, which a short write allows, marks the drive incomplete rather than counted.
+  writeFileSync(
+    bundle,
+    `const { appendFileSync } = require('node:fs');
+    const { spawnSync } = require('node:child_process');
+    appendFileSync(process.env.VCC_GIT_RECORD, '{"cwd": "/torn", "argv": [');
+    console.log(spawnSync('git', ['--version'], { timeout: 60_000 }).status);`
+  );
+  const torn = helperRun(['run', 'git-record-torn', '--cli', bundle, '--record-git']);
+  expect(torn.stdout).toContain('-- git calls: INCOMPLETE, a git call could not be recorded whole');
+  expect(torn.stdout).not.toContain('recorded in');
+  // The call itself still ran git and succeeded; only the record is torn.
+  expect(readFileSync(join(root, 'runs/test/evidence/git-record-torn/stdout.txt'), 'utf8')).toBe(
+    '0\n'
   );
 
   // Without the wrapper, the drive would record nothing, so it refuses to run at all.
