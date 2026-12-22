@@ -9,3 +9,6 @@ export const MergeBaseNotFound = () =>
 
 export const MergeBaseNotFoundMissingReference = () =>
   mergeBaseNotFound({ patchBaseRef: 'main', patchHeadRef: 'feature', missingRef: 'main' });
+
+export const MergeBaseNotFoundShallowClone = () =>
+  mergeBaseNotFound({ patchBaseRef: 'origin/main', patchHeadRef: 'HEAD', shallow: true });
