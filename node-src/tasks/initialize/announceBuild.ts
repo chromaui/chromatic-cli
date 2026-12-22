@@ -16,6 +16,8 @@ export type AnnounceBuildDeps = Pick<Deps, 'log' | 'client' | 'options' | 'pkg'>
 
 export interface AnnounceBuildInput {
   git: Git;
+  // Whether autoAcceptChanges is on for the build's branch, from branchOption.
+  autoAcceptChanges: boolean;
   environment?: Record<string, string>;
   turboSnap?: TurboSnap;
   rebuildForBuildId?: string;
@@ -71,8 +73,7 @@ const parseAnnounceBuildMutationInput = (deps: AnnounceBuildDeps, input: Announc
     shallowBoundaryCommits,
     ...commitInfo
   } = input.git; // omit some fields;
-  const { rebuildForBuildId, turboSnap } = input;
-  const autoAcceptChanges = matchesBranch?.(deps.options.autoAcceptChanges);
+  const { rebuildForBuildId, turboSnap, autoAcceptChanges } = input;
 
   return {
     autoAcceptChanges,

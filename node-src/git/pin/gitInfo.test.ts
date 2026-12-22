@@ -22,7 +22,6 @@ const input: GitInfoInput = {
   fromCI: false,
   interactive: false,
   isLocalBuild: false,
-  skip: false,
   onlyChanged: true,
   turboSnapByDefault: false,
 };
@@ -160,6 +159,15 @@ describe('the gitInfo task', () => {
 
     expect(normalize(output, names(repository, { base, feature }))).toMatchInlineSnapshot(`
       {
+        "branchDecisions": {
+          "autoAcceptChanges": false,
+          "exitOnceUploaded": false,
+          "exitZeroOnChanges": false,
+          "forceRebuild": false,
+          "ignoreLastBuildOnBranch": false,
+          "onlyChanged": true,
+          "skip": false,
+        },
         "build": {
           "branch": "main",
           "changeCount": 0,

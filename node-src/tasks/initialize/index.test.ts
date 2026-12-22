@@ -4,6 +4,7 @@ import { TaskFailure } from '@cli/setExitCode';
 import TestLogger from '@cli/testLogger';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { type BranchDecisions, keepBranchDecisions } from '../../options';
 import { runSteps } from '../../renderer/steps';
 import { AnnouncedBuild, RuntimeMetadata } from '../../types';
 import { announceBuild as announceBuildDefault } from './announceBuild';
@@ -105,12 +106,14 @@ describe('extractInitializeInput', () => {
       client: {},
       options: {},
     } as any;
+    keepBranchDecisions(ctx, { autoAcceptChanges: true } as BranchDecisions);
 
     const result = extractInitializeInput(ctx);
 
     expect(result).toEqual({
       partialAnnounceBuildInput: {
         git: ctx.git,
+        autoAcceptChanges: true,
         turboSnap: ctx.turboSnap,
         rebuildForBuildId: ctx.rebuildForBuildId,
         storybook: ctx.storybook,
@@ -126,6 +129,7 @@ describe('extractInitializeInput', () => {
       projectMetadata: { name: 'my-project' },
       isOnboarding: true,
     } as any;
+    keepBranchDecisions(ctx, { autoAcceptChanges: false } as BranchDecisions);
 
     const result = extractInitializeInput(ctx);
 

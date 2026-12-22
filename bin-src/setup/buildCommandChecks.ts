@@ -7,13 +7,12 @@ import { parseArgsStringToArgv } from 'string-argv';
 import getEnvironment from '../../node-src/lib/getEnvironment';
 import parseArguments from '../../node-src/lib/parseArguments';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
-import { addMainOptions, resolveOptions } from '../../node-src/options';
+import { addMainOptions, decideBranchOptions, resolveOptions } from '../../node-src/options';
 import { getStatsFlag, isStatsFlagSupported } from '../../node-src/tasks/build/setBuildCommand';
 import type { Flags, Options } from '../../node-src/types';
 import { extraWords, extraWordsMessage } from '../unknownInput';
 import { classify, type Kind, STATS_FLAG } from './buildCommandKind';
 import type { Check, Fix } from './checks';
-import { matchesBranch } from './checks';
 import { chromaticArguments, chromaticScript } from './chromaticScript';
 import { configFix, DoctorInput } from './doctorInput';
 
@@ -257,8 +256,7 @@ function turboSnapOff(input: DoctorInput, options: Partial<Options>) {
   const fromEnvironment = process.env.CHROMATIC_SHA && process.env.CHROMATIC_BRANCH;
   const branch = branchName || fromEnvironment || input.branch;
   if (!branch) return false;
-  if (typeof value === 'string' && !matchesBranch(branch, value)) return true;
-  return !!options.noOnlyChanged && matchesBranch(branch, options.noOnlyChanged);
+  return !decideBranchOptions({ ...options, onlyChanged: value }, branch).onlyChanged;
 }
 
 const NOT = "doesn't take";

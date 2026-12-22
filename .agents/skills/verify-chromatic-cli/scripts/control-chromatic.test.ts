@@ -391,6 +391,10 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
     `exports.run = async ({ flags, argv, options }) => {
       console.log(\`Invalid --project-token '\${JSON.stringify({ flags, argv, options })}'\`);
       console.error(JSON.stringify(argv.map((arg) => typeof arg === 'string' ? arg.replace(/^(-t=?|--project-token=|--projectToken=)/, '') : arg)));
+      const runtime = {};
+      options.experimental_onTaskStart({ task: 'gitInfo', runtime, git: {} });
+      runtime.forceRebuild = true;
+      options.experimental_onTaskComplete({ task: 'gitInfo', runtime, git: { matchesBranch: (glob) => glob === true || glob === 'main' } });
       options.experimental_onTaskError({ task: 'initialize', userError: true, exitCode: 255 }, {
         formattedError: 'Remove the flag',
         originalError: Object.assign(new Error('Remove the flag'), { name: 'TaskFailure', userError: true, exitCode: 255 }),
@@ -425,6 +429,7 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
       'flags={"vitest":true,"projectToken":["chpt_flag_secret","chpt_array_secret"]}',
       'options={"projectToken":"chpt_options_secret","userToken":"user_secret","env":{"CHROMATIC_PROJECT_TOKEN":"chpt_options_env_secret"}}',
       'argv=["-t", "argv_space_secret", "--project-token=argv_eq_secret", "-targv_glued_secret", {"userToken": "argv_object_secret"}, "--projectToken", "argv_camel_space_secret", "--projectToken=argv_camel_eq_secret", "-t=argv_short_eq_secret"]',
+      'globs=["main","release/*",true,false]',
     ],
     { VERIFY_ROOT: join(root, 'verify "runs') }
   );
@@ -460,6 +465,25 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
       formattedError: 'Remove the flag',
     },
   ]);
+  // A callback's context is recorded with what its branch matcher answers once it has one.
+  expect(record.onTask).toEqual([
+    { callback: 'start', task: 'gitInfo', runtime: {}, matchesBranch: 'undefined' },
+    {
+      callback: 'complete',
+      task: 'gitInfo',
+      runtime: { forceRebuild: true },
+      matchesBranch: 'function',
+      matches: [
+        ['main', true],
+        ['release/*', false],
+        [true, true],
+        [false, false],
+      ],
+    },
+  ]);
+  expect(drive.stdout).toContain(
+    '   completed gitInfo: runtime {"forceRebuild":true}, git.matchesBranch function [["main",true],["release/*",false],[true,true],[false,false]]'
+  );
   const command = readFileSync(join(evidence, 'command.txt'), 'utf8');
   const files = ['command.txt', 'stdout.txt', 'stderr.txt', 'node-api.json'].map((file) =>
     readFileSync(join(evidence, file), 'utf8')

@@ -1,7 +1,9 @@
-// node-api.cjs <node.cjs> <record.json> [flags=<json>] [options=<json>] [argv=<json>] [context=<json>]
+// node-api.cjs <node.cjs> <record.json> [flags=<json>] [options=<json>] [argv=<json>] [context=<json>] [globs=<json>]
 // Run by `control-chromatic run --node`. Calls run() from a built chromatic/node bundle the way the Visual
 // Tests addon does, with the flags, options and argv given as JSON, and writes what a caller receives to
-// <record.json>: the code run() returns, its whole output, and every experimental_onTaskError call.
+// <record.json>: the code run() returns, its whole output, every experimental_onTaskError call, and for each
+// experimental_onTaskStart and experimental_onTaskComplete call the context's runtime and what its
+// git.matchesBranch answers for each of the globs (an array of branch globs, true or false).
 // With context=<json>, it calls the exported runAll() instead, with an initial context built as run() builds
 // one plus the given fields on top, and records the exit code runAll() left on that context.
 const { writeFileSync } = require('node:fs');
@@ -9,10 +11,12 @@ const { writeFileSync } = require('node:fs');
 const [bundle, recordPath, ...inputs] = process.argv.slice(2);
 const input = {};
 for (const arg of inputs) {
-  const [, name, json] = /^(flags|options|argv|context)=(.*)$/s.exec(arg) ?? [];
+  const [, name, json] = /^(flags|options|argv|context|globs)=(.*)$/s.exec(arg) ?? [];
   // These messages leave the value out: a drive's arguments can hold a token.
   if (!name) {
-    console.error('node-api: expected flags=<json>, options=<json>, argv=<json> or context=<json>');
+    console.error(
+      'node-api: expected flags=<json>, options=<json>, argv=<json>, context=<json> or globs=<json>'
+    );
     process.exit(2);
   }
   if (name in input) {
@@ -40,6 +44,7 @@ const record = {
   code: undefined,
   output: undefined,
   onTaskError: [],
+  onTask: [],
 };
 // Also on process.exit, which run() calls itself (253) when there is no package.json.
 process.on('exit', () => writeFileSync(recordPath, `${JSON.stringify(record, undefined, 2)}\n`));
@@ -51,8 +56,24 @@ const describe = (error) => ({
   userError: error?.userError,
 });
 
+// The context a callback gets is the one the addon reads, so record what it holds for the branch.
+const onTask = (callback) => (ctx) => {
+  const { matchesBranch } = ctx.git ?? {};
+  record.onTask.push({
+    callback,
+    task: ctx.task,
+    // A copy, since a later step changes the same object and the record is written at exit.
+    runtime: ctx.runtime && { ...ctx.runtime },
+    matchesBranch: typeof matchesBranch,
+    ...(typeof matchesBranch === 'function' &&
+      input.globs && { matches: input.globs.map((glob) => [glob, matchesBranch(glob)]) }),
+  });
+};
+
 const options = {
   ...input.options,
+  experimental_onTaskStart: onTask('start'),
+  experimental_onTaskComplete: onTask('complete'),
   experimental_onTaskError: (ctx, { formattedError, originalError }) => {
     record.onTaskError.push({
       task: ctx.task,

@@ -49,3 +49,52 @@ export const optionsModule = [
     },
   },
 ];
+
+// Branch-glob options are decided once, by decideBranchOptions, so a build step reads a boolean
+// with branchOption(ctx, key) instead of matching the glob itself. Past mistake: 07459cc3 taught
+// one of five readers to read exitZeroOnChanges=true as true and left the other four.
+const branchMatchingMessage =
+  'Branch globs are decided in one place. In a build step, call branchOption(ctx, key) (node-src/options), which reads what gitInfo decided; elsewhere, call decideBranchOptions (node-src/options) with the branch you found. A second matcher can read an option differently from the first.';
+
+const matchesBranchImport = {
+  regex: String.raw`(^|/)matchesBranch(\.[cm]?[jt]s)?$`,
+  message: branchMatchingMessage,
+};
+
+/**
+ * Patterns for @typescript-eslint/no-restricted-imports that keep branch matching in the module. A
+ * path, relative or through an alias, with or without an extension, also catches a re-export such
+ * as the one doctor kept in bin-src/setup/checks.ts. A ban on the name matchesBranch would also
+ * flag every `import * as`, since the rule can't tell what a namespace import reads, so only
+ * branchGlobMatcher, which the barrel exports for gitInfo, is banned by name.
+ */
+export const branchMatchingImports = [
+  matchesBranchImport,
+  {
+    regex: String.raw`(^|/)options(/index)?(\.[cm]?[jt]s)?$`,
+    importNames: ['branchGlobMatcher'],
+    message: `${branchMatchingMessage} Only gitInfo builds Context.git.matchesBranch for chromatic/node callers.`,
+  },
+];
+
+/**
+ * Bans importing matchesBranch outside node-src/options/, and branchGlobMatcher outside gitInfo,
+ * whose block replaces the first one. A later block that sets
+ * @typescript-eslint/no-restricted-imports for some of these files replaces these there too, so it
+ * repeats `branchMatchingImports` in its patterns.
+ */
+export const branchMatchingOutsideOptions = [
+  {
+    files: ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
+    ignores: ['node-src/options/**'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { patterns: branchMatchingImports }],
+    },
+  },
+  {
+    files: ['node-src/tasks/gitInfo.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { patterns: [matchesBranchImport] }],
+    },
+  },
+];

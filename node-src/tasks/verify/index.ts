@@ -1,4 +1,5 @@
 import { exitCodes, setExitCode } from '../../lib/setExitCode';
+import { branchOption } from '../../options';
 import { clackSpinnerRenderer } from '../../renderer/engine/clack/spinnerRenderer';
 import { step } from '../../renderer/steps';
 import { Context, Deps, TaskResult } from '../../types';
@@ -49,7 +50,7 @@ async function verifyProject(deps: Deps, input: VerifyInput): Promise<TaskResult
     storybookUrl,
     options: input.options,
     onlyStoryFiles: input.onlyStoryFiles,
-    matchesBranch: input.matchesBranch,
+    exitOnceUploaded: input.exitOnceUploaded,
     turboSnap: input.turboSnap,
     turboSnapOutcome: input.turboSnapOutcome,
     isReactNativeApp: input.isReactNativeApp,
@@ -67,7 +68,7 @@ const extractVerifyInput = (ctx: Context): VerifyInput => ({
   replacementBuildIds: ctx.git.replacementBuildIds,
   options: ctx.options,
   onlyStoryFiles: ctx.onlyStoryFiles,
-  matchesBranch: ctx.git.matchesBranch,
+  exitOnceUploaded: branchOption(ctx, 'exitOnceUploaded'),
   turboSnap: ctx.turboSnap,
   turboSnapOutcome: ctx.turboSnapOutcome,
   isReactNativeApp: ctx.isReactNativeApp,

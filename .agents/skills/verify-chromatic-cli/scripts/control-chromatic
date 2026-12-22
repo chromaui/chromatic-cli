@@ -696,7 +696,8 @@ is_e2e_node_drive() {
 # --empty-push, with --action, sends the push as nektos/act does without an event file: an empty payload, and
 # GITHUB_REF guessed as refs/heads/master, so the Action finds the branch from git in its working directory.
 # --node calls run() from the chromatic/node bundle beside it (dist/node.cjs) through scripts/node-api.cjs;
-# its args are flags=<json>, options=<json> and argv=<json>, and what run() gave back lands in node-api.json.
+# its args are flags=<json>, options=<json>, argv=<json> and globs=<json>, and what run() gave back lands in
+# node-api.json.
 # With context=<json> it calls runAll() instead, with run()'s initial context plus those fields, and records its exit code.
 # --git-info calls getGitInfo() from the same bundle through scripts/git-info-api.cjs, with only a logger or with
 # options=<json>; what it resolved or rejected with, and every log line, land in git-info.json.
@@ -875,7 +876,8 @@ report_configuration() {
 report_node_api() {
   [[ -s "$1" ]] || { echo "-- node API: no record, so node-api.cjs died before run() returned"; return 0; }
   jq -r --arg record "$1" '"-- node API: \(.entry // "run")() \(if .returned then "returned code \(.code)" elif .threw then "threw \(.threw.name): \(.threw.message)" else "exited the process" end), \(.onTaskError | length) experimental_onTaskError calls  (record: \($record))",
-    (.onTaskError[] | "   task \(.task // "none"): userError \(.userError), exitCode \(.exitCode), \(.originalError | map("\(.name): \(.message | split("\n")[0])") | join("; "))")' "$1"
+    (.onTaskError[] | "   task \(.task // "none"): userError \(.userError), exitCode \(.exitCode), \(.originalError | map("\(.name): \(.message | split("\n")[0])") | join("; "))"),
+    (.onTask // [] | map(select(.callback == "complete"))[] | "   completed \(.task // "none"): runtime \(.runtime | tojson), git.matchesBranch \(.matchesBranch)\(if .matches then " \(.matches | tojson)" else "" end)")' "$1"
 }
 
 # kill_tmux <session>: stop the drive's own tmux server and remove the socket it leaves behind.

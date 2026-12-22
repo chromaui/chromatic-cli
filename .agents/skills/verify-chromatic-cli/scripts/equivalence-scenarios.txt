@@ -14,7 +14,8 @@
 # Arguments are shell words; $SB_STATS, $WORK, $STORYBOOK (the online fixture's prebuilt Storybook), $GARBLED_INDEX (a
 # local index that answers with a body that isn't JSON) and $OUT (this drive's evidence directory) expand. Only online
 # scenarios see CHROMATIC_PROJECT_TOKEN.
-# Online scenarios run in this order on each CLI's own copy, so both copies build the same history. Keep `skip` last.
+# Online scenarios run in this order on each CLI's own copy, so both copies build the same history. Keep the `skip`
+# scenarios that skip last.
 
 # Preflight and option validation, before any network call.
 help                empty    -- -t fake-project-token --only-changed -h
@@ -28,6 +29,11 @@ unknown-flag        fixture  -- -t fake-project-token --nope --skip-update-check
 config-invalid      fixture  -- -c bad.json --skip-update-check
 config-unparseable  fixture  -- -c broken.json --skip-update-check
 config-missing      fixture  -- -c missing.json --skip-update-check
+# The --skip check before auth, which needs no token: '*' matches the fixture's one branch, release/* doesn't, and
+# --skip=true is the branch glob "true" until option registry 5i.
+skip-glob-match     fixture  -- --skip '*' --skip-update-check
+skip-glob-other     fixture  -- --skip 'release/*' --skip-update-check
+skip-true-text      fixture  -- --skip=true --skip-update-check
 
 # Failures past preflight, without the network. A garbled answer from the index reaches Sentry. A closed port, a
 # connection failure, and a user error don't.
@@ -62,4 +68,23 @@ only-changed        online   -- --storybook-build-dir "$STORYBOOK" --only-change
 exit-once-uploaded  online   -- --storybook-build-dir "$STORYBOOK" --exit-once-uploaded --skip-update-check
 build-storybook     online   --compare-file "$OUT/junit.xml" -- --build-script-name build-storybook --junit-report "$OUT/junit.xml" --skip-update-check
 action-publish      online   --action --compare-file "$OUT/outputs.json" -- storybookBuildDir="$STORYBOOK" skipUpdateCheck=true
+# Each option that takes a branch glob, decided once gitInfo knows the branch. Both copies are on a branch named
+# vcc-<RUN_ID>-react-vite.<side>-<sha>, so 'vcc-*' matches it on both sides and release/* matches neither. Each one
+# reruns the same commit, so the order sets up what the next needs: builds with TurboSnap off capture and leave
+# changes to review, auto-accept accepts them, and a rerun of an accepted build is skipped without --force-rebuild.
+# What tells a decision apart: TurboSnap off captures every story where on prints "copying 2 snapshots with TurboSnap";
+# with the same 2 changes pending, exit-zero-glob exits 0 and exit-zero-other 1; force-rebuild-other skips and
+# force-rebuild-glob builds.
+# ignoreLastBuildOnBranch only changes the build on a rebased branch, so its scenario checks only that both agree.
+only-changed-other  online   -- --storybook-build-dir "$STORYBOOK" --only-changed 'release/*' --exit-zero-on-changes --skip-update-check
+no-only-changed-glob online  -- --storybook-build-dir "$STORYBOOK" --no-only-changed 'vcc-*' --exit-zero-on-changes --skip-update-check
+exit-zero-glob      online   -- --storybook-build-dir "$STORYBOOK" --exit-zero-on-changes 'vcc-*' --no-only-changed --skip-update-check
+exit-zero-other     online   -- --storybook-build-dir "$STORYBOOK" --exit-zero-on-changes 'release/*' --no-only-changed --skip-update-check
+auto-accept-glob    online   -- --storybook-build-dir "$STORYBOOK" --auto-accept-changes 'vcc-*' --no-only-changed --skip-update-check
+force-rebuild-other online   -- --storybook-build-dir "$STORYBOOK" --force-rebuild 'release/*' --skip-update-check
+force-rebuild-glob  online   -- --storybook-build-dir "$STORYBOOK" --force-rebuild 'vcc-*' --exit-zero-on-changes --skip-update-check
+exit-once-uploaded-glob online -- --storybook-build-dir "$STORYBOOK" --exit-once-uploaded 'vcc-*' --force-rebuild --skip-update-check
+ignore-last-build-glob online -- --storybook-build-dir "$STORYBOOK" --ignore-last-build-on-branch 'vcc-*' --force-rebuild --exit-zero-on-changes --skip-update-check
+skip-glob-other-online online -- --storybook-build-dir "$STORYBOOK" --skip 'release/*' --force-rebuild --exit-zero-on-changes --skip-update-check
 skip                online   -- --skip --skip-update-check
+skip-glob           online   -- --skip 'vcc-*' --skip-update-check
