@@ -2,9 +2,9 @@
  * Which surfaces each option is set from today: a CLI flag, a `chromatic.config.json` key, a
  * GitHub Action input, or only `run({ options })`. The table names every field of `Options` (the
  * type check fails otherwise) and its config keys must equal `Configuration`'s; the tests check its
- * flags and inputs against the real parser, `action.yml` and `action-src/main.ts`. Option registry
- * 5e-1 and 5e-2 generate these surfaces from one row per option, so they replace this table with
- * the rows and keep the differences listed at the end.
+ * flags and inputs against the real parser, `action.yml` and the inputs the Action reads. Those
+ * surfaces are generated from the option rows since registry 5e-1 and 5e-2, so this table is the
+ * record of today's surfaces they're checked against, with the differences listed at the end.
  */
 import { Command } from 'commander';
 import { readFileSync } from 'fs';
@@ -12,7 +12,7 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import type { Configuration, Options } from '../../types';
-import { addMainOptions } from '..';
+import { addMainOptions, readActionInputs } from '..';
 
 interface Surface {
   /** The parser's names for the flags that set it, such as `ci` for --ci and --no-ci. */
@@ -119,9 +119,16 @@ const declaredInputs = () => {
   return sorted([...inputs.matchAll(/^ {2}(\w+):$/gm)].map(([, name]) => name));
 };
 
+// The inputs readActionInputs asks for, and those action-src/main.ts reads itself.
 const readInputs = () => {
+  const asked: string[] = [];
+  readActionInputs((name) => {
+    asked.push(name);
+    return '';
+  });
   const main = readFileSync(path.join(import.meta.dirname, '../../../action-src/main.ts'), 'utf8');
-  return sorted([...main.matchAll(/get(?:Multiline)?Input\('(\w+)'\)/g)].map(([, name]) => name));
+  const own = [...main.matchAll(/get(?:Multiline)?Input\('(\w+)'\)/g)].map(([, name]) => name);
+  return sorted([...asked, ...own]);
 };
 
 // Action inputs that set where and on what the Action runs, not an option.

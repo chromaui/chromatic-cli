@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Writes node-src/options/types.generated.ts from the option rows in node-src/options/sections/.
+// Writes node-src/options/types.generated.ts, and action.yml's inputs between its two marker
+// comments, from the option rows in node-src/options/sections/.
 //
 //   yarn generate:options
 //
@@ -14,7 +15,15 @@ import ts from 'typescript';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SECTIONS = path.join(root, 'node-src/options/sections/index.ts');
+const ACTION_ONLY = path.join(root, 'node-src/options/sections/actionOnly.ts');
 const OUTPUT = path.join(root, 'node-src/options/types.generated.ts');
+const ACTION_YML = path.join(root, 'action.yml');
+const BEGIN = '  # BEGIN generated inputs\n';
+const END = '  # END generated inputs\n';
+const ACTION_HEADER = `  # Written by \`yarn generate:options\` from each option row's \`action\` column in
+  # node-src/options/sections/ and from sections/actionOnly.ts, sorted by name. Edit those, not
+  # this block; a test fails while it is stale.
+`;
 
 const HEADER = `// Generated from the option rows in node-src/options/sections/. Edit a row, then run
 // \`yarn generate:options\`; a test fails while this file is stale.
@@ -114,29 +123,42 @@ function optionsField({ checker, print, column }, key, row) {
   return `${comment}${key}${optional ? '?' : ''}: ${print(column(value, 'type'))};`;
 }
 
+// Reads the rows and the Action-only inputs through the compiler.
+function loadRows() {
+  const { config } = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile);
+  const { options } = ts.parseJsonConfigFileContent(config, ts.sys, root);
+  const program = ts.createProgram([SECTIONS, ACTION_ONLY], { ...options, noEmit: true });
+  const checker = program.getTypeChecker();
+  const printer = createPrinter(checker);
+  const exported = (fileName, name) => {
+    const file = checker.getSymbolAtLocation(program.getSourceFile(fileName));
+    return checker.getTypeOfSymbol(
+      checker.getExportsOfModule(file).find((symbol) => symbol.name === name)
+    );
+  };
+  const rows = checker
+    .getTypeArguments(exported(SECTIONS, 'SECTIONS'))
+    .flatMap((section) => checker.getTypeOfSymbol(section.getProperty('rows')).getProperties())
+    .map((symbol) => ({ name: symbol.name, row: checker.getTypeOfSymbol(symbol) }));
+  const actionOnly = exported(ACTION_ONLY, 'ACTION_ONLY_INPUTS')
+    .getProperties()
+    .map((symbol) => ({ name: symbol.name, input: checker.getTypeOfSymbol(symbol) }));
+  return { printer, rows, actionOnly };
+}
+
 /**
  * Prints `types.generated.ts` as the rows describe it.
  *
  * @returns The file's contents, formatted with the repository's Prettier config.
  */
 export async function printOptionTypes() {
-  const { config } = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile);
-  const { options } = ts.parseJsonConfigFileContent(config, ts.sys, root);
-  const program = ts.createProgram([SECTIONS], { ...options, noEmit: true });
-  const checker = program.getTypeChecker();
-  const printer = createPrinter(checker);
-  const file = checker.getSymbolAtLocation(program.getSourceFile(SECTIONS));
-  const sections = checker.getExportsOfModule(file).find(({ name }) => name === 'SECTIONS');
-
+  const { printer, rows } = loadRows();
   const fields = { Flags: flagsField, Configuration: configurationField, Options: optionsField };
   const lines = { Flags: [], Configuration: [], Options: [] };
-  for (const section of checker.getTypeArguments(checker.getTypeOfSymbol(sections))) {
-    for (const symbol of checker.getTypeOfSymbol(section.getProperty('rows')).getProperties()) {
-      const row = checker.getTypeOfSymbol(symbol);
-      for (const [name, field] of Object.entries(fields)) {
-        const line = field(printer, symbol.name, row);
-        if (line) lines[name].push(line);
-      }
+  for (const { name: key, row } of rows) {
+    for (const [name, field] of Object.entries(fields)) {
+      const line = field(printer, key, row);
+      if (line) lines[name].push(line);
     }
   }
 
@@ -148,6 +170,53 @@ export async function printOptionTypes() {
   return prettier.format(text, { ...prettierConfig, filepath: OUTPUT });
 }
 
+// A single-quoted YAML string, which doubles any single quote inside it.
+const yamlString = (text) => `'${text.replaceAll("'", "''")}'`;
+
+/**
+ * Prints `action.yml` with its inputs as the rows describe them: each row's `action` column and
+ * the Action-only inputs, sorted by name. Everything outside the marker comments stays as it is.
+ *
+ * @param committed The committed `action.yml`, with LF or CRLF line endings.
+ *
+ * @returns The file's contents.
+ */
+export function printActionYml(committed = readActionYml()) {
+  // Git for Windows checks files out with CRLF by default, so read in LF and write the file's own.
+  const eol = committed.includes('\r\n') ? '\r\n' : '\n';
+  const yml = committed.replaceAll('\r\n', '\n');
+  const begin = yml.indexOf(BEGIN);
+  const end = yml.indexOf(END);
+  if (begin === -1 || end < begin) {
+    throw new Error(`action.yml needs the marker comments "${BEGIN.trim()}" and "${END.trim()}"`);
+  }
+  const { printer, rows, actionOnly } = loadRows();
+  const inputs = [
+    ...rows.map(({ name, row }) => ({ name, input: printer.column(row, 'action') })),
+    ...actionOnly,
+  ].filter(({ input }) => input && !isNotOn(input));
+  const lines = inputs
+    .map(({ name, input }) => ({
+      name,
+      description: literal(printer.column(input, 'description')),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ name, description }) =>
+      [`  ${name}:`, `    description: ${yamlString(description)}`, '    required: false'].join(
+        '\n'
+      )
+    );
+  const block = `${ACTION_HEADER}${lines.join('\n')}\n`;
+  return `${yml.slice(0, begin + BEGIN.length)}${block}${yml.slice(end)}`.replaceAll('\n', eol);
+}
+
+/**
+ * The committed `action.yml`, to compare with what the rows print.
+ *
+ * @returns The contents of `action.yml`.
+ */
+export const readActionYml = () => readFileSync(ACTION_YML, 'utf8');
+
 /**
  * The committed file, to compare with what the rows print.
  *
@@ -158,4 +227,6 @@ export const readOptionTypes = () => readFileSync(OUTPUT, 'utf8');
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   writeFileSync(OUTPUT, await printOptionTypes());
   console.log(`Wrote ${path.relative(root, OUTPUT)}`);
+  writeFileSync(ACTION_YML, printActionYml());
+  console.log(`Wrote the inputs in ${path.relative(root, ACTION_YML)}`);
 }

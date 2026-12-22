@@ -8,13 +8,10 @@
         "node-src/options/types.generated.ts",
         "node-src/lib/parseCommand.ts",
         "node-src/lib/getOptions.ts",
-        "action-src/main.ts",
-        "action.yml",
         "node-src/lib/parseArguments.test.ts",
         "node-src/lib/getOptions.test.ts",
         "node-src/lib/getConfiguration.test.ts",
         "node-src/options/pins/parity.test.ts",
-        "action-src/main.test.ts",
         "AGENTS.md",
         ".agents/skills/verify-chromatic-cli/features/README.md",
         ".agents/skills/verify-chromatic-cli/features/preflight-and-config.md"

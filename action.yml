@@ -6,23 +6,28 @@ branding:
   color: 'orange'
 
 inputs:
+  # BEGIN generated inputs
+  # Written by `yarn generate:options` from each option row's `action` column in
+  # node-src/options/sections/ and from sections/actionOnly.ts, sorted by name. Edit those, not
+  # this block; a test fails while it is stale.
   autoAcceptChanges:
     description: 'Automatically accept all changes in chromatic: boolean or branchname'
     required: false
   branchName:
     description: 'Override the branch name'
     required: false
-  buildScriptName:
-    description: 'The npm script that builds your Storybook [build-storybook]'
-    required: false
   buildCommand:
     description: 'The command that builds your Storybook (when your build command does not exist in "scripts" of your package.json)'
+    required: false
+  buildScriptName:
+    description: 'The npm script that builds your Storybook [build-storybook]'
     required: false
   chromaticSha:
     description: 'The git SHA of the commit that should be tested in Chromatic. Defaults to the SHA of the current branch tip on which the action is running. Use with caution, as it may yield unexpected results.'
     required: false
   configFile:
     description: 'Path from where to load the Chromatic config JSON file.'
+    required: false
   cypress:
     description: 'Run build against `@chromatic-com/cypress` test archives'
     required: false
@@ -53,6 +58,9 @@ inputs:
   ignoreLastBuildOnBranch:
     description: 'Do not use the last build on this branch as a baseline if it is no longer in history (i.e. branch was rebased)'
     required: false
+  junitReport:
+    description: 'Write build results to a JUnit XML file'
+    required: false
   logFile:
     description: 'Write CLI logs to a file'
     required: false
@@ -65,11 +73,11 @@ inputs:
   onlyChanged:
     description: 'TurboSnap, on by default: Only run stories potentially affected by files changed since the baseline build. Set to false to turn it off, or to a branch glob to run it only on matching branches. Off by default for Vitest, Playwright and Cypress, with onlyStoryFiles or onlyStoryNames, and when CHROMATIC_TURBOSNAP_DISABLE_HASHES is true'
     required: false
-  onlyStoryNames:
-    description: 'Only run a single story or a subset of stories by their name'
-    required: false
   onlyStoryFiles:
     description: 'Only run a single story or a subset of stories by their filename(s)'
+    required: false
+  onlyStoryNames:
+    description: 'Only run a single story or a subset of stories by their name'
     required: false
   outputDir:
     description: 'Relative path to target directory containing your Storybook (a temporary directory is used if this is not set)'
@@ -119,9 +127,7 @@ inputs:
   zip:
     description: 'Publish your Storybook to Chromatic as a single zip file instead of individual content files'
     required: false
-  junitReport:
-    description: 'Write build results to a JUnit XML file'
-    required: false
+  # END generated inputs
 
 outputs:
   code:

@@ -11,7 +11,8 @@ import { UPLOAD } from './upload';
 
 /**
  * Every option, one row each, under the heading `--help` lists it. `yarn generate:options` reads
- * this list for `Flags`, `Configuration` and `Options`, in this order.
+ * this list for `Flags`, `Configuration` and `Options`, in this order, and for `action.yml`'s
+ * inputs, sorted by name.
  */
 export const SECTIONS = [
   PROJECT,

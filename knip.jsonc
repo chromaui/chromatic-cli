@@ -12,6 +12,8 @@
     "scripts/endReleaseNotesAtComment.cjs",
     // Run by hand to regenerate the webpack builds behind manifest.coverage.test.ts.
     "scripts/buildTurboSnapCoverageStats.mjs",
+    // scripts/generateOptions.mjs reads it through the TypeScript compiler, which knip can't follow.
+    "node-src/options/sections/actionOnly.ts!",
   ],
   // `knip --production` (also run in CI) analyzes only the `!` patterns: the code we ship, without
   // tests, stories, frames, or the helpers only they use. An export used only by those fails it.

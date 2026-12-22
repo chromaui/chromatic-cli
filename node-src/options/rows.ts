@@ -40,6 +40,20 @@ export const optional = <T>() => ({ optional: true }) as FieldType<T, true>;
 
 type AnyField = FieldType<unknown, boolean>;
 
+/** A GitHub Action input named for its row, as `yarn generate:options` writes it to `action.yml`. */
+export interface ActionInput {
+  /** The input's description in `action.yml`, which the Marketplace page shows. */
+  description: string;
+  /** Read with `getMultilineInput`, one value per line. */
+  multiline?: true;
+}
+
+/** The run the Action is in, for defaults that depend on it. */
+export interface ActionRun {
+  /** The workflow runs for a GitHub merge queue (`merge_group`). */
+  mergeQueue: boolean;
+}
+
 /** An option a user sets: each surface is stated, or ruled out with `notOn`. */
 export interface UserOption {
   /** The flag as commander declares it, such as `--only-changed [branch]`. */
@@ -59,6 +73,13 @@ export interface UserOption {
   config: ZodTypeAny | NotOn;
   /** Converts the config file's value to the unit `Options` uses. */
   fromConfig?: (value: never) => unknown;
+  /** The GitHub Action input, named as the row is. */
+  action: ActionInput | NotOn;
+  /**
+   * The Action's value when the input isn't set. It's a known quirk: the Action passes it as a
+   * flag, so it beats the config file (see `KNOWN_QUIRKS`).
+   */
+  actionDefault?: (run: ActionRun) => unknown;
   /** The field in `Options`. */
   value: AnyField | NotOn;
   /** The field's doc comment in `Options`. */
@@ -127,3 +148,13 @@ export const hasFlag = (row: Row): row is UserOption & { flag: string } =>
  */
 export const hasConfig = (row: Row): row is UserOption & { config: ZodTypeAny } =>
   'config' in row && !('notOn' in row.config);
+
+/**
+ * Whether a row has a GitHub Action input.
+ *
+ * @param row The row.
+ *
+ * @returns True when the row has an input to read in the Action.
+ */
+export const hasActionInput = (row: Row): row is UserOption & { action: ActionInput } =>
+  'action' in row && !('notOn' in row.action);
