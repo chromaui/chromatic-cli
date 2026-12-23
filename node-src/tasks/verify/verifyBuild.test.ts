@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { exitCodes } from '../../failure/exitCodes';
 import TestLogger from '../../lib/testLogger';
@@ -21,6 +21,24 @@ const defaultInput = {
   storybookUrl: 'https://61b0a4b8ebf0e344c2aa231c-wdooytetbw.dev-chromatic.com/',
 } as any;
 
+// verifyBuild polls and times out on timers, so on real ones a busy machine can hit a timeout
+// before polling finishes. This runs it on fake timers through its longest wait, the upgrade timeout.
+const runVerifyBuild = async (client: { runQuery: ReturnType<typeof vi.fn> }) => {
+  const run = verifyBuild(buildDeps(client), defaultInput);
+  // Mark a rejection handled while the timers advance; the caller still sees it.
+  run.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(environment.CHROMATIC_UPGRADE_TIMEOUT);
+  return run;
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('verifyBuild', () => {
   it('waits for the build to start', async () => {
     const build = {
@@ -37,7 +55,7 @@ describe('verifyBuild', () => {
       .mockReturnValueOnce({ app: { build: publishedBuild } })
       .mockReturnValue({ app: { build } });
 
-    const result = await verifyBuild(buildDeps(client), defaultInput);
+    const result = await runVerifyBuild(client);
 
     expect(client.runQuery).toHaveBeenNthCalledWith(
       1,
@@ -80,7 +98,7 @@ describe('verifyBuild', () => {
     const client = { runQuery: vi.fn() };
     client.runQuery.mockReturnValue({ app: { build: publishedBuild } });
 
-    const error = await verifyBuild(buildDeps(client), defaultInput).catch((error_) => error_);
+    const error = await runVerifyBuild(client).catch((error_) => error_);
     expect(error.message).toBe('Build verification timed out');
     expect(error.exitCode).toBe(exitCodes.VERIFICATION_TIMEOUT);
   });
@@ -108,7 +126,7 @@ describe('verifyBuild', () => {
       .mockReturnValueOnce({ app: { build: { ...publishedBuild, upgradeBuilds: completed } } })
       .mockReturnValue({ app: { build } });
 
-    const result = await verifyBuild(buildDeps(client), defaultInput);
+    const result = await runVerifyBuild(client);
 
     expect(result.build).toMatchObject(build);
     expect(result.limitOutcome).toBe(undefined);
@@ -126,7 +144,7 @@ describe('verifyBuild', () => {
     const client = { runQuery: vi.fn() };
     client.runQuery.mockReturnValue({ app: { build: publishedBuild } });
 
-    await expect(verifyBuild(buildDeps(client), defaultInput)).rejects.toThrow(
+    await expect(runVerifyBuild(client)).rejects.toThrow(
       'Timed out waiting for upgrade builds to complete'
     );
   });
