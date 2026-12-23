@@ -18,7 +18,7 @@ A deep module lives in its own folder directly under `node-src/`, named for the 
 
 ## Invariants
 
-- **One wrapper per technology.** Git goes through the repository runner, subprocesses through `runCommand`, HTTP through `HTTPClient`, the index through `GraphQLClient`, Sentry through `reportToSentry` and `errorMonitoring.ts`, and `CHROMATIC_*` variables through `getEnvironment`. The copies the entries below name are the only exceptions.
+- **One wrapper per technology.** Git goes through the repository runner, subprocesses through `runCommand`, HTTP through `HTTPClient`, the index through `GraphQLClient`, Sentry through `reportToSentry` (an alias of `Sentry.captureException`, not a wrapper, so Sentry still groups a non-`Error` value by its reporter's stack) and `errorMonitoring.ts`, and `CHROMATIC_*` variables through `getEnvironment`. The copies the entries below name are the only exceptions.
 - **One writer per fact.** A pipeline step works a fact out once and writes it to `ctx` (`ctx.git`, `ctx.storybook`, `ctx.turboSnap`). Later code reads it there instead of working it out again.
 - **Exported shapes change by addition.** `Context`, `Options`, `Configuration`, `GitInfo` and the run output are part of `chromatic/node`. Adding an optional field is fine; removing or retyping one waits for a major release.
 
