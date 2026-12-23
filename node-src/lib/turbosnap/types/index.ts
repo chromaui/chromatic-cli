@@ -15,7 +15,7 @@ export interface TurboSnapInput extends TurboSnapV1Input, Pick<Context, 'client'
 }
 
 export type TraceChangedFilesResult =
-  | { status: 'skipped' } // turboSnap unavailable / no changed files from `git diff`
+  | { status: 'skipped' } // 1.0 didn't trace: off, git.changedFiles unset, or skipped for 2.0
   | {
       status: 'bailed';
       turboSnap: TurboSnap;

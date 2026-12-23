@@ -1,8 +1,6 @@
 import { HTTPClientError } from '../../../io/httpClient';
 
-/**
- * Error thrown when a lockfile exceeds the configured maximum size and parsing is skipped.
- */
+/** Thrown instead of parsing a lockfile larger than `MAX_LOCK_FILE_SIZE` (10 MB by default). */
 export class LockFileSizeExceededError extends Error {
   constructor(
     public lockfilePath: string,
@@ -39,9 +37,6 @@ export class LockFileUnresolvedError extends Error {
   }
 }
 
-/**
- * Error thrown when the lockfile parser fails to produce a dependency graph.
- */
 export class LockFileParseFailedError extends Error {
   constructor(
     public lockfilePath: string,
@@ -75,9 +70,6 @@ export class ReplacementFailedError extends Error {
   }
 }
 
-/**
- * Error thrown when a network/transport failure occurred during a network call.
- */
 export class NetworkError extends Error {
   constructor(options?: { cause?: unknown }) {
     super('Network error', options);
@@ -98,10 +90,6 @@ const NETWORK_ERROR_CODES = new Set([
  * Recognizes `HTTPClientError`, `FetchError`-shaped errors, and Node-style errors carrying a
  * known DNS/connection error code (`ENOTFOUND`, `ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`,
  * `EAI_AGAIN`) either directly or on `err.cause`.
- *
- * @param err The thrown value to inspect.
- *
- * @returns True if the value looks like a network/transport failure.
  */
 export function isNetworkError(err: unknown): boolean {
   if (!err || typeof err !== 'object') {
@@ -127,7 +115,6 @@ function readCode(value: unknown): undefined | string {
     return value.code;
   }
 
-  // Unwrap `cause` in case it holds the error code
   if ('cause' in value) {
     return readCode(value.cause);
   }

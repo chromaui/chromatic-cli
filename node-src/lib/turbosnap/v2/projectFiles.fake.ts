@@ -46,8 +46,6 @@ export interface InMemoryDisk {
  *
  * @param disk The disk to read, read on each call so a test can set it after the adapter is
  * constructed.
- *
- * @returns The in-memory adapter.
  */
 export function inMemoryProjectFiles(disk: InMemoryDisk): ProjectFiles {
   function isDirectory(absolutePath: AbsolutePath): boolean {

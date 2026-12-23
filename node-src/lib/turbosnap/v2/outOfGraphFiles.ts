@@ -12,7 +12,6 @@ import {
   StorybookFileKey,
 } from './storybookFileKeys';
 
-/** The part of `ManifestInput` the out-of-graph sweep reads: where to look, and what with. */
 export type OutOfGraphInput = Pick<
   ManifestInput,
   | 'log'
@@ -32,10 +31,10 @@ export interface OutOfGraphSweep {
 }
 
 /**
- * The content hash of every out-of-graph file, keyed by canonical manifest path. These are the S3-only
- * debug detail sections behind the `STORYBOOK_CONFIG_KEY`, `STATIC_FILES_KEY` and
- * `EXTERNALS_KEY` roll-ups: the Index does one equality check per roll-up, and the debug view
- * diffs these to name the file that actually moved.
+ * The content hash of every out-of-graph file, keyed by canonical manifest path. These are the
+ * debug detail sections behind the `STORYBOOK_CONFIG_KEY`, `STATIC_FILES_KEY` and `EXTERNALS_KEY`
+ * roll-ups. They are written to the manifest file, never sent to the Index: the Index does one
+ * equality check per roll-up, and the debug view diffs these to name the file that actually moved.
  */
 export interface OutOfGraphFiles {
   storybookConfigFiles: Map<FilePath, FileHash>;
@@ -57,10 +56,6 @@ export class MissingStorybookConfigError extends Error {
 /**
  * Collects the config and static paths that will be checked against git. The config sweep keeps only
  * the allowlisted config files; see `storybookConfigFileKind`.
- *
- * @param input The config and static locations and disk for this build.
- *
- * @returns The paths in each sweep.
  *
  * @throws {MissingStorybookConfigError} When `configDir` holds no `main.*` file on disk, unless the
  * build is an E2E build. A main config the skip rule later skips, untraced or untracked, still
@@ -108,17 +103,13 @@ function listConfigTree(input: Pick<OutOfGraphInput, 'configDir' | 'projectFiles
  *
  * Static files are hashed unbounded, with no size or count cap: a cap is a silent gap, which is the
  * failure mode this mechanism exists to remove. The files v2 skips are the one exception, in the
- * config directory as in a static directory; see `buildSkipRule` for which those are.
+ * config directory as in a static directory; see `buildSkipRule` for which those are. `inventory`
+ * must be the listing from `listConfigAndStaticFiles` that the skip rule was built from.
  *
  * Every other file in the config directory is left out of the sweep, and isn't listed as skipped
  * either: it isn't a config file. When a story or preview file imports it, the graph pass hashes it
  * into whichever story or preview subtree reaches it. When only `main.ts` imports it, nothing does
  * (see above).
- *
- * @param input Where to look and what to read it with; see `OutOfGraphInput`.
- * @param skipRule Which config and static files to leave unhashed; see `buildSkipRule`.
- * @param inventory The config and static files, from `listConfigAndStaticFiles`; the same
- * inventory the skip rule was built from.
  *
  * @returns The content hash of every config file, static file and external file, keyed by canonical
  * manifest path, beside the swept config and static files that were skipped instead, keyed the same
@@ -174,8 +165,6 @@ export async function hashOutOfGraphFiles(
  * matches are ever held: a monorepo's index can run to millions of entries, and a glob names a
  * handful.
  *
- * @param input Where the repository is and which globs to match; see `OutOfGraphInput`.
- *
  * @returns The absolute path of every matching file that exists on disk.
  */
 async function listExternalFiles(
@@ -221,15 +210,12 @@ async function listExternalFiles(
  * file, such as with `--untraced '.storybook/**'`; `listConfigAndStaticFiles` still refuses a config
  * directory with no main config on disk.
  *
- * The roll-ups are path-sensitive, as the graph-rolled entries now are too: a static asset is served
- * at its path and a config file is loaded by name, so a byte-preserving rename changes what Storybook
- * renders even though the multiset of contents is untouched. The path identity hashed is the
- * canonical manifest key, which is project-relative — so a project move leaves the roll-ups still,
- * the assets being served at the same URLs and the config still loading from the same names, and only
- * a rename *within* the project is a real change.
- *
- * @param outOfGraphFiles The per-file hashes to roll up.
- * @param h64ToString The hash function.
+ * The roll-ups are path-sensitive, as the graph-rolled entries are: a static asset is served at its
+ * path and a config file is loaded by name, so a byte-preserving rename changes what Storybook
+ * renders even though the multiset of contents is untouched. The path hashed is the canonical
+ * manifest key, which is project-relative, so moving the project with its config and static files
+ * leaves those roll-ups unchanged. A static directory or external outside the project keys with
+ * `../`, so moving the project without it changes that roll-up.
  *
  * @returns The synthetic `storybookConfigHashes` entries, keyed by `STORYBOOK_CONFIG_KEY`,
  * `STATIC_FILES_KEY` and `EXTERNALS_KEY`.
@@ -254,12 +240,6 @@ export function rollUpOutOfGraphFiles(
 /**
  * Hashes absolute file paths and keys the result by canonical manifest path, matching how `files` is
  * keyed so a manifest reader can compare the two.
- *
- * @param absolutePaths The absolute paths to hash.
- * @param projectRoot The absolute Storybook project root canonical keys are relative to.
- * @param projectFiles How to read the disk.
- *
- * @returns The content hash per canonical manifest path.
  */
 async function hashByManifestPath(
   absolutePaths: string[],

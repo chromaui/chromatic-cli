@@ -2,10 +2,6 @@ import { AbsolutePath } from '../../../types';
 import { ManifestInput } from './manifestInput';
 import { gitRootGlobMatcher, isInstalledPackagePath } from './paths';
 
-/**
- * The part of `ManifestInput` the skip rule reads: where the repository is, what the user
- * untraced, and how to ask git and the disk.
- */
 export type SkipContext = Pick<ManifestInput, 'gitRoot' | 'untraced' | 'projectFiles'>;
 
 /**
@@ -26,9 +22,6 @@ export type SkipRule = (absolutePath: AbsolutePath) => SkipReason | undefined;
 /**
  * Splits paths by the rule: the ones to hash, and the ones skipped with their reason. The one place
  * the rule is applied to a listing, so the graph and the static sweep partition alike.
- *
- * @param absolutePaths The paths to split.
- * @param rule The rule to split them by; see `buildSkipRule`.
  *
  * @returns The paths to hash, in the order given, and the skipped paths with their reasons.
  */
@@ -82,8 +75,7 @@ export function partitionSkipped(
  * Why v2 follows Git here, and what that costs, is in this directory's README under "Why untracked
  * files are skipped".
  *
- * @param context Where the repository is, what is untraced, and how to ask git and the disk.
- * @param paths All disk paths the graph and sweeps will check.
+ * `paths` must hold every path the graph and sweeps will ask about; the rule throws for any other.
  *
  * @returns The rule, by the path as given.
  */

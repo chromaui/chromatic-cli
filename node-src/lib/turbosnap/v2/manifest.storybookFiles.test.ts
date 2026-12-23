@@ -85,8 +85,8 @@ describe('buildManifest storybookFiles', () => {
     const after = await buildManifest(makeStats(), input);
 
     expect(after.storybookHash).not.toBe(before.storybookHash);
-    // Pure per-story hashes: a config change must not perturb any individual story's hash. The
-    // backend notices it via storybookHash and drills into storybookFiles instead.
+    // A config change must not move any story's hash. The Index sees it through
+    // storybookConfigHashes instead.
     expect([...after.storyFileHashes]).toEqual([...before.storyFileHashes]);
   });
 
@@ -568,8 +568,8 @@ describe('buildManifest out-of-graph inputs', () => {
 
   it('covers a preview.* the builder elided, which has no graph-rolled entry at all', async () => {
     const { disk, input } = fixtureWithAssets();
-    // marketing-ui's preview.ts is 0 lines, so vite emits no module for it: v2 had no entry and
-    // missed where v1 bails. Hashing the config dir off disk closes that unconditionally.
+    // When the builder leaves preview.ts out of the stats, the graph never sees it, while v1 bails
+    // on any edit to it. Hashing the config dir off disk covers it either way.
     disk.directories = { '/repo/packages/ui/.storybook': ['main.ts', 'preview.ts'] };
     const preview = '/repo/packages/ui/.storybook/preview.ts';
     disk.fileHashes = { [story]: 'S', [mainConfig]: 'M', [preview]: 'P1' };

@@ -22,13 +22,6 @@ import { AbsolutePath, Module, Stats } from '../../../types';
  * Otherwise the move is applied when it lands the module on a file here. A module with no file at
  * either path, such as Storybook's generated entries, says nothing and the next one is read. Stats
  * with no such module are returned unchanged.
- *
- * @param stats The stats file.
- * @param statsRoot The absolute directory relative stats paths are named from.
- * @param gitRoot The absolute root of the git repository Chromatic runs in.
- * @param isFile Whether a file exists at an absolute path in this checkout.
- *
- * @returns The stats, with `nameForCondition` paths under the build directory moved to this one.
  */
 export function rebaseBuildDirectory(
   stats: Stats,

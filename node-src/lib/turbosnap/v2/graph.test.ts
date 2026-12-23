@@ -19,8 +19,6 @@ function identity(input: string): string {
   return input;
 }
 
-// A helper function to build the map of dependencies for a given graph. The graph is a simple
-// object where the keys are file paths and the values are file paths of its dependencies.
 function makeFiles(graph: Record<FilePath, FilePath[]>): Map<FilePath, TurboSnapFile> {
   return new Map(
     Object.entries(graph).map(([filePath, dependencies]) => [

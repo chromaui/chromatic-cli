@@ -22,14 +22,6 @@ export interface StoryHasher {
  * then its subtree's ranks in ascending order, which is a numeric sort for a small subtree or a bitset
  * scan for a large one, and its hash input is the byte ranges those ranks cover, copied out of the
  * shared buffer. Nothing per story touches a string or a `Map`.
- *
- * @param files The map of files to their hashes and dependencies.
- * @param hashes The hash of every on-disk file, keyed by canonical path, or `SKIPPED_HASH` for a file v2 skipped.
- * @param storyFiles The story files to roll up.
- * @param rollUpPath The path each file is rolled up under; see `buildRollUpPath`.
- * @param hasher The hash function.
- *
- * @returns The rolled-up hash of each story file's subtree, keyed by story file.
  */
 export function hashStorySubtrees(
   files: Map<FilePath, TurboSnapFile>,
@@ -66,11 +58,6 @@ interface NumberedGraph {
 /**
  * Numbers every node a walk can reach: the graph's files, then dependencies the graph has no entry
  * for and story files outside the graph, both of which a walk still visits.
- *
- * @param files The map of files to their hashes and dependencies.
- * @param storyFiles The story files to roll up.
- *
- * @returns The numbered nodes and the graph's edges in id space.
  */
 function numberNodes(
   files: Map<FilePath, TurboSnapFile>,
@@ -115,10 +102,9 @@ function numberNodes(
  * hashed node, where no byte range reaches them.
  *
  * @param paths Every node's path by id.
- * @param hashes The hash of every on-disk file, keyed by canonical path.
- * @param rollUpPath The path each file is rolled up under.
  *
- * @returns Each id's rank, and the identities in rank order (shorter than `paths` by the skipped nodes).
+ * @returns Each id's rank, and the identities in rank order (shorter than `paths` by the skipped
+ * nodes).
  */
 function rankByIdentity(
   paths: FilePath[],
@@ -164,8 +150,6 @@ interface EncodedIdentities {
  *
  * @param identities The identities in rank order.
  * @param count The number of nodes, including skipped ones.
- *
- * @returns The bytes and each rank's offset into them.
  */
 function encodeIdentities(identities: string[], count: number): EncodedIdentities {
   const bytes = new TextEncoder().encode(identities.join(''));
@@ -185,14 +169,7 @@ interface Adjacency {
   targets: Uint32Array;
 }
 
-/**
- * Translates the graph's edges from id space to rank space.
- *
- * @param numbered The numbered nodes and their edges.
- * @param rankOf Each id's rank.
- *
- * @returns The edges in rank space.
- */
+/** Translates the graph's edges from id space to rank space. */
 function buildAdjacency(numbered: NumberedGraph, rankOf: Uint32Array): Adjacency {
   const { paths, edgeStart, edgeTargets } = numbered;
   const fileCount = edgeStart.length - 1;
@@ -230,11 +207,6 @@ interface Scratch {
   output: Uint8Array;
 }
 
-/**
- * @param count The number of nodes.
- *
- * @returns Empty scratch buffers for walking that many nodes.
- */
 function createScratch(count: number): Scratch {
   return {
     visited: new Uint32Array(count),
@@ -242,8 +214,9 @@ function createScratch(count: number): Scratch {
     stack: new Uint32Array(1024),
     found: new Uint32Array(1024),
     bits: new Uint32Array((count + 31) >>> 5),
-    // Sorting costs about k·log k while a scan costs count / 32 words, so a scan wins past a few
-    // hundredths of the graph. Below 64 ranks the sort is cheaper no matter how small the graph is.
+    // Sorting k ranks costs about k·log k, and a scan reads count / 32 words however few are set.
+    // The count / 512 cutoff and the floor of 64 are estimates, not measurements; both paths give
+    // the same runs, so only speed depends on them.
     bitsetThreshold: Math.max(64, Math.floor(count / 512)),
     runs: new Uint32Array(2048),
     output: new Uint8Array(65_536),
@@ -253,10 +226,6 @@ function createScratch(count: number): Scratch {
 /**
  * Walks the graph from a root, the same way `collectTransitiveDependencies` does, recording every
  * rank reached in `scratch.found`.
- *
- * @param adjacency The edges in rank space.
- * @param root The rank to start from.
- * @param scratch The walk's buffers.
  *
  * @returns The number of ranks reached.
  */
@@ -292,7 +261,6 @@ function collectSubtree(adjacency: Adjacency, root: number, scratch: Scratch): n
  * Orders the ranks a walk found and groups consecutive ones into runs, in `scratch.runs`.
  *
  * @param scratch The walk's buffers, with `found` holding `size` ranks.
- * @param size The number of ranks the walk found.
  *
  * @returns The number of entries written to `scratch.runs` (twice the number of runs).
  */
@@ -306,7 +274,6 @@ function collectRuns(scratch: Scratch, size: number): number {
 
 /**
  * @param sorted Ranks in ascending order.
- * @param runs Where to write the runs.
  *
  * @returns The number of entries written.
  */
@@ -335,7 +302,6 @@ function runsFromSorted(sorted: Uint32Array, runs: Uint32Array): number {
  *
  * @param found Ranks in any order.
  * @param bits The bitset, with every bit clear.
- * @param runs Where to write the runs.
  *
  * @returns The number of entries written.
  */
@@ -378,10 +344,6 @@ function runsFromBitset(found: Uint32Array, bits: Uint32Array, runs: Uint32Array
  *
  * @param scratch The walk's buffers, with `runs` holding `runCount` entries.
  * @param runCount The number of entries in `scratch.runs`.
- * @param encoded The identity bytes and offsets.
- * @param hasher The hash function.
- *
- * @returns The story's rolled-up hash.
  */
 function hashRuns(
   scratch: Scratch,
@@ -409,9 +371,6 @@ function hashRuns(
 }
 
 /**
- * @param array The buffer to grow.
- * @param needed The minimum length the buffer must reach.
- *
  * @returns A copy of the buffer at least `needed` long and at least twice as long as before.
  */
 function grow(array: Uint32Array, needed: number): Uint32Array {

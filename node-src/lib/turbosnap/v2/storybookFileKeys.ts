@@ -12,16 +12,10 @@
 export const STORYBOOK_PREVIEW_KEY = 'preview';
 
 /**
- * Every file that can affect every story, rolled up. The flow goes:
- *
- * 1. We walk from the builder entry point until we reach story files, collecting the dependencies
- *    of each file (these are all part of Storybook rendering)
- * 2. We locate remaining files that are not part of story dependencies and collect their
- *    dependencies (these are files that could be part of the builder entry point walk but the
- *    builder graph is disconnected)
- * 3. We roll up the hashes of all files found in steps 1 and 2 into a single hash, which is stored
- *    under this key. This ensures that any change in these files will trigger a rebuild of the
- *    Storybook preview.
+ * Every file that can affect every story, rolled up: what the builder's composition roots reach,
+ * stopping at story files, plus every hashed file that no story or preview reaches and what it
+ * imports, unless only an untraced file reaches it. Preview files are left to
+ * `STORYBOOK_PREVIEW_KEY`; see `collectStorybookFiles`.
  */
 export const STORYBOOK_GLOBALS_KEY = 'storybookGlobals';
 
@@ -34,9 +28,11 @@ export const STORYBOOK_GLOBALS_KEY = 'storybookGlobals';
 export const STORYBOOK_VERSION_KEY = 'storybookVersion';
 
 /**
- * The Storybook config directory and the static directories: Storybook inputs that are never bundler
- * inputs, so no module hash can see them change. The Index requires the config entry, so an E2E
- * build, which has no config directory, stores the roll-up of no files; see `ManifestInput.e2ePackage`.
+ * The allowlisted config files in the config directory, read off disk: `main.*`, `preview.*`,
+ * `preview-head.html` and `preview-body.html`. The bundler never sees `main.*` or the HTML files,
+ * so no module hash can see them change; `preview.*` is swept too on purpose. The Index requires
+ * this entry, so an E2E build, which has no config directory, stores the roll-up of no files; see
+ * `ManifestInput.e2ePackage`.
  *
  * `package.json` and lockfiles deliberately have no key here, even though they are also not modules.
  * v1 diffed them only to derive changed package *names*; v2 content-hashes the installed files that
@@ -46,7 +42,10 @@ export const STORYBOOK_VERSION_KEY = 'storybookVersion';
  */
 export const STORYBOOK_CONFIG_KEY = 'storybookConfigFiles';
 
-/** The static directories; see `STORYBOOK_CONFIG_KEY`. */
+/**
+ * The files in the configured static directories, read off disk. Storybook serves them by URL, so
+ * no module hash can see them change.
+ */
 export const STATIC_FILES_KEY = 'staticFiles';
 
 /**
@@ -57,10 +56,6 @@ export const STATIC_FILES_KEY = 'staticFiles';
  */
 export const EXTERNALS_KEY = 'externals';
 
-/**
- * Every synthetic key in `storybookConfigHashes`. A canonical file path always starts `./` or `../`,
- * so none of these bare names can collide with one; see the note at the top of this file.
- */
 export type StorybookFileKey =
   | typeof STORYBOOK_PREVIEW_KEY
   | typeof STORYBOOK_GLOBALS_KEY

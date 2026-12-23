@@ -25,9 +25,8 @@ import { getStatsScope } from './getStatsScope';
 const PACKAGE_JSON = 'package.json';
 const PACKAGE_LOCK = 'package-lock.json';
 
-// Yields a list of dependency names which have changed since the baseline.
-// E.g. ['react', 'react-dom', '@storybook/react']
-// TODO: refactor this function
+// Returns the names of the dependencies that changed since any baseline, such as ['react'],
+// leaving out changes that can't reach the Storybook (see `keepChangesInScope`).
 // eslint-disable-next-line complexity,max-statements
 export const findChangedDependencies = async (ctx: TurboSnapV1Input, stats: Stats) => {
   const { packageMetadataChanges } = ctx.git;
@@ -108,7 +107,6 @@ export const findChangedDependencies = async (ctx: TurboSnapV1Input, stats: Stat
     `Found ${metadataPathPairs.length} manifest/lockfile pairs to check`
   );
 
-  // Now filter out any pairs that don't have git changes, or for which the manifest is untraced
   const filteredPathPairs = metadataPathPairs
     .map(([manifestPath, lockfilePath]) => {
       const commits = packageMetadataChanges
@@ -129,7 +127,6 @@ export const findChangedDependencies = async (ctx: TurboSnapV1Input, stats: Stat
     `Found ${filteredPathPairs.length} manifest/lockfile pairs to diff`
   );
 
-  // Short circuit
   if (filteredPathPairs.length === 0) {
     return [];
   }
@@ -170,7 +167,6 @@ export const findChangedDependencies = async (ctx: TurboSnapV1Input, stats: Stat
           }
         }
 
-        // Retrieve the union of dependencies which changed compared to each baseline.
         await Promise.all(
           commits.map((reference) =>
             baseDependenciesLimit(async () => {
@@ -233,8 +229,6 @@ export const findChangedDependencies = async (ctx: TurboSnapV1Input, stats: Stat
  * @param options.manifestPaths Repository-relative paths of every `package.json` in the repository.
  * @param options.changesByManifest The names of the changed dependencies of each changed pair.
  * @param options.getHeadGraph Returns a loaded workspace's dependency graph at HEAD.
- *
- * @returns The distinct names of the changes to keep.
  */
 async function keepChangesInScope(
   ctx: TurboSnapV1Input,
@@ -404,14 +398,7 @@ const isExact = (graph: DepGraph, name: string) => {
   return pkgs.length > 0 && pkgs.every((pkg) => semver.valid(pkg.version));
 };
 
-/**
- * Reads and parses a manifest.
- *
- * @param rootPath The absolute repository root.
- * @param manifestPath The repository-relative path of the `package.json`.
- *
- * @returns The parsed manifest, or an empty object when it can't be read.
- */
+/** Parses a manifest, or returns an empty object when it can't be read or parsed. */
 function readManifest(rootPath: string, manifestPath: string): Record<string, any> {
   try {
     return JSON.parse(fs.readFileSync(path.join(rootPath, manifestPath), 'utf8'));
@@ -423,9 +410,6 @@ function readManifest(rootPath: string, manifestPath: string): Record<string, an
 /**
  * Lists the packages a manifest declares as its own dependencies. Peer dependencies are left out,
  * because the copy a peer resolves to belongs to whoever installs it.
- *
- * @param rootPath The absolute repository root.
- * @param manifestPath The repository-relative path of the `package.json`.
  *
  * @returns The package names, or none when the manifest can't be read.
  */

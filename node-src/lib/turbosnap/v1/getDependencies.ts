@@ -33,8 +33,6 @@ const PNPM_PARSE_OPTIONS = {
  * the repository, because the manifest's position relative to the lockfile identifies it.
  * @param options.manifestPath The path to a `package.json`, relative to `rootPath`.
  * @param options.lockfilePath The path to the lockfile it is installed from, relative to `rootPath`.
- *
- * @returns The dependency graph.
  */
 export const getDependencies = async (
   ctx: TurboSnapV1Input,
@@ -66,10 +64,8 @@ export const getDependencies = async (
 };
 
 /**
- * Get a workspace's own package name from its manifest. The parsers name the root of a graph whose
- * manifest has no `name` `package.json`, so the graph root can't stand for the workspace.
- *
- * @param manifest The parsed `package.json`.
+ * Get a workspace's own package name from its manifest. The parsers name a graph's root
+ * `package.json` when its manifest has no `name`, so the graph root can't stand for the workspace.
  *
  * @returns The name the manifest sets, or undefined when it sets none.
  */
@@ -123,8 +119,8 @@ async function inspectLockfile(absoluteManifestPath: string, absoluteLockfilePat
     copyFileSync(absoluteLockfilePath, temporaryLockfilePath);
 
     result = await inspect(tmpdir, temporaryLockfilePath, {
-      dev: true, // Include dev dependencies
-      strictOutOfSync: false, // Don't throw an error if the lock file is out of sync
+      dev: true,
+      strictOutOfSync: false,
     });
   } catch (error) {
     throw new LockFileParseFailedError(absoluteLockfilePath, { cause: error });

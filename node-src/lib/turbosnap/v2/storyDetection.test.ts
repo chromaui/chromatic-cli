@@ -10,11 +10,6 @@ const projectRoot = '/repo/packages/ui';
  * Detects the story files in `stats`, treating exactly `onDiskFiles` as having a file on disk. A
  * canonical path absent from that list is a synthetic node (a require-context glob, a generated
  * entry, an external).
- *
- * @param stats The stats file to parse.
- * @param onDiskFiles The canonical paths that have a file on disk.
- *
- * @returns The detection result.
  */
 function detect(stats: Stats, onDiskFiles: string[]) {
   return detectStoryFiles(
@@ -139,7 +134,8 @@ describe('detectStoryFiles through a require-context', () => {
   });
 
   // When a builder relocates its entry to a path we don't recognize, the context above the stories
-  // is never tied to a known entry, so those stories go undetected. We accept that gap for now.
+  // is never tied to a known entry, so those stories go undetected. `buildManifest` then reports
+  // the stats as having no stories entry, so the new path can be added.
   it('detects no stories when the builder entry is relocated to an unrecognized path', () => {
     const relocatedEntry = './node_modules/.cache/storybook-next/storybook-stories.js';
     const story = '/repo/packages/ui/src/lib/Button.stories.tsx';

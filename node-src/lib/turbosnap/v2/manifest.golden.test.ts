@@ -6,33 +6,24 @@ import { buildManifest } from './manifest';
 import { InMemoryDisk } from './projectFiles.fake';
 
 /**
- * ============================================================================
- *  GOLDEN HASHES — DO NOT UPDATE TO MAKE A FAILURE GO AWAY
- * ============================================================================
+ * Golden hashes: do not update them to make a failure go away.
  *
  * These are the exact hashes the manifest publishes for a frozen fixture. The rest of the suite
- * asserts hashes *relationally* ("this changes when that changes"), which cannot see a change to the
- * hash recipe itself: reorder the fields in `hashEntryIdentity`, drop its length prefixes, or change
- * what a roll-up folds in, and every relational test stays green while every published hash moves.
- * This test is the only thing that catches that.
+ * asserts hashes relationally ("this changes when that changes"), which cannot see a change to the
+ * hash recipe itself, such as a different encoding in `hashEntryIdentity` or a change to what a
+ * roll-up folds in. This test is the only one that catches that.
  *
- * WHY A FAILURE HERE MATTERS MORE THAN IT LOOKS
+ * The index compares a build's hashes against those its ancestors stored, so a recipe change moves
+ * the hashes it affects on a project's first build with the new CLI: each moved story hash
+ * recaptures that story, and a moved `storybookConfigHashes` entry hands the build to TurboSnap
+ * 1.0. See "Changes that reset hashes" in README.md.
  *
- * These hashes are not local to one build. The backend compares a build's hashes against those
- * stored for its *baselines*, so a recipe change does not bust one build's cache — it busts the
- * comparison between every new build and every baseline recorded by an older CLI. That is every
- * branch with a baseline, on every project, all at once: each one sees every story as changed and
- * full-snapshots on its next run, and it stays that way until each branch has re-baselined under the
- * new recipe. On a busy repo that is a large, and billable, snapshot spike.
+ * If this test fails:
  *
- * So: a diff here means the change under review invalidates TurboSnap caches fleet-wide. That is
- * sometimes the right call, but it is never an incidental one.
- *
- * IF THIS TEST FAILS
- *
- *   1. You did not mean to change the hash recipe. Revert — the refactor was not behaviour-preserving.
- *   2. You did mean to. Confirm the fleet-wide re-baseline is acceptable and intended, say so in the
- *      PR description, then update the constants below in the same commit.
+ *   1. You did not mean to change the hash recipe. Revert: the refactor was not
+ *      behaviour-preserving.
+ *   2. You did mean to. Say so in the PR description, then update the constants below in the same
+ *      commit.
  *
  * Never regenerate these values without reading the diff first.
  */

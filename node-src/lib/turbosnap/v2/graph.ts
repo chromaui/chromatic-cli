@@ -14,13 +14,8 @@ export type FileHash = string;
 export const SKIPPED_HASH: FileHash = '<skipped>';
 
 /**
- * Whether a file has a content hash: it is on disk and v2 did not skip it. The test every hashing home
- * applies before admitting a file, so skipped files land nowhere.
- *
- * @param hashes The hash of every on-disk file, keyed by canonical path.
- * @param filePath The file to test.
- *
- * @returns Whether the file's bytes were hashed.
+ * Whether a file has a content hash: it is on disk and v2 did not skip it. Synthetic nodes, which
+ * have no entry in `hashes`, and skipped files both fail it.
  */
 export function hasContentHash(hashes: Map<FilePath, FileHash>, filePath: FilePath): boolean {
   const hash = hashes.get(filePath);
@@ -37,11 +32,6 @@ export interface TurboSnapFile {
  * skipped is left out entirely; see `SKIPPED_HASH`.
  *
  * @param hashes The hash of every on-disk file, keyed by canonical path, or `SKIPPED_HASH` for a file v2 skipped.
- * @param filePaths The files to roll up.
- * @param h64ToString The hash function.
- * @param rollUpPath The path each file is rolled up under; see `buildRollUpPath`.
- *
- * @returns The rolled-up hash.
  */
 export function rollUpFileHashes(
   hashes: Map<FilePath, FileHash>,
@@ -60,19 +50,9 @@ export function rollUpFileHashes(
  * Rolls path/content-hash pairs up into a single hash. Entries are sorted so the result doesn't
  * depend on iteration order.
  *
- * Every roll-up depends on both content and path, because a file's path can impact the output of
- * where the story is served from Storybook.
- *
- * Example: src/Button.stories.tsx -> src/Components/Button.stories.tsx
- *
- * Moving that file to the new path can change where it lives in the Storybook (and the ID that's
- * used to navigate to it). To play it safe, we recapture to force a reupload of the hosted
- * Storybook.
- *
- * @param entries The path/content-hash pairs to roll up.
- * @param h64ToString The hash function.
- *
- * @returns The rolled-up hash.
+ * The path is part of each entry, so moving a file moves the roll-up even when its bytes don't: a
+ * story file's path can set its title and ID in Storybook, as when `src/Button.stories.tsx` moves
+ * to `src/Components/Button.stories.tsx`.
  */
 export function rollUpEntryHashes(
   entries: Iterable<[FilePath, FileHash]>,
@@ -84,10 +64,6 @@ export function rollUpEntryHashes(
 /**
  * Encodes a set of key/value pairs as one string, sorted so the result doesn't depend on iteration
  * order.
- *
- * @param entries The key/value pairs to encode.
- *
- * @returns The encoded entries, concatenated.
  */
 export function hashEntryIdentities(entries: Iterable<[FilePath, FileHash]>): string {
   return [...entries]
@@ -99,14 +75,7 @@ export function hashEntryIdentities(entries: Iterable<[FilePath, FileHash]>): st
 /**
  * Encodes a key and value as a single string. JSON is a self-delimiting encoding: the quotes and
  * brackets bound each side and every path/hash character, so no pair of entries can concatenate into
- * the same string as a different pair. That keeps the roll-up free of hash collisions, and a change
- * to either side still moves the result.
- *
- * @param entry The key/value pair to encode.
- * @param entry."0" The file path, which comes first in the encoding.
- * @param entry."1" The content hash, which comes second in the encoding.
- *
- * @returns The encoded entry.
+ * the same string as a different pair, and a change to either side still moves the result.
  */
 export function hashEntryIdentity([path, hash]: [FilePath, FileHash]): string {
   return JSON.stringify([path, hash]);
@@ -114,13 +83,9 @@ export function hashEntryIdentity([path, hash]: [FilePath, FileHash]): string {
 
 /**
  * Walks the dependency graph from a file, collecting it and every file it transitively depends on.
+ * The walk neither includes a file in `stopAt` nor walks past it.
  *
- * @param files The map of files to their hashes and dependencies.
- * @param filePath The file to collect the transitive dependencies of.
- * @param dependencies The set of dependencies to add to.
- * @param stopAt Files the walk does not include (nor their dependencies).
- *
- * @returns A set of all the files that the given file transitively depends on.
+ * @returns `dependencies`, with the file and everything it reaches added.
  */
 export function collectTransitiveDependencies(
   files: Map<FilePath, TurboSnapFile>,

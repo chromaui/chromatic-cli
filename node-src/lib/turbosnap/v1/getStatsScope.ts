@@ -59,8 +59,6 @@ const installedPackageOf = (filePath: string) => {
  * @param options.projectRoot The absolute Storybook project root, which relative stats paths are
  * relative to.
  * @param options.manifestPaths Repository-relative paths of every `package.json` in the repository.
- *
- * @returns The workspaces the Storybook loads and the importers of each installed package.
  */
 export function getStatsScope(
   stats: Stats,

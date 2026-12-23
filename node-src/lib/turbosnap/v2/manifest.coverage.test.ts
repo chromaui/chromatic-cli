@@ -26,8 +26,6 @@ const STORY = /\.stories\.[cm]?[jt]sx?$|\.mdx$/;
  * The project file a module's code comes from, read off its raw webpack name: without the
  * concatenation suffix, the loaders and match resource before the last `!`, and the query.
  *
- * @param name The raw stats module name.
- *
  * @returns The absolute path of the project file, or undefined for anything else.
  */
 function resourceOf(name: string): string | undefined {
@@ -45,8 +43,6 @@ function resourceOf(name: string): string | undefined {
 
 /**
  * The modules in the bundle: those with an id, and the modules concatenated into them.
- *
- * @param modules The raw stats modules.
  *
  * @returns The built module names and each module's concatenated members.
  */
@@ -68,11 +64,6 @@ function builtModules(modules: RawModule[]) {
 /**
  * The modules each built module imports, actively or not: an inactive import's value may still be
  * inlined into the importer.
- *
- * @param modules The raw stats modules.
- * @param built The built module names.
- *
- * @returns Each built module's imports.
  */
 function importsOf(modules: RawModule[], built: Set<string>) {
   const children = new Map<string, Set<string>>();
@@ -89,8 +80,6 @@ function importsOf(modules: RawModule[], built: Set<string>) {
 
 /**
  * What webpack built into each story, from its module identities alone.
- *
- * @param modules The raw stats modules.
  *
  * @returns The built story files, the project files each reaches, and every built project file.
  */
@@ -125,10 +114,8 @@ function oracle(modules: RawModule[]) {
 const key = (file: string) => `.${file.slice(projectRoot.length)}`;
 
 /**
- * Builds the manifest for `stats`, edits each built project file in turn, and lists every way the
- * manifest disagrees with what webpack built.
- *
- * @param stats The stats, rooted at the fixture's project root.
+ * Builds the manifest for `stats`, rooted at the fixture's project root, edits each built project
+ * file in turn, and lists every way the manifest disagrees with what webpack built.
  *
  * @returns The disagreements; empty when the manifest covers every built file.
  */

@@ -23,7 +23,6 @@ const zipStats = {
 let root: string;
 let configDirectory: string;
 
-// A project with a `.pnp.cjs` at its root whose `setup` runs `setupBody`.
 function writePnpFile(setupBody: string) {
   writeFileSync(path.join(root, '.pnp.cjs'), `exports.setup = () => { ${setupBody} };`);
 }

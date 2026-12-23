@@ -479,7 +479,7 @@ describe('comparing package.json dependencies', () => {
   it('returns false if dependency moves from one dependency object to the other', async () => {
     expect(
       await arePackageDependenciesEqual(
-        // same number of keys, but move between
+        // Each field keeps one key, but `a` and `b` swap fields.
         { dependencies: { a: '1' }, devDependencies: { b: '2' } },
         { dependencies: { b: '2' }, devDependencies: { a: '1' } }
       )

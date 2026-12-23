@@ -26,8 +26,8 @@ const BuildUploadHashesMutation = `
 type TurboSnapMechanism = 'GIT_BASED' | 'HASH_BASED';
 
 /**
- * The `BuildUploadHashesInput` the CLI sends. It mirrors the Index's input type so a schema change
- * on that side surfaces here as a type error rather than a runtime rejection.
+ * The `BuildUploadHashesInput` the CLI sends, copied by hand from the Index's input type. Nothing
+ * checks it against the Index's schema, so a change there surfaces only as a runtime rejection.
  *
  * `storybookConfigHashes` is a map of Storybook-wide category roll-ups to their hashes. The Index
  * requires `storybookVersion` and `storybookConfigFiles`; the remaining categories (`preview`,
@@ -76,16 +76,9 @@ interface BuildUploadHashesResult {
 }
 
 /**
- * Sends the whole-Storybook hash and the per-story hashes from the TurboSnap manifest to the Index,
- * which stores them and, when `flags.onlyChanged` is set, compares them against the build's ancestors
- * to determine which stories need to be recaptured.
- *
- * @param graphqlClient The GraphQL client to use.
- * @param buildId The build ID associated with the manifest.
- * @param manifest The manifest whose Storybook and story file hashes are sent to the Index.
- * @param flags How the CLI was invoked, so the Index knows whether to apply TurboSnap to this build.
- *
- * @returns The mutation result: the updated build on success, or the errors that prevented the upload.
+ * Sends the manifest's roll-ups (`storybookHash`, `storybookConfigHashes` and the story file
+ * hashes) to the Index, which stores them and, when `flags.onlyChanged` is set, compares them
+ * against the build's ancestors to determine which stories need to be recaptured.
  */
 export async function uploadHashes(
   graphqlClient: GraphQLClient,

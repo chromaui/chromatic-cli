@@ -17,25 +17,11 @@ import {
   ReplacementFailedError,
 } from './errors';
 
-/**
- * Detect which supported lockfile kind a given path corresponds to.
- *
- * @param filePath The filesystem path to inspect.
- *
- * @returns The matching lockfile filename, or `undefined` if none match.
- */
 function detectLockfileKind(filePath: string): string | undefined {
   const basename = path.basename(filePath);
   return SUPPORTED_LOCK_FILES.find((lockfile) => basename === lockfile);
 }
 
-/**
- * Map an unknown thrown error into a partial `TurboSnapBailReason` patch.
- *
- * @param err The thrown value to classify.
- *
- * @returns A partial patch object to merge into the bail reason.
- */
 export function classifyChangedPackageFilesDetail(
   err: unknown
 ): Partial<ChangedPackageFilesBailReason> {
@@ -60,13 +46,6 @@ export function classifyChangedPackageFilesDetail(
   return {};
 }
 
-/**
- * Map an unknown thrown error to its `invalidChangedFiles` bail subreason, if recognized.
- *
- * @param err The thrown value to classify.
- *
- * @returns The matching subreason, or an empty object for an unclassified error.
- */
 export function classifyInvalidChangedFilesDetail(
   err: unknown
 ): Partial<InvalidChangedFilesBailReason> {
@@ -88,8 +67,6 @@ export function classifyInvalidChangedFilesDetail(
  * @param options Where the bail happened.
  * @param options.traced Whether the trace reached `bailFile` from a different changed file.
  * @param options.storybookDirectory The repository-relative Storybook config directory.
- *
- * @returns The subreason to merge into the bail reason.
  */
 export function classifyChangedStorybookFilesDetail(
   bailFile: string,
