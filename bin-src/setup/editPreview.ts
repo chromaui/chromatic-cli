@@ -185,6 +185,41 @@ const gap = (line: string) => `${line.slice(0, line.search(/\S|$/))}...`;
 
 const muted = (line: string) => color.muted(`  ${line}`);
 
+// A shell word, read from its start so a quote is known to open or close one: whitespace ends it,
+// but not inside quotes or after a backslash, and a quote left open runs to the end of the line. A
+// URL runs no further than its word, so its password can hold quotes and escapes, and a quoted URL
+// ends at its closing quote, wherever the quote opened.
+const WORD = /(?:[^\s"'\\]|\\.|"(?:[^\n"\\]|\\.)*"?|'[^\n']*'?)+/g;
+const SCHEME = String.raw`[a-z][\d+.a-z-]*:\/\/`;
+
+// The password in a URL, as a URL parser reads it: the user runs to the first colon, and the
+// password from there to the last @ before the first /, ? or #, so either can hold an @.
+const URL_PASSWORD = new RegExp(String.raw`(${SCHEME}[^#/:?]*:)[^#/?]*@`, 'gi');
+
+// Outside a shell command, such as in a JSON value, a comment or a .env value, whitespace doesn't
+// end a URL, so a password can hold it. Such a password stays on its line and runs to the next @,
+// and its user, as a URL parser reads it, to the first colon, so the user can hold an @. A port
+// followed by text with an @ on its line reads the same way, so that text is hidden too, which is
+// better than a password.
+const SPACED_PASSWORD = new RegExp(
+  String.raw`(${SCHEME}[^\s#/:?]*:)[^\s#/?@]*[^\S\n][^\n#/?@]*@`,
+  'gi'
+);
+
+/**
+ * Hides the whole password of each URL in text that isn't JSON, such as a .env file or a string
+ * read from JSON, leaving its user and host. In raw JSON, a quote ends a string rather than quoting
+ * part of a shell word, so maskJsonStrings reads the strings first.
+ *
+ * @param text The text.
+ *
+ * @returns The text with URL passwords masked.
+ */
+export const maskPasswords = (text: string) =>
+  text
+    .replaceAll(WORD, (word) => word.replaceAll(URL_PASSWORD, '$1…@'))
+    .replaceAll(SPACED_PASSWORD, '$1…@');
+
 /**
  * Hides all but the last 4 characters of project tokens in a fix preview: the given secrets
  * wherever they appear, and other CHROMATIC_PROJECT_TOKEN values.
@@ -211,32 +246,42 @@ export function maskTokens(text: string, secrets: (string | undefined)[]) {
 }
 
 /**
- * Masks project tokens that a JSON or JSONC file spells with escapes, as in "\u0063hpt_…", which
- * maskTokens can't match in the file's raw lines, and the file's own projectToken however it's
- * spelled. It reads the whole file, so a quote in a comment can't be taken for the start of a string.
+ * Masks what a JSON or JSONC file's raw lines hide from maskTokens and maskPasswords: project
+ * tokens spelled with escapes, as in "\u0063hpt_…", the file's own projectToken however it's
+ * spelled, and URL passwords in its strings and comments. It reads the whole file, so a quote in a
+ * comment can't be taken for the start of a string.
  *
  * @param text The file's text.
  * @param secrets Values to hide wherever they appear.
  *
  * @returns The text with each such string written as its masked value.
  */
-export function maskEscapedTokens(text: string, secrets: (string | undefined)[]) {
+export function maskJsonStrings(text: string, secrets: (string | undefined)[]) {
   // A token in projectToken may have no chpt_ prefix, and once decoded, nothing else marks it.
   const config: unknown = parseJsonc(text, [], { allowTrailingComma: true });
   const token = (config as { projectToken?: unknown } | undefined)?.projectToken;
   const hidden = [...secrets, typeof token === 'string' ? token : undefined];
   const scanner = createScanner(text);
+  // A comment or string as the preview shows it, or its raw text when nothing in it is hidden.
+  const shown = (kind: SyntaxKind, raw: string) => {
+    if (kind === SyntaxKind.LineCommentTrivia || kind === SyntaxKind.BlockCommentTrivia) {
+      return maskPasswords(raw);
+    }
+    if (kind !== SyntaxKind.StringLiteral) return raw;
+    const value = scanner.getTokenValue();
+    // The token itself, even unescaped, as its key may be escaped where maskTokens looks for it.
+    const tokens = raw.includes('\\') || value === token ? maskTokens(value, hidden) : value;
+    const decoded = maskPasswords(tokens);
+    return decoded === value ? raw : JSON.stringify(decoded);
+  };
   let masked = '';
   let end = 0;
   for (let kind = scanner.scan(); kind !== SyntaxKind.EOF; kind = scanner.scan()) {
-    if (kind !== SyntaxKind.StringLiteral) continue;
     const start = scanner.getTokenOffset();
-    const value = scanner.getTokenValue();
-    // The token itself, even unescaped, as its key may be escaped where maskTokens looks for it.
-    if (!text.slice(start, scanner.getPosition()).includes('\\') && value !== token) continue;
-    const shown = maskTokens(value, hidden);
-    if (shown === value) continue;
-    masked += `${text.slice(end, start)}${JSON.stringify(shown)}`;
+    const raw = text.slice(start, scanner.getPosition());
+    const replacement = shown(kind, raw);
+    if (replacement === raw) continue;
+    masked += `${text.slice(end, start)}${replacement}`;
     end = scanner.getPosition();
   }
   return masked + text.slice(end);
