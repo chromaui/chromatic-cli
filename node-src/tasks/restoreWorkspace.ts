@@ -9,9 +9,6 @@ export type RestoreWorkspaceDeps = Pick<Deps, 'log' | 'repository'>;
  * Restore the workspace to its original branch after a patch build. Called directly (not through
  * the `runTask`/render pipeline) so it always runs during teardown, even if an upstream task set
  * `ctx.skip` to halt the rest of the pipeline.
- *
- * @param ctx The CLI context, or any subset of `Deps` that provides `log` and `repository`.
- * @param restorePoint Where the workspace was before the merge base checkout.
  */
 export async function runRestoreWorkspace(ctx: RestoreWorkspaceDeps, restorePoint: RestorePoint) {
   ctx.log.info(pending().output);

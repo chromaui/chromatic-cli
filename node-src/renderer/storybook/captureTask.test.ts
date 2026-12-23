@@ -141,7 +141,7 @@ describe('captureTask', () => {
     const plain = stripVTControlCharacters(frame);
 
     expect(plain).not.toContain('━'); // bar cleared, and no stray tick re-rendered it
-    expect(plain).not.toContain('◇'); // i.e. not Clack's hollow `bar.error()` line
+    expect(plain).not.toContain('◇'); // i.e. not Clack's hollow `bar.stop()` line
     expect(plain).toContain('■  Publish failed');
     expect(captureTask(uploadFailed(), startingUpload(), clackProgressBarRenderer)).toBe(frame);
   });

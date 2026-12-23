@@ -6,10 +6,6 @@ import { TaskRenderer } from './index';
 
 /**
  * Build a minimal `ctx` for `getRenderer`, capturing the lines written to each log channel.
- *
- * @param interactive Whether the run is interactive.
- *
- * @returns The `ctx` slice plus the `file` and `info` channel sinks.
  */
 function buildContext(interactive: boolean) {
   const file: unknown[][] = [];
@@ -26,8 +22,6 @@ function buildContext(interactive: boolean) {
 
 /**
  * Build a `TaskRenderer` whose four hooks are spies.
- *
- * @returns A `TaskRenderer` with `vi.fn()` hooks.
  */
 function spyRenderer(): TaskRenderer {
   return { start: vi.fn(), update: vi.fn(), succeed: vi.fn(), fail: vi.fn() };

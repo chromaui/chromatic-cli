@@ -15,9 +15,7 @@ export default (ctx: Pick<Context, 'storybookUrl' | 'build' | 'options' | 'isRea
 
   const result = [chalk`${success} {bold ${capitalize(buildType(ctx))} published}`];
 
-  // `ctx.build` is initialized and overwritten in many ways, which means that
-  // this can be any kind of build without component and stories information,
-  // like PASSED builds, for example
+  // `ctx.build` is set in several places, and some of those builds lack these counts.
   if (ctx.build.componentCount && ctx.build.specCount) {
     const { components, stories, e2eTests } = stats({ build: ctx.build });
 

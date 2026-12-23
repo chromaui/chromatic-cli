@@ -59,9 +59,9 @@ describe('clackSpinnerRenderer', () => {
     expect(lastSpinner().message).toHaveBeenCalledExactlyOnceWith('Building');
   });
 
-  // Clack's `stop`/`error` hardcode a hollow `◇` and skip the per-line gutter, so the terminal
-  // frame is emitted through `clack.log.*` (matching `clackTaskLogRenderer`) after `clear()` tears
-  // the spinner down without writing — never through the spinner's own `stop`/`error`.
+  // Clack's `stop` and `error` write a hollow `◇` or a `▲` and skip the per-line gutter, so the
+  // terminal frame is emitted through `clack.log.*` (matching `clackTaskLogRenderer`) after
+  // `clear()` tears the spinner down without writing, never through the spinner's `stop`/`error`.
   it('clears the spinner and emits a guttered success line through the log path on success', () => {
     const renderer = started('Building');
 

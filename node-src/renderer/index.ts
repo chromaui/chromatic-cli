@@ -6,11 +6,9 @@ import { intro as clackIntro, log } from './engine/clack/log';
 
 /**
  * Render the CLI intro frame. Opens the Clack frame with the Chromatic banner and renders the docs
- * link as the first line inside the frame. The frame remains open for the duration of the run; the
- * matching `outro` call closes it.
+ * link as the first line inside the frame. The frame stays open for the rest of the run: a build
+ * never calls `outro`.
  *
- * @param ctx The CLI context (or a subset containing `pkg`).
- * @param ctx.pkg The package metadata used to render the version banner and docs link.
  * @param output Stream Clack writes to. Defaults to `process.stdout`; the Storybook capture
  * harness injects an in-memory sink instead.
  */

@@ -12,8 +12,6 @@ import { wrapTextForClack } from './wrap';
  *
  * @param output Stream Clack writes to. Defaults to `process.stdout`; the Storybook capture
  * harness injects an in-memory sink instead.
- *
- * @returns A `TaskRenderer` that renders via a Clack task log.
  */
 export function clackTaskLogRenderer(output?: Writable): TaskRenderer {
   let taskLog: ReturnType<typeof clackTaskLog>;

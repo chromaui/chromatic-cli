@@ -11,8 +11,6 @@ const docsUrl = 'https://www.chromatic.com/docs/turbosnap';
  * required because ...".
  *
  * @param bailReason The Index's `turboSnapHashBailReason`.
- *
- * @returns The reason as a sentence fragment.
  */
 export function hashBasedBailReason(bailReason: HashBasedTurboSnap['bailReason']) {
   switch (bailReason) {

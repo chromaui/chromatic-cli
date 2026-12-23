@@ -10,10 +10,6 @@ import { TaskRenderer } from '../index';
  * `start`, `succeed`, and `fail` write the task title followed by its output line; `update` writes
  * only the output line. Consecutive identical output is deduped to reduce spam, especially from
  * a hot `update` loop.
- *
- * @param logFunction The log function (e.g. `ctx.log.info`) to append lines to.
- *
- * @returns A `TaskRenderer` that writes task title and output lines via the log function.
  */
 export function logRenderer(logFunction: LogFunction): TaskRenderer {
   let lastData: string | undefined;

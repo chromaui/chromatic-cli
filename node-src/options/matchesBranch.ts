@@ -1,12 +1,8 @@
 import picomatch from 'picomatch';
 
 /**
- * Checks whether a branch matches a glob pattern, or returns the boolean value directly.
- *
- * @param branch The git branch name to evaluate.
- * @param glob A glob pattern to match against, or a boolean flag to allow all branches.
- *
- * @returns Whether the branch matches the provided glob or the boolean flag is truthy.
+ * Whether `glob` matches `branch`, with picomatch's `bash` option. A boolean is returned as it is,
+ * and an empty glob is false.
  */
 export default function matchesBranch(branch: string, glob: boolean | string) {
   return typeof glob === 'string' && glob.length > 0

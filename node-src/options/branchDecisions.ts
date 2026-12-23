@@ -32,9 +32,6 @@ const decisionsByRun = new WeakMap<object, BranchDecisions>();
  *
  * @param options The options. Pass `onlyChanged` as the build uses it, from `resolveOnlyChanged`,
  * because an unset `onlyChanged` turns TurboSnap on for some builds and is off here.
- * @param branch The branch the build runs on.
- *
- * @returns Whether each branch-glob option is on for the branch.
  */
 export function decideBranchOptions(options: BranchOptions, branch: string): BranchDecisions {
   const matches = (glob: boolean | string | undefined) => matchesBranch(branch, glob ?? false);
@@ -54,9 +51,6 @@ export function decideBranchOptions(options: BranchOptions, branch: string): Bra
 /**
  * Keeps what gitInfo decided for this run, for `branchOption` to read. gitInfo is the only caller,
  * and stores `forceRebuild: true` in them when an onboarding project forces a rebuild.
- *
- * @param ctx The run's context.
- * @param decisions What `decideBranchOptions` returned for the run's branch.
  */
 export function keepBranchDecisions(ctx: object, decisions: BranchDecisions) {
   decisionsByRun.set(ctx, decisions);
@@ -64,11 +58,6 @@ export function keepBranchDecisions(ctx: object, decisions: BranchDecisions) {
 
 /**
  * Whether a branch-glob option is on for the branch this run builds, as gitInfo decided it.
- *
- * @param ctx The run's context.
- * @param key The option.
- *
- * @returns Whether the option is on for the run's branch.
  */
 export function branchOption(ctx: object, key: keyof BranchDecisions): boolean {
   const decisions = decisionsByRun.get(ctx);
@@ -83,10 +72,6 @@ export function branchOption(ctx: object, key: keyof BranchDecisions): boolean {
 /**
  * The matcher `Context.git.matchesBranch` hands `chromatic/node` callers. Nothing in the CLI reads
  * it: steps call `branchOption`. It goes away with that field in 20.0.0.
- *
- * @param branch The branch the build runs on.
- *
- * @returns Whether a glob, or a boolean, is on for the branch.
  */
 export function branchGlobMatcher(branch: string) {
   return (glob: boolean | string) => matchesBranch(branch, glob);

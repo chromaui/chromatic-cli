@@ -39,7 +39,7 @@ export const BuildHasChangesWithModes = story({
   ],
 });
 
-// The index returns at most 50 tests per section; the CLI counts the rest.
+// The CLI fetches at most 50 tests per section and counts the rest.
 export const BuildHasChangesWithMoreThanFiftyChanges = story({
   pendingCount: 57,
   pendingTests: buildTests('Form', 50),

@@ -14,10 +14,6 @@ type IntervalCallback = () => void;
  * Operates in plain Node (the `?clack` plugin runs frames via jiti, not vitest), so it swaps the
  * real globals rather than reaching for `vi.useFakeTimers`. The swap is safe because `drive` is
  * synchronous — no other code interleaves between the swap and the restore.
- *
- * @param drive The synchronous capture drive to run.
- *
- * @returns Whatever `drive` returns.
  */
 export function withOneTick<T>(drive: () => T): T {
   const registered: IntervalCallback[] = [];
@@ -27,9 +23,8 @@ export function withOneTick<T>(drive: () => T): T {
   globalThis.setInterval = ((callback: IntervalCallback) =>
     registered.push(callback)) as typeof setInterval;
 
-  // The real `setInterval` returns the 1-based registration index as its "timer id".
-  // Our mock `clearInterval` takes that number and modifies the `registered` callback
-  // array to turn the registered callback into a noop, effectively clearing it.
+  // The stub `setInterval` returns `registered.push`'s result, the callback's 1-based index, as its
+  // timer id. The stub `clearInterval` turns the callback at that index into a no-op.
   globalThis.clearInterval = ((id: number) => {
     if (registered[id - 1]) {
       registered[id - 1] = () => {};

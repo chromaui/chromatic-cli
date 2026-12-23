@@ -63,8 +63,6 @@ const CSI_FINAL = /[A-Za-z]/;
  * over a line buffer yields what the terminal would ultimately display, with color and hyperlinks
  * preserved.
  *
- * @param raw The raw ANSI stream captured from the Clack sink.
- *
  * @returns The settled frame: a newline-joined string with no trailing blank lines.
  */
 export function settle(raw: string): string {

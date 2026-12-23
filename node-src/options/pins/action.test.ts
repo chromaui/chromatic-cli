@@ -1,8 +1,7 @@
 /**
- * The options a build resolves from each GitHub Action input: the Action's own input reading in
- * `action-src/main.ts`, then `run()`. The stubs stand in for GitHub (the inputs, the event and the
- * job's result), Sentry, the build's steps and the update check. Option registry 5e-2 replaces the
- * input reading, so it changes `resolveThroughAction`, not the expectations.
+ * The options a build resolves from each GitHub Action input, through `action-src/main.ts` and then
+ * `run()`. The stubs stand in for GitHub (the inputs, the event and the job's result), Sentry, the
+ * build's steps and the update check.
  */
 import { describe, expect, it, vi } from 'vitest';
 

@@ -8,14 +8,12 @@ import link from '../../components/link';
 
 const docsUrl = 'https://www.chromatic.com/docs/turbosnap#how-it-works';
 
-// TODO: refactor this function
 // eslint-disable-next-line complexity
 export default ({ turboSnap }: { turboSnap: Context['turboSnap'] }) => {
   const { changedPackageFiles, changedStaticFiles, changedStorybookFiles } =
     turboSnap?.bailReason || {};
   const changedFiles = changedPackageFiles || changedStorybookFiles || changedStaticFiles;
 
-  // if all changed files are package.json, message this as a dependency change.
   const allChangedFilesArePackageJson = changedFiles?.every((changedFile) =>
     isPackageManifestFile(changedFile)
   );

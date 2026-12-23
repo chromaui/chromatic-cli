@@ -8,9 +8,6 @@ import { adaptArgv, unknownError } from '../node-src/lib/parseCommand';
  * too, as its first argument.
  *
  * @param word The first argument, which isn't a flag or a command.
- * @param commands The commands' names.
- *
- * @returns The message.
  */
 export function unknownCommandMessage(word: string, commands: string[]) {
   const message = unknownError(word, [...commands, 'help']);
@@ -24,9 +21,6 @@ export function unknownCommandMessage(word: string, commands: string[]) {
  * which `chromatic doctor "$EXTRA_ARGS"` passes when the variable is empty.
  *
  * @param command The command whose options are declared.
- * @param argv The command's arguments.
- *
- * @returns The words.
  */
 export function extraWords(command: Command, argv: string[]) {
   // --version takes no value, though subcommands don't declare it, so `init --version help` asks
@@ -43,11 +37,6 @@ export function extraWords(command: Command, argv: string[]) {
 /**
  * commander's error for words a command that takes none gets. The words are left out, since a
  * script can pass a project token as one.
- *
- * @param count How many words there are.
- * @param name The command's name, such as `doctor`.
- *
- * @returns The message.
  */
 export const extraWordsMessage = (count: number, name: string) =>
   `too many arguments for '${name}'. Expected 0 arguments but got ${count}.`;

@@ -5,7 +5,7 @@
 //   node scripts/fanout.mjs --base <ref>      <ref> next to this checkout, each with its own lists
 //   node scripts/fanout.mjs --files           also list every file's tokens
 //
-// Tokens are characters divided by 4, the estimate the baseline in the agent-friendly codebase plan used.
+// Tokens are characters divided by 4, the estimate earlier baselines used, so the numbers compare.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,7 +19,8 @@ function usage(message) {
   process.exit(2);
 }
 
-// read(file) returns the file's contents at the ref, or in the checkout when ref is undefined.
+// read(file) returns the file's contents at the ref, or in the checkout when ref is undefined, and
+// undefined when the file isn't there.
 function reader(reference) {
   if (!reference) {
     return (file) =>

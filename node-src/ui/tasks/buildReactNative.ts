@@ -32,8 +32,8 @@ export const pendingIOS = (reactNative?: Context['options']['reactNative']) => (
 export const success = (ctx: Context) => ({
   status: 'success',
   title: `React Native Storybook built in ${getDuration(ctx)}`,
-  // success can occur on a partial build where we only generate manifest.json
-  // in that case there is no log file to display
+  // With --storybook-build-dir but no manifest.json there, the task only generates manifest.json,
+  // so there is no build log to show.
   output: ctx.options.storybookBuildDir
     ? `Using prebuilt React Native assets at ${ctx.options.storybookBuildDir}`
     : `View build log at ${ctx.reactNativeBuildLogFile}`,

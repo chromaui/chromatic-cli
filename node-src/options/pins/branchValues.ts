@@ -1,8 +1,6 @@
 /**
  * The values a branch-glob option takes, and whether each turns the option on for {@link BRANCH}.
- * Every reader of a branch-glob option is pinned against this one table, so a reshape that decides
- * these options in one place (option registry 5f) changes how each test reaches its reader, never
- * the table.
+ * Every reader of a branch-glob option is pinned against this one table.
  */
 export const BRANCH = 'main';
 

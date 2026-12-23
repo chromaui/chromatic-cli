@@ -2,7 +2,8 @@ import dns from 'dns';
 import { Agent, AgentOptions } from 'https';
 
 /**
- * A DNS resolver for interacting with a custom DNS server, if provided.
+ * An agent that resolves host names with `dns.resolve`, which uses the servers `dns.setServers`
+ * sets. Node's default `dns.lookup` ignores them.
  */
 class DNSResolveAgent extends Agent {
   constructor(options: AgentOptions = {}) {

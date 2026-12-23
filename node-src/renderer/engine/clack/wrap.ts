@@ -18,9 +18,6 @@ const OSC8_START = '\u001B]8;;';
 const OSC8_BELL = '\u0007';
 const OSC8_END = `${OSC8_START}${OSC8_BELL}`;
 
-/**
- * @returns The current terminal width, falling back to 80 if it can't be determined.
- */
 function getTerminalWidth(): number {
   try {
     return process.stdout.columns || DEFAULT_WIDTH;
@@ -30,8 +27,9 @@ function getTerminalWidth(): number {
 }
 
 /**
- * @returns Whether the current terminal supports OSC 8 hyperlinks. macOS Terminal.app is the
- * notable holdout among modern terminals.
+ * @returns Whether to write OSC 8 hyperlinks: false for macOS Terminal.app, for iTerm when a set
+ * `TERM_PROGRAM_VERSION` doesn't read as 3.1 or later (`3` and `unknown` don't), and if reading the
+ * environment throws. Every other terminal is assumed to support them.
  */
 function supportsHyperlinks(): boolean {
   try {
@@ -72,8 +70,6 @@ function getVisibleLength(input: string): number {
  * @param options Optional width budgets.
  * @param options.maxUrlLength Maximum visible URL length before truncation.
  * @param options.maxLineWidth Total width of the line; informs available space for the URL.
- *
- * @returns The text with URLs replaced by OSC 8 sequences (when supported).
  *
  * @internal Exported only for its unit tests, which check each URL length rule on its own, before
  *   `wrapTextForClack` rewraps the result.
@@ -138,8 +134,6 @@ function currentLinePrefix(text: string, offset: number): string {
  *
  * @param text The text to wrap.
  * @param width Optional explicit width; defaults to the current terminal width.
- *
- * @returns A wrapped string ready for `clack.log.*` or `note(...)` output.
  */
 export function wrapTextForClack(text: string, width?: number): string {
   const terminalWidth = width || getTerminalWidth();

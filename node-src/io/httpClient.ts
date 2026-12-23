@@ -7,16 +7,12 @@ import { Context } from '../types';
 import getDNSResolveAgent from './getDNSResolveAgent';
 import getProxyAgent from './getProxyAgent';
 
-/**
- * A custom HTTP client error.
- */
 export class HTTPClientError extends Error {
   response: Response;
 
   constructor(fetchResponse: Response, message?: string, ...parameters: any[]) {
     super(...parameters);
 
-    // Maintains proper stack trace for where our error was thrown (only available on V8)
     if (Error.captureStackTrace) {
       Error.captureStackTrace(this, HTTPClientError);
     }
@@ -40,7 +36,10 @@ export interface HTTPClientFetchOptions {
 }
 
 /**
- * A basic wrapper class for fetch with the ability to retry fetches
+ * node-fetch sent through the agent for `HTTPS_PROXY`/`HTTP_PROXY` or for `CHROMATIC_DNS_SERVERS`,
+ * retried `retries` times (none by default). A non-2xx response throws `HTTPClientError`, unless
+ * reading its body for the debug log fails: then the body-read error is thrown instead, with
+ * `response` attached, so `instanceof HTTPClientError` doesn't catch that case.
  */
 export default class HTTPClient {
   env: Context['env'];
@@ -72,11 +71,10 @@ export default class HTTPClient {
       agent = getDNSResolveAgent();
     }
 
-    // The user can override retries and set it to 0
     const retries = options_.retries === undefined ? this.retries : options_.retries;
     const onRetry = (err, n) => {
       this.log.debug({ url, err }, `Fetch failed; retrying ${n}/${retries}`);
-      // node-fetch includes ENOTFOUND in the message, but undici (native fetch in ts-node) doesn't.
+      // node-fetch puts ENOTFOUND in the message and `code`; undici puts it in `cause.code`.
       if (err.message.includes('ENOTFOUND') || [err.code, err.cause?.code].includes('ENOTFOUND')) {
         if (!agent) {
           this.log.warn('Fetch failed due to DNS lookup; switching to custom DNS resolver');
@@ -94,7 +92,7 @@ export default class HTTPClient {
         const result = await fetch(url, { ...options, agent, headers });
         if (!result.ok) {
           const error = new HTTPClientError(result);
-          // You can only call text() or json() once, so if we are going to handle it outside of here..
+          // Reading the body consumes it, so a caller that reads it passes `noLogErrorBody`.
           if (!options_.noLogErrorBody) {
             // Keep the response on a body that fails to read, so callers know the server answered
             const body = await result.text().catch((bodyError) => {

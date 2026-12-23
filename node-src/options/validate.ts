@@ -11,7 +11,6 @@ import invalidRepositorySlug from '../ui/messages/errors/invalidRepositorySlug';
 import invalidSingularOptions from '../ui/messages/errors/invalidSingularOptions';
 import type { Flags, Options } from './types.generated';
 
-// We can only have one of these arguments.
 const SINGULAR_OPTIONS = {
   storybookBuildDir: '--storybook-build-dir',
   playwright: '--playwright',
@@ -75,7 +74,8 @@ export function validateOptions(options: Partial<Options>, flags: Flags) {
     throw new Error(invalidSingularOptions(['--only-story-files', '--only-story-names']));
   }
 
-  // TurboSnap is on unless onlyChanged is false, so these only conflict with turning it off.
+  // Only an onlyChanged of false conflicts with these. Unset, TurboSnap is on by default for most
+  // builds (see resolveOnlyChanged), and a branch glob turns it on for some branches.
   if (options.onlyChanged === false) {
     if (options.untraced) {
       throw new Error(incompatibleOptions(['--untraced', '--no-only-changed']));

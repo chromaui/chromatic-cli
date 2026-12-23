@@ -19,14 +19,12 @@ const CAPTURE_WIDTH = 80;
  * Storybook depicts exactly what users see at the terminal. No `outro` is emitted: a mid-pipeline
  * task leaves the frame open.
  *
- * @param state The `Task` state to render (`pending`, `success`, or `error`).
+ * @param state The `Task` state to render (`pending`, `updating`, `success`, `skipped` or `error`).
  * @param startingState The `Task` to render as the initial state. `success` and `error` tasks
  * overwrite the starting state, but the `update` task inherits the starting state's title.
  * Defaults to a generic "Starting task..." state.
  * @param makeRenderer Factory for the renderer to drive. Defaults to `clackTaskLogRenderer`;
  * animated renderers (e.g. `clackProgressBarRenderer`) pass their own factory.
- *
- * @returns The settled ANSI frame.
  */
 export function captureTask(
   state: Task,

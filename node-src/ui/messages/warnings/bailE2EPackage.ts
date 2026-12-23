@@ -11,8 +11,6 @@ const docsUrl = 'https://www.chromatic.com/docs/turbosnap#how-it-works';
  *
  * @param input The changed package.
  * @param input.packageName The E2E package, such as `@chromatic-com/vitest`.
- *
- * @returns The message.
  */
 export default ({ packageName }: { packageName: string }) =>
   dedent(chalk`

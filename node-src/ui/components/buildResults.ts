@@ -5,9 +5,9 @@ import { BuildTest, Context } from '../../types';
 import link from './link';
 import { testLabel } from './testLabel';
 
-// The result block that every completed build which didn't pass prints: a headline counting what
-// was found, a link to the build, and the tests in each category. It hands people and coding
-// agents the data and leaves the next step to them.
+// The result block the errors and changes messages print, and the passed message under
+// --exit-zero-on-changes: a headline counting what was found, a link to the build, and the tests in
+// each category. It hands people and coding agents the data and leaves the next step to them.
 
 type ResultsBuild = Partial<
   Pick<
@@ -33,7 +33,6 @@ const listFormat = new Intl.ListFormat('en', { style: 'long', type: 'conjunction
 
 const changes = (count: number) => pluralize('change', count, true);
 
-// Describes `count` with `describe`, or nothing when it is zero or missing.
 const finding = (count: number | undefined, describe: (count: number) => string) =>
   count ? describe(count) : undefined;
 

@@ -473,7 +473,7 @@ interface TaskUpdate {
 export type TaskReporter = (update: TaskUpdate) => void;
 
 export interface Reason {
-  // An entry module's reason carries a null moduleName, so treat it as optional.
+  // An entry module's reason has a null moduleName.
   moduleName: string | null;
   // webpack: false when an optimization, such as one `sideEffects` allows, removed this dependency.
   active?: boolean;
@@ -532,7 +532,6 @@ type TurboSnapChangedStorybookFilesSubreason =
   // file was itself a preview annotation file outside the allowlist.
   | 'importsOfPreviewConfig';
 
-// All additional fields allowed for the `changedStorybookFiles` bail reason
 export type ChangedStorybookFilesBailReason = TurboSnapBailReasonBase & {
   changedStorybookFiles: string[];
   changedPackageFiles?: never;
@@ -540,7 +539,6 @@ export type ChangedStorybookFilesBailReason = TurboSnapBailReasonBase & {
   bailSubreason?: TurboSnapChangedStorybookFilesSubreason;
 };
 
-// All additional fields allowed for the `changedPackageFiles` bail reason
 export type ChangedPackageFilesBailReason = TurboSnapBailReasonBase & {
   changedPackageFiles: string[];
   invalidChangedFiles?: never;
@@ -549,7 +547,6 @@ export type ChangedPackageFilesBailReason = TurboSnapBailReasonBase & {
   lockfileSizeBytes?: number;
 };
 
-// All additional fields allowed for the `invalidChangedFiles` bail reason
 export type InvalidChangedFilesBailReason = TurboSnapBailReasonBase & {
   changedPackageFiles?: never;
   invalidChangedFiles: true;
@@ -560,7 +557,6 @@ type TurboSnapBailReason =
   | ChangedStorybookFilesBailReason
   | ChangedPackageFilesBailReason
   | InvalidChangedFilesBailReason
-  // All remaining bail reasons
   | (TurboSnapBailReasonBase & {
       changedPackageFiles?: never;
       invalidChangedFiles?: never;

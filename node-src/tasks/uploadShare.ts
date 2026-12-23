@@ -14,11 +14,6 @@ type UploadShareInput = Pick<Context, 'fileInfo' | 'sourceDir' | 'share'>;
  * Upload Storybook files to the reserved share target. Non-`index.html` files are uploaded first in
  * parallel, then `index.html` is uploaded last so the CDN only serves the share URL once all
  * supporting assets are in place. Progress is reported across both phases without rewinding.
- *
- * @param deps Narrow set of cross-cutting dependencies the task needs.
- * @param input Per-run input extracted from Context at the seam.
- *
- * @returns A TaskResult that continues the pipeline once every file is uploaded.
  */
 async function uploadShareProject(deps: Deps, input: UploadShareInput): Promise<TaskResult<void>> {
   const { paths = [], lengths = [] } = input.fileInfo ?? {};
@@ -92,7 +87,6 @@ async function uploadShareProject(deps: Deps, input: UploadShareInput): Promise<
     deps.report({ progress: { progress: totalProgress, total: totalBytes, unit: 'bytes' } });
   }, deps.env.CHROMATIC_SHARE_PROGRESS_INTERVAL);
 
-  // Upload all non-index.html files in parallel, then index.html last
   await uploadFiles(deps, nonIndexTargets, onProgress);
   completedPhaseBytes += phaseProgress;
   phaseProgress = 0;

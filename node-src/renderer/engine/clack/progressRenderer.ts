@@ -16,8 +16,6 @@ import { wrapTextForClack } from './wrap';
  *
  * @param output Stream Clack writes to. Defaults to `process.stdout`; the Storybook capture
  * harness injects an in-memory sink instead.
- *
- * @returns A `TaskRenderer` that renders via a Clack progress bar.
  */
 export function clackProgressBarRenderer(output?: Writable): TaskRenderer {
   // A task log holds the title as a persistent header above the bar (Clack's progress bar renders
@@ -71,6 +69,5 @@ function toPercent({ progress, total }: NonNullable<Task['progress']>): number {
   if (total <= 0) {
     return 0;
   }
-  // `Math.max(0, ...)` to ensure we never go negative. `Math.min(100, ...)` to ensure we never go above 100%.
   return Math.max(0, Math.min(100, Math.round((progress / total) * 100)));
 }

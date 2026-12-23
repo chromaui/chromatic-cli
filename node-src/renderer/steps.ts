@@ -12,10 +12,6 @@ export type Step = TaskConfig<any, any, any> & StepOptions;
 
 /**
  * Type-check a step against its own task's types. Tests call its hooks, such as `run`, from here.
- *
- * @param definition The step.
- *
- * @returns The same step.
  */
 export function step<
   TInput,
@@ -29,9 +25,6 @@ export function step<
 
 /**
  * Run steps in order through `runTask`, leaving out any whose `when` is false.
- *
- * @param ctx The CLI context.
- * @param steps The steps to run.
  */
 export async function runSteps(ctx: Context, steps: Step[]): Promise<void> {
   for (const definition of steps) {

@@ -9,10 +9,6 @@ export interface NotOn {
 
 /**
  * Says why an option isn't set from a surface.
- *
- * @param why The reason, for whoever reads the row.
- *
- * @returns The marker a row puts where the surface would be.
  */
 export const notOn = (why: string): NotOn => ({ notOn: why });
 
@@ -27,16 +23,12 @@ export interface FieldType<T, IsOptional extends boolean> {
 
 /**
  * A field that is always present, as in `branchName: string`.
- *
- * @returns The field's type, for the generator.
  */
 export const required = <T>() => ({ optional: false }) as FieldType<T, false>;
 
 /**
  * A field that can be missing, as in `log?: Logger`. Write `optional<T | undefined>()` when a
  * caller may also set it to `undefined`: under `exactOptionalPropertyTypes` the two differ.
- *
- * @returns The field's type, for the generator.
  */
 export const optional = <T>() => ({ optional: true }) as FieldType<T, true>;
 
@@ -132,8 +124,6 @@ type FlagFor<Key extends string> =
  *
  * @param heading The heading in `--help`, such as `TurboSnap:`.
  * @param rows One row per option, in the order help lists them.
- *
- * @returns The section.
  */
 export function defineSection<const Rows extends Record<string, Row>>(
   heading: string,
@@ -142,32 +132,11 @@ export function defineSection<const Rows extends Record<string, Row>>(
   return { heading, rows: rows as Rows };
 }
 
-/**
- * Whether a row declares a flag.
- *
- * @param row The row.
- *
- * @returns True when the row has a flag to declare on the command.
- */
 export const hasFlag = (row: Row): row is UserOption & { flag: string } =>
   'flag' in row && typeof row.flag === 'string';
 
-/**
- * Whether a row has a config file key.
- *
- * @param row The row.
- *
- * @returns True when the row has a schema for the config file.
- */
 export const hasConfig = (row: Row): row is UserOption & { config: ZodTypeAny } =>
   'config' in row && !('notOn' in row.config);
 
-/**
- * Whether a row has a GitHub Action input.
- *
- * @param row The row.
- *
- * @returns True when the row has an input to read in the Action.
- */
 export const hasActionInput = (row: Row): row is UserOption & { action: ActionInput } =>
   'action' in row && !('notOn' in row.action);

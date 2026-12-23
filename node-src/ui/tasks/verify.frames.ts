@@ -57,7 +57,7 @@ export const ContinueSetup = () =>
 export const DryRun = () => make(dryRun(ctx), pending(ctx));
 
 // verify registers no `failure` transition, so failures render the engine's fallback failure state
-// (built from the pending title); the thrown error body goes to the log file, not the frame.
+// (built from the pending title); the thrown error is logged after the frame, not shown in it.
 export const Failed = () =>
   make(
     fallbackFailureState(pending(ctx).title, new Error(publishFailed(ctx).output)),

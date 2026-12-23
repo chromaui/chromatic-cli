@@ -4,16 +4,6 @@ import { dedent } from 'ts-dedent';
 import { FileDesc, TargetInfo } from '../../../types';
 import { error as icon } from '../../components/icons';
 
-/**
- * Generate a failure message for a file that failed to upload.
- *
- * @param file Information about the file that failed to upload.
- * @param file.target Path information for the file.
- * @param file.cause The error the upload failed with, if any.
- * @param debug Enable debug output.
- *
- * @returns A message about a file that failed to upload.
- */
 export function uploadFailed(
   { target, cause }: { target: FileDesc & TargetInfo; cause?: unknown },
   debug = false
