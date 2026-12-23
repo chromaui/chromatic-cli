@@ -21,7 +21,7 @@ const jsdocLevels = async (file) => {
 };
 
 // chromatic/node is built from node-src/index.ts. Ask TypeScript which files define the values
-// (not only types) it exports, however they are re-exported.
+// (not only types) it exports, following re-exports, barrels and namespace exports.
 const { config } = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile);
 const { options } = ts.parseJsonConfigFileContent(config, ts.sys, root);
 const program = ts.createProgram([path.join(root, 'node-src/index.ts')], options);
