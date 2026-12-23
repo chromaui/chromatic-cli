@@ -51,15 +51,16 @@ const graph: Record<string, string[]> = {
   './src/Button.stories.tsx': ['./src/a.ts'],
 };
 
-// A git repository with a Storybook whose stats file has this import graph, not yet committed.
-function writeProject(imports: Record<string, string[]>) {
+// A git repository with a Storybook in `base` whose stats file has this import graph, not yet
+// committed.
+function writeProject(imports: Record<string, string[]>, base = '.') {
   root = mkdtempSync(path.join(tmpdir(), 'chromatic-reach-'));
   execFileSync('git', ['init', '-q'], { cwd: root });
   write('.gitignore', 'node_modules\nstorybook-static\n');
   write('node_modules/storybook/package.json', '{ "name": "storybook", "version": "9.1.0" }');
-  write('.storybook/main.ts', 'export default {};\n');
+  write(path.join(base, '.storybook/main.ts'), 'export default {};\n');
   const files = new Set(Object.entries(imports).flatMap(([file, deps]) => [file, ...deps]));
-  for (const file of files) write(file, `// ${file}\n`);
+  for (const file of files) write(path.join(base, file), `// ${file}\n`);
   const importers = (file: string) =>
     Object.keys(imports).filter((parent) => imports[parent].includes(file));
   const entries: Record<string, string> = {
@@ -68,12 +69,12 @@ function writeProject(imports: Record<string, string[]>) {
   };
   const modules = [...files].map((file, id) => ({
     id,
-    name: path.join(root ?? '', file),
-    reasons: [entries[file], ...importers(file).map((p) => path.join(root ?? '', p))]
+    name: path.join(root ?? '', base, file),
+    reasons: [entries[file], ...importers(file).map((p) => path.join(root ?? '', base, p))]
       .filter(Boolean)
       .map((moduleName) => ({ moduleName })),
   }));
-  write('storybook-static/preview-stats.json', JSON.stringify({ modules }));
+  write(path.join(base, 'storybook-static/preview-stats.json'), JSON.stringify({ modules }));
 }
 
 describe('previewReachChecks', () => {
@@ -119,6 +120,42 @@ Imports`
     expect(untraced.detail).toContain('1 commit in the last 90 days');
   });
 
+  // Run from the package, every list shows the path trace takes, from the repository root, and the
+  // hint names the package, since trace's project root defaults to the repository root.
+  it('shows repository-root paths and the base folder in a package of a monorepo', async () => {
+    const ui = 'packages/ui';
+    writeProject(graph, ui);
+    commit('Add everything', 200);
+    write(`${ui}/src/b.ts`, '// changed\n');
+    commit('Change a file behind the barrel', 5);
+
+    const cwd = path.join(root ?? '', ui);
+    const input = { ...inputFor(cwd), gitRoot: root };
+    const [check] = await previewReachChecks({ ...input, options: { storybookBaseDir: ui } });
+
+    expect(check.title).toBe(
+      `${ui}/.storybook/preview.ts reaches 7 project files and 1 package file`
+    );
+    expect(check.detail).toContain(`Changed most often:\n- ${ui}/src/b.ts: 1 commit\n`);
+    expect(check.detail).toContain(
+      `- ${ui}/src/index.ts: 6 project and 0 package files (only through it: 5 and 0); imports 5 files itself, like a barrel`
+    );
+    expect(check.detail).toContain(
+      `run chromatic trace -s storybook-static/preview-stats.json -b ${ui} <file>.`
+    );
+
+    // Without storybookBaseDir, the project root is the folder doctor checks from, which still
+    // isn't the repository root.
+    const previous = process.cwd();
+    process.chdir(cwd);
+    try {
+      const [fromFolder] = await previewReachChecks(input);
+      expect(fromFolder).toEqual(check);
+    } finally {
+      process.chdir(previous);
+    }
+  });
+
   // Doctor's own build sits in the temporary folder, whose path may have characters a shell reads.
   // POSIX only: these folder names aren't valid on Windows, and the check pastes into sh.
   it.skipIf(process.platform === 'win32')(
@@ -126,19 +163,29 @@ Imports`
     async () => {
       writeProject(graph);
       commit('Add everything', 1);
-      for (const name of [`chromatic doctor $HOME;'it's' "q" `, String.raw`chromatic\doctor-`]) {
-        const built = mkdtempSync(path.join(tmpdir(), name));
-        try {
-          const statsFile = path.join(built, 'preview-stats.json');
-          copyFileSync(path.join(root ?? '', 'storybook-static', 'preview-stats.json'), statsFile);
-          const [fromBuild] = await previewReachChecks(inputFor(root ?? ''), statsFile);
-          const pasted = /trace -s (.*) <file>\.$/m.exec(fromBuild.detail ?? '')?.[1] ?? '';
-          expect(execFileSync('sh', ['-c', `printf %s ${pasted}`], { encoding: 'utf8' })).toBe(
-            statsFile
-          );
-        } finally {
-          rmSync(built, { recursive: true, force: true });
+      // Doctor runs from the project, which is the project root without storybookBaseDir.
+      const previous = process.cwd();
+      process.chdir(root ?? '');
+      try {
+        for (const name of [`chromatic doctor $HOME;'it's' "q" `, String.raw`chromatic\doctor-`]) {
+          const built = mkdtempSync(path.join(tmpdir(), name));
+          try {
+            const statsFile = path.join(built, 'preview-stats.json');
+            copyFileSync(
+              path.join(root ?? '', 'storybook-static', 'preview-stats.json'),
+              statsFile
+            );
+            const [fromBuild] = await previewReachChecks(inputFor(root ?? ''), statsFile);
+            const pasted = /trace -s (.*) <file>\.$/m.exec(fromBuild.detail ?? '')?.[1] ?? '';
+            expect(execFileSync('sh', ['-c', `printf %s ${pasted}`], { encoding: 'utf8' })).toBe(
+              statsFile
+            );
+          } finally {
+            rmSync(built, { recursive: true, force: true });
+          }
         }
+      } finally {
+        process.chdir(previous);
       }
     }
   );
