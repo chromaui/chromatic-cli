@@ -58,9 +58,9 @@ export interface Outcome {
   sentry: string[];
   /**
    * What explains the failure on the console: `box` for the debug box, `task` for the task's own
-   * message (the thrown error's message, or the row's `says`), `message` for the error's message alone and `error-prefixed` for `Error: ` and
-   * the message, as a main prints them, or `nothing`, such as for an abort or a build that ends by
-   * its own result.
+   * message (the thrown error's message, or the row's `says`), `message` for the error's message
+   * alone and `error-prefixed` for `Error: ` and the message, as a main prints them, or `nothing`,
+   * such as for an abort.
    */
   print: 'box' | 'task' | 'message' | 'error-prefixed' | 'nothing';
   /** Whether `experimental_onTaskError` fired. */
@@ -266,7 +266,10 @@ export const DEBUG_BOX = 'Please provide us with the above CLI output';
  */
 function printed(lines: string[]): Outcome['print'] {
   if (lines.some((line) => line.includes(DEBUG_BOX))) return 'box';
-  const says = current.row.says ?? current.thrown?.slice(current.thrown.indexOf(': ') + 2);
+  // The captured lines have their colors stripped, and a message can carry them, as with FORCE_COLOR.
+  const says = stripVTControlCharacters(
+    current.row.says ?? current.thrown?.slice(current.thrown.indexOf(': ') + 2) ?? ''
+  );
   return says && lines.some((line) => line.includes(says)) ? 'task' : 'nothing';
 }
 

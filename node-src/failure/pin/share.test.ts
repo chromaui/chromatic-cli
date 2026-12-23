@@ -1,7 +1,7 @@
 /**
  * Pins how `share()` from `chromatic/node`, which the Visual Tests addon calls, fails: it rejects,
- * or calls `onError` and resolves when the caller passes one. It sets no exit code, prints only a
- * failed task's own title, and nothing on its path loads Sentry.
+ * or calls `onError` and resolves when the caller passes one. It sets no exit code, prints a failed
+ * task's own title and message without the debug box, and nothing on its path loads Sentry.
  */
 import './environment';
 
