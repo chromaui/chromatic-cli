@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+# A newer run for the same pull request cancels the older one, whether a push started it or another
+# event on the same commit. Each merge queue entry has its own ref and is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   changes:
     name: Detect code changes
@@ -26,14 +32,17 @@ jobs:
       - id: diff
         name: Check for changes that need tests
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          # A pull request is checked out as its test merge commit, whose first parent is the base it
+          # was merged onto. The event's pull_request.base.sha can be older: after a stacked PR's base
+          # is force-pushed, it can name a commit that no longer exists ("fatal: bad object").
+          BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
         run: |
           # Files that cannot affect the build, the tests, or the published package. Any other
           # change, including to workflows or config, runs the full suite.
           skippable='\.md$|^docs/|^\.obvious/|^\.agents/|^LICENSE$'
 
           # --no-renames lists both paths of a rename, so moving code into docs/ still runs tests.
-          changed="$(git diff --no-renames --name-only "$BASE_SHA" HEAD)"
+          changed="$(git diff --no-renames --name-only "$BASE" HEAD)"
           echo "Changed files:"
           echo "$changed"
 
