@@ -518,6 +518,25 @@ describe('TurboSnap on by default', () => {
     ).toMatchObject({ title: 'TurboSnap is off on this branch' });
   });
 
+  it.each([
+    // Yarn 1 drops the -- before the script's arguments; Yarn 4 passes it, and the CLI stops there.
+    ['yarn@1.22.22', 'The "ci" script turns TurboSnap off'],
+    ['yarn@4.5.0', 'TurboSnap is on by default'],
+  ])('reads what %s passes to the script it runs', async (packageManager, title) => {
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        name: 'root',
+        packageManager,
+        // eslint-disable-next-line no-restricted-syntax -- Script text doctor reads, not a command the test spawns.
+        scripts: { chromatic: 'chromatic', ci: 'yarn run chromatic -- --no-only-changed' },
+      })
+    );
+    commit();
+
+    expect(await turboSnapCheck()).toMatchObject({ title });
+  });
+
   it.each<[Record<string, string>, string]>([
     // Read as a build reads the chromatic script: only it, and only a build, with its flags parsed.
     [{ chromatic: 'chromatic', check: 'chromatic doctor --only-changed' }, 'TurboSnap is off'],

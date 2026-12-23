@@ -5,30 +5,176 @@ import { parseArgsStringToArgv } from 'string-argv';
 
 import { addMainOptions, type Flags, parseMainCommand } from '../../node-src/options';
 import { extraWords, extraWordsMessage } from '../unknownInput';
+import type { PackageManager } from './install';
 
 const SUBCOMMANDS =
   /^(init|doctor|trace|turbosnap-manifest|trim-stats-file|generate-manifest|react-native-build)\b/;
 
-// A command that runs the CLI, with its arguments: `chromatic --exit-zero-on-changes`, after
-// variables (`CI=1`), an env wrapper (`dotenv -e .env --`, `cross-env X=1`, `env-cmd`) or a package
-// runner (`npx -y`, `pnpm exec`, `yarn dlx`, `npm exec --`), or as
-// `./node_modules/.bin/chromatic`. Not `echo chromatic`.
-const RUNS_CLI =
-  /^(?:\w+=\S*\s+)*(?:(?:dotenv|cross-env|env-cmd)(?:\s+(?:--|\w+=\S*|--?[^\s-]\S*(?:\s+(?!-|chromatic\b)[^\s=]+)?))*\s+)?(?:(?:npx|pnpm(?:\s+(?:dlx|exec))?|yarn(?:\s+(?:dlx|exec))?|npm\s+exec)\s+(?:-\S+\s+)*)?(?:\.\/)?(?:node_modules\/\.bin\/)?chromatic(?:@\S*)?(?=\s|$)(.*)$/;
+// What may come before a command: variables (`CI=1`) and an env wrapper (`dotenv -e .env --`,
+// `cross-env X=1`, `env-cmd`).
+const PREFIX = String.raw`(?:\w+=\S*\s+)*(?:(?:dotenv|cross-env|env-cmd)(?:\s+(?:--|\w+=\S*|--?[^\s-]\S*(?:\s+(?!-|chromatic\b)[^\s=]+)?))*\s+)?`;
+
+// A command that runs the CLI, with its arguments: `chromatic --exit-zero-on-changes`, after the
+// prefix or a package runner (`npx -y`, `pnpx`, `pnpm exec`, `yarn dlx`, `npm exec --`, `bunx`, `bun x`), or
+// as `./node_modules/.bin/chromatic`. Not `echo chromatic`.
+// eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates PREFIX above
+const RUNS_CLI = new RegExp(
+  String.raw`^${PREFIX}(?:(?:npx|pnpx|bunx|bun\s+x|pnpm(?:\s+(?:dlx|exec))?|yarn(?:\s+(?:dlx|exec))?|npm\s+exec)\s+(?:-\S+\s+)*)?(?:\.\/)?(?:node_modules\/\.bin\/)?chromatic(?:@\S*)?(?=\s|$)(.*)$`
+);
+
+// A command that runs a package script, with the runner, the script's name and what follows it:
+// `npm run X -- args`, `yarn [run] X args`, `pnpm [run] X args` or `bun run X args`, with the
+// runner's own flags before `run` or the name, as in `npm --silent run X` and `npm run -s X`.
+// eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates PREFIX above
+const RUNS_SCRIPT = new RegExp(
+  String.raw`^${PREFIX}(npm(?:\s+-\S+)*\s+run|yarn(?:(?:\s+-\S+)*\s+run)?|pnpm(?:(?:\s+-\S+)*\s+run)?|bun(?:\s+-\S+)*\s+run)\s+(?:-\S+\s+)*(\S+)(.*)$`
+);
+
+// A standalone `--`, after which the CLI reads no flags.
+const END_OF_FLAGS = /(?:^|\s)--(?=\s|$)/;
 
 /**
- * The arguments a script passes to a Chromatic build: those of its first command that runs the
- * CLI, and not one of its utility subcommands.
+ * What a runner adds to the end of the script it runs, as npm 10 and 12, Yarn 1 and 4, pnpm 12
+ * and Bun do: npm passes the words before `--` that aren't its own flags, and everything after
+ * `--`; Bun and Yarn 1 drop a leading `--`; Yarn 4 and pnpm pass everything, `--` included.
+ *
+ * @param runner The runner, such as `npm run`.
+ * @param rest What follows the script's name.
+ * @param packageManager The project's package manager, which tells Yarn 1 from Yarn 4.
+ *
+ * @returns The arguments.
+ */
+function passedArguments(runner: string, rest: string, packageManager?: PackageManager) {
+  if (runner.startsWith('npm')) {
+    const [before, ...after] = rest.split(END_OF_FLAGS);
+    const words = before.split(/\s+/).filter((word) => word && !word.startsWith('-'));
+    return [...words, after.join(' -- ')].join(' ');
+  }
+  const dropsSeparator =
+    runner.startsWith('bun') || (runner.startsWith('yarn') && packageManager === 'yarn-classic');
+  return dropsSeparator ? rest.replace(/^\s*--(?=\s|$)/, '') : rest;
+}
+
+/**
+ * The package script a command runs, with what the runner adds to its end. `yarn exec`,
+ * `pnpm exec` and their `dlx` run a package, even when a script has that name. `yarn run` and
+ * `bun run` run the package's binary when no script has its name; `npm run` and `pnpm run` fail.
+ *
+ * @param command One command of a script.
+ * @param scripts The package's scripts.
+ * @param packageManager The project's package manager.
+ *
+ * @returns The script's name and the command it runs, or undefined when it runs none of them.
+ */
+function scriptRun(
+  command: string,
+  scripts: Record<string, string>,
+  packageManager?: PackageManager
+) {
+  const match = RUNS_SCRIPT.exec(command);
+  if (!match) return undefined;
+  const [, runner, name, rest] = match;
+  const passed = passedArguments(runner, rest, packageManager).trim();
+  if (!Object.hasOwn(scripts, name)) {
+    return /^(?:yarn|bun)\s.*\brun$/.test(runner)
+      ? { name, ran: `${name} ${passed}`.trim() }
+      : undefined;
+  }
+  if (!runner.endsWith('run') && (name === 'exec' || name === 'dlx')) return undefined;
+  return { name, ran: `${scripts[name]} ${passed}`.trim() };
+}
+
+/**
+ * The arguments of each command in a script that runs a Chromatic build, and not one of the CLI's
+ * utility subcommands. Given the package's scripts, a command that runs one of them, such as
+ * `npm run chromatic -- --only-changed`, counts as that script with the arguments the runner adds
+ * to its end.
+ *
+ * @returns Each build's arguments as written, in order.
+ */
+function chromaticCommands(
+  script: string,
+  scripts?: Record<string, string>,
+  packageManager?: PackageManager,
+  followed: ReadonlySet<string> = new Set()
+): string[] {
+  return script.split(/&&|\|\||[;|]/).flatMap((command) => {
+    const run = scripts && scriptRun(command.trim(), scripts, packageManager);
+    if (run) {
+      if (followed.has(run.name)) return [];
+      return chromaticCommands(run.ran, scripts, packageManager, new Set(followed).add(run.name));
+    }
+    const match = RUNS_CLI.exec(command.trim());
+    return match !== null && !SUBCOMMANDS.test(match[1].trim()) ? [match[1].trim()] : [];
+  });
+}
+
+/**
+ * The arguments a script passes to a Chromatic build: those of its first command that runs one.
+ *
+ * @param script The script's command.
+ * @param scripts The package's scripts, to follow a command that runs one of them.
  *
  * @returns The arguments as written, or undefined when the script runs no build.
  */
-export function chromaticArguments(script = '') {
-  for (const command of script.split(/&&|\|\||[;|]/)) {
-    const match = RUNS_CLI.exec(command.trim());
-    if (match !== null && !SUBCOMMANDS.test(match[1].trim())) return match[1].trim();
-  }
-  return undefined;
+export const chromaticArguments = (script = '', scripts?: Record<string, string>) =>
+  chromaticCommands(script, scripts).at(0);
+
+/**
+ * The first package script with a Chromatic build whose arguments match a pattern, reading only
+ * each chromatic command's own flags, before any `--`, and following the scripts it runs.
+ *
+ * @param scripts The package's scripts.
+ * @param pattern What a build's arguments must match; any build counts without it.
+ * @param packageManager The project's package manager, which decides what a runner passes on.
+ *
+ * @returns The script's name, or undefined.
+ */
+export function scriptRunningChromatic(
+  scripts: Record<string, string> = {},
+  pattern?: RegExp,
+  packageManager?: PackageManager
+) {
+  return Object.keys(scripts).find((name) =>
+    chromaticCommands(scripts[name], scripts, packageManager).some(
+      (args) => !pattern || pattern.test(args.split(END_OF_FLAGS)[0])
+    )
+  );
 }
+
+/**
+ * The flags of each Chromatic build a script runs, before its `--`, such as
+ * `--only-changed=release/*` behind `npm run visuals`.
+ *
+ * @param script The script's command.
+ * @param scripts The package's scripts.
+ * @param packageManager The project's package manager.
+ *
+ * @returns Each build's flags as written.
+ */
+export const chromaticFlags = (
+  script = '',
+  scripts?: Record<string, string>,
+  packageManager?: PackageManager
+) => chromaticCommands(script, scripts, packageManager).map((args) => args.split(END_OF_FLAGS)[0]);
+
+/**
+ * Whether a package script runs Chromatic on a prebuilt Storybook, which may have no stats file.
+ *
+ * @param scripts The package's scripts.
+ * @param packageManager The project's package manager.
+ *
+ * @returns True when a chromatic command passes -d or --storybook-build-dir.
+ */
+export const scriptUploadsPrebuilt = (
+  scripts?: Record<string, string>,
+  packageManager?: PackageManager
+) =>
+  !!scriptRunningChromatic(
+    scripts,
+    /(?:^|\s)(?:-d|--storybook-build-dir)(?=[\s=]|$)/,
+    packageManager
+  );
 
 const runsBuild = (script?: string) => chromaticArguments(script) !== undefined;
 

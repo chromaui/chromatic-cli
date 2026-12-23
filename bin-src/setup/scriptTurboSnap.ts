@@ -3,7 +3,7 @@ import { parseArgsStringToArgv } from 'string-argv';
 import { looseName } from '../../node-src/lib/parseCommand';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import { buildOptions } from './buildCommandChecks';
-import { chromaticArguments, openQuote } from './chromaticScript';
+import { chromaticArguments, openQuote, scriptRunningChromatic } from './chromaticScript';
 import type { DoctorInput } from './doctorInput';
 
 /**
@@ -111,11 +111,10 @@ export function scriptTurnsOnTurboSnap(input: DoctorInput) {
  * @returns The script's name, or undefined.
  */
 export function onlyChangedScript(input: DoctorInput) {
-  const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
-  return Object.keys(scripts).find(
-    (name) =>
-      /\bchromatic\b/.test(scripts[name]) &&
-      /--only-changed(?!=false)(?=[\s=]|$)/.test(scripts[name])
+  return scriptRunningChromatic(
+    input.packageJson?.scripts,
+    /--only-changed(?!=false)(?=[\s=]|$)/,
+    input.packageManager
   );
 }
 
@@ -125,13 +124,10 @@ export function onlyChangedScript(input: DoctorInput) {
  * @returns The script's name, or undefined.
  */
 export function onlyChangedOffScript(input: DoctorInput) {
-  const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
-  return Object.keys(scripts).find(
-    (name) =>
-      /\bchromatic\b/.test(scripts[name]) &&
-      // `--no-only-changed <branch>` only turns it off on that branch.
-      /--(?:no-only-changed(?:=|(?!\s+[^\s&|;-]))|only-changed=false)(?=[\s&|;]|$)/.test(
-        scripts[name]
-      )
+  return scriptRunningChromatic(
+    input.packageJson?.scripts,
+    // `--no-only-changed <branch>` only turns it off on that branch.
+    /--(?:no-only-changed(?:=|(?!\s+[^\s&|;-]))|only-changed=false)(?=[\s&|;]|$)/,
+    input.packageManager
   );
 }

@@ -150,12 +150,44 @@ describe('doctor on a React Native Storybook', () => {
     ['the config', { config: { onlyChanged: 'release/*' } }],
     ['a script', { scripts: { chromatic: 'chromatic --only-changed=release/*' } }],
     ['a script, after a space', { scripts: { chromatic: "chromatic --only-changed 'release/*'" } }],
+    [
+      'a script another runs',
+      { scripts: { ci: 'npm run visuals', visuals: 'chromatic --only-changed=release/*' } },
+    ],
+    [
+      'a script that also runs a build without TurboSnap',
+      {
+        scripts: {
+          chromatic: 'chromatic --only-changed=release/* && chromatic --exit-zero-on-changes',
+        },
+      },
+    ],
   ])('only warns for a branch glob in %s that this branch is outside of', async (_name, layout) => {
     reactNativeApp(layout);
 
     expect(await turboSnapCheck()).toMatchObject({
       status: 'warn',
       detail: expect.stringContaining('on branches matching "release/*"'),
+    });
+  });
+
+  it.each([
+    ['without a glob', 'npm run release && chromatic --only-changed'],
+    ['with a glob that matches', 'npm run release && chromatic --only-changed=ma*'],
+  ])('fails a second build %s behind a branch-limited one', async (_name, ci) => {
+    reactNativeApp({ scripts: { ci, release: 'chromatic --only-changed=release/*' } });
+
+    expect(await turboSnapCheck()).toMatchObject({ status: 'fail' });
+  });
+
+  it('fails a build whose glob matches the branch --branch-name names', async () => {
+    reactNativeApp({
+      scripts: { ci: 'chromatic --only-changed=ma* && chromatic --only-changed=release/*' },
+    });
+
+    expect(await turboSnapCheck(['--branch-name', 'release/1'])).toMatchObject({
+      status: 'fail',
+      detail: expect.stringContaining('"release/*"'),
     });
   });
 

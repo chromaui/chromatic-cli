@@ -7,6 +7,7 @@ import { isDirectory, isFile } from '../../node-src/lib/pathKind';
 import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import type { Flags } from '../../node-src/types';
 import { SubcommandFailure } from '../subcommandFailure';
+import { scriptRunningChromatic } from './chromaticScript';
 import {
   describeProject,
   findProjects,
@@ -23,9 +24,8 @@ import { configGitOptions, findGitRoot } from './git';
 import { readJson, relativeOrDot } from './shared';
 
 function scriptRunsChromatic(directory: string) {
-  const scripts: Record<string, string> =
-    readJson(path.join(directory, 'package.json'))?.scripts ?? {};
-  return Object.values(scripts).some((command) => /(^|[\s;&|])chromatic(\s|$)/.test(command));
+  const scripts = readJson(path.join(directory, 'package.json'))?.scripts;
+  return !!scriptRunningChromatic(scripts);
 }
 
 // Flags that point doctor at a project's files, so the folder doctor runs in is the project.
