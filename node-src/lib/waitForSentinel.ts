@@ -7,8 +7,36 @@ import { Context } from '../types';
 const SENTINEL_SUCCESS_VALUE = 'OK';
 
 /**
- * Poll a sentinel file once a second until it reads `OK`. A 404 means it isn't written yet, so the
- * poll goes on; `ERROR` or a 403 rejects at once.
+ * Handle a failed poll. A 404 means the sentinel isn't written yet, and a dropped connection or an
+ * S3 5xx is transient, so these throw and the poll goes on; a 403 or another 4xx bails.
+ */
+async function onPollError(
+  ctx: Pick<Context, 'log'>,
+  name: string,
+  err: any,
+  bail: (error: Error) => void
+) {
+  const { message, response } = err;
+  if (response?.status === 403) {
+    return bail(new Error('Provided signature expired.'));
+  }
+  if (response?.status === 404) {
+    throw new Error(`Sentinel file '${name}' not present.`);
+  }
+  if (!response || response.status >= 500) {
+    ctx.log.debug(`Polling sentinel file '${name}' failed, retrying: ${message}`);
+    // A plain Error, as when this bailed, so a wait that runs out still ends the run the same way.
+    throw new Error(message);
+  }
+  if (ctx.log.getLevel() === 'debug') {
+    ctx.log.debug(await response.text());
+  }
+  return bail(new Error(message));
+}
+
+/**
+ * Poll a sentinel file once a second until it reads `OK`. A 404, a dropped connection or an S3 5xx
+ * means it may still appear, so the poll goes on; `ERROR`, a 403 or another 4xx rejects at once.
  */
 export async function waitForSentinel(
   ctx: Pick<Context, 'log' | 'http' | 'options'>,
@@ -37,17 +65,11 @@ export async function waitForSentinel(
         }
         ctx.log.debug(`Sentinel file '${name}' OK.`);
       } catch (err) {
-        const { message, response = {} } = err;
-        if (response.status === 403) {
-          return bail(new Error('Provided signature expired.'));
+        // An aborted fetch has no response, so stop here rather than poll again.
+        if (signal?.aborted) {
+          return bail(signal.reason || new Error('Aborted'));
         }
-        if (response.status === 404) {
-          throw new Error(`Sentinel file '${name}' not present.`);
-        }
-        if (ctx.log.getLevel() === 'debug') {
-          ctx.log.debug(await response.text());
-        }
-        return bail(new Error(message));
+        return onPollError(ctx, name, err, bail);
       }
     },
     {
