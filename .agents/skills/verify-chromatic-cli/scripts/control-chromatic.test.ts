@@ -15,7 +15,8 @@ import { type AddressInfo, connect as connectSocket, createServer } from 'node:n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished } from 'vitest';
+import WebSocket from 'ws';
 
 let root: string;
 let helper: string;
@@ -1546,6 +1547,84 @@ it('reports a completed snapshot build with the status its path names, changes n
   expect(log).toContain('{"number":2,"actualStatus":"PASSED","reportedStatus":"FAILED"}');
   expect(log.match(/reportedStatus/g)).toHaveLength(1);
   expect(log).not.toContain(token);
+});
+
+it('sends a bad message then late progress, or refuses the handshake and holds it, in fake-notify', async () => {
+  const start = async (mode: string) => {
+    const port = await new Promise<number>((resolve) => {
+      const server = createServer().listen(0, '127.0.0.1', () => {
+        resolve((server.address() as AddressInfo).port);
+        server.close();
+      });
+    });
+    const notify = spawn('node', [
+      fileURLToPath(new URL('fake-notify.mjs', import.meta.url)),
+      String(port),
+      mode,
+    ]);
+    // Runs even when the test times out, so a hung wait never leaves the server running.
+    onTestFinished(() => {
+      notify.kill();
+    });
+    let log = '';
+    notify.stderr.on('data', (chunk) => (log += chunk));
+    // Settles on `listening`, or on exit, which also fires when onTestFinished kills a server that
+    // never got there.
+    await new Promise<void>((resolve, reject) => {
+      notify.stdout.on('data', (chunk) => {
+        log += chunk;
+        if (log.includes('"listening"')) resolve();
+      });
+      notify.on('exit', (code, signal) =>
+        reject(new Error(`fake-notify exited with ${code ?? signal}: ${log}`))
+      );
+    });
+    return { port, notify, log: () => log };
+  };
+
+  const bad = await start('bad-message');
+  const messages = await new Promise<string[]>((resolve, reject) => {
+    const received: string[] = [];
+    const client = new WebSocket(`ws://127.0.0.1:${bad.port}/build/b`);
+    onTestFinished(() => {
+      client.terminate();
+    });
+    client.on('message', (data) => {
+      received.push(data.toString());
+      if (received.length === 3) {
+        client.terminate();
+        resolve(received);
+      }
+    });
+    client.on('error', reject);
+  });
+  expect(messages).toEqual([
+    'not json',
+    '{"inProgressCount":4242,"status":"IN_PROGRESS"}',
+    '{"inProgressCount":4242,"status":"IN_PROGRESS"}',
+  ]);
+
+  const refuse = await start('refuse');
+  const response = await new Promise<string>((resolve, reject) => {
+    const socket = connectSocket(refuse.port, '127.0.0.1', () =>
+      socket.write(
+        'GET /build/b HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+          'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n'
+      )
+    );
+    let received = '';
+    socket.on('data', (chunk) => (received += chunk));
+    socket.on('end', () => reject(new Error('fake-notify ended the refused connection')));
+    socket.on('error', reject);
+    // Still open after 300 ms: only the client ends it.
+    setTimeout(() => {
+      socket.end();
+      resolve(received);
+    }, 300);
+  });
+  expect(response).toMatch(/^HTTP\/1\.1 401 /);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(refuse.log()).toContain('"event":"client-ended"');
 });
 
 it('records nothing from an envelope the sink rejects', async () => {
