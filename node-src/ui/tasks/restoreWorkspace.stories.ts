@@ -1,10 +1,8 @@
-import task from '../components/task';
 import { pending, success } from './restoreWorkspace';
 
-export default {
-  title: 'CLI/Tasks/RestoreWorkspace',
-  decorators: [(storyFunction: any) => task(storyFunction())],
-};
+// `--patch-build` restores the workspace after the run through `ctx.log.info`, not a task renderer,
+// so the CLI prints these as plain lines below the Clack frame.
+export default { title: 'CLI/Tasks/RestoreWorkspace' };
 
-export const Pending = () => pending();
-export const Success = () => success();
+export const Pending = () => pending().output;
+export const Success = () => success().title;
