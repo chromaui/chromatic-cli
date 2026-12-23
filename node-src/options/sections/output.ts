@@ -38,7 +38,7 @@ export const OUTPUT = defineSection('Output and debugging:', {
   logFile: {
     flag: '--log-file [filepath]',
     help: 'Write log output to a file. Disable via --no-log-file. [chromatic.log]',
-    fromFlag: fileIfEmpty(DEFAULT_LOG_FILE),
+    fromFlag: fileUnlessOff(DEFAULT_LOG_FILE),
     config: z.union([z.string(), z.boolean()]),
     fromConfig: fileUnlessOff(DEFAULT_LOG_FILE),
     action: { description: 'Write CLI logs to a file' },
