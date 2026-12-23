@@ -172,7 +172,8 @@ async function historyLine(input: DoctorInput & { gitRoot: string }, files: Set<
  * @param preview The preview file's manifest key.
  * @param display Turns a manifest key into a path to show.
  * @param repoPath Turns a manifest key into a repository-relative path.
- * @param shownStats The stats file, as shown.
+ * @param traceArguments The arguments that point `chromatic trace` at the stats file and the
+ * Storybook project root.
  * @param skipped Files TurboSnap doesn't hash, such as untraced ones, whose changes recapture nothing.
  *
  * @returns The check.
@@ -183,7 +184,7 @@ async function previewCheck(
   preview: string,
   display: (key: string) => string,
   repoPath: (key: string) => string,
-  shownStats: string,
+  traceArguments: string,
   skipped: ReadonlySet<string>
 ): Promise<Check> {
   // A skipped file is still walked through, but a change to it recaptures nothing, so it isn't counted.
@@ -236,7 +237,7 @@ async function previewCheck(
       }
       return `- ${display(dependency)}: ${brief(through)} (only through it: ${only.project.length} and ${only.packages})${barrel}`;
     }),
-    `To see how preview reaches one file, run chromatic trace -s ${shellQuote(shownStats)} <file>.`,
+    `To see how preview reaches one file, run chromatic trace ${traceArguments} <file>.`,
   ];
   // A warning only when the files behind preview changed recently, info when git can't tell, and
   // never a failure.
@@ -372,6 +373,10 @@ export async function previewReachChecks(
   }
 
   const absolute = (key: string) => path.resolve(projectRoot, key);
+  // trace resolves -b from the repository root and defaults it to the root, while doctor's
+  // project root is the folder it checks when storybookBaseDir is unset.
+  const baseDirectory = relativeOrDot(gitRoot, projectRoot);
+  const traceArguments = `-s ${shellQuote(shown)}${baseDirectory === '.' ? '' : ` -b ${shellQuote(baseDirectory)}`}`;
   const configKey = relativeOrDot(projectRoot, input.storybookConfigDirectory);
   const previews = [...manifest.attribution.previewSubtree].filter(
     (file) =>
@@ -387,7 +392,7 @@ export async function previewReachChecks(
           preview,
           (key) => relativeOrDot(input.cwd, path.isAbsolute(key) ? key : absolute(key)),
           (key) => relativeOrDot(gitRoot, absolute(key)),
-          shown,
+          traceArguments,
           new Set(manifest.skippedFiles.keys())
         )
       )

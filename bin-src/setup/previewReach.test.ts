@@ -17,6 +17,7 @@ let root: string | undefined;
 afterEach(() => {
   if (root) rmSync(root, { recursive: true, force: true });
   root = undefined;
+  vi.restoreAllMocks();
 });
 
 function write(file: string, content: string) {
@@ -51,15 +52,16 @@ const graph: Record<string, string[]> = {
   './src/Button.stories.tsx': ['./src/a.ts'],
 };
 
-// A git repository with a Storybook whose stats file has this import graph, not yet committed.
-function writeProject(imports: Record<string, string[]>) {
+// A git repository with a Storybook whose stats file has this import graph, not yet committed. The
+// Storybook is in the folder `base` names, at the repository root by default.
+function writeProject(imports: Record<string, string[]>, base = '') {
   root = mkdtempSync(path.join(tmpdir(), 'chromatic-reach-'));
   execFileSync('git', ['init', '-q'], { cwd: root });
   write('.gitignore', 'node_modules\nstorybook-static\n');
   write('node_modules/storybook/package.json', '{ "name": "storybook", "version": "9.1.0" }');
-  write('.storybook/main.ts', 'export default {};\n');
+  write(path.join(base, '.storybook/main.ts'), 'export default {};\n');
   const files = new Set(Object.entries(imports).flatMap(([file, deps]) => [file, ...deps]));
-  for (const file of files) write(file, `// ${file}\n`);
+  for (const file of files) write(path.join(base, file), `// ${file}\n`);
   const importers = (file: string) =>
     Object.keys(imports).filter((parent) => imports[parent].includes(file));
   const entries: Record<string, string> = {
@@ -68,12 +70,12 @@ function writeProject(imports: Record<string, string[]>) {
   };
   const modules = [...files].map((file, id) => ({
     id,
-    name: path.join(root ?? '', file),
-    reasons: [entries[file], ...importers(file).map((p) => path.join(root ?? '', p))]
+    name: path.join(root ?? '', base, file),
+    reasons: [entries[file], ...importers(file).map((p) => path.join(root ?? '', base, p))]
       .filter(Boolean)
       .map((moduleName) => ({ moduleName })),
   }));
-  write('storybook-static/preview-stats.json', JSON.stringify({ modules }));
+  write(path.join(base, 'storybook-static/preview-stats.json'), JSON.stringify({ modules }));
 }
 
 describe('previewReachChecks', () => {
@@ -126,6 +128,8 @@ Imports`
     async () => {
       writeProject(graph);
       commit('Add everything', 1);
+      // Doctor checks from the project's folder, which is the project root without storybookBaseDir.
+      vi.spyOn(process, 'cwd').mockReturnValue(root ?? '');
       for (const name of [`chromatic doctor $HOME;'it's' "q" `, String.raw`chromatic\doctor-`]) {
         const built = mkdtempSync(path.join(tmpdir(), name));
         try {
@@ -142,6 +146,27 @@ Imports`
       }
     }
   );
+
+  // trace takes the project root from -b, relative to the repository root, and defaults it to the
+  // root, while doctor's is storybookBaseDir or else the folder it checks.
+  it('names the project root in the trace hint when it is not the repository root', async () => {
+    writeProject(graph, 'packages/ui');
+    commit('Add everything', 1);
+    const cwd = path.join(root ?? '', 'packages/ui');
+    const input = { ...inputFor(cwd), gitRoot: root };
+    const hint =
+      'run chromatic trace -s storybook-static/preview-stats.json -b packages/ui <file>.';
+
+    const [fromBaseDirectory] = await previewReachChecks({
+      ...input,
+      options: { storybookBaseDir: 'packages/ui' },
+    });
+    expect(fromBaseDirectory.detail).toContain(hint);
+    // Doctor checks from the project's folder, which is the project root without storybookBaseDir.
+    vi.spyOn(process, 'cwd').mockReturnValue(cwd);
+    const [fromFolder] = await previewReachChecks(input);
+    expect(fromFolder.detail).toContain(hint);
+  });
 
   it("counts a file preview imports directly as no other import's alone", async () => {
     writeProject({
