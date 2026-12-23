@@ -28,21 +28,21 @@ interface FailureOptions {
  * name and the debug box prints it as `errorType`. It has fields and no methods, because knip can't
  * report unused class members. `exitCode` and `userError` repeat `exitCodeKey` and `fault` in the
  * fields it had before them, which `chromatic/node` callers can read on `originalError` in
- * `experimental_onTaskError` and on what `run()` rejects with.
+ * `experimental_onTaskError` and on what `run()` rejects with. `fault` and `exitCodeKey` aren't
+ * enumerable, so a caller that prints, spreads or serializes the error sees only those old fields.
  */
 export class TaskFailure extends Error {
-  readonly fault: Fault;
-  readonly exitCodeKey: FailureCode;
+  declare readonly fault: Fault;
+  declare readonly exitCodeKey: FailureCode;
   readonly exitCode: number;
   readonly userError: boolean;
 
   constructor(fault: Fault, exitCodeKey: FailureCode, message: string, options?: FailureOptions) {
     super(message, { cause: options?.cause });
     this.name = 'TaskFailure';
-    this.fault = fault;
-    this.exitCodeKey = exitCodeKey;
     this.exitCode = exitCodes[exitCodeKey];
     this.userError = fault === 'user';
+    Object.defineProperties(this, { fault: { value: fault }, exitCodeKey: { value: exitCodeKey } });
   }
 }
 
