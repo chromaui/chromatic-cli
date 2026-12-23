@@ -15,7 +15,7 @@ import { type AddressInfo, connect as connectSocket, createServer } from 'node:n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished } from 'vitest';
 import WebSocket from 'ws';
 
 let root: string;
@@ -1562,6 +1562,10 @@ it('sends a bad message then late progress, or refuses the handshake and holds i
       String(port),
       mode,
     ]);
+    // Runs even when the test times out, so a hung wait never leaves the server running.
+    onTestFinished(() => {
+      notify.kill();
+    });
     let log = '';
     notify.stdout.on('data', (chunk) => (log += chunk));
     notify.stderr.on('data', (chunk) => (log += chunk));
@@ -1578,6 +1582,9 @@ it('sends a bad message then late progress, or refuses the handshake and holds i
     const messages = await new Promise<string[]>((resolve, reject) => {
       const received: string[] = [];
       const client = new WebSocket(`ws://127.0.0.1:${bad.port}/build/b`);
+      onTestFinished(() => {
+        client.terminate();
+      });
       client.on('message', (data) => {
         received.push(data.toString());
         if (received.length === 3) {
