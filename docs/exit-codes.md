@@ -11,8 +11,6 @@
 | `6` | `BUILD_WAS_CANCELED` | Chromatic build was canceled |
 | `11` | `ACCOUNT_QUOTA_REACHED` | Chromatic account used all included snapshots |
 | `12` | `ACCOUNT_PAYMENT_REQUIRED` | Chromatic account requires payment |
-| `21` | `STORYBOOK_BUILD_FAILED` | Failed to run build-storybook script |
-| `22` | `STORYBOOK_START_FAILED` | Failed to start Storybook |
 | `23` | `STORYBOOK_BROKEN` | Unable to load Storybook or one of the stories |
 | `51` | `E2E_BUILD_FAILED` | Failed to build the E2E test archives |
 | `101` | `GIT_NOT_CLEAN` | Git repository workspace not clean |

@@ -1,7 +1,8 @@
 /**
  * Every exit code a build can end with. The CLI exits with these, the GitHub Action sets them as its
  * `code` output, and `run()` returns them. Users' CI scripts check them, so a number never changes
- * meaning. Add a code here with its line in `exitCodeMeanings`, which the docs table is built from.
+ * meaning, and a retired number is never reused: 21 and 22 were listed here and never set. Add a
+ * code here with its line in `exitCodeMeanings`, which the docs table is built from.
  */
 export const exitCodes = {
   // Generic results
@@ -21,8 +22,6 @@ export const exitCodes = {
   ACCOUNT_PAYMENT_REQUIRED: 12,
 
   // Storybook issues
-  STORYBOOK_BUILD_FAILED: 21,
-  STORYBOOK_START_FAILED: 22,
   STORYBOOK_BROKEN: 23,
 
   // E2E errors
@@ -65,8 +64,6 @@ export const exitCodeMeanings: Record<ExitCodeKey, string> = {
   BUILD_WAS_CANCELED: 'Chromatic build was canceled',
   ACCOUNT_QUOTA_REACHED: 'Chromatic account used all included snapshots',
   ACCOUNT_PAYMENT_REQUIRED: 'Chromatic account requires payment',
-  STORYBOOK_BUILD_FAILED: 'Failed to run build-storybook script',
-  STORYBOOK_START_FAILED: 'Failed to start Storybook',
   STORYBOOK_BROKEN: 'Unable to load Storybook or one of the stories',
   E2E_BUILD_FAILED: 'Failed to build the E2E test archives',
   GIT_NOT_CLEAN: 'Git repository workspace not clean',
