@@ -1,4 +1,6 @@
+import { createHash } from 'crypto';
 import { createServer } from 'http';
+import type { Socket } from 'net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocketServer } from 'ws';
 
@@ -123,20 +125,6 @@ describe('waitForBuildToComplete', () => {
     expect(log.entries).toContain('notify service: build complete');
   });
 
-  it('throws NotifyServiceError for invalid JSON', async () => {
-    server.on('connection', (ws) => {
-      ws.send('invalid json');
-    });
-
-    await expect(
-      waitForBuildToComplete({
-        notifyServiceUrl: testUrl,
-        buildId: 'test-build',
-        log,
-      })
-    ).rejects.toThrow(NotifyServiceError);
-  });
-
   it('throws NotifyServiceError for schema validation failures', async () => {
     server.on('connection', (ws) => {
       ws.send(
@@ -179,19 +167,86 @@ describe('waitForBuildToComplete', () => {
     ).rejects.toThrow(NotifyServiceError);
   });
 
-  it('throws NotifyServiceError on WebSocket error', async () => {
-    server.on('connection', (ws) => {
-      // Force an error by closing the connection abruptly
-      ws.terminate();
+  it('throws NotifyServiceError on WebSocket error and hangs up', async () => {
+    const httpServer = createServer();
+    let serverSocket: Socket | undefined;
+    const clientHungUp = new Promise<void>((resolve) => {
+      httpServer.on('upgrade', (request, socket: Socket) => {
+        // Accept the upgrade by hand and never answer the client's closing handshake, so only the
+        // client can end the connection
+        serverSocket = socket;
+        // ws half-closes after a frame error either way. Writing after that resets the connection
+        // only once the client has destroyed its socket.
+        socket.on('end', () => {
+          const timer = setInterval(() => socket.write('x'), 20);
+          socket.on('close', () => {
+            clearInterval(timer);
+            resolve();
+          });
+        });
+        socket.on('error', () => {});
+        socket.resume();
+        const accept = createHash('sha1')
+          .update(`${request.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+          .digest('base64');
+        socket.write(
+          `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`
+        );
+        // A text frame that isn't valid UTF-8 makes the client emit `error`
+        socket.write(Buffer.from('8102fffe', 'hex'));
+      });
+    });
+
+    await new Promise<void>((resolve) => {
+      httpServer.listen(0, () => resolve());
+    });
+
+    const port = (httpServer.address() as any).port;
+
+    try {
+      const error = await waitForBuildToComplete({
+        notifyServiceUrl: `ws://localhost:${port}`,
+        buildId: 'test-build',
+        log,
+      }).catch((error_) => error_);
+
+      expect(error).toBeInstanceOf(NotifyServiceError);
+      expect(error.message).toBe('Notify service error occurred');
+      expect(error.statusCode).toBe('WS_ERR_INVALID_UTF8');
+      // Well before ws's 30s closing timeout would destroy the socket on its own
+      const outcome = await Promise.race([
+        clientHungUp.then(() => 'hung up'),
+        new Promise((resolve) => setTimeout(() => resolve('still open'), 1000)),
+      ]);
+      expect(outcome).toBe('hung up');
+    } finally {
+      serverSocket?.destroy();
+      httpServer.close();
+    }
+  });
+
+  it('closes the connection and stops calling back once it rejects', async () => {
+    const progressCallback = vi.fn();
+    const serverCloseCode = new Promise<number>((resolve) => {
+      server.on('connection', (ws) => {
+        ws.on('close', (code) => resolve(code));
+        ws.send('invalid json');
+        ws.send(JSON.stringify({ inProgressCount: 3, status: 'IN_PROGRESS' }));
+      });
     });
 
     await expect(
       waitForBuildToComplete({
         notifyServiceUrl: testUrl,
         buildId: 'test-build',
+        progressMessageCallback: progressCallback,
         log,
       })
     ).rejects.toThrow(NotifyServiceError);
+
+    // 1006: the client dropped the connection instead of waiting on a closing handshake
+    expect(await serverCloseCode).toBe(1006);
+    expect(progressCallback).not.toHaveBeenCalled();
   });
 
   it('throws NotifyConnectionError on code 1006', async () => {
@@ -299,12 +354,16 @@ describe('waitForBuildToComplete', () => {
     }
   });
 
-  it('throws NotifyServiceAuthenticationError for 401 status code', async () => {
+  it('throws NotifyServiceAuthenticationError for 401 status code and hangs up', async () => {
     const httpServer = createServer();
-
-    httpServer.on('upgrade', (_request, socket, _head) => {
-      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
-      socket.destroy();
+    let serverSocket: Socket | undefined;
+    const clientHungUp = new Promise<void>((resolve) => {
+      httpServer.on('upgrade', (_request, socket: Socket, _head) => {
+        // Keep the connection open, so only the client can end it
+        serverSocket = socket;
+        socket.on('end', () => resolve());
+        socket.write('HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n');
+      });
     });
 
     await new Promise<void>((resolve) => {
@@ -324,7 +383,14 @@ describe('waitForBuildToComplete', () => {
       expect(error).toBeInstanceOf(NotifyServiceAuthenticationError);
       expect(error.message).toBe('Unauthorized request');
       expect(error.statusCode).toBe(401);
+      // Well before ws's 4s handshake timeout would abort the request on its own
+      const outcome = await Promise.race([
+        clientHungUp.then(() => 'hung up'),
+        new Promise((resolve) => setTimeout(() => resolve('still open'), 1000)),
+      ]);
+      expect(outcome).toBe('hung up');
     } finally {
+      serverSocket?.destroy();
       httpServer.close();
     }
   });

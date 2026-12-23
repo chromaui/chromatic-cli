@@ -82,6 +82,15 @@ export default async function waitForBuildToComplete({
     headers,
   });
   return await new Promise((resolve, reject) => {
+    // Once we reject, the caller falls back to polling, so stop listening and drop the connection.
+    // `terminate()` during the handshake emits `error` on the next tick, which needs a listener.
+    const fail = (error: NotifyServiceError) => {
+      subscriber.removeAllListeners();
+      subscriber.on('error', () => {});
+      subscriber.terminate();
+      reject(error);
+    };
+
     subscriber.on('open', () => {
       log.debug(`notify service handshake successful at ${url}`);
     });
@@ -92,19 +101,19 @@ export default async function waitForBuildToComplete({
 
       switch (statusCode) {
         case 400:
-          reject(new NotifyServiceAuthenticationError('Invalid build ID', statusCode));
+          fail(new NotifyServiceAuthenticationError('Invalid build ID', statusCode));
           break;
         case 401:
-          reject(new NotifyServiceAuthenticationError('Unauthorized request', statusCode));
+          fail(new NotifyServiceAuthenticationError('Unauthorized request', statusCode));
           break;
         case 403:
-          reject(new NotifyServiceAuthenticationError('Access denied to build', statusCode));
+          fail(new NotifyServiceAuthenticationError('Access denied to build', statusCode));
           break;
         case 404:
-          reject(new NotifyServiceAuthenticationError('Build not found', statusCode));
+          fail(new NotifyServiceAuthenticationError('Build not found', statusCode));
           break;
         default:
-          reject(new NotifyServiceError('Unexpected response from notify service', statusCode));
+          fail(new NotifyServiceError('Unexpected response from notify service', statusCode));
       }
     });
 
@@ -117,29 +126,30 @@ export default async function waitForBuildToComplete({
         // the promise should be resolved in the message handler in this scenario, but just to be safe,
         // we'll resolve again so callers aren't left hanging
         resolve();
+        return;
       }
 
       // The notify service sends a 408 Request Timeout response, but it has a normal closure status code (1000),
       // so we need to inspect the message
       if (reason.toString().includes('408 Request Timeout')) {
-        reject(
+        fail(
           new NotifyServiceMessageTimeoutError(
             'Timed out waiting for message from notify service',
             408,
             reason.toString()
           )
         );
+        return;
       }
 
       // the websocket might have been suddenly terminated, in which case, the error handler doesn't run,
       // so we need to check the error status code here
       if (code === CONNECTION_FAILED_STATUS_CODE) {
-        reject(
-          new NotifyConnectionError('Failed to connect to notify service', code, reasonString)
-        );
+        fail(new NotifyConnectionError('Failed to connect to notify service', code, reasonString));
+        return;
       }
 
-      reject(
+      fail(
         new NotifyServiceError('Notify service connection closed unexpectedly', code, reasonString)
       );
     });
@@ -153,7 +163,7 @@ export default async function waitForBuildToComplete({
         errorCode === 'HPE_INVALID_CONSTANT' ||
         (error.message && error.message.includes('Opening handshake has timed out'))
       ) {
-        reject(
+        fail(
           new NotifyConnectionError(
             'Failed to connect to notify service',
             errorCode,
@@ -161,8 +171,9 @@ export default async function waitForBuildToComplete({
             error
           )
         );
+        return;
       }
-      reject(new NotifyServiceError('Notify service error occurred', errorCode, undefined, error));
+      fail(new NotifyServiceError('Notify service error occurred', errorCode, undefined, error));
     });
 
     subscriber.on('message', (message: WebSocket.Data) => {
@@ -177,7 +188,7 @@ export default async function waitForBuildToComplete({
           resolve();
         }
       } catch (error) {
-        reject(
+        fail(
           new NotifyServiceError(
             'Unexpected error handling notify service message',
             undefined,
