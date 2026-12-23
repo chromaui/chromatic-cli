@@ -698,7 +698,7 @@ is_e2e_node_drive() {
 # --merge-queue, with --action, runs the Action for a GitHub merge queue (a merge_group event) on --cwd's HEAD,
 # with the build's branch gh-readonly-queue/<branch>/pr-1-<sha>, as GitHub names it.
 # --node calls run() from the chromatic/node bundle beside it (dist/node.cjs) through scripts/node-api.cjs;
-# its args are flags=<json>, options=<json>, argv=<json> and globs=<json>, and what run() gave back lands in
+# its args are flags=<json>, options=<json>, argv=<json>, globs=<json> and wait=<ms>, and what run() gave back lands in
 # node-api.json.
 # With context=<json> it calls runAll() instead, with run()'s initial context plus those fields, and records its exit code.
 # --git-info calls getGitInfo() from the same bundle through scripts/git-info-api.cjs, with only a logger or with

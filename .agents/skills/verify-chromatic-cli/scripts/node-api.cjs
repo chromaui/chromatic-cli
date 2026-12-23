@@ -1,4 +1,4 @@
-// node-api.cjs <node.cjs> <record.json> [flags=<json>] [options=<json>] [argv=<json>] [context=<json>] [globs=<json>]
+// node-api.cjs <node.cjs> <record.json> [flags=<json>] [options=<json>] [argv=<json>] [context=<json>] [globs=<json>] [wait=<ms>]
 // Run by `control-chromatic run --node`. Calls run() from a built chromatic/node bundle the way the Visual
 // Tests addon does, with the flags, options and argv given as JSON, and writes what a caller receives to
 // <record.json>: the code run() returns, its whole output, every experimental_onTaskError call, and for each
@@ -6,16 +6,19 @@
 // git.matchesBranch answers for each of the globs (an array of branch globs, true or false).
 // With context=<json>, it calls the exported runAll() instead, with an initial context built as run() builds
 // one plus the given fields on top, and records the exit code runAll() left on that context.
+// With wait=<ms>, it keeps the process running that long after run() settles, as the Storybook process holding the
+// addon does, so whatever the CLI still does in the background, such as a request it sends, happens before it exits.
+// The record's settledAt is when run() settled, in epoch milliseconds, to compare with a request log's times.
 const { writeFileSync } = require('node:fs');
 
 const [bundle, recordPath, ...inputs] = process.argv.slice(2);
 const input = {};
 for (const arg of inputs) {
-  const [, name, json] = /^(flags|options|argv|context|globs)=(.*)$/s.exec(arg) ?? [];
+  const [, name, json] = /^(flags|options|argv|context|globs|wait)=(.*)$/s.exec(arg) ?? [];
   // These messages leave the value out: a drive's arguments can hold a token.
   if (!name) {
     console.error(
-      'node-api: expected flags=<json>, options=<json>, argv=<json>, context=<json> or globs=<json>'
+      'node-api: expected flags=<json>, options=<json>, argv=<json>, context=<json>, globs=<json> or wait=<ms>'
     );
     process.exit(2);
   }
@@ -40,6 +43,7 @@ if (input.context && input.argv) {
 const record = {
   entry: input.context ? 'runAll' : 'run',
   returned: false,
+  settledAt: undefined,
   threw: undefined,
   code: undefined,
   output: undefined,
@@ -123,6 +127,10 @@ async function callRunAll() {
   return { code: ctx.exitCode };
 }
 
+// Exit with no open socket or timer left to hold the drive open, after wait= if given.
+const exit = (code) =>
+  input.wait ? setTimeout(() => process.exit(code), input.wait) : process.exit(code);
+
 (input.context
   ? callRunAll()
   : run({
@@ -132,13 +140,12 @@ async function callRunAll() {
     })
 ).then(
   (output) => {
-    Object.assign(record, { returned: true, code: output.code, output });
-    // Leave no open socket or timer to hold the drive open, as the Storybook process holding the addon would.
-    process.exit(0);
+    Object.assign(record, { returned: true, settledAt: Date.now(), code: output.code, output });
+    exit(0);
   },
   (error) => {
-    record.threw = describe(error);
+    Object.assign(record, { settledAt: Date.now(), threw: describe(error) });
     console.error(error);
-    process.exit(1);
+    exit(1);
   }
 );
