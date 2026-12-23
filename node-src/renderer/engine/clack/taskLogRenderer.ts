@@ -27,7 +27,11 @@ export function clackTaskLogRenderer(output?: Writable): TaskRenderer {
       taskLog.message(wrapTextForClack(state.output || state.title));
     },
     succeed: (state: Task) => {
-      taskLog.success(taskMessageFormatter(state));
+      if (state.status === 'error') {
+        taskLog.error(taskMessageFormatter(state), { showLog: false });
+      } else {
+        taskLog.success(taskMessageFormatter(state));
+      }
     },
     fail: (state: Task) => {
       taskLog.error(wrapTextForClack(state.title), { showLog: false });

@@ -1,5 +1,5 @@
 import { clackProgressBarRenderer } from '../../renderer/engine/clack/progressRenderer';
-import { captureTask } from '../../renderer/storybook/captureTask';
+import { captureSteps, captureTask } from '../../renderer/storybook/captureTask';
 import { Context, Task } from '../../types';
 import { dryRun, pending, skipped, success } from './snapshot';
 
@@ -78,10 +78,17 @@ export const BuildAutoAccepted = () =>
     start({ ...ctx, build } as Context)
   );
 
-// See snapshot.frames.ts: these complete via `renderer.succeed` (green), matching runtime; the
-// red-frame treatment is deferred to a follow-up PR.
+// Broken, failed and canceled builds finish with `status: 'error'`, and `runTask` renders them
+// through `renderer.succeed`, which marks them as failed and keeps their output.
 const completed = (state: Task) =>
-  make({ ...state, status: 'success' }, start({ ...ctx, build } as Context));
+  captureSteps([
+    {
+      state,
+      startingState: start({ ...ctx, build } as Context),
+      makeRenderer: clackProgressBarRenderer,
+      finished: true,
+    },
+  ]);
 
 export const BuildBroken = () =>
   completed(success({ ...ctx, build: { ...build, status: 'BROKEN' }, now, startedAt }));

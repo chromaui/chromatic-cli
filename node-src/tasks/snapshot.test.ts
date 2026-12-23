@@ -735,3 +735,48 @@ describe('snapshot step skip frames', () => {
     expect(ctx.client.runQuery).not.toHaveBeenCalled();
   });
 });
+
+// Run the snapshot step in a terminal for a build Chromatic completes with `status`, and return the
+// line its Clack renderer ends the step with and the line under it.
+const runInTerminal = async (status: string) => {
+  const ctx = createSkipContext({
+    options: { interactive: true },
+    build: { app: {}, number: 7, actualTestCount: 0, features: {} },
+  });
+  ctx.client.runQuery.mockResolvedValue({ app: { build: { status, completedAt: 1 } } });
+  let written = '';
+  const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+    written += String(chunk);
+    return true;
+  });
+  try {
+    await runSteps(ctx, [snapshotStep]);
+  } finally {
+    write.mockRestore();
+  }
+  // eslint-disable-next-line no-control-regex
+  const lines = written.replaceAll(/\u001B\[[\d;?]*[A-Za-z]/g, '').split('\n');
+  const index = lines.findIndex((line) => line.includes('Build 7'));
+  return { line: lines[index], next: lines[index + 1] };
+};
+
+describe('snapshot step completion in a terminal', () => {
+  it('marks a passed build with the success mark', async () => {
+    const { line } = await runInTerminal('PASSED');
+    expect(line).toMatch(/^◆ {2}Build 7 passed!/);
+  });
+
+  it.for([
+    ['BROKEN', 'Build 7 failed after'],
+    ['FAILED', 'Build 7 failed due to system error'],
+    ['CANCELLED', 'Build 7 canceled'],
+  ])('marks a %s build with the error mark', async ([status, title]) => {
+    const { line } = await runInTerminal(status);
+    expect(line.startsWith(`■  ${title}`), line).toBe(true);
+  });
+
+  it('keeps the explanation under a failed build', async () => {
+    const { next } = await runInTerminal('FAILED');
+    expect(next).toContain('Please try again, or contact us if the problem persists');
+  });
+});

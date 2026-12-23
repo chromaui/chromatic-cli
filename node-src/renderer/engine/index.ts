@@ -18,7 +18,12 @@ export interface TaskRenderer {
    * message; `state.progress` carries optional numeric progress for renderers that draw a bar.
    */
   update: (state: Task) => void;
-  /** Task finished successfully. `state` is the `success` or `partial` transition. */
+  /**
+   * Task finished without throwing. `state` is the `success`, `partial` or `skipped` transition, or
+   * the pending state with the skip reason as output. A `status` of `error` means it finished with a
+   * failed result, such as a build Chromatic reports as failed: the Clack renderers mark it as
+   * failed but still show its output, which `fail` leaves out.
+   */
   succeed: (state: Task) => void;
   /** Task threw. `state.title` is a short failure headline; `state.output` is the error body. */
   fail: (state: Task) => void;

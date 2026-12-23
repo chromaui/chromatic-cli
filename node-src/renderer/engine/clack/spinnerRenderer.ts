@@ -33,7 +33,11 @@ export function clackSpinnerRenderer(output?: Writable): TaskRenderer {
     // blank gutter line.
     succeed: (state: Task) => {
       spinner.clear();
-      clackLog.success(taskMessageFormatter(state), { output, spacing: 0 });
+      if (state.status === 'error') {
+        clackLog.error(taskMessageFormatter(state), { output, spacing: 0 });
+      } else {
+        clackLog.success(taskMessageFormatter(state), { output, spacing: 0 });
+      }
     },
     fail: (state: Task) => {
       spinner.clear();

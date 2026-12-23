@@ -162,7 +162,8 @@ export const skipped = (ctx: Context) => {
 };
 
 // The snapshot task's terminal state. All completed build outcomes return through
-// `renderer.succeed`, including broken/failed/canceled builds whose state has `status: 'error'`.
+// `renderer.succeed`. Broken, failed and canceled builds have `status: 'error'`, which renders them
+// with the failed mark.
 export const success = (ctx: Context) => {
   switch (ctx.build.status) {
     case 'PASSED':
