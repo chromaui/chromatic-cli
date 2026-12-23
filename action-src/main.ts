@@ -69,6 +69,7 @@ const getBuildInfo = async (event: typeof context, workingDirectory: string) => 
         slug: repository?.full_name,
       };
     }
+    case 'deployment_status':
     case 'workflow_dispatch':
     case 'issue_comment': {
       return {
