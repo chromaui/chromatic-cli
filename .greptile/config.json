@@ -29,7 +29,7 @@
     },
     {
       "id": "contract-exit-codes",
-      "scope": ["node-src/lib/setExitCode.ts"],
+      "scope": ["node-src/failure/exitCodes.ts"],
       "severity": "high",
       "rule": "The exit codes in `exitCodes` are documented in chromaui/chromatic-docs `src/content/configuration/cli.mdx` (the Exit codes table), and users' CI scripts branch on them. Changing the number or key of an existing code is a breaking change. A new or changed code needs a matching docs change; ask for it when the PR doesn't mention one. The docs table already lacks some existing codes, so don't ask a PR to fix codes it doesn't touch."
     },
