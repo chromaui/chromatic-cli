@@ -48,6 +48,7 @@ if (input.abort !== undefined && !(Number.isInteger(input.abort) && input.abort 
   process.exit(2);
 }
 const controller = input.abort === undefined ? undefined : new AbortController();
+let abortTimer;
 
 const record = {
   entry: input.context ? 'runAll' : 'run',
@@ -77,7 +78,7 @@ const describe = (error) => ({
 // The context a callback gets is the one the addon reads, so record what it holds for the branch.
 const onTask = (callback) => (ctx) => {
   if (controller && callback === 'start' && ctx.task === 'upload') {
-    setTimeout(() => {
+    abortTimer = setTimeout(() => {
       record.abortedAt = Date.now();
       controller.abort(new Error('node-api: aborted by the caller'));
     }, input.abort);
@@ -157,10 +158,12 @@ const exit = (code) =>
     })
 ).then(
   (output) => {
+    clearTimeout(abortTimer);
     Object.assign(record, { returned: true, settledAt: Date.now(), code: output.code, output });
     exit(0);
   },
   (error) => {
+    clearTimeout(abortTimer);
     Object.assign(record, { settledAt: Date.now(), threw: describe(error) });
     console.error(error);
     exit(1);
