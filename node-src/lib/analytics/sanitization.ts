@@ -34,11 +34,11 @@ export function sanitizeForTelemetry(text: string | undefined): string {
       //   ~/... or ~user/... — home-relative paths
       //   /...               — unix absolute paths (also matches URL authority `//host`)
       //   C:\...             — windows paths
-      //   dir/...            — relative paths, except a package scope such as `@scope/name`
+      //   dir/...            — relative paths in any alphabet, except a package scope such as `@scope/name`
       // `[^\s)]` stops at whitespace (incl. newlines) and closing paren from stack frames. A space
       // escaped with a backslash, as the CLI writes one in a build command's paths, doesn't stop it.
       .replaceAll(
-        /~\w*\/(?:\\ |[^\s)])+|(?<![@\w.-])(?:\\ |[\w.-])+\/(?:\\ |[^\s)])+|\/(?:\\ |[^\s)])+|[A-Za-z]:\\(?:\\ |[^\s)])+/g,
+        /~\w*\/(?:\\ |[^\s)])+|(?<![@\p{L}\p{M}\p{N}_.-])(?:\\ |[\p{L}\p{M}\p{N}_.-])+\/(?:\\ |[^\s)])+|\/(?:\\ |[^\s)])+|[A-Za-z]:\\(?:\\ |[^\s)])+/gu,
         preservePathTail
       )
   );

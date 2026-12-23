@@ -88,6 +88,12 @@ describe('sanitizeForTelemetry', () => {
       expected: 'node <path>/build.js --config-dir <path>/storybook && npx @storybook<path>/cli',
     },
     {
+      name: 'redacts relative paths in other alphabets, with decomposed accents',
+      // A precomposed é, and an e followed by a combining accent.
+      input: 'node 開発チーム/fail.cjs && node \u00E9quipe/fail.cjs && node e\u0301quipe/fail.cjs',
+      expected: 'node <path>/fail.cjs && node <path>/fail.cjs && node <path>/fail.cjs',
+    },
+    {
       name: 'caps input at 8000 chars before sanitization',
       input: 'a'.repeat(10_000),
       expected: 'a'.repeat(8000),
