@@ -170,9 +170,9 @@ async function historyLine(input: DoctorInput & { gitRoot: string }, files: Set<
  * @param input What loadDoctorInput read.
  * @param graph The manifest's files.
  * @param preview The preview file's manifest key.
- * @param display Turns a manifest key into a path to show.
- * @param repoPath Turns a manifest key into a repository-relative path.
- * @param shownStats The stats file, as shown.
+ * @param repoPath Turns a manifest key into a repository-relative path, the path every list shows
+ * and `chromatic trace` takes.
+ * @param traceArguments The trace hint's options, before `<file>`.
  * @param skipped Files TurboSnap doesn't hash, such as untraced ones, whose changes recapture nothing.
  *
  * @returns The check.
@@ -181,9 +181,8 @@ async function previewCheck(
   input: DoctorInput & { gitRoot: string },
   graph: Graph,
   preview: string,
-  display: (key: string) => string,
   repoPath: (key: string) => string,
-  shownStats: string,
+  traceArguments: string,
   skipped: ReadonlySet<string>
 ): Promise<Check> {
   // A skipped file is still walked through, but a change to it recaptures nothing, so it isn't counted.
@@ -232,11 +231,11 @@ async function previewCheck(
         barrel =
           widest.file === dependency
             ? `; imports ${widest.imports} files itself, like a barrel`
-            : `; ${display(widest.file)} below it imports ${widest.imports} files, like a barrel`;
+            : `; ${repoPath(widest.file)} below it imports ${widest.imports} files, like a barrel`;
       }
-      return `- ${display(dependency)}: ${brief(through)} (only through it: ${only.project.length} and ${only.packages})${barrel}`;
+      return `- ${repoPath(dependency)}: ${brief(through)} (only through it: ${only.project.length} and ${only.packages})${barrel}`;
     }),
-    `To see how preview reaches one file, run chromatic trace -s ${shellQuote(shownStats)} <file>.`,
+    `To see how preview reaches one file, run chromatic trace ${traceArguments} <file>.`,
   ];
   // A warning only when the files behind preview changed recently, info when git can't tell, and
   // never a failure.
@@ -245,7 +244,7 @@ async function previewCheck(
   return {
     group: 'Values',
     status,
-    title: `${display(preview)} reaches ${describe(reached)}`,
+    title: `${repoPath(preview)} reaches ${describe(reached)}`,
     detail: lines.join('\n'),
   };
 }
@@ -371,7 +370,14 @@ export async function previewReachChecks(
     ];
   }
 
-  const absolute = (key: string) => path.resolve(projectRoot, key);
+  const repoPath = (key: string) => relativeOrDot(gitRoot, path.resolve(projectRoot, key));
+  // Trace reads the stats file from the working directory, but the files and its -b from the
+  // repository root, where -b defaults to. Doctor's project root defaults to the working directory.
+  const baseDirectory = relativeOrDot(gitRoot, projectRoot);
+  const traceArguments = [
+    `-s ${shellQuote(shown)}`,
+    ...(baseDirectory === '.' ? [] : [`-b ${shellQuote(baseDirectory)}`]),
+  ].join(' ');
   const configKey = relativeOrDot(projectRoot, input.storybookConfigDirectory);
   const previews = [...manifest.attribution.previewSubtree].filter(
     (file) =>
@@ -385,9 +391,8 @@ export async function previewReachChecks(
           { ...input, gitRoot },
           manifest.files,
           preview,
-          (key) => relativeOrDot(input.cwd, path.isAbsolute(key) ? key : absolute(key)),
-          (key) => relativeOrDot(gitRoot, absolute(key)),
-          shown,
+          repoPath,
+          traceArguments,
           new Set(manifest.skippedFiles.keys())
         )
       )
