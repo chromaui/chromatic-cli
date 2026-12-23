@@ -230,8 +230,8 @@ function readConfigStaticDirectories(
  * @param storybookConfigDirectory The Storybook config directory, absolute or relative to the cwd.
  * @param pattern The pattern to match against the files in the config directory.
  *
- * @returns The path to the first matching file, or `undefined` when none match. Rejects when the
- * directory can't be listed, so callers keep handling that as a failed lookup.
+ * @returns The path to the first matching file, or `undefined` when none match or the path isn't
+ * a folder. Rejects when an existing folder can't be listed.
  */
 export async function findStorybookConfigFile(
   storybookConfigDirectory: string | undefined,
