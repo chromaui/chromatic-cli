@@ -1,4 +1,4 @@
-import { Linter } from 'eslint';
+import { ESLint, Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 
@@ -80,4 +80,74 @@ describe("the failure module's files stay small", () => {
     expect(rulesHit(code, 'node-src/failure/settle.ts')).toEqual(['max-lines']);
     expect(rulesHit(code, 'node-src/lib/upload.ts')).toEqual([]);
   });
+});
+
+describe('only settle.ts and errorMonitoring.ts send events to Sentry', () => {
+  it('flags a task that reports for itself, as buildStorybook.ts did before the reshape', () => {
+    const [problem] = linter.verify('Sentry.captureException(error);', config, {
+      filename: 'node-src/tasks/build/buildStorybook.ts',
+    });
+    expect(problem.ruleId).toBe('failure/sentry-captures');
+    expect(problem.message).toContain('reportToSentry');
+  });
+
+  it.each([
+    `Sentry.captureMessage('upload failed');`,
+    'Sentry.captureEvent({ message });',
+    `Sentry['captureException'](error);`,
+    'const report = Sentry.captureException;',
+    'Sentry.withScope((scope) => scope.captureException(error));',
+    'Sentry.getCurrentScope().captureException(error);',
+    `require('@sentry/node').captureException(error);`,
+    `import { captureException } from '@sentry/node';`,
+    `import { captureMessage as report } from '@sentry/core';`,
+    `import { 'captureException' as report } from '@sentry/node';`,
+    `export { captureException as report } from '@sentry/node';`,
+    `export { captureEvent as report } from '@sentry/node';`,
+    `export { 'captureMessage' as report } from '@sentry/node';`,
+    'const { captureException } = Sentry;',
+    `const { 'captureException': report } = Sentry;`,
+    'Sentry[captureException](error);',
+    `const { captureEvent: report } = await import('@sentry/node');`,
+  ])('flags %s', (code) => {
+    expect(rulesHit(code, 'node-src/lib/upload.ts')).toEqual(['failure/sentry-captures']);
+  });
+
+  it.each([
+    'bin-src/main.ts',
+    'bin-src/register.js',
+    'action-src/main.ts',
+    'node-src/failure/decide.ts',
+  ])('flags a report in %s', (filename) => {
+    expect(rulesHit('Sentry.captureException(error);', filename)).toEqual([
+      'failure/sentry-captures',
+    ]);
+  });
+
+  it.each([
+    ['Sentry.captureException(...capture);', 'node-src/failure/settle.ts'],
+    ['Sentry.captureException(error);', 'node-src/errorMonitoring.ts'],
+    ['Sentry.captureException(error);', 'node-src/failure/settle.test.ts'],
+    ['Sentry.captureException(error);', 'node-src/failure/pin/sentry.ts'],
+    ['Sentry.captureException(error);', 'node-src/git/gitBinary.fake.ts'],
+    ['Sentry.captureException(error);', 'node-src/lib/__fixtures__/sentry.ts'],
+    ['const count = stats.captureEvents + stats.recaptureMessage;', 'node-src/lib/upload.ts'],
+    [
+      `Sentry.withScope((scope) => scope.setTag('turbosnap', 'v2'));`,
+      'node-src/lib/turbosnap/index.ts',
+    ],
+    [`Sentry.setContext('build', { id });`, 'node-src/tasks/initialize/announceBuild.ts'],
+    ['await Sentry.flush(2500);', 'bin-src/main.ts'],
+    ['type Capture = Parameters<typeof Sentry.captureException>;', 'node-src/lib/upload.ts'],
+  ])('allows %s in %s', (code, filename) => {
+    expect(rulesHit(code, filename)).toEqual([]);
+  });
+
+  it.each(['node-src/tasks/snapshot.ts', 'bin-src/main.ts'])(
+    'is on in eslint.config.mjs for %s',
+    async (filename) => {
+      const { rules } = await new ESLint().calculateConfigForFile(filename);
+      expect(rules['failure/sentry-captures']?.[0]).toBe(2);
+    }
+  );
 });

@@ -1,10 +1,10 @@
 import { builtinRules } from 'eslint/use-at-your-own-risk';
 
 // The failure module (node-src/failure/) decides how a run ends, and its settle.ts is the only code
-// that writes a run's exit code. Both checks are core rules under their own names, because other
-// blocks in eslint.config.mjs set no-restricted-syntax and no-restricted-properties for the same
-// files, and each list replaces the ones before it. Each of the module's files stays under 400
-// lines, so an agent changing an exit code reads small files.
+// that writes a run's exit code or calls Sentry's capture functions. Each check is a core rule
+// under its own name, because other blocks in eslint.config.mjs set no-restricted-syntax and
+// no-restricted-properties for the same files, and each list replaces the ones before it. Each of
+// the module's files stays under 400 lines, so an agent changing an exit code reads small files.
 
 const sourceFiles = '{action-src,bin-src,node-src}/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}';
 const ignores = ['**/*.test.*', '**/__fixtures__/**', '**/*.fake.ts', 'node-src/failure/pin/**'];
@@ -48,12 +48,34 @@ const processExitImports = {
   })),
 };
 
+// Every report the CLI's code makes starts in node-src/failure, so what a run reports reads in one
+// module. Before the reshape, steps such as buildStorybook.ts called Sentry.captureException
+// themselves, and #1742, #1838 and #1834 each changed by hand which failures reached Sentry.
+// Sentry's own handlers still report an uncaught exception, and beforeSend's shouldReport still
+// filters every event, wherever it starts. The three capture calls are caught by name through any
+// object, so `scope.captureException` inside withScope too, and in any import, re-export or
+// destructured key, renamed or quoted. A key in a variable of another name or a template, such as
+// `Sentry[name]`, and `export * from '@sentry/node'` aren't caught.
+const captureNames = '/^capture(Exception|Message|Event)$/';
+const named = (node) => `[${node}.name=${captureNames}], [${node}.value=${captureNames}]`;
+const sentryCaptures = {
+  selector: [
+    `MemberExpression:matches(${named('property')})`,
+    `ObjectPattern > Property:matches(${named('key')})`,
+    `ImportSpecifier:matches(${named('imported')})`,
+    `ExportSpecifier:matches(${named('local')})`,
+  ].join(', '),
+  message:
+    "Only node-src/failure/settle.ts and node-src/errorMonitoring.ts call Sentry's capture functions, so every report the CLI's code makes starts in one module. Throw userFailure, environmentFailure or ourFailure (node-src/failure) for a failure that ends the run, and call reportToSentry for one the run goes on after, with a fingerprint when its issue groups by something other than its stack. Sentry.setTag, setContext and withScope stay where they are; reportToSentry inside withScope's callback keeps the scope's tags.",
+};
+
 const plugins = {
   failure: {
     rules: {
       'outcome-writes': builtinRules.get('no-restricted-syntax'),
       'process-exit': builtinRules.get('no-restricted-properties'),
       'process-exit-imports': builtinRules.get('no-restricted-imports'),
+      'sentry-captures': builtinRules.get('no-restricted-syntax'),
     },
   },
 };
@@ -77,5 +99,11 @@ export const failureModule = [
   {
     files: ['node-src/failure/**'],
     rules: { 'max-lines': ['error', 400] },
+  },
+  {
+    files: [sourceFiles],
+    ignores: [...ignores, 'node-src/failure/settle.ts', 'node-src/errorMonitoring.ts'],
+    plugins,
+    rules: { 'failure/sentry-captures': ['error', sentryCaptures] },
   },
 ];
