@@ -14,18 +14,19 @@ const SUBCOMMANDS =
 const PREFIX = String.raw`(?:\w+=\S*\s+)*(?:(?:dotenv|cross-env|env-cmd)(?:\s+(?:--|\w+=\S*|--?[^\s-]\S*(?:\s+(?!-|chromatic\b)[^\s=]+)?))*\s+)?`;
 
 // A command that runs the CLI, with its arguments: `chromatic --exit-zero-on-changes`, after the
-// prefix or a package runner (`npx -y`, `pnpm exec`, `yarn dlx`, `npm exec --`, `bunx`, `bun x`), or
+// prefix or a package runner (`npx -y`, `pnpx`, `pnpm exec`, `yarn dlx`, `npm exec --`, `bunx`, `bun x`), or
 // as `./node_modules/.bin/chromatic`. Not `echo chromatic`.
 // eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates PREFIX above
 const RUNS_CLI = new RegExp(
-  String.raw`^${PREFIX}(?:(?:npx|bunx|bun\s+x|pnpm(?:\s+(?:dlx|exec))?|yarn(?:\s+(?:dlx|exec))?|npm\s+exec)\s+(?:-\S+\s+)*)?(?:\.\/)?(?:node_modules\/\.bin\/)?chromatic(?:@\S*)?(?=\s|$)(.*)$`
+  String.raw`^${PREFIX}(?:(?:npx|pnpx|bunx|bun\s+x|pnpm(?:\s+(?:dlx|exec))?|yarn(?:\s+(?:dlx|exec))?|npm\s+exec)\s+(?:-\S+\s+)*)?(?:\.\/)?(?:node_modules\/\.bin\/)?chromatic(?:@\S*)?(?=\s|$)(.*)$`
 );
 
 // A command that runs a package script, with the runner, the script's name and what follows it:
-// `npm run X -- args`, `yarn [run] X args`, `pnpm [run] X args` or `bun run X args`.
+// `npm run X -- args`, `yarn [run] X args`, `pnpm [run] X args` or `bun run X args`, with the
+// runner's own flags before the name, as in `npm run -s X`.
 // eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates PREFIX above
 const RUNS_SCRIPT = new RegExp(
-  String.raw`^${PREFIX}(npm\s+run|yarn(?:\s+run)?|pnpm(?:\s+run)?|bun\s+run)\s+(\S+)(.*)$`
+  String.raw`^${PREFIX}(npm\s+run|yarn(?:\s+run)?|pnpm(?:\s+run)?|bun\s+run)\s+(?:-\S+\s+)*(\S+)(.*)$`
 );
 
 // A standalone `--`, after which the CLI reads no flags.

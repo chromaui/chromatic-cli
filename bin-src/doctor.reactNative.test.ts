@@ -180,6 +180,17 @@ describe('doctor on a React Native Storybook', () => {
     expect(await turboSnapCheck()).toMatchObject({ status: 'fail' });
   });
 
+  it('fails a build whose glob matches the branch --branch-name names', async () => {
+    reactNativeApp({
+      scripts: { ci: 'chromatic --only-changed=ma* && chromatic --only-changed=release/*' },
+    });
+
+    expect(await turboSnapCheck(['--branch-name', 'release/1'])).toMatchObject({
+      status: 'fail',
+      detail: expect.stringContaining('"release/*"'),
+    });
+  });
+
   it("fails a script's flag that the build refuses", async () => {
     reactNativeApp({ scripts: { chromatic: 'chromatic --no-such-flag' } });
     expect(await findCheck('stop the build')).toMatchObject({

@@ -65,6 +65,8 @@ describe('chromaticArguments with the package scripts', () => {
     ['storybook build && chromatic -d storybook-static', { setUp: true, prebuilt: true }],
     ['chromatic --storybook-build-dir=dist', { setUp: true, prebuilt: true }],
     ['npm run chromatic -- --only-changed', { setUp: true, turboSnap: 'on' }],
+    ['npm run -s chromatic -- --only-changed', { setUp: true, turboSnap: 'on' }],
+    ['pnpx chromatic --only-changed', { setUp: true, turboSnap: 'on' }],
     // eslint-disable-next-line no-restricted-syntax -- Script text doctor reads, not a command the test spawns.
     ['yarn run chromatic --only-changed', { setUp: true, turboSnap: 'on' }],
     ['pnpm run chromatic -d storybook-static', { setUp: true, prebuilt: true }],
@@ -144,6 +146,11 @@ describe('chromaticArguments with the package scripts', () => {
       expect(chromaticArguments(`${runner} chromatic --only-changed`, { lint: 'eslint .' })).toBe(
         '--only-changed'
       );
+    // npm run and pnpm run fail when no script has the name.
+    for (const runner of ['npm run', 'pnpm run'])
+      expect(
+        chromaticArguments(`${runner} chromatic -- --only-changed`, { lint: 'eslint .' })
+      ).toBeUndefined();
     // A script with that name runs instead, in doctor and init.
     const shadowed = { visuals: 'bun run chromatic --only-changed', chromatic: 'echo no-publish' };
     expect(chromaticArguments(shadowed.visuals, shadowed)).toBeUndefined();
