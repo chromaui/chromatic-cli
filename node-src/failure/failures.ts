@@ -35,8 +35,17 @@ class TaskFailure extends Error {
   readonly exitCode: number;
   readonly userError: boolean;
 
-  constructor(fault: Fault, exitCodeKey: FailureCode, message: string, options?: FailureOptions) {
+  constructor(
+    fault: Fault,
+    exitCodeKey: FailureCode,
+    message: string,
+    options: FailureOptions | undefined,
+    factory: (...args: never[]) => TaskFailure
+  ) {
     super(message, { cause: options?.cause });
+    // Start the stack at the throw site, below the factory that built it, because Sentry groups
+    // issues by their newest in-app frames.
+    Error.captureStackTrace(this, factory);
     this.name = 'TaskFailure';
     this.exitCode = exitCodes[exitCodeKey];
     this.userError = fault === 'user';
@@ -85,7 +94,7 @@ export function isNotOurBug(error: unknown): boolean {
  * @returns The failure to throw.
  */
 export function userFailure(exitCodeKey: FailureCode, message: string, options?: FailureOptions) {
-  return new TaskFailure('user', exitCodeKey, message, options);
+  return new TaskFailure('user', exitCodeKey, message, options, userFailure);
 }
 
 /**
@@ -102,7 +111,9 @@ export function environmentFailure(
   message: string,
   options?: FailureOptions
 ) {
-  return markNotOurBug(new TaskFailure('environment', exitCodeKey, message, options));
+  return markNotOurBug(
+    new TaskFailure('environment', exitCodeKey, message, options, environmentFailure)
+  );
 }
 
 /**
@@ -115,7 +126,7 @@ export function environmentFailure(
  * @returns The failure to throw.
  */
 export function ourFailure(exitCodeKey: FailureCode, message: string, options?: FailureOptions) {
-  return new TaskFailure('ours', exitCodeKey, message, options);
+  return new TaskFailure('ours', exitCodeKey, message, options, ourFailure);
 }
 
 /**
