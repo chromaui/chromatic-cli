@@ -290,9 +290,7 @@ export default [
   // lint jsdoc
   {
     files: ['**/*.js', '**/*.ts'],
-    plugins: {
-      jsdoc,
-    },
+    plugins: { jsdoc },
     // `@internal` takes free text: the reason it is exported (see jsdoc/match-description below).
     settings: { jsdoc: { structuredTags: { internal: { name: 'text' } } } },
     rules: {
@@ -306,12 +304,7 @@ export default [
         },
       ],
       'jsdoc/require-returns': ['warn', { enableFixer: true }],
-      'jsdoc/sort-tags': [
-        'error',
-        {
-          tagSequence: [{ tags: ['param'] }, { tags: ['returns'] }],
-        },
-      ],
+      'jsdoc/sort-tags': ['error', { tagSequence: [{ tags: ['param'] }, { tags: ['returns'] }] }],
       'jsdoc/tag-lines': ['error', 'any', { startLines: 1 }],
       // knip --production skips `@internal` exports, so a tag needs its reason after it, such as
       // `@internal Exported only for its unit tests, which ...`. Only that tag is checked here.
@@ -331,6 +324,13 @@ export default [
       // This rule requires `@internal` to be empty, the opposite of match-description above.
       'jsdoc/empty-tags': 'off',
     },
+  },
+  // Only the public API must have docs; eslint/jsdocPublicApi.test.mjs keeps this list current.
+  {
+    ignores: ['node-src/{index,share,lib/getConfiguration,lib/log}.ts', 'isChromatic.{d.ts,js}'],
+    rules: Object.fromEntries(
+      ['jsdoc', 'param', 'returns', 'yields'].map((rule) => [`jsdoc/require-${rule}`, 'off'])
+    ),
   },
   // sort your imports
   {
