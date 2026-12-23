@@ -12,22 +12,22 @@ function pidIsAlive(pid: number) {
   }
 }
 
-function spawnTree(): Promise<{ parent: ChildProcess; childPid: number }> {
+function spawnTree(): Promise<{ parent: ChildProcess; parentPid: number; childPid: number }> {
   return new Promise((resolve, reject) => {
     const parent = spawn('node', [
       '-e',
       `
       const { spawn } = require('child_process');
       const child = spawn('sleep', ['60']);
-      process.stdout.write('child:' + child.pid + '\\n');
+      process.stdout.write('parent:' + process.pid + ' child:' + child.pid + '\\n');
       setInterval(() => {}, 60000);
       `,
     ]);
 
     parent.stdout.on('data', (data) => {
-      const match = data.toString().match(/child:(\d+)/);
+      const match = data.toString().match(/parent:(\d+) child:(\d+)/);
       if (match) {
-        resolve({ parent, childPid: Number(match[1]) });
+        resolve({ parent, parentPid: Number(match[1]), childPid: Number(match[2]) });
       }
     });
 
@@ -50,10 +50,8 @@ afterEach(() => {
 
 describe('treeKill', () => {
   it('kills child processes but not the root pid', async () => {
-    const { parent, childPid } = await spawnTree();
+    const { parent, parentPid, childPid } = await spawnTree();
     processesToCleanup.push(parent);
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    const parentPid = parent.pid!;
 
     expect(pidIsAlive(parentPid)).toBe(true);
     expect(pidIsAlive(childPid)).toBe(true);
