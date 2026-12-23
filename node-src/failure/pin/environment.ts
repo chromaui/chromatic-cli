@@ -1,0 +1,29 @@
+/**
+ * Clears the variables a run reads, so a CI job or a machine with a token sees what a laptop sees.
+ * `getEnvironment` reads them when it loads, so a pin file imports this first.
+ */
+import { afterAll, vi } from 'vitest';
+
+const CLEARED = [
+  'CI',
+  'CHROMATIC_PROJECT_TOKEN',
+  'CHROMATIC_SHA',
+  'CHROMATIC_BRANCH',
+  'CHROMATIC_SLUG',
+  'CHROMATIC_ACTION',
+  'CHROMATIC_PULL_REQUEST_SHA',
+  'GITHUB_ACTIONS',
+  'GITHUB_EVENT_NAME',
+  'GITHUB_REPOSITORY',
+  'GITHUB_REF',
+  'GITHUB_HEAD_REF',
+  'GITHUB_BASE_REF',
+  'GITHUB_SHA',
+  'TRAVIS',
+  'TRAVIS_EVENT_TYPE',
+];
+
+for (const name of CLEARED) vi.stubEnv(name, '');
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
