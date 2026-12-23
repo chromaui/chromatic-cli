@@ -1,8 +1,13 @@
 /**
  * Clears the variables a run reads, so a CI job or a machine with a token sees what a laptop sees.
  * `getEnvironment` reads them when it loads, so a pin file imports this first.
+ *
+ * Rows run real git and a whole `run()`, which can pass Vitest's 5-second default on a busy machine. A row that times
+ * out leaves its run going, and that run then sets the exit code and Sentry events the rows after it read.
  */
 import { afterAll, vi } from 'vitest';
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 const CLEARED = [
   'CI',
