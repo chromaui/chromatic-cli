@@ -16,10 +16,10 @@ const ctx = {
 const outputDirectory = '/users/me/project/storybook-static';
 
 export const DeviatingOutputDirectory = () =>
-  deviatingOutputDirectory({ ...ctx, packageJson: withCustomScript } as any, outputDirectory);
+  deviatingOutputDirectory({ ...ctx, packageJson: withCustomScript }, outputDirectory);
 
 export const DeviatingOutputDirectoryChained = () =>
-  deviatingOutputDirectory({ ...ctx, packageJson: withChainedScript } as any, outputDirectory);
+  deviatingOutputDirectory({ ...ctx, packageJson: withChainedScript }, outputDirectory);
 
 export const DeviatingOutputDirectoryNpmRun = () =>
-  deviatingOutputDirectory({ ...ctx, packageJson: withNpmRunScript } as any, outputDirectory);
+  deviatingOutputDirectory({ ...ctx, packageJson: withNpmRunScript }, outputDirectory);

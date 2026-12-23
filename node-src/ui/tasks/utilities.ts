@@ -1,7 +1,7 @@
 import { isE2EBuild } from '../../lib/e2eUtils';
 import { Context } from '../../types';
 
-export const buildType = (ctx: Pick<Context, 'options'>) => {
+export const buildType = (ctx: { options: Parameters<typeof isE2EBuild>[0] }) => {
   if (isE2EBuild(ctx.options)) return 'test suite';
   return 'Storybook';
 };

@@ -3,11 +3,12 @@ import path from 'path';
 import { stripVTControlCharacters } from 'util';
 
 import { posix } from '../../lib/posix';
-import { Context, Deps } from '../../types';
+import { Context, Deps, Options } from '../../types';
 import deviatingOutputDirectory from '../../ui/messages/warnings/deviatingOutputDirectory';
 import { invalid, invalidReactNative } from '../../ui/tasks/prepare';
 
-type ValidateFilesDeps = Pick<Deps, 'log' | 'options' | 'packageJson'>;
+/** What validating a build reads. Options may be partial, because doctor validates without a build. */
+export type ValidateFilesDeps = Pick<Deps, 'log' | 'packageJson'> & { options: Partial<Options> };
 
 export interface ValidateFilesInput {
   isReactNativeApp: boolean;
@@ -43,7 +44,7 @@ interface PathSpec {
  * @returns Array of path specifications with pathname and content length
  */
 function getPathSpecsInDirectory(
-  deps: Pick<Deps, 'log' | 'options'>,
+  deps: Pick<ValidateFilesDeps, 'log' | 'options'>,
   rootDirectory: string,
   buildLogFile: string | undefined,
   dirname = '.'
@@ -110,7 +111,7 @@ function getOutputDirectory(buildLog: string) {
  * @returns Object containing file lengths, paths, stats path, and total size
  */
 function getFileInfo(
-  deps: Pick<Deps, 'log' | 'options'>,
+  deps: Pick<ValidateFilesDeps, 'log' | 'options'>,
   sourceDirectory: string,
   buildLogFile: string | undefined
 ) {

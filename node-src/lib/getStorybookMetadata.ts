@@ -387,7 +387,7 @@ export async function getStorybookMetadata(
  * @returns The absolute config directory.
  */
 export async function findConfigDirectory(
-  { log, options }: StorybookInfoDeps,
+  { log, options }: Pick<StorybookInfoDeps, 'log' | 'options'>,
   projectRoot: AbsolutePath,
   buildScriptConfigDirectory?: string
 ): Promise<AbsolutePath> {
