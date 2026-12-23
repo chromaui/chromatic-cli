@@ -1,6 +1,7 @@
 /**
  * Clears the variables a run reads, so a CI job, a machine with a token, or a shell with a
- * `CHROMATIC_*` switch such as `CHROMATIC_TURBOSNAP_DISABLE_HASHES` sees what a laptop sees.
+ * `CHROMATIC_*` or `STORYBOOK_*` setting, such as `CHROMATIC_TURBOSNAP_DISABLE_HASHES` or
+ * `STORYBOOK_BUILD_TIMEOUT`, sees what a laptop sees.
  * `getEnvironment` reads them when it loads, so a pin file imports this first.
  *
  * Rows run real git and a whole `run()`, which can pass Vitest's 5-second default on a busy machine. A row that times
@@ -26,7 +27,7 @@ const CLEARED = [
 
 for (const name of CLEARED) vi.stubEnv(name, '');
 for (const name of Object.keys(process.env)) {
-  if (name.startsWith('CHROMATIC_')) vi.stubEnv(name, undefined);
+  if (/^(CHROMATIC|STORYBOOK)_/.test(name)) vi.stubEnv(name, undefined);
 }
 afterAll(() => {
   vi.unstubAllEnvs();

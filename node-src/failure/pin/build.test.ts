@@ -194,7 +194,7 @@ describe('aborts, signals and errors marked as not ours', () => {
 });
 
 describe("runAll's Promise.all(...).catch", () => {
-  it('only an experimental_onTaskError that throws reaches it, and run() then rejects', async () => {
+  it('an experimental_onTaskError that throws reaches it, and run() then rejects', async () => {
     const callbackError = new Error('The callback broke');
     const onTaskError = vi.fn(() => {
       throw callbackError;

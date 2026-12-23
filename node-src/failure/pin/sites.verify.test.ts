@@ -77,8 +77,9 @@ const verified = (build: Record<string, unknown> = {}): Answer => ({
  *
  * @returns The row.
  */
-const verify = (answers: BuildRow['index'] = {}): BuildRow => ({
+const verify = (answers: BuildRow['index'] = {}, says?: string): BuildRow => ({
   steps: ['verify'],
+  says,
   prepare: beforeVerify,
   index: {
     PublishBuildMutation: published(),
@@ -92,11 +93,13 @@ const verify = (answers: BuildRow['index'] = {}): BuildRow => ({
  * A snapshot step whose build completes with this status.
  *
  * @param status The completed build's status.
+ * @param says Words of the result the step prints.
  *
  * @returns The row.
  */
-const snapshot = (status: string): BuildRow => ({
+const snapshot = (status: string, says?: string): BuildRow => ({
   steps: ['snapshot'],
+  says,
   prepare: beforeSnapshot,
   index: {
     SnapshotBuildQuery: {
@@ -107,10 +110,11 @@ const snapshot = (status: string): BuildRow => ({
   },
 });
 
+// A build that ends by its own result, which its step prints.
 const ended = (exitCode: number): Outcome => ({
   exitCode,
   sentry: [],
-  print: 'nothing',
+  print: 'task',
   onTaskError: false,
 });
 
@@ -118,37 +122,46 @@ describe('build outcomes verify records', () => {
   it.each<[string, BuildRow, Outcome]>([
     [
       'a limited build exits 5',
-      verify({ VerifyBuildQuery: verified({ wasLimited: true }) }),
+      verify({ VerifyBuildQuery: verified({ wasLimited: true }) }, 'Build limited'),
       ended(5),
     ],
     [
       'a limited build over its quota exits 11',
-      verify({
-        VerifyBuildQuery: verified({
-          wasLimited: true,
-          app: { account: { ...ACCOUNT, exceededThreshold: true } },
-        }),
-      }),
+      verify(
+        {
+          VerifyBuildQuery: verified({
+            wasLimited: true,
+            app: { account: { ...ACCOUNT, exceededThreshold: true } },
+          }),
+        },
+        'Billed snapshot limit reached'
+      ),
       ended(11),
     ],
     [
       'a limited build that needs payment exits 12',
-      verify({
-        VerifyBuildQuery: verified({
-          wasLimited: true,
-          app: { account: { ...ACCOUNT, paymentRequired: true } },
-        }),
-      }),
+      verify(
+        {
+          VerifyBuildQuery: verified({
+            wasLimited: true,
+            app: { account: { ...ACCOUNT, paymentRequired: true } },
+          }),
+        },
+        'Payment required'
+      ),
       ended(12),
     ],
     [
       'a limited publish-only build exits 0: OK overrides the limit code',
-      verify({
-        VerifyBuildQuery: verified({
-          wasLimited: true,
-          features: { uiTests: false, uiReview: false },
-        }),
-      }),
+      verify(
+        {
+          VerifyBuildQuery: verified({
+            wasLimited: true,
+            features: { uiTests: false, uiReview: false },
+          }),
+        },
+        'Build limited'
+      ),
       ended(0),
     ],
   ])('%s', async (_, row, expected) => {
@@ -204,17 +217,17 @@ describe('failures verify throws', () => {
 
 describe('build outcomes snapshot records', () => {
   it.each<[string, BuildRow, Outcome]>([
-    ['a passed build exits 0', snapshot('PASSED'), ended(0)],
-    ['a build with changes exits 1', snapshot('PENDING'), ended(1)],
-    ['a denied build exits 1', snapshot('DENIED'), ended(1)],
+    ['a passed build exits 0', snapshot('PASSED', 'Build 1 passed!'), ended(0)],
+    ['a build with changes exits 1', snapshot('PENDING', '1 test failed'), ended(1)],
+    ['a denied build exits 1', snapshot('DENIED', '1 test failed'), ended(1)],
     [
       'a build with changes exits 0 with --exit-zero-on-changes',
-      { ...snapshot('PENDING'), argv: ['--exit-zero-on-changes'] },
+      { ...snapshot('PENDING', '1 test failed'), argv: ['--exit-zero-on-changes'] },
       ended(0),
     ],
-    ['a build with errors exits 2', snapshot('BROKEN'), ended(2)],
-    ['a failed build exits 3', snapshot('FAILED'), ended(3)],
-    ['a canceled build exits 6', snapshot('CANCELLED'), ended(6)],
+    ['a build with errors exits 2', snapshot('BROKEN', 'found 1 component error'), ended(2)],
+    ['a failed build exits 3', snapshot('FAILED', 'failed due to system error'), ended(3)],
+    ['a canceled build exits 6', snapshot('CANCELLED', 'Build 1 canceled'), ended(6)],
     [
       'a status the CLI does not know throws a plain Error and exits 255',
       snapshot('SOMETHING_NEW'),

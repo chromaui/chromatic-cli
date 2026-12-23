@@ -10,7 +10,6 @@ import { stripVTControlCharacters } from 'util';
 import { vi } from 'vitest';
 
 import { decideBranchOptions, keepBranchDecisions } from '../../options';
-import { fallbackFailureState } from '../../renderer/engine';
 import type { Step } from '../../renderer/steps';
 import type { Context, Options } from '../../types';
 import { makeProject, type Project } from './__fixtures__/project';
@@ -42,6 +41,11 @@ export interface BuildRow extends Project {
   variables?: Record<string, string>;
   /** More options, as the Visual Tests addon passes them. */
   options?: Partial<Options>;
+  /**
+   * Words the run prints to explain how it ended, such as a build's result, when they aren't the
+   * thrown error's message.
+   */
+  says?: string;
 }
 
 /** How a run ended, as the user, CI, Sentry and the Visual Tests addon see it. */
@@ -53,8 +57,8 @@ export interface Outcome {
   /** The events Sentry sent, by type, with the fingerprint a capture set. */
   sentry: string[];
   /**
-   * What explains the failure on the console: `box` for the debug box, `task` for the failed task's
-   * own failure title, `message` for the error's message alone and `error-prefixed` for `Error: ` and
+   * What explains the failure on the console: `box` for the debug box, `task` for the task's own
+   * message (the thrown error's message, or the row's `says`), `message` for the error's message alone and `error-prefixed` for `Error: ` and
    * the message, as a main prints them, or `nothing`, such as for an abort or a build that ends by
    * its own result.
    */
@@ -71,8 +75,6 @@ interface Current {
   directory: string;
   /** What the row's steps threw. */
   thrown?: string;
-  /** The title the failed task's failure state has, which a run without a terminal prints. */
-  failedTitle?: string;
   /** The operations the row sent that it has no answers for. */
   unanswered: string[];
 }
@@ -167,11 +169,6 @@ export async function rowSteps(importOriginal: <T>() => Promise<T>) {
         await actual.runSteps(ctx, selected);
       } catch (error) {
         current.thrown = describeError(error);
-        const failed = selected.find(({ name }) => name === ctx.task);
-        const state =
-          failed?.transitions.failure?.(ctx, error) ??
-          (failed && fallbackFailureState(failed.transitions.pending(ctx).title, error as Error));
-        current.failedTitle = state && stripVTControlCharacters(state.title);
         throw error;
       }
     },
@@ -265,12 +262,12 @@ export const DEBUG_BOX = 'Please provide us with the above CLI output';
  *
  * @param lines What the run printed.
  *
- * @returns `box`, `task` when the failed task's failure title printed, or `nothing`.
+ * @returns `box`, `task` when the thrown error's message or the row's `says` printed, or `nothing`.
  */
 function printed(lines: string[]): Outcome['print'] {
   if (lines.some((line) => line.includes(DEBUG_BOX))) return 'box';
-  const { failedTitle } = current;
-  return failedTitle && lines.includes(failedTitle) ? 'task' : 'nothing';
+  const says = current.row.says ?? current.thrown?.slice(current.thrown.indexOf(': ') + 2);
+  return says && lines.some((line) => line.includes(says)) ? 'task' : 'nothing';
 }
 
 /**
@@ -282,7 +279,7 @@ function printed(lines: string[]): Outcome['print'] {
  * @returns How the run ended, and what `start` returned.
  */
 export async function inProject<T>(input: BuildRow, start: () => Promise<T>) {
-  Object.assign(current, { row: input, thrown: undefined, failedTitle: undefined, unanswered: [] });
+  Object.assign(current, { row: input, thrown: undefined, unanswered: [] });
   current.directory = makeProject(input);
   const restoreVariables = setVariables(input.variables ?? {});
   const previous = process.cwd();
