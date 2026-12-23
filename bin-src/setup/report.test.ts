@@ -701,13 +701,16 @@ describe('showEdits', () => {
     const environment = path.join(root, '.env');
     const proxy = 'HTTPS_PROXY=socks5://envuser:envpass2222@proxy:1080 # http://u:envquote8"tail@h';
     const spaced = '# HTTPS_PROXY=https://u:spaced env11@proxy:8080 me@x.org';
-    writeFileSync(environment, `${proxy}\n${spaced}\n`);
+    // A password with whitespace stays on its line, so a URL with a port doesn't reach the next.
+    const registry = 'REGISTRY=http://localhost:4873';
+    const owner = 'OWNER=alice@example.com';
+    writeFileSync(environment, `${proxy}\n${spaced}\n${registry}\n${owner}\n`);
 
     showEdits(
       'Fix',
       [
         { file: config, content: `{"onlyChanged":true,${line}} // http://u:comment9@h\n` },
-        { file: environment, content: `${proxy},\n${spaced},\n` },
+        { file: environment, content: `${proxy},\n${spaced},\n${registry},\n${owner},\n` },
       ],
       root,
       [],
@@ -736,6 +739,8 @@ describe('showEdits', () => {
       String.raw`"assignment":"env \"P=http://u:…@localhost:9\" build --label owner@x.org"`
     );
     expect(preview).toContain('+ # HTTPS_PROXY=https://u:…@proxy:8080 me@x.org,');
+    expect(preview).toContain('+ REGISTRY=http://localhost:4873,\n');
+    expect(preview).toContain('+ OWNER=alice@example.com,');
     expect(preview).toContain(
       String.raw`A=\"http://o'neil:…@h\" B='http://u:…@h' C=\"http://u:…@h\" D=http://first@last:…@h E=http://u:…@h F=\"\"http://u:…@h\" G=http://u\"name:…@h build`
     );

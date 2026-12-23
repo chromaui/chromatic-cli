@@ -197,10 +197,14 @@ const SCHEME = String.raw`[a-z][\d+.a-z-]*:\/\/`;
 const URL_PASSWORD = new RegExp(String.raw`(${SCHEME}[^#/:?]*:)[^#/?]*@`, 'gi');
 
 // Outside a shell command, such as in a JSON value, a comment or a .env value, whitespace doesn't
-// end a URL, so a password can hold it. Such a password runs to the next @, and its user, as a URL
-// parser reads it, to the first colon, so the user can hold an @. A port followed by text with an @
-// reads the same way, so that text is hidden too, which is better than a password.
-const SPACED_PASSWORD = new RegExp(String.raw`(${SCHEME}[^\s#/:?]*:)[^\s#/?@]*\s[^\n#/?@]*@`, 'gi');
+// end a URL, so a password can hold it. Such a password stays on its line and runs to the next @,
+// and its user, as a URL parser reads it, to the first colon, so the user can hold an @. A port
+// followed by text with an @ on its line reads the same way, so that text is hidden too, which is
+// better than a password.
+const SPACED_PASSWORD = new RegExp(
+  String.raw`(${SCHEME}[^\s#/:?]*:)[^\s#/?@]*[^\S\n][^\n#/?@]*@`,
+  'gi'
+);
 
 /**
  * Hides the whole password of each URL in text that isn't JSON, such as a .env file or a string
