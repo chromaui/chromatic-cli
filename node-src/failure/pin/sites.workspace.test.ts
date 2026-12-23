@@ -24,8 +24,10 @@ vi.mock('../../renderer/steps', (importOriginal) =>
 );
 vi.mock('../../lib/checkForUpdates', () => ({ default: vi.fn() }));
 
-// npm installs the project with no network, so the restore after a failure runs offline.
+// npm installs the project with no network, so the restore after a failure runs offline, and runs
+// its scripts even where a contributor's npm config turns them off.
 const NPM = {
+  npm_config_ignore_scripts: 'false',
   npm_config_offline: 'true',
   npm_config_audit: 'false',
   npm_config_fund: 'false',
