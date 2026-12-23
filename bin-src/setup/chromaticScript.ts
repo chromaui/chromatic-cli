@@ -24,10 +24,10 @@ const RUNS_CLI = new RegExp(
 
 // A command that runs a package script, with the runner, the script's name and what follows it:
 // `npm run X -- args`, `yarn [run] X args`, `pnpm [run] X args` or `bun run X args`, with the
-// runner's own flags before the name, as in `npm run -s X`.
+// runner's own flags before `run` or the name, as in `npm --silent run X` and `npm run -s X`.
 // eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates PREFIX above
 const RUNS_SCRIPT = new RegExp(
-  String.raw`^${PREFIX}(npm\s+run|yarn(?:\s+run)?|pnpm(?:\s+run)?|bun\s+run)\s+(?:-\S+\s+)*(\S+)(.*)$`
+  String.raw`^${PREFIX}(npm(?:\s+-\S+)*\s+run|yarn(?:(?:\s+-\S+)*\s+run)?|pnpm(?:(?:\s+-\S+)*\s+run)?|bun(?:\s+-\S+)*\s+run)\s+(?:-\S+\s+)*(\S+)(.*)$`
 );
 
 // A standalone `--`, after which the CLI reads no flags.
@@ -76,7 +76,7 @@ function scriptRun(
   const [, runner, name, rest] = match;
   const passed = passedArguments(runner, rest, packageManager).trim();
   if (!Object.hasOwn(scripts, name)) {
-    return /^(?:yarn|bun)\s+run$/.test(runner)
+    return /^(?:yarn|bun)\s.*\brun$/.test(runner)
       ? { name, ran: `${name} ${passed}`.trim() }
       : undefined;
   }
