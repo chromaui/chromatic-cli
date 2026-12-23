@@ -61,12 +61,23 @@ export interface Outcome {
 
 const TOKEN = ['--project-token', 'chpt_pin'];
 
-let row: BuildRow = { steps: [] };
-// What the current row's steps threw. A function, since TypeScript can't see the callback set it.
-const lastThrown = (): string | undefined => thrown;
-let thrown: string | undefined;
-let unanswered: string[] = [];
-let projectDirectory = '';
+/** The row running now, kept on the global object like the Sentry recorder's events. */
+interface Current {
+  row: BuildRow;
+  directory: string;
+  /** What the row's steps threw. */
+  thrown?: string;
+  /** The operations the row sent that it has no answers for. */
+  unanswered: string[];
+}
+
+// A pin that reloads modules, such as the Action's, gets a fresh copy of this file, while the
+// mocked `node-fetch` and `renderer/steps` keep reading the first one.
+const current: Current = ((globalThis as any)[Symbol.for('chromatic.failurePin.current')] ??= {
+  row: { steps: [] },
+  directory: '',
+  unanswered: [],
+});
 
 // A GraphQL error is a plain object with a name and a message.
 const describeError = (error: any) =>
@@ -98,10 +109,10 @@ function readRequest(body: unknown): { name: string; variables: Record<string, a
  */
 function answerRequest(url: string, body: unknown) {
   const { name, variables } = readRequest(body);
-  const entry = row.index?.[name];
+  const entry = current.row.index?.[name];
   // Answers at once, without the retries a thrown error gets, and fails the row afterwards.
   if (!entry) {
-    unanswered.push(name);
+    current.unanswered.push(name);
     return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'Unanswered' }] }) };
   }
   const answer = typeof entry === 'function' ? entry(variables) : entry;
@@ -139,8 +150,8 @@ export async function rowSteps(importOriginal: <T>() => Promise<T>) {
   return {
     ...actual,
     runSteps: async (ctx: Context, steps: Step[]) => {
-      await row.prepare?.(ctx, projectDirectory);
-      const selected = row.steps.map((wanted) => {
+      await current.row.prepare?.(ctx, current.directory);
+      const selected = current.row.steps.map((wanted) => {
         if (typeof wanted !== 'string') return wanted;
         const found = steps.find((candidate) => candidate.name === wanted);
         if (!found) throw new Error(`runBuild has no step named ${wanted}`);
@@ -149,7 +160,7 @@ export async function rowSteps(importOriginal: <T>() => Promise<T>) {
       try {
         await actual.runSteps(ctx, selected);
       } catch (error) {
-        thrown = describeError(error);
+        current.thrown = describeError(error);
         throw error;
       }
     },
@@ -247,23 +258,22 @@ export const DEBUG_BOX = 'Please provide us with the above CLI output';
  * @returns How the run ended, and what `start` returned.
  */
 export async function inProject<T>(input: BuildRow, start: () => Promise<T>) {
-  row = input;
-  thrown = undefined;
-  unanswered = [];
-  projectDirectory = makeProject(input);
+  Object.assign(current, { row: input, thrown: undefined, unanswered: [] });
+  current.directory = makeProject(input);
   const restoreVariables = setVariables(input.variables ?? {});
   const previous = process.cwd();
   const { lines, restore } = captureConsole();
   // The CLI's logger adds a rejection listener each run.
   const listeners = new Set(process.listeners('unhandledRejection'));
-  process.chdir(projectDirectory);
+  process.chdir(current.directory);
   try {
     const result = await start();
-    if (unanswered.length > 0) {
-      throw new Error(`The row sent operations it has no answers for: ${unanswered.join(', ')}`);
+    if (current.unanswered.length > 0) {
+      const operations = current.unanswered.join(', ');
+      throw new Error(`The row sent operations it has no answers for: ${operations}`);
     }
     const box = lines.some((line) => line.includes(DEBUG_BOX));
-    return { result, lines, box, thrown: lastThrown(), sentry: await sentEvents() };
+    return { result, lines, box, thrown: current.thrown, sentry: await sentEvents() };
   } finally {
     process.chdir(previous);
     restore();
@@ -271,7 +281,7 @@ export async function inProject<T>(input: BuildRow, start: () => Promise<T>) {
     for (const listener of process.listeners('unhandledRejection')) {
       if (!listeners.has(listener)) process.removeListener('unhandledRejection', listener);
     }
-    rmSync(projectDirectory, { recursive: true, force: true });
+    rmSync(current.directory, { recursive: true, force: true });
   }
 }
 

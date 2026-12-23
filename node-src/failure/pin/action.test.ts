@@ -54,6 +54,20 @@ describe('action-src/main.ts', () => {
     });
   });
 
+  it('2d: a push in a repository with one commit (Found only one commit) exits 255 and reports', async () => {
+    const outcome = await harness.runAction(github.context, PUSH, TOKEN, {
+      steps: ['gitInfo'],
+      repository: true,
+    });
+    expect(outcome).toEqual({
+      thrown: expect.stringMatching(/^Error: .*only one commit/i),
+      exitCode: 255,
+      sentry: ['Error'],
+      print: 'box',
+      errors: ['non-zero exit code'],
+    });
+  });
+
   it("the inner catch: run() rejects, so the Action exits 1 and doesn't report", async () => {
     const outcome = await harness.runAction(github.context, PUSH, TOKEN, {
       steps: [],
