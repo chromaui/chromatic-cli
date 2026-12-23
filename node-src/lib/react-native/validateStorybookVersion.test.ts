@@ -69,6 +69,8 @@ describe('reject cases', () => {
       /Unsupported Storybook React Native version/
     );
     await expect(validateStorybookReactNativeVersion(ctx)).rejects.toThrow(/8\.6\.0/);
+    // The generate-manifest subcommand prints the error itself, so the check doesn't log it too.
+    expect(ctx.log.error).not.toHaveBeenCalled();
   });
 });
 

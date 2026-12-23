@@ -1,5 +1,6 @@
 import envCi from 'env-ci';
 
+import { userFailure } from '../failure';
 import { getBranch, getCommit, hasPreviousCommit, type Repository } from '../git';
 import forksUnsupported from '../ui/messages/errors/forksUnsupported';
 import gitOneCommit from '../ui/messages/errors/gitOneCommit';
@@ -95,7 +96,7 @@ export default async function getCommitAndBranch(
   if (!(await hasPreviousCommit(repository))) {
     const message = gitOneCommit(isGitHubAction);
     if (isCi) {
-      throw new Error(message);
+      throw userFailure('UNKNOWN_ERROR', message);
     } else {
       log.warn(message);
     }
@@ -117,7 +118,7 @@ export default async function getCommitAndBranch(
       log.warn(travisInternalBuild());
     }
     if (!TRAVIS_PULL_REQUEST_SHA || !TRAVIS_PULL_REQUEST_BRANCH) {
-      throw new Error(missingTravisInfo({ TRAVIS_EVENT_TYPE }));
+      throw userFailure('UNKNOWN_ERROR', missingTravisInfo({ TRAVIS_EVENT_TYPE }));
     }
 
     // Travis PR builds are weird, we want to ensure we mark build against the commit that was
@@ -137,10 +138,10 @@ export default async function getCommitAndBranch(
     log.info(customGitHubAction());
 
     if (!GITHUB_HEAD_REF || !GITHUB_SHA) {
-      throw new Error(missingGitHubInfo({ GITHUB_EVENT_NAME }));
+      throw userFailure('UNKNOWN_ERROR', missingGitHubInfo({ GITHUB_EVENT_NAME }));
     }
     if (GITHUB_BASE_REF === GITHUB_HEAD_REF) {
-      throw new Error(forksUnsupported());
+      throw userFailure('UNKNOWN_ERROR', forksUnsupported());
     }
 
     // GitHub PR builds run against a "virtual merge commit" with a SHA unknown to Chromatic and an

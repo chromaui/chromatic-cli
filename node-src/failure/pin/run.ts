@@ -80,7 +80,7 @@ interface Current {
 }
 
 // A pin that reloads modules, such as the Action's, gets a fresh copy of this file, while the
-// mocked `node-fetch` and `renderer/steps` keep reading the first one.
+// mocked `node-fetch` keeps reading the first one.
 const current: Current = ((globalThis as any)[Symbol.for('chromatic.failurePin.current')] ??= {
   row: { steps: [] },
   directory: '',

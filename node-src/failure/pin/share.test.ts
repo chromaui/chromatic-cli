@@ -69,11 +69,11 @@ const RESERVED = {
 };
 
 describe('share()', () => {
-  it('without a package.json, rejects or calls onError with a plain Error', async () => {
+  it("without a package.json, rejects or calls onError with the user's failure", async () => {
     const outcome = await share({ steps: [], packageJson: false });
     expect(outcome).toEqual({
-      rejected: 'Error: No package.json found',
-      onError: ['Error: No package.json found'],
+      rejected: 'TaskFailure: No package.json found',
+      onError: ['TaskFailure: No package.json found'],
       resolved: { shareUrl: '' },
       exitCodes: [undefined, undefined],
       print: ['nothing', 'nothing'],

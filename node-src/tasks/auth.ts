@@ -141,7 +141,9 @@ const extractInput = (ctx: Context): AuthInput => {
     return { mode: 'cli', projectId, userToken, projectToken };
   }
   if (!projectToken) {
-    throw new Error(missingProjectToken());
+    const message = missingProjectToken();
+    ctx.log.error(message);
+    throw userFailure('UNKNOWN_ERROR', message);
   }
   return { mode: 'app', projectToken };
 };

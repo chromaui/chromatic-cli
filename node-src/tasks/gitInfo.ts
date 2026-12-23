@@ -2,7 +2,7 @@
 
 import pLimit from 'p-limit';
 
-import { recordBuildOutcome } from '../failure';
+import { faultOf, recordBuildOutcome, userFailure } from '../failure';
 import {
   assertRepository,
   getCloneDepth,
@@ -219,7 +219,7 @@ async function gatherGitInfo(
   };
 
   if (isLocalBuild && !git.gitUserEmail) {
-    throw new Error(gitUserEmailNotFound());
+    throw userFailure('UNKNOWN_ERROR', gitUserEmailNotFound());
   }
 
   // CI variables, such as GITHUB_REPOSITORY, may already name the slug.
@@ -560,7 +560,14 @@ export const gitInfoStep = step({
       partial.phase === 'skip-commit' ? skippedForCommit(ctx) : skippedRebuild(),
   },
   extractInput: extractGitInfoInput,
-  run: gatherGitInfo,
+  // A user's failure prints no debug box, and the failed step shows only its title in a terminal, so
+  // its message is logged where it ends the step. Not in getCommitAndBranch, whose failures --skip's
+  // branch lookup ignores.
+  run: (deps: GitInfoDeps, input: GitInfoInput) =>
+    gatherGitInfo(deps, input).catch((err) => {
+      if (faultOf(err) === 'user') deps.log.error(err.message);
+      throw err;
+    }),
   applyOutput: applyGitInfoOutput,
   applyPartial: applyGitInfoPartial,
 });

@@ -55,7 +55,8 @@ async function buildStoryIndex(deps: GenerateManifestDeps): Promise<StoryIndex> 
   const fullConfigPath = path.join(process.cwd(), configPath);
 
   if (!isDirectory(fullConfigPath)) {
-    throw new Error(
+    throw userFailure(
+      'UNKNOWN_ERROR',
       `React Native Storybook config directory not found at "${fullConfigPath}". Please specify the correct path with --storybook-config-dir.`
     );
   }

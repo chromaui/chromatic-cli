@@ -1,7 +1,7 @@
 /**
- * Pins the plain `Error`s a user's project, options or CI cause, which exit 255, print the debug box
- * and reach Sentry today. The failure policy's 2d (CAP-6315) throws them as user failures instead,
- * so these rows flip to no event and no box, and keep exit 255.
+ * Pins the failures a user's project, options or CI cause that were plain `Error`s until the failure
+ * policy's 2d (CAP-6315). They're user failures now: they keep exit 255, print their message without
+ * the debug box, and send no Sentry event.
  */
 import './environment';
 import '../../errorMonitoring';
@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Context } from '../../types';
 import { git } from './__fixtures__/project';
-import { afterGitInfo, type BuildRow, type Outcome, runBuild } from './run';
+import { afterGitInfo, type BuildRow, inProject, type Outcome, runBuild } from './run';
 
 vi.mock('@sentry/node', (importOriginal) =>
   import('./sentry').then((pin) => pin.recordingSentry(importOriginal))
@@ -83,33 +83,42 @@ const iosApp = (keys: string): BuildRow => ({
   prepare: (ctx) => beforeNativePrepare(ctx, 'ios'),
 });
 
-/**
- * A plain `Error` that reaches Sentry today.
- *
- * @param thrown The error's message, or a pattern for it.
- * @param type Sentry's title for it, when it isn't `Error`.
- *
- * @returns The outcome.
- */
-const reported = (thrown: string | RegExp, type = 'Error'): Outcome => ({
-  thrown: typeof thrown === 'string' ? thrown : expect.stringMatching(thrown),
+// A user's failure: it exits 255, and its message prints instead of the debug box or a Sentry event.
+const FAILED_BY_USER: Outcome = {
+  thrown: expect.stringMatching(/^TaskFailure: /),
   exitCode: 255,
-  sentry: [type],
-  print: 'box',
+  sentry: [],
+  print: 'task',
   onTaskError: true,
-});
+};
 
-describe('user-caused plain Errors that 2d turns into user failures', () => {
-  it.each<[string, BuildRow, Outcome]>([
+/**
+ * What a run prints with `--log-level error`, which is all a terminal shows of a failed step besides
+ * its title, now that a user's failure prints no debug box.
+ *
+ * @param row The failure path.
+ *
+ * @returns What printed.
+ */
+const printedErrors = async (row: BuildRow) => {
+  const { run } = await import('../../index');
+  const token = row.token === false ? [] : ['--project-token', 'chpt_pin'];
+  const argv = [...token, ...(row.argv ?? []), '--log-level', 'error'];
+  const { lines } = await inProject(row, () => run({ argv, options: row.options }));
+  return lines.join('\n');
+};
+
+describe('user-caused failures', () => {
+  it.each<[string, BuildRow, RegExp]>([
     [
       'auth: a user token without a project ID or project token',
       { steps: ['auth'], token: false, options: { userToken: 'user-token' } },
-      reported(/^Error: .*project token/i),
+      /Missing project token/,
     ],
     [
       'gitInfo: CI in a repository with one commit (Found only one commit)',
       { steps: ['gitInfo'], repository: true, variables: { CI: 'true' } },
-      reported(/^Error: .*only one commit/i),
+      /Found only one commit/,
     ],
     [
       'gitInfo: a GitHub pull_request run without GITHUB_HEAD_REF or GITHUB_SHA',
@@ -119,7 +128,7 @@ describe('user-caused plain Errors that 2d turns into user failures', () => {
         variables: { GITHUB_EVENT_NAME: 'pull_request', CI: 'true' },
         prepare: (_, directory) => git(directory, 'commit', '--allow-empty', '--message', 'Two'),
       },
-      reported(/^Error: /),
+      /Missing GitHub environment variable/,
     ],
     [
       'gitInfo: a GitHub pull_request run from a fork',
@@ -134,7 +143,7 @@ describe('user-caused plain Errors that 2d turns into user failures', () => {
         },
         prepare: (_, directory) => git(directory, 'commit', '--allow-empty', '--message', 'Two'),
       },
-      reported(/^Error: /),
+      /Cross-fork PR builds unsupported/,
     ],
     [
       'gitInfo: a Travis pull request without its PR variables',
@@ -144,7 +153,7 @@ describe('user-caused plain Errors that 2d turns into user failures', () => {
         variables: { TRAVIS_EVENT_TYPE: 'pull_request' },
         prepare: (_, directory) => git(directory, 'commit', '--allow-empty', '--message', 'Two'),
       },
-      reported(/^Error: /),
+      /Missing Travis environment variable/,
     ],
     [
       'gitInfo: a local build in a repository with no user.email',
@@ -155,7 +164,7 @@ describe('user-caused plain Errors that 2d turns into user failures', () => {
         variables: NO_GIT_CONFIG,
         prepare: (_, directory) => git(directory, 'commit', '--allow-empty', '--message', 'Two'),
       },
-      reported(/^Error: /),
+      /Failed to find the current git user's email/,
     ],
     [
       'prepare: a --storybook-build-dir that does not exist',
@@ -166,7 +175,7 @@ describe('user-caused plain Errors that 2d turns into user failures', () => {
           ctx.sourceDir = path.resolve('missing');
         },
       },
-      reported(/^Error: Invalid Storybook build at /),
+      /Invalid Storybook build at .*missing/,
     ],
     [
       'prepare: a build directory without iframe.html',
@@ -178,7 +187,7 @@ describe('user-caused plain Errors that 2d turns into user failures', () => {
           ctx.sourceDir = path.resolve('storybook-static');
         },
       },
-      reported(/^Error: Invalid Storybook build at /),
+      /Invalid Storybook build at .*storybook-static/,
     ],
     [
       'prepare: --only-changed without preview-stats.json',
@@ -191,7 +200,7 @@ describe('user-caused plain Errors that 2d turns into user failures', () => {
           ctx.sourceDir = path.resolve('storybook-static');
         },
       },
-      reported(/^Error: /),
+      /TurboSnap requires a stats file/,
     ],
     [
       'prepare: a React Native storybook.apk that is not a zip file',
@@ -208,7 +217,7 @@ describe('user-caused plain Errors that 2d turns into user failures', () => {
           ctx.sourceDir = path.resolve('prebuilt');
         },
       },
-      reported(/^Error: /),
+      /could not be read as an APK/,
     ],
     [
       'build: a React Native project without its Storybook config directory',
@@ -221,32 +230,32 @@ describe('user-caused plain Errors that 2d turns into user failures', () => {
           ctx.isReactNativeApp = true;
         },
       },
-      reported(/^Error: React Native Storybook config directory not found/),
+      /React Native Storybook config directory not found/,
     ],
     [
       'prepare: an Android App Bundle named storybook.apk',
       androidApp('BundleConfig.pb', 'base/manifest/AndroidManifest.xml'),
-      reported(/^Error: Your storybook.apk is an Android App Bundle/),
+      /Your storybook.apk is an Android App Bundle/,
     ],
     [
       'prepare: a storybook.apk without resources.arsc',
       androidApp('AndroidManifest.xml'),
-      reported(/^Error: .*it has no resources.arsc/),
+      /it has no resources.arsc/,
     ],
     [
       'prepare: a storybook.apk whose native libraries have no x86_64 build',
       androidApp('AndroidManifest.xml', 'resources.arsc', 'lib/arm64-v8a/libapp.so'),
-      reported(/^Error: .*does not include x86_64 support/),
+      /does not include x86_64 support/,
     ],
     [
       'prepare: a storybook.app built for devices, not the simulator',
       iosApp('<key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>'),
-      reported(/^Error: .*built for iPhoneOS, not the iOS simulator/),
+      /built for iPhoneOS, not the iOS simulator/,
     ],
     [
       'prepare: a storybook.app that runs only on iPad',
       iosApp('<key>UIDeviceFamily</key><array><integer>2</integer></array>'),
-      reported(/^Error: .*supports iPad but not iPhone/),
+      /supports iPad but not iPhone/,
     ],
     [
       'initialize: @storybook/react-native older than 9.0.0',
@@ -277,9 +286,10 @@ describe('user-caused plain Errors that 2d turns into user failures', () => {
           ctx.storybook = { projectRoot: process.cwd() } as Context['storybook'];
         },
       },
-      reported(/^Error: .*Unsupported Storybook React Native version/),
+      /Unsupported Storybook React Native version/,
     ],
-  ])('%s', async (_, row, expected) => {
-    expect(await runBuild(row)).toEqual(expected);
+  ])('%s', async (_, row, message) => {
+    expect(await runBuild(row)).toEqual(FAILED_BY_USER);
+    expect(await printedErrors(row)).toMatch(message);
   });
 });

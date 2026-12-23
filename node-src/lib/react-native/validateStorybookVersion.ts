@@ -3,6 +3,7 @@ import { createRequire } from 'module';
 import path from 'path';
 import semver from 'semver';
 
+import { userFailure } from '../../failure';
 import { Context } from '../../types';
 import unsupportedStorybookReactNativeVersion from '../../ui/messages/errors/unsupportedStorybookReactNativeVersion';
 import { MINIMUM_STORYBOOK_REACT_NATIVE_VERSION } from './constants';
@@ -33,7 +34,7 @@ export async function validateStorybookReactNativeVersion(
   }
 
   if (semver.lt(version, MINIMUM_STORYBOOK_REACT_NATIVE_VERSION)) {
-    throw new Error(unsupportedStorybookReactNativeVersion(version));
+    throw userFailure('UNKNOWN_ERROR', unsupportedStorybookReactNativeVersion(version));
   }
 }
 

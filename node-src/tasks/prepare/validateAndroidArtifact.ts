@@ -1,6 +1,7 @@
 import AdmZip from 'adm-zip';
 import path from 'path';
 
+import { userFailure } from '../../failure';
 import { invalidAndroidArtifact } from '../../ui/tasks/prepare';
 
 export interface ValidateAndroidArtifactInput {
@@ -28,7 +29,7 @@ function readEntryNames(apkPath: string) {
     return new AdmZip(apkPath).getEntries().map((entry) => entry.entryName);
   } catch (err) {
     const reason = (err instanceof Error ? err.message : String(err)).replace(/^ADM-ZIP: /, '');
-    throw new Error(invalidAndroidArtifact({ unreadable: reason }).output);
+    throw userFailure('UNKNOWN_ERROR', invalidAndroidArtifact({ unreadable: reason }).output);
   }
 }
 
@@ -52,12 +53,15 @@ export async function validateAndroidArtifact(input: ValidateAndroidArtifactInpu
     !entryNames.includes('AndroidManifest.xml') &&
     entryNames.some((name) => APP_BUNDLE_ENTRIES.has(name))
   ) {
-    throw new Error(invalidAndroidArtifact('appBundle').output);
+    throw userFailure('UNKNOWN_ERROR', invalidAndroidArtifact('appBundle').output);
   }
 
   const missing = REQUIRED_APK_ENTRIES.find((name) => !entryNames.includes(name));
   if (missing) {
-    throw new Error(invalidAndroidArtifact({ unreadable: `it has no ${missing}` }).output);
+    throw userFailure(
+      'UNKNOWN_ERROR',
+      invalidAndroidArtifact({ unreadable: `it has no ${missing}` }).output
+    );
   }
 
   const abiDirectories = new Set<string>();
@@ -69,6 +73,6 @@ export async function validateAndroidArtifact(input: ValidateAndroidArtifactInpu
   }
 
   if (abiDirectories.size > 0 && !abiDirectories.has('x86_64')) {
-    throw new Error(invalidAndroidArtifact('noX86_64').output);
+    throw userFailure('UNKNOWN_ERROR', invalidAndroidArtifact('noX86_64').output);
   }
 }

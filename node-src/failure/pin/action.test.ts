@@ -18,9 +18,6 @@ vi.mock('@actions/github', () => github);
 vi.mock('node-fetch', (importOriginal) =>
   import('./run').then((pin) => pin.fakeIndex(importOriginal))
 );
-vi.mock('../../renderer/steps', (importOriginal) =>
-  import('./run').then((pin) => pin.rowSteps(importOriginal))
-);
 vi.mock('../../lib/checkForUpdates', () => ({ default: vi.fn() }));
 vi.mock('../../lib/installedPackages', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/installedPackages')>()),
@@ -35,9 +32,14 @@ const TOKEN = { projectToken: 'chpt_pin' };
 
 let harness: typeof Run & typeof Entries;
 
-// The Action runs when it loads, so each row loads it, and this harness, afresh.
+// The Action runs when it loads, so each row loads it, and this harness, afresh. A mocked module
+// survives `vi.resetModules()`, so each row mocks the steps again: otherwise `runTask` would come
+// from the first row's modules, and a step's `TaskFailure` would fail its `instanceof` check.
 beforeEach(async () => {
   vi.resetModules();
+  vi.doMock('../../renderer/steps', (importOriginal) =>
+    import('./run').then((pin) => pin.rowSteps(importOriginal))
+  );
   harness = { ...(await import('./run')), ...(await import('./entries')) };
 });
 
@@ -54,16 +56,16 @@ describe('action-src/main.ts', () => {
     });
   });
 
-  it('2d: a push in a repository with one commit (Found only one commit) exits 255 and reports', async () => {
+  it("a push in a repository with one commit (Found only one commit) exits 255 and doesn't report", async () => {
     const outcome = await harness.runAction(github.context, PUSH, TOKEN, {
       steps: ['gitInfo'],
       repository: true,
     });
     expect(outcome).toEqual({
-      thrown: expect.stringMatching(/^Error: .*only one commit/i),
+      thrown: expect.stringMatching(/^TaskFailure: .*only one commit/i),
       exitCode: 255,
-      sentry: ['Error'],
-      print: 'box',
+      sentry: [],
+      print: 'task',
       errors: ['non-zero exit code'],
     });
   });
