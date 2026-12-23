@@ -27,17 +27,29 @@ const checker = program.getTypeChecker();
 const index = checker.getSymbolAtLocation(
   program.getSourceFile(path.join(root, 'node-src/index.ts'))
 );
-const publicSources = new Set(
+// An export is type-only when any import or export on its way there is, such as
+// `import type { X }` followed by `export { X }`. TypeScript keeps no trace of `export type *` on
+// the symbols it exports, so this misses that form and the test then asks for docs on their file.
+const isTypeOnly = (symbol) =>
+  !!symbol &&
+  (!!symbol.declarations?.some(ts.isTypeOnlyImportOrExportDeclaration) ||
+    (!!(symbol.flags & ts.SymbolFlags.Alias) &&
+      isTypeOnly(checker.getImmediateAliasedSymbol(symbol))));
+// A namespace export (`export * as ns`) stands for the values its module exports.
+const definingFiles = (module) =>
   checker
-    .getExportsOfModule(index)
-    .filter((symbol) => !symbol.declarations?.some(ts.isTypeOnlyImportOrExportDeclaration))
+    .getExportsOfModule(module)
+    .filter((symbol) => !isTypeOnly(symbol))
     .map((symbol) =>
       symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
     )
-    .filter((symbol) => symbol.flags & ts.SymbolFlags.Value && symbol.declarations)
-    .map((symbol) => path.relative(root, symbol.declarations[0].getSourceFile().fileName))
-    .map((file) => file.split(path.sep).join('/'))
-);
+    .flatMap((symbol) => {
+      if (symbol.flags & ts.SymbolFlags.ValueModule) return definingFiles(symbol);
+      if (!(symbol.flags & ts.SymbolFlags.Value) || !symbol.declarations) return [];
+      const file = path.relative(root, symbol.declarations[0].getSourceFile().fileName);
+      return [file.split(path.sep).join('/')];
+    });
+const publicSources = new Set(definingFiles(index));
 
 describe('JSDoc requirements', () => {
   it('finds the files that define what chromatic/node exports', () => {
