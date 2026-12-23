@@ -6,7 +6,6 @@ import { Context } from '../../types';
 import { buildType } from './utilities';
 
 export const initial = (ctx: Context) => ({
-  status: 'initial',
   title: `Publish your built ${buildType(ctx)}`,
 });
 

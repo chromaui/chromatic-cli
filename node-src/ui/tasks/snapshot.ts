@@ -6,7 +6,6 @@ import { Context } from '../../types';
 import { suiteType, testType } from './utilities';
 
 export const initial = (ctx: Context) => ({
-  status: 'initial',
   title: `Test your ${suiteType(ctx)}`,
 });
 

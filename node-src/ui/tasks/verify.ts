@@ -4,7 +4,6 @@ import { Context } from '../../types';
 import { buildType, testType } from './utilities';
 
 export const initial = (ctx: Context) => ({
-  status: 'initial',
   title: `Verify your ${buildType(ctx)}`,
 });
 

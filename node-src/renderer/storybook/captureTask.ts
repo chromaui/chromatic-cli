@@ -120,7 +120,7 @@ function drive(renderer: TaskRenderer, state: Task, startingState?: Task): void 
       return;
     }
     default: {
-      // 'initial' / undefined: no migrated story produces these; Clack has no faithful rendering.
+      // Any other status, or none: no story produces one, and Clack has no faithful rendering.
       return;
     }
   }

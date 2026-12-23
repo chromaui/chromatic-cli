@@ -1,7 +1,6 @@
 import { Context } from '../../types';
 
 export const initial = (_ctx: Context) => ({
-  status: 'initial',
   title: 'Upload your Storybook for sharing',
 });
 

@@ -3,7 +3,6 @@ import { Context } from '../../types';
 import { buildType, capitalize } from './utilities';
 
 export const initial = (ctx: Context) => ({
-  status: 'initial',
   title: `Build ${buildType(ctx)}`,
 });
 

@@ -38,7 +38,6 @@
     "!node-src/failure/pin/**!",
     // The harness that renders `*.frames.ts` and the stories.
     "!node-src/renderer/storybook/**!",
-    "!node-src/ui/components/task.ts!",
   ],
   "ignore": [
     // Standalone projects with their own package.json that e2e/prepare.mjs and the smoke-test
