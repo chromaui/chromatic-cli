@@ -1,4 +1,5 @@
 // share-api.cjs <node.cjs> <record.json> [fail=<file>] [abort=<file>] [reserve=error] [confirm=error] [callback=throw]
+//   [logFile=<path>]
 // Run by `control-chromatic run --share`. Calls share() from a built chromatic/node bundle the way the Visual Tests
 // addon does, against a local fake index (/api) and S3 bucket (/s3) on 127.0.0.1, so it needs no user token and
 // nothing leaves the machine. share() builds the Storybook in the working directory with its build-storybook script.
@@ -8,6 +9,7 @@
 //   reserve=error   the index refuses to reserve a share.
 //   confirm=error   the index refuses to confirm the share's status.
 //   callback=throw  pass no onError, so share() rejects instead of resolving.
+//   logFile=<path>  pass share() this log file, relative to the working directory.
 // Exit codes: 0 when share() resolved, 1 when it rejected, 2 for a bad argument, and 3 when share() settled but the
 // drive proves nothing: a request broke the fakes' wire contract, or a fail= or abort= path matched no upload.
 const http = require('node:http');
@@ -22,12 +24,13 @@ const VALUES = {
   callback: /^throw$/,
   fail: /^\S+$/,
   abort: /^\S+$/,
+  logFile: /^\S+$/,
 };
 
 const [bundle, recordPath, ...inputs] = process.argv.slice(2);
 const input = {};
 for (const arg of inputs) {
-  const [, name, value] = /^([a-z]+)=(.*)$/s.exec(arg) ?? [];
+  const [, name, value] = /^([a-zA-Z]+)=(.*)$/s.exec(arg) ?? [];
   if (!VALUES[name] || name in input || !VALUES[name].test(value)) {
     console.error(
       `share-api: unknown, repeated or invalid argument ${JSON.stringify(arg)}; see share-api.cjs`
@@ -203,6 +206,7 @@ server.listen(0, '127.0.0.1', async () => {
     const { share } = require(bundle);
     record.result = await share({
       userToken: USER_TOKEN,
+      ...(input.logFile && { logFile: input.logFile }),
       abortSignal: controller.signal,
       onUrl: (url) => {
         record.events.push('onUrl');
