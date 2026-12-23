@@ -59,6 +59,7 @@ export async function main(argv: string[]) {
   // Storybook builds elsewhere hits this first. Name the path we looked at and repeat the flags,
   // rather than leaving the user with a bare ENOENT.
   const statsPath = path.resolve(projectRoot, flags.statsFile);
+  // eslint-disable-next-line no-restricted-syntax -- A pipe or device can carry the stats, so anything at the path counts; a folder fails on read with EISDIR.
   if (!existsSync(statsPath)) {
     throw new Error(`No stats file at ${statsPath}\n\n${command.helpInformation()}`);
   }
