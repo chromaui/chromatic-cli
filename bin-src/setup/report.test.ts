@@ -690,6 +690,62 @@ describe('showEdits', () => {
     }
   );
 
+  it('masks the password in a URL, leaving its user and host', () => {
+    root = mkdtempSync(path.join(tmpdir(), 'chromatic-edits-'));
+    const config = path.join(root, 'chromatic.config.json');
+    // A URL runs to the end of its shell word, spelled here as JSON: a quoted URL can hold spaces
+    // and the other quote, a password an escaped quote or a quoted part, and a user ', " or @.
+    const command = String.raw`HTTPS_PROXY=HTTP://fakeuser:fakepass0000@localhost:9 HTTP_PROXY=https://me:p@ss:w0rd@proxy.example.com:8080 NPM=http:\/\/esc:escaped1111@h A=\"http://o'neil:apostrophe1@h\" B='http://u:quote2\"tail@h' C=\"http://u:space3 tail@h\" D=http://first@last:atuser4@h E=http://u:literal5\\\"tail@h F=\"\"http://u:adjacent6\"tail@h\" G=http://u\"name:quoteuser7@h build P=http://localhost:4873`;
+    const line = `"buildCommand":"${command}","registry":"http://localhost:4873/@scope/pkg","email":"a@b.example","url":"http://localhost:4873","outputDir":"a@b.example","schema":"https://u:spaced value10@h/s.json","numeric":"https://u:123 numeric13@h/s.json","quoted":"P=\\"http://u:quoted12@localhost:9\\" build --label owner@x.org","assignment":"env \\"P=http://u:quotedenv14@localhost:9\\" build --label owner@x.org","fragment":"http://localhost:4873#mail@x.org"`;
+    writeFileSync(config, `{"onlyChanged":"true,",${line}} // http://u:comment9@h\n`);
+    const environment = path.join(root, '.env');
+    const proxy = 'HTTPS_PROXY=socks5://envuser:envpass2222@proxy:1080 # http://u:envquote8"tail@h';
+    const spaced = '# HTTPS_PROXY=https://u:spaced env11@proxy:8080 me@x.org';
+    writeFileSync(environment, `${proxy}\n${spaced}\n`);
+
+    showEdits(
+      'Fix',
+      [
+        { file: config, content: `{"onlyChanged":true,${line}} // http://u:comment9@h\n` },
+        { file: environment, content: `${proxy},\n${spaced},\n` },
+      ],
+      root,
+      [],
+      true
+    );
+
+    const preview = stripVTControlCharacters(vi.mocked(clack.note).mock.calls.at(-1)?.[0] ?? '');
+    expect(preview).not.toMatch(
+      /fakepass|ss:w0rd|escaped|envpass|apostrophe1|quote2|space3|atuser4|literal5|adjacent6|quoteuser7|envquote8|comment9|spaced|quoted12|numeric13|quotedenv14/
+    );
+    expect(preview).toContain('HTTPS_PROXY=HTTP://fakeuser:…@localhost:9 ');
+    expect(preview).toContain('HTTP_PROXY=https://me:…@proxy.example.com:8080 ');
+    // JSON's escapes are read, so the string shows decoded.
+    expect(preview).toContain('NPM=http://esc:…@h A=');
+    expect(preview).toContain('+ HTTPS_PROXY=socks5://envuser:…@proxy:1080 # http://u:…@h,');
+    expect(preview).toContain('} // http://u:…@h');
+    // Outside a shell command, a password can hold whitespace.
+    expect(preview).toContain('"schema":"https://u:…@h/s.json"');
+    expect(preview).toContain('"numeric":"https://u:…@h/s.json"');
+    // A quoted URL ends at its closing quote, wherever the quote opened, so the text after it stays.
+    expect(preview).toContain(
+      String.raw`"quoted":"P=\"http://u:…@localhost:9\" build --label owner@x.org"`
+    );
+    expect(preview).toContain(
+      String.raw`"assignment":"env \"P=http://u:…@localhost:9\" build --label owner@x.org"`
+    );
+    expect(preview).toContain('+ # HTTPS_PROXY=https://u:…@proxy:8080 me@x.org,');
+    expect(preview).toContain(
+      String.raw`A=\"http://o'neil:…@h\" B='http://u:…@h' C=\"http://u:…@h\" D=http://first@last:…@h E=http://u:…@h F=\"\"http://u:…@h\" G=http://u\"name:…@h build`
+    );
+    // Not a password: a port before the end of a string or a path with an @, then an @ in a later one.
+    expect(preview).toContain(
+      'P=http://localhost:4873","registry":"http://localhost:4873/@scope/pkg","email":"a@b.example","url":"http://localhost:4873","outputDir":"a@b.example"'
+    );
+    // Nor a fragment with an @ in it.
+    expect(preview).toContain('"fragment":"http://localhost:4873#mail@x.org"');
+  });
+
   it('shows an added line in place: its parent key, the line before it and the closing brace', () => {
     root = mkdtempSync(path.join(tmpdir(), 'chromatic-edits-'));
     const file = path.join(root, 'package.json');

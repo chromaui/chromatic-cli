@@ -6,7 +6,7 @@ import * as clack from '@clack/prompts';
 import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
 import { PICK_IN_TERMINAL } from './apply';
 import { type Check, type Fix, fixIds, type Group } from './checks';
-import { lineDiff, maskEscapedTokens, maskTokens } from './editPreview';
+import { lineDiff, maskJsonStrings, maskPasswords, maskTokens } from './editPreview';
 import { pickFix } from './fixChoices';
 import { installDependencies, projectInstall } from './install';
 import { answered, isEditableJson, relativeOrDot, shellQuote } from './shared';
@@ -148,7 +148,7 @@ export function showEdits(
       const before = existsSync(file) ? readFileSync(file, 'utf8') : '';
       // By what the file holds, not its name: --config-file can name a JSON file anything.
       const shown = (text: string) =>
-        isEditableJson(text) ? maskEscapedTokens(text, secrets) : text;
+        isEditableJson(text) ? maskJsonStrings(text, secrets) : maskPasswords(text);
       const diff = lineDiff(shown(before), shown(content), /\.json[5c]?$/.test(file));
       return `${name}\n${maskTokens(diff, secrets)}`;
     })
