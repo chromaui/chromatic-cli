@@ -158,9 +158,8 @@ describe('getCommitAndBranch', () => {
   });
 
   it('throws when there is only one commit, CI', async () => {
-    envCi.mockReturnValue({ isCi: true });
     hasPreviousCommit.mockResolvedValue(false);
-    await expect(getInfo()).rejects.toThrow('Found only one commit');
+    await expect(getInfo({ ci: true })).rejects.toThrow('Found only one commit');
   });
 
   it('does NOT throw when there is only one commit, non-CI', async () => {
