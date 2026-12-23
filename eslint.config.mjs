@@ -105,8 +105,8 @@ export default [
       '.agents/**',
       '.amp/**',
       '.claude/**',
-      // Storybook config fixtures: intentionally a mix of module formats, so linting them is noise.
-      'node-src/__mocks__/storybookMainConfig/**',
+      // Fixtures: mixed-format Storybook configs, and empty files that tests need only to exist.
+      'node-src/__mocks__/{storybookMainConfig,storybookBaseDir}/**',
     ],
   },
   // eslint core + overrides
