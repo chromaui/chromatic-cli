@@ -88,10 +88,17 @@ describe('sanitizeForTelemetry', () => {
       expected: 'node <path>/build.js --config-dir <path>/storybook && npx @storybook<path>/cli',
     },
     {
-      name: 'redacts relative paths in other alphabets, with decomposed accents',
+      name: 'redacts relative paths whatever characters their folders use',
       // A precomposed é, and an e followed by a combining accent.
-      input: 'node 開発チーム/fail.cjs && node \u00E9quipe/fail.cjs && node e\u0301quipe/fail.cjs',
-      expected: 'node <path>/fail.cjs && node <path>/fail.cjs && node <path>/fail.cjs',
+      input:
+        'node 開発チーム/a.cjs \u00E9quipe/b.cjs e\u0301quipe/c.cjs r&d+ui/d.cjs ~me/e.cjs (src/f.js:1:1) my(team)/g.cjs',
+      expected:
+        'node <path>/a.cjs <path>/b.cjs <path>/c.cjs <path>/d.cjs <path>/e.cjs (<path>/f.js:1:1) <path>/g.cjs',
+    },
+    {
+      name: 'redacts relative windows paths',
+      input: String.raw`node my-team\build\run.cjs --out my\ app\sb`,
+      expected: String.raw`node <path>/run.cjs --out <path>/sb`,
     },
     {
       name: 'caps input at 8000 chars before sanitization',

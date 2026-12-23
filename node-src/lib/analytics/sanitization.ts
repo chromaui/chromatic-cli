@@ -31,14 +31,16 @@ export function sanitizeForTelemetry(text: string | undefined): string {
       // Email addresses (local-part@domain.tld).
       .replaceAll(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, '<email>')
       // File paths:
-      //   ~/... or ~user/... — home-relative paths
+      //   dir/... or dir\... — relative and home paths: a whole word with a slash or backslash in
+      //                        it, whatever its characters, except a package scope such as
+      //                        `@scope/name`. The word starts after whitespace or `(='"`,:`, so
+      //                        `--flag=`, `node:` and a stack frame's `(` stay.
       //   /...               — unix absolute paths (also matches URL authority `//host`)
       //   C:\...             — windows paths
-      //   dir/...            — relative paths in any alphabet, except a package scope such as `@scope/name`
       // `[^\s)]` stops at whitespace (incl. newlines) and closing paren from stack frames. A space
       // escaped with a backslash, as the CLI writes one in a build command's paths, doesn't stop it.
       .replaceAll(
-        /~\w*\/(?:\\ |[^\s)])+|(?<![@\p{L}\p{M}\p{N}_.-])(?:\\ |[\p{L}\p{M}\p{N}_.-])+\/(?:\\ |[^\s)])+|\/(?:\\ |[^\s)])+|[A-Za-z]:\\(?:\\ |[^\s)])+/gu,
+        /(?<=^|[\s(='"`,:])(?![@(])(?:\\ |[^\s/\\='"`,:])+(?:\/|\\(?! ))(?:\\ |[^\s)])+|\/(?:\\ |[^\s)])+|[A-Za-z]:\\(?:\\ |[^\s)])+/g,
         preservePathTail
       )
   );
