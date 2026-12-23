@@ -107,6 +107,10 @@ describe('sanitizeCommandForTelemetry', () => {
       String.raw`npm run build-storybook -- --output-dir=<path>/my\ app`,
     ],
     ['yarn build-storybook -o storybook-static', 'yarn build-storybook -o storybook-static'],
+    [
+      `node build.cjs --title "My Project" --team 'Acme Corp' --dir 'my dir/sb'`,
+      'node build.cjs --title <redacted> --team <redacted> --dir <redacted>',
+    ],
     // Folder names in other alphabets, with a decomposed accent, with punctuation the stack trace
     // matcher stops at, in the middle of a path, and with Windows separators.
     [

@@ -53,7 +53,12 @@ export function sanitizeForTelemetry(text: string | undefined): string {
 export function sanitizeCommandForTelemetry(command: string | undefined): string {
   if (!command) return '';
   // Redact first, as `sanitizeForTelemetry` does: a secret split into path segments would no longer match.
-  const scrubbed = scrubSecrets(command, getRedactedSecrets());
+  // Quoted text goes before the split too, since the split would cut a quoted value with a space in
+  // it in two. Single quotes count here: a command's apostrophes matter less than its values.
+  const scrubbed = scrubSecrets(command, getRedactedSecrets()).replaceAll(
+    /(["'`]).*?\1/g,
+    '<redacted>'
+  );
   return parseCommandString(scrubbed)
     .map((argument) => {
       const [, flag = '', value = ''] = /^(-[^=]*=)?(.*)$/s.exec(argument) ?? [];
