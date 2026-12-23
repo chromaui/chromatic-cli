@@ -38,7 +38,8 @@ export interface HTTPClientFetchOptions {
 /**
  * node-fetch sent through the agent for `HTTPS_PROXY`/`HTTP_PROXY` or for `CHROMATIC_DNS_SERVERS`,
  * retried `retries` times (none by default). A non-2xx response throws `HTTPClientError`, unless
- * reading its body for the debug log fails, which throws that error with `response` attached.
+ * reading its body for the debug log fails: then the body-read error is thrown instead, with
+ * `response` attached, so `instanceof HTTPClientError` doesn't catch that case.
  */
 export default class HTTPClient {
   env: Context['env'];
