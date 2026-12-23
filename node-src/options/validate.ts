@@ -27,8 +27,15 @@ const SINGULAR_OPTIONS = {
  *
  * @throws {Error} With the message the CLI prints for the first rule the options break.
  */
-// eslint-disable-next-line complexity, max-statements -- one statement per rule, in the order they're checked
 export function validateOptions(options: Partial<Options>, flags: Flags) {
+  validateRepositoryFlags(flags);
+  validatePatchBuild(options, flags);
+  validateStorySelection(options);
+  validateTurboSnapTurnedOff(options);
+  validateBuildCommandAndJunitReport(options);
+}
+
+function validateRepositoryFlags(flags: Flags) {
   const [, branchOwner] = (flags.branchName || '').split(':').reverse();
   const [repositoryOwner, repositoryName, ...rest] = flags.repositorySlug?.split('/') || [];
 
@@ -39,7 +46,9 @@ export function validateOptions(options: Partial<Options>, flags: Flags) {
   if (branchOwner && repositoryOwner && branchOwner !== repositoryOwner) {
     throw new Error(invalidOwnerName(branchOwner, repositoryOwner));
   }
+}
 
+function validatePatchBuild(options: Partial<Options>, flags: Flags) {
   if (flags.patchBuild) {
     if (!options.patchHeadRef || !options.patchBaseRef) {
       throw new Error(invalidPatchBuild());
@@ -48,7 +57,9 @@ export function validateOptions(options: Partial<Options>, flags: Flags) {
       throw new Error(duplicatePatchBuild());
     }
   }
+}
 
+function validateStorySelection(options: Partial<Options>) {
   if (options.onlyStoryNames?.some((glob) => !/[\w*]\/[\w*]/.test(glob))) {
     throw new Error(invalidOnlyStoryNames());
   }
@@ -73,7 +84,9 @@ export function validateOptions(options: Partial<Options>, flags: Flags) {
   if (options.onlyStoryNames && options.onlyStoryFiles) {
     throw new Error(invalidSingularOptions(['--only-story-files', '--only-story-names']));
   }
+}
 
+function validateTurboSnapTurnedOff(options: Partial<Options>) {
   // Only an onlyChanged of false conflicts with these. Unset, TurboSnap is on by default for most
   // builds (see resolveOnlyChanged), and a branch glob turns it on for some branches.
   if (options.onlyChanged === false) {
@@ -87,7 +100,9 @@ export function validateOptions(options: Partial<Options>, flags: Flags) {
       throw new Error(incompatibleOptions(['--trace-changed', '--no-only-changed']));
     }
   }
+}
 
+function validateBuildCommandAndJunitReport(options: Partial<Options>) {
   if (options.junitReport && options.exitOnceUploaded) {
     throw new Error(incompatibleOptions(['--junit-report', '--exit-once-uploaded']));
   }
