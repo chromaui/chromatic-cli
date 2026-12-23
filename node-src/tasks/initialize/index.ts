@@ -94,7 +94,12 @@ const applyInitializeOutput = async (ctx: Context, output: InitializeOutput) => 
   ctx.analytics = createAnalyticsClient(ctx);
 
   if (ctx.isReactNativeApp) {
-    await validateStorybookReactNativeVersion(ctx);
+    // A user's failure prints no debug box, and the failed step shows only its title in a terminal,
+    // so its message is logged here. Not in the check, whose subcommand prints the error itself.
+    await validateStorybookReactNativeVersion(ctx).catch((err) => {
+      if (faultOf(err) === 'user') ctx.log.error(err.message);
+      throw err;
+    });
   }
 
   if (ctx.turboSnap && ctx.isReactNativeApp) {

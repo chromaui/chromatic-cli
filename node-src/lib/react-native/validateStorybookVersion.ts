@@ -34,10 +34,7 @@ export async function validateStorybookReactNativeVersion(
   }
 
   if (semver.lt(version, MINIMUM_STORYBOOK_REACT_NATIVE_VERSION)) {
-    // The initialize step shows only its title for a user's failure, so log the fix here.
-    const message = unsupportedStorybookReactNativeVersion(version);
-    ctx.log.error(message);
-    throw userFailure('UNKNOWN_ERROR', message);
+    throw userFailure('UNKNOWN_ERROR', unsupportedStorybookReactNativeVersion(version));
   }
 }
 
