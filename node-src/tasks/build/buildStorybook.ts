@@ -1,9 +1,10 @@
 import { AnalyticsEvent } from '@cli/analytics/events';
+import { ExecaError } from 'execa';
 import { readFileSync } from 'fs';
 import path from 'path';
 
 import { reportToSentry, userFailure } from '../../failure';
-import { sanitizeStackTrace } from '../../lib/analytics/sanitization';
+import { sanitizeForTelemetry } from '../../lib/analytics/sanitization';
 import { buildBinName as e2eBuildBinName } from '../../lib/e2e';
 import { isE2EBuild, resolveE2EFramework } from '../../lib/e2eUtils';
 import { emailHash } from '../../lib/emailHash';
@@ -144,6 +145,20 @@ function handleBuildFailure(
   throw userFailure('NPM_BUILD_STORYBOOK_FAILED', `Command failed: ${input.buildCommand}`);
 }
 
+// execa's message, and so the start of its stack, holds the build's whole output and the message of
+// any error behind it, which can say anything, secrets included. Keep execa's own words for how the
+// command failed, without the command (the event sends it already), and the frames after the message.
+function stackWithoutOutput(err: any) {
+  const header = `${err?.name}: ${err?.message}`;
+  const stack = String(err?.stack ?? '');
+  const frames = stack.startsWith(header) ? stack.slice(header.length) : '';
+  const message =
+    err instanceof ExecaError
+      ? err.shortMessage.slice(0, err.shortMessage.indexOf(`: ${err.escapedCommand}`))
+      : err?.message;
+  return `${err?.name}: ${message}${frames}`;
+}
+
 function trackBuildFailure(
   deps: BuildStorybookDeps,
   input: BuildStorybookInput,
@@ -153,8 +168,8 @@ function trackBuildFailure(
   try {
     deps.analytics?.trackEvent(AnalyticsEvent.CLI_STORYBOOK_BUILD_FAILED, {
       errorCategory,
-      stackTrace: sanitizeStackTrace(err?.stack),
-      buildCommand: input.buildCommand,
+      stackTrace: sanitizeForTelemetry(stackWithoutOutput(err)),
+      buildCommand: sanitizeForTelemetry(input.buildCommand),
       source: 'cli',
       cliVersion: deps.pkg?.version,
       storybookVersion: input.storybook?.version,

@@ -2,9 +2,10 @@ import { AnalyticsEvent } from '@cli/analytics/events';
 import * as Sentry from '@sentry/node';
 import { execa as execaDefault, parseCommandString } from 'execa';
 import { readFileSync } from 'fs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { exitCodes } from '../../failure/exitCodes';
+import { createLogger } from '../../lib/log';
 import TestLogger from '../../lib/testLogger';
 import { buildStorybook } from './buildStorybook';
 
@@ -358,6 +359,56 @@ describe('buildStorybook analytics', () => {
         stackTrace: 'Error: build failed\n    at x (<path>/file.js:1:1)',
       })
     );
+  });
+
+  it('keeps the build output, the run secrets and paths out of the event', async () => {
+    const logger = createLogger();
+    logger.setSecrets(['run-secret-value']);
+    onTestFinished(() => logger.setSecrets([]));
+    const { execa: realExeca } = await vi.importActual<typeof import('execa')>('execa');
+    const err = await realExeca(
+      'node',
+      ['-e', 'console.error(process.env.OUTPUT); process.exit(1)', 'run-secret-value'],
+      { env: { OUTPUT: 'Error: 401\n    at fetch (/pkg?token=npm_output_secret)' } }
+    ).catch((error) => error);
+    execa.mockRejectedValueOnce(err);
+    const deps = makeAnalyticsDeps();
+    const input = makeAnalyticsInput({
+      buildCommand: String.raw`npm run build-storybook --token=run-secret-value --output-dir=/home/Alice\ Smith/app`,
+    });
+
+    await expect(buildStorybook(deps, input)).rejects.toThrow();
+
+    const [, { stackTrace, buildCommand }] = deps.analytics.trackEvent.mock.calls[0];
+    expect(buildCommand).toBe('npm run build-storybook --token=<redacted> --output-dir=<path>/app');
+    const [message, ...frames] = stackTrace.split('\n');
+    expect(message).toBe('ExecaError: Command failed with exit code 1');
+    expect(frames.length).toBeGreaterThan(0);
+    for (const frame of frames) expect(frame).toMatch(/^\s+at /);
+    expect(stackTrace).not.toContain('npm_output_secret');
+    expect(stackTrace).not.toContain('run-secret-value');
+  });
+
+  it('keeps the reason for a cancelled build out of the event', async () => {
+    const controller = new AbortController();
+    const reason = new Error('cancel-marker');
+    controller.abort(reason);
+    const { execa: realExeca } = await vi.importActual<typeof import('execa')>('execa');
+    const err = await realExeca('node', ['-e', 'setTimeout(() => {}, 10_000)'], {
+      cancelSignal: controller.signal,
+    }).catch((error) => error);
+    execa.mockRejectedValueOnce(err);
+    const deps = makeAnalyticsDeps({
+      options: { experimental_abortSignal: controller.signal, buildScriptName: '' },
+    });
+
+    await expect(buildStorybook(deps, makeAnalyticsInput())).rejects.toBe(reason);
+
+    const [, { stackTrace }] = deps.analytics.trackEvent.mock.calls[0];
+    const [message, ...frames] = stackTrace.split('\n');
+    expect(message).toBe('ExecaError: Command was canceled');
+    for (const frame of frames) expect(frame).toMatch(/^\s+at /);
+    expect(stackTrace).not.toContain('cancel-marker');
   });
 
   it('reports to Sentry and still throws the build failure when analytics throws', async () => {

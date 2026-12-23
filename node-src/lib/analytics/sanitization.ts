@@ -1,22 +1,30 @@
-const MAX_STACK_TRACE_LENGTH = 8000;
+import { getRedactedSecrets } from '../log';
+import { scrubSecrets } from '../utilities';
+
+const MAX_TEXT_LENGTH = 8000;
 
 function preservePathTail(match: string): string {
   const lineCol = match.match(/:\d+(?::\d+)?$/)?.[0] ?? '';
   const pathPart = lineCol ? match.slice(0, -lineCol.length) : match;
-  const filename = pathPart.match(/[^/\\]+$/)?.[0] ?? '';
+  const filename = pathPart.match(/(?:\\ |[^/\\])+$/)?.[0] ?? '';
   return filename ? `<path>/${filename}${lineCol}` : `<path>${lineCol}`;
 }
 
 /**
- * Remove PII and secrets from a stack trace.
+ * Remove the run's own secrets, double-quoted or backticked text, emails and paths from text sent
+ * as telemetry, such as a stack trace or a build command. It can't tell other secrets from ordinary
+ * text, so never pass it a command's output.
  *
- * @returns Sanitized stack trace, or empty string if none provided.
+ * @param text The text to sanitize.
+ *
+ * @returns Sanitized text, or empty string if none provided.
  */
-export function sanitizeStackTrace(stackTrace: string | undefined): string {
-  if (!stackTrace) return '';
+export function sanitizeForTelemetry(text: string | undefined): string {
+  if (!text) return '';
   return (
-    stackTrace
-      .slice(0, MAX_STACK_TRACE_LENGTH)
+    // Redact first: a secret cut short or partly masked as a path would no longer match.
+    scrubSecrets(text, getRedactedSecrets())
+      .slice(0, MAX_TEXT_LENGTH)
       // Content wrapped in double quotes or backticks (common carrier of secrets).
       // Single quotes deliberately excluded to avoid eating apostrophes.
       .replaceAll(/(["`]).*?\1/g, '<redacted>')
@@ -26,7 +34,12 @@ export function sanitizeStackTrace(stackTrace: string | undefined): string {
       //   ~/... or ~user/... — home-relative paths
       //   /...               — unix absolute paths (also matches URL authority `//host`)
       //   C:\...             — windows paths
-      // `[^\s)]` stops at whitespace (incl. newlines) and closing paren from stack frames.
-      .replaceAll(/~\w*\/[^\s)]+|\/[^\s)]+|[A-Za-z]:\\[^\s)]+/g, preservePathTail)
+      //   dir/...            — relative paths, except a package scope such as `@scope/name`
+      // `[^\s)]` stops at whitespace (incl. newlines) and closing paren from stack frames. A space
+      // escaped with a backslash, as the CLI writes one in a build command's paths, doesn't stop it.
+      .replaceAll(
+        /~\w*\/(?:\\ |[^\s)])+|(?<![@\w.-])(?:\\ |[\w.-])+\/(?:\\ |[^\s)])+|\/(?:\\ |[^\s)])+|[A-Za-z]:\\(?:\\ |[^\s)])+/g,
+        preservePathTail
+      )
   );
 }

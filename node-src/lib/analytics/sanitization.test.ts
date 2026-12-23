@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
-import { sanitizeStackTrace } from './sanitization';
+import { createLogger } from '../log';
+import { sanitizeForTelemetry } from './sanitization';
 
-describe('sanitizeStackTrace', () => {
+describe('sanitizeForTelemetry', () => {
   const cases: { name: string; input: string | undefined; expected: string }[] = [
     { name: 'undefined input', input: undefined, expected: '' },
     { name: 'empty string input', input: '', expected: '' },
@@ -77,6 +78,16 @@ describe('sanitizeStackTrace', () => {
       expected: 'at x (<path>/first.js:1:1)\n    at y (<path>/second.js:2:2)',
     },
     {
+      name: 'redacts a path with an escaped space, as in a build command',
+      input: String.raw`--output-dir=/home/Alice\ Smith/my\ app`,
+      expected: String.raw`--output-dir=<path>/my\ app`,
+    },
+    {
+      name: 'redacts relative paths but keeps a package scope',
+      input: 'node ./my-app/build.js --config-dir config/storybook && npx @storybook/cli',
+      expected: 'node <path>/build.js --config-dir <path>/storybook && npx @storybook<path>/cli',
+    },
+    {
       name: 'caps input at 8000 chars before sanitization',
       input: 'a'.repeat(10_000),
       expected: 'a'.repeat(8000),
@@ -84,6 +95,16 @@ describe('sanitizeStackTrace', () => {
   ];
 
   it.each(cases)('$name', ({ input, expected }) => {
-    expect(sanitizeStackTrace(input)).toBe(expected);
+    expect(sanitizeForTelemetry(input)).toBe(expected);
+  });
+
+  it('redacts a run secret that the length cap would cut', () => {
+    const logger = createLogger();
+    logger.setSecrets(['cut-credential']);
+    onTestFinished(() => logger.setSecrets([]));
+
+    const input = `${'x'.repeat(7990)}cut-credential${'y'.repeat(100)}`;
+
+    expect(sanitizeForTelemetry(input)).toBe(`${'x'.repeat(7990)}<redacted>`);
   });
 });
