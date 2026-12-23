@@ -83,6 +83,18 @@ export const BuildFailed = () =>
     buildLog
   );
 
+export const BuildFailedWithoutPackageManager = () =>
+  buildFailed(
+    {
+      options: { buildScriptName: 'build:storybook' },
+      buildCommand,
+      buildLogFile: '/path/to/project/build-storybook.log',
+      runtimeMetadata: { nodePlatform: 'darwin', nodeVersion: '18.12.1' },
+    } as any,
+    { message: 'Command failed with exit code 1' },
+    buildLog
+  );
+
 export const BuildFailedWithCommand = () =>
   buildFailed(
     {
