@@ -5,9 +5,9 @@ import {
   collect,
   matchAnySpelling,
   negationName,
-  parseCommand,
   takeValueAfterNegation,
-} from '../lib/parseCommand';
+} from '../lib/commandFlags';
+import { parseCommand } from '../lib/parseCommand';
 import { hasActionInput, hasConfig, hasFlag, type Row } from './rows';
 import { SECTIONS } from './sections';
 import type { Flags } from './types.generated';

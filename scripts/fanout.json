@@ -6,7 +6,7 @@
       "files": [
         "node-src/options/sections/turboSnap.ts",
         "node-src/options/types.generated.ts",
-        "node-src/lib/parseCommand.ts",
+        "node-src/lib/commandFlags.ts",
         "node-src/options/resolve.ts",
         "node-src/lib/parseArguments.test.ts",
         "node-src/options/pins/cli.test.ts",
