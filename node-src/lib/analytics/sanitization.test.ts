@@ -111,6 +111,11 @@ describe('sanitizeCommandForTelemetry', () => {
       `node build.cjs --title "My Project" --team 'Acme Corp' --dir 'my dir/sb'`,
       'node build.cjs --title <redacted> --team <redacted> --dir <redacted>',
     ],
+    // An apostrophe in a folder name must not pair with a later quote.
+    [
+      `node bob's/fail.cjs --password 'hunter2' --title="it's mine" o'neil/b.cjs`,
+      'node <path>/fail.cjs --password <redacted> --title=<redacted> <path>/b.cjs',
+    ],
     // Folder names in other alphabets, with a decomposed accent, with punctuation the stack trace
     // matcher stops at, in the middle of a path, and with Windows separators.
     [

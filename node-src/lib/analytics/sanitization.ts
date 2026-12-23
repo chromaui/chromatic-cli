@@ -54,9 +54,11 @@ export function sanitizeCommandForTelemetry(command: string | undefined): string
   if (!command) return '';
   // Redact first, as `sanitizeForTelemetry` does: a secret split into path segments would no longer match.
   // Quoted text goes before the split too, since the split would cut a quoted value with a space in
-  // it in two. Single quotes count here: a command's apostrophes matter less than its values.
+  // it in two. Single quotes count here, but only as whole arguments: a quote opens after whitespace
+  // or `=` and closes before whitespace, so an apostrophe inside a folder name such as `bob's/` can't
+  // pair with a later quote and leave that value outside the span.
   const scrubbed = scrubSecrets(command, getRedactedSecrets()).replaceAll(
-    /(["'`]).*?\1/g,
+    /(?<=^|[\s=])(["'`]).*?\1(?=\s|$)/g,
     '<redacted>'
   );
   return parseCommandString(scrubbed)
