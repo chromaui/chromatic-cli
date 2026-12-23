@@ -2,6 +2,7 @@
 
 import pLimit from 'p-limit';
 
+import { recordBuildOutcome } from '../failure';
 import {
   assertRepository,
   getCloneDepth,
@@ -22,7 +23,6 @@ import { getChangedFilesWithReplacement } from '../lib/baselines/getChangedFiles
 import { getParentCommits } from '../lib/baselines/getParentCommits';
 import getCommitAndBranch from '../lib/getCommitAndBranch';
 import { getHasRouter } from '../lib/getHasRouter';
-import { exitCodes, setExitCode } from '../lib/setExitCode';
 import { resolveOnlyChanged } from '../lib/turbosnap/onlyChanged';
 import { classifyInvalidChangedFilesDetail } from '../lib/turbosnap/v1/classifyBailDetail';
 import { isPackageMetadataFile, matchesFile } from '../lib/utilities';
@@ -540,7 +540,7 @@ const applyGitInfoPartial = (ctx: Context, partial: GitInfoPartial) => {
     partial.branchDecisions,
     partial.phase === 'rebuild-noop' && partial.setForceRebuild
   );
-  setExitCode(ctx, exitCodes.OK);
+  recordBuildOutcome(ctx, 'OK');
   if (partial.phase === 'rebuild-noop') {
     ctx.isOnboarding = partial.isOnboarding;
     ctx.rebuildForBuildId = partial.rebuildForBuildId;

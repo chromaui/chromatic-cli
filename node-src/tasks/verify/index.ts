@@ -1,11 +1,11 @@
-import { exitCodes, setExitCode } from '../../lib/setExitCode';
+import { recordBuildOutcome } from '../../failure';
 import { branchOption } from '../../options';
 import { clackSpinnerRenderer } from '../../renderer/engine/clack/spinnerRenderer';
 import { step } from '../../renderer/steps';
 import { Context, Deps, TaskResult } from '../../types';
 import { dryRun, initial, pending, success } from '../../ui/tasks/verify';
 import { publishBuild } from './publishBuild';
-import { verifyBuild, VerifyBuildInput } from './verifyBuild';
+import { verifyBuild, VerifyBuildInput, VerifyBuildResult } from './verifyBuild';
 
 // `publishBuild` returns the Storybook URL that `verifyBuild` takes, so it isn't an input here.
 type VerifyInput = Omit<VerifyBuildInput, 'storybookUrl'> & {
@@ -19,7 +19,7 @@ interface VerifyOutput {
   // TECHDEBT: if we add a third flag here, we should refactor to something more extensible
   isPublishOnly: boolean;
   skipSnapshots: boolean;
-  limitExitCode?: { code: number; userError: boolean };
+  limitOutcome?: VerifyBuildResult['limitOutcome'];
 }
 
 /**
@@ -44,7 +44,7 @@ async function verifyProject(deps: Deps, input: VerifyInput): Promise<TaskResult
     turboSnap: input.turboSnap,
   });
 
-  const { build, isPublishOnly, skipSnapshots, limitExitCode } = await verifyBuild(deps, {
+  const { build, isPublishOnly, skipSnapshots, limitOutcome } = await verifyBuild(deps, {
     announcedBuild,
     build: input.build,
     storybookUrl,
@@ -58,7 +58,7 @@ async function verifyProject(deps: Deps, input: VerifyInput): Promise<TaskResult
 
   return {
     kind: 'continue',
-    output: { announcedBuild, storybookUrl, build, isPublishOnly, skipSnapshots, limitExitCode },
+    output: { announcedBuild, storybookUrl, build, isPublishOnly, skipSnapshots, limitOutcome },
   };
 }
 
@@ -80,15 +80,11 @@ const applyVerifyOutput = (ctx: Context, output: VerifyOutput) => {
   ctx.build = output.build;
   ctx.isPublishOnly = output.isPublishOnly;
 
-  // Ordering on the setExitCode calls matters: a limit code first, then OK overrides it when the
-  // build is publish-only / listed / exiting once uploaded. If we add a third case, refactor.
-  if (output.limitExitCode) {
-    setExitCode(ctx, output.limitExitCode.code, output.limitExitCode.userError);
-  }
-  if (output.skipSnapshots) {
-    setExitCode(ctx, exitCodes.OK);
-    ctx.skipSnapshots = true;
-  }
+  // A build that skips snapshots (publish-only, listed, or exiting once uploaded) passes, even when
+  // it was limited.
+  const outcome = output.skipSnapshots ? 'OK' : output.limitOutcome;
+  if (outcome) recordBuildOutcome(ctx, outcome);
+  if (output.skipSnapshots) ctx.skipSnapshots = true;
 };
 
 export const verifyStep = step({

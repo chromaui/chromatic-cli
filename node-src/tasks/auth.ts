@@ -1,4 +1,4 @@
-import { exitCodes, TaskFailure } from '../lib/setExitCode';
+import { userFailure } from '../failure';
 import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
 import { step } from '../renderer/steps';
 import { Context, Deps, TaskFunction } from '../types';
@@ -97,20 +97,19 @@ const runAuth: TaskFunction<AuthInput, AuthOutput, AuthDeps> = async (deps, inpu
     deps.client.setAuthorization(token);
   } catch (error) {
     const message = error?.message;
-    // Keep the exit code these failures have always had
-    const failure = { exitCode: exitCodes.GRAPHQL_ERROR };
     if (message?.match('No Access')) {
       // A user error, like an invalid token below, so it stays out of Sentry and logs its own message
       const projectId = input.mode === 'cli' ? input.projectId : '';
       const projectIdMessage = invalidProjectId({ projectId });
       deps.log.error(projectIdMessage);
-      throw new TaskFailure(projectIdMessage, { ...failure, userError: true });
+      // Keeps the exit code these failures have always had
+      throw userFailure('GRAPHQL_ERROR', projectIdMessage);
     }
     if (message?.match('No app with code')) {
       // A user error skips the fatal error block and Sentry, so log the message here. The thrown
       // message leaves out the token, which may be a secret pasted into the wrong option.
       deps.log.error(invalidProjectToken({ projectToken: input.projectToken }));
-      throw new TaskFailure('Invalid project token', { ...failure, userError: true });
+      throw userFailure('GRAPHQL_ERROR', 'Invalid project token');
     }
     throw error;
   }

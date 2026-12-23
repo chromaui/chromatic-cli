@@ -1,9 +1,9 @@
 import { parseNi } from '@antfu/ni';
 import { ExecaError } from 'execa';
 
+import { markNotOurBug } from '../failure';
 import { getPackageManagerCommand } from './getPackageManager';
 import { getRedactedSecrets } from './log';
-import { markNotOurBug } from './setExitCode';
 import { runCommand } from './shell/shell';
 import { scrubSecrets } from './utilities';
 

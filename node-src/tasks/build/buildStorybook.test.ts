@@ -4,7 +4,7 @@ import { execa as execaDefault, parseCommandString } from 'execa';
 import { readFileSync } from 'fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { exitCodes, TaskFailure } from '../../lib/setExitCode';
+import { exitCodes } from '../../failure';
 import TestLogger from '../../lib/testLogger';
 import { buildStorybook } from './buildStorybook';
 
@@ -376,7 +376,7 @@ describe('buildStorybook analytics', () => {
     const thrown = await buildStorybook(deps, makeAnalyticsInput()).catch((err) => err);
 
     // assert: outer throw is the build failure, not the analytics failure
-    expect(thrown).toBeInstanceOf(TaskFailure);
+    expect(thrown.name).toBe('TaskFailure');
     expect(thrown).not.toBe(analyticsError);
     expect(Sentry.captureException).toHaveBeenCalledWith(analyticsError);
   });

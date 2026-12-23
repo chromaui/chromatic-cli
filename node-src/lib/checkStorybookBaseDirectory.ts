@@ -2,13 +2,11 @@ import * as fs from 'fs';
 import pLimit from 'p-limit';
 import path from 'path';
 
+import { userFailure } from '../failure';
 import { getRepositoryRoot } from '../git';
 import { Context, Stats } from '../types';
 import { invalidStorybookBaseDirectory } from '../ui/messages/errors/invalidStorybookBaseDirectory';
 import { turboSnapDisabledVitest } from '../ui/messages/errors/turboSnapDisabledVitest';
-import { exitCodes, TaskFailure } from './setExitCode';
-
-const invalidOptions = { exitCode: exitCodes.INVALID_OPTIONS, userError: true };
 
 /**
  * Ensure the base directory for Storybook is setup correctly before running TurboSnap.
@@ -44,7 +42,7 @@ export async function checkStorybookBaseDirectory(
   // This can happen if `vitest run` is run without the chromaticPlugin({ turboSnap: true })
   // and `chromatic --vitest --only-changed` is run afterwards.
   if (ctx.options.vitest && sourceModuleFiles.length === 0) {
-    throw new TaskFailure(turboSnapDisabledVitest(), invalidOptions);
+    throw userFailure('INVALID_OPTIONS', turboSnapDisabledVitest());
   }
 
   // GitHub Actions seems to have a default ulimit of 1024, so we limit concurrency to stay under
@@ -71,6 +69,6 @@ export async function checkStorybookBaseDirectory(
     );
   } catch {
     ctx.log.debug(`Invalid storybookBaseDir: ${storybookBaseDirectory}`);
-    throw new TaskFailure(invalidStorybookBaseDirectory(), invalidOptions);
+    throw userFailure('INVALID_OPTIONS', invalidStorybookBaseDirectory());
   }
 }

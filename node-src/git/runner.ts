@@ -8,8 +8,8 @@ import { createInterface } from 'node:readline';
 
 import type { Options } from 'execa';
 
+import { markNotOurBug } from '../failure';
 import type { Logger } from '../lib/log';
-import { markNotOurBug } from '../lib/setExitCode';
 import { runCommand } from '../lib/shell/shell';
 import { NULL_BYTE } from '../lib/utilities';
 import gitNoCommits from '../ui/messages/errors/gitNoCommits';

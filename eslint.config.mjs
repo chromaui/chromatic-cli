@@ -67,7 +67,7 @@ const askDecision = {
 // Deep modules: folders under node-src/ that code outside imports only through their index.ts, and
 // that don't import the code above them (see eslint/deepModules.mjs). A module's reshape adds its
 // folder here in the PR that creates it.
-const deepModules = ['git', 'options'];
+const deepModules = ['failure', 'git', 'options'];
 
 // "Something is there" isn't "a file is there". These are in each no-restricted-syntax list for
 // CLI code, because a later config block's list replaces an earlier one's instead of adding to it.

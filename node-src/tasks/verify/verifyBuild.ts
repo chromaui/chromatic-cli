@@ -1,4 +1,4 @@
-import { exitCodes, TaskFailure } from '../../lib/setExitCode';
+import { type BuildOutcome, ourFailure, userFailure } from '../../failure';
 import { delay } from '../../lib/utilities';
 import { Context, Deps } from '../../types';
 import brokenStorybook from '../../ui/messages/errors/brokenStorybook';
@@ -125,9 +125,11 @@ export interface VerifyBuildResult {
   build: Context['build'];
   isPublishOnly: boolean;
   skipSnapshots: boolean;
-  // A non-throwing exit code set when the build was limited (quota/payment/other), applied to ctx
-  // in `applyVerifyOutput`. `run` has no ctx to call `setExitCode` directly.
-  limitExitCode?: { code: number; userError: boolean };
+  // How a limited build ends (quota, payment, or another limit), which `applyVerifyOutput` records.
+  limitOutcome?: Extract<
+    BuildOutcome,
+    'ACCOUNT_QUOTA_REACHED' | 'ACCOUNT_PAYMENT_REQUIRED' | 'BUILD_WAS_LIMITED'
+  >;
 }
 
 // TODO: refactor this function
@@ -163,10 +165,7 @@ export const verifyBuild = async (
 
     if (startedInfo.failureReason) {
       log.warn(brokenStorybook(input, { failureReason: startedInfo.failureReason, storybookUrl }));
-      throw new TaskFailure(publishFailed(input).output, {
-        exitCode: exitCodes.STORYBOOK_BROKEN,
-        userError: true,
-      });
+      throw userFailure('STORYBOOK_BROKEN', publishFailed(input).output);
     }
 
     if (!startedInfo.startedAt) {
@@ -176,9 +175,7 @@ export const verifyBuild = async (
         report({ output: awaitingUpgrades(input, startedInfo.upgradeBuilds).output });
         timeoutStart = Date.now() + env.CHROMATIC_POLL_INTERVAL;
       } else if (Date.now() - timeoutStart > env.STORYBOOK_VERIFY_TIMEOUT) {
-        throw new TaskFailure('Build verification timed out', {
-          exitCode: exitCodes.VERIFICATION_TIMEOUT,
-        });
+        throw ourFailure('VERIFICATION_TIMEOUT', 'Build verification timed out');
       }
 
       await delay(env.CHROMATIC_POLL_INTERVAL);
@@ -217,21 +214,21 @@ export const verifyBuild = async (
     }
   }
 
-  let limitExitCode: VerifyBuildResult['limitExitCode'];
+  let limitOutcome: VerifyBuildResult['limitOutcome'];
   if (build.wasLimited) {
     const { account } = build.app;
     if (account?.exceededThreshold) {
       log.warn(snapshotQuotaReached(account));
-      limitExitCode = { code: exitCodes.ACCOUNT_QUOTA_REACHED, userError: true };
+      limitOutcome = 'ACCOUNT_QUOTA_REACHED';
     } else if (account?.paymentRequired) {
       log.warn(paymentRequired(account));
-      limitExitCode = { code: exitCodes.ACCOUNT_PAYMENT_REQUIRED, userError: true };
+      limitOutcome = 'ACCOUNT_PAYMENT_REQUIRED';
     } else {
       // Future proofing for reasons we aren't aware of
       if (account) {
         log.warn(buildLimited(account));
       }
-      limitExitCode = { code: exitCodes.BUILD_WAS_LIMITED, userError: true };
+      limitOutcome = 'BUILD_WAS_LIMITED';
     }
   }
 
@@ -248,6 +245,6 @@ export const verifyBuild = async (
 
   const skipSnapshots = !!(list || isPublishOnly || exitOnceUploaded);
 
-  return { build, isPublishOnly, skipSnapshots, limitExitCode };
+  return { build, isPublishOnly, skipSnapshots, limitOutcome };
 };
 /* eslint-enable complexity, max-statements */

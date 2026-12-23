@@ -1,6 +1,6 @@
-import { setExitCode, TaskFailure } from '@cli/setExitCode';
 import { setTaskTitle } from '@cli/tasks';
 
+import { settleTaskFailure } from '../../failure';
 import { Context, Deps, Task, TaskFunction, TaskName, TaskReporter, TaskResult } from '../../types';
 
 /**
@@ -87,9 +87,7 @@ export async function runTask<TInput, TOutput, TPartial = never>(
     const result = await config.run(deps, input);
     await applyResult(ctx, config, result, renderer);
   } catch (error) {
-    if (error instanceof TaskFailure) {
-      setExitCode(ctx, error.exitCode, error.userError);
-    }
+    settleTaskFailure(ctx, error);
     renderer.fail(failureState(ctx, config, error as Error, pending.title));
     throw error;
   }

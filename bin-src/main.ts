@@ -3,9 +3,9 @@ import '../node-src/errorMonitoring';
 import * as Sentry from '@sentry/node';
 
 import { run } from '../node-src';
+import { exitCodes } from '../node-src/failure';
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
 import { ArgumentError } from '../node-src/lib/parseCommand';
-import { exitCodes } from '../node-src/lib/setExitCode';
 
 /**
  * The main entrypoint for the CLI.

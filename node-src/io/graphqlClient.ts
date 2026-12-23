@@ -1,7 +1,7 @@
 import retry from 'async-retry';
 import { FetchError } from 'node-fetch';
 
-import { exitCodes, markNotOurBug, TaskFailure } from '../lib/setExitCode';
+import { environmentFailure, markNotOurBug } from '../failure';
 import { Context } from '../types';
 import indexUnavailable from '../ui/messages/errors/indexUnavailable';
 import HTTPClient, { HTTPClientOptions } from './httpClient';
@@ -54,19 +54,18 @@ export interface GraphQLError {
 }
 
 /**
- * Thrown when the index answers without errors but returns no data, empty data, or no app. The
- * index does that when it can't load the project, such as during an outage, and also when it
+ * The failure for an index that answers without errors but returns no data, empty data, or no app.
+ * The index does that when it can't load the project, such as during an outage, and also when it
  * rejects the machine's IP address: it treats the request as anonymous and resolves `app` to null
- * instead of reporting an error.
+ * instead of reporting an error. An outage is monitored on the index side, so it is the
+ * environment's. It keeps its own name, which the debug box prints.
+ *
+ * @returns The failure to throw.
  */
-class IndexUnavailableError extends TaskFailure {
-  constructor() {
-    super(indexUnavailable(), { exitCode: exitCodes.FETCH_ERROR });
-    this.name = 'IndexUnavailableError';
-    // An outage is monitored on the index side, so Sentry drops it, also when another error wraps it.
-    markNotOurBug(this);
-  }
-}
+const indexUnavailableError = () =>
+  Object.assign(environmentFailure('FETCH_ERROR', indexUnavailable()), {
+    name: 'IndexUnavailableError',
+  });
 
 /**
  * Interact with a GraphQL server using fetch and retries.
@@ -114,7 +113,7 @@ export default class GraphQLClient {
         if (!errors) {
           // The CLI's operations always select fields, so empty data has nothing for the caller
           if (!data || Object.keys(data).length === 0 || data.app === null) {
-            return bail(new IndexUnavailableError());
+            return bail(indexUnavailableError());
           }
           return data;
         }

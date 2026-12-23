@@ -4,8 +4,8 @@ import { AddressInfo } from 'node:net';
 import { FetchError } from 'node-fetch';
 import { describe, expect, it } from 'vitest';
 
+import { isNotOurBug } from '../failure';
 import { createLogger } from '../lib/log';
-import { isNotOurBug } from '../lib/setExitCode';
 import GraphQLClient from './graphqlClient';
 import { HTTPClientError } from './httpClient';
 

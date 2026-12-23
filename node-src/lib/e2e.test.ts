@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { exitCodes } from '../failure';
 import { getE2EBuildCommand } from './e2e';
-import { exitCodes } from './setExitCode';
 import TestLogger from './testLogger';
 import { patchModulePath } from './testUtilities';
 

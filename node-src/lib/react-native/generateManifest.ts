@@ -4,9 +4,9 @@ import path from 'path';
 import picomatch from 'picomatch';
 import { pathToFileURL } from 'url';
 
+import { userFailure } from '../../failure';
 import { Deps } from '../../types';
 import { isDirectory } from '../pathKind';
-import { exitCodes, TaskFailure } from '../setExitCode';
 
 type GenerateManifestDeps = Pick<Deps, 'options' | 'log'>;
 
@@ -125,10 +125,10 @@ function excludeStories(deps: GenerateManifestDeps, entries: StoryEntry[]): Stor
     deps.log.error(
       'Every story was removed by reactNative.excludeStoryIds, so there is nothing to test. Remove some patterns from excludeStoryIds in your Chromatic config file.'
     );
-    throw new TaskFailure('All stories were excluded by reactNative.excludeStoryIds', {
-      exitCode: exitCodes.BUILD_NO_STORIES,
-      userError: true,
-    });
+    throw userFailure(
+      'BUILD_NO_STORIES',
+      'All stories were excluded by reactNative.excludeStoryIds'
+    );
   }
 
   return keptEntries;

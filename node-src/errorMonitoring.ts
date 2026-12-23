@@ -2,9 +2,9 @@ import * as Sentry from '@sentry/node';
 import { ExecaError, parseCommandString } from 'execa';
 import stripAnsi from 'strip-ansi';
 
+import { faultOf, isNotOurBug, markNotOurBug } from './failure';
 import { GitError } from './git';
 import { getRedactedSecrets } from './lib/log';
-import { isNotOurBug, markNotOurBug, TaskFailure } from './lib/setExitCode';
 import { scrubSecrets } from './lib/utilities';
 
 /**
@@ -151,11 +151,7 @@ function gitErrorFingerprint(error: GitError) {
  * @returns True when the event should not be sent.
  */
 function shouldDrop(error: unknown) {
-  return (
-    (error instanceof TaskFailure && error.userError) ||
-    stoppedFromOutside(error) ||
-    isNotOurBug(error)
-  );
+  return faultOf(error) === 'user' || stoppedFromOutside(error) || isNotOurBug(error);
 }
 
 /**

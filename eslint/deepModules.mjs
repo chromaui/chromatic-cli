@@ -71,9 +71,9 @@ export function deepModuleRules(deepModules) {
     // isn't mistaken for node-src/tasks/. An import the resolver can't find isn't checked.
     {
       files: [`{action-src,bin-src,node-src}/**/${sourceFiles}`],
-      // The option pins' harness drives run() end to end for the tests beside it, so it sits above
-      // every module, as those tests do.
-      ignores: ['**/*.test.*', 'node-src/options/pins/**'],
+      // The option and failure pins' harnesses drive run() end to end for the tests beside them, so
+      // they sit above every module, as those tests do.
+      ignores: ['**/*.test.*', 'node-src/options/pins/**', 'node-src/failure/pin/**'],
       plugins: { 'import-x': importX },
       settings: {
         'import-x/resolver-next': [
