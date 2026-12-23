@@ -36,6 +36,7 @@ const publicSources = new Set(
     )
     .filter((symbol) => symbol.flags & ts.SymbolFlags.Value && symbol.declarations)
     .map((symbol) => path.relative(root, symbol.declarations[0].getSourceFile().fileName))
+    .map((file) => file.split(path.sep).join('/'))
 );
 
 describe('JSDoc requirements', () => {
