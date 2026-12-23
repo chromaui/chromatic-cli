@@ -1,6 +1,8 @@
 import debug from 'debug';
-import { createWriteStream, rmSync } from 'fs';
+import { createWriteStream, mkdirSync, rmSync } from 'fs';
 import { HttpsProxyAgent } from 'https-proxy-agent';
+import { tmpdir } from 'os';
+import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 
 import { createLogger } from './log';
@@ -307,6 +309,7 @@ describe('log file', () => {
       cork: () => undefined,
       uncork: () => undefined,
       end,
+      on: () => undefined,
     } as any);
 
     const logger = createLogger();
@@ -317,7 +320,53 @@ describe('log file', () => {
     expect(end).toHaveBeenCalled();
     expect(rmSync).toHaveBeenCalledWith('chromatic.log', { force: true });
   });
+
+  describe('that the CLI cannot write', () => {
+    let actual: typeof import('fs');
+    let directory: string;
+    let notAFolder: string;
+
+    beforeEach(async () => {
+      actual = await vi.importActual<typeof import('fs')>('fs');
+      directory = actual.mkdtempSync(path.join(tmpdir(), 'chromatic-log-'));
+      // A log path under a regular file can't be opened or created, even by root.
+      notAFolder = path.join(directory, 'file');
+      actual.writeFileSync(notAFolder, '');
+    });
+
+    afterEach(() => {
+      actual.rmSync(directory, { recursive: true, force: true });
+    });
+
+    it('reports a file it cannot open and keeps logging to the console only', async () => {
+      const stream = actual.createWriteStream(path.join(notAFolder, 'chromatic.log'));
+      const write = vi.spyOn(stream, 'write');
+      vi.mocked(createWriteStream).mockReturnValue(stream);
+      const logger = createLogger();
+      logger.setLogFile(path.join(notAFolder, 'chromatic.log'));
+
+      await vi.waitFor(() => expect(errorOutput()).toContain('ENOTDIR'));
+      write.mockClear();
+      logger.info('still running');
+
+      expect(consoleInfo.mock.calls.flat().join(' ')).toContain('still running');
+      expect(write).not.toHaveBeenCalled();
+    });
+
+    it('reports a folder it cannot create', () => {
+      vi.mocked(mkdirSync).mockImplementationOnce(actual.mkdirSync);
+      const logger = createLogger();
+      logger.setLogFile(path.join(notAFolder, 'logs', 'chromatic.log'));
+
+      expect(errorOutput()).toContain(path.join(notAFolder, 'logs'));
+      expect(createWriteStream).not.toHaveBeenCalled();
+    });
+  });
 });
+
+function errorOutput() {
+  return consoleError.mock.calls.flat().join(' ');
+}
 
 function captureFileWrites() {
   const writes: string[] = [];
@@ -329,6 +378,7 @@ function captureFileWrites() {
     cork: () => undefined,
     uncork: () => undefined,
     end: () => undefined,
+    on: () => undefined,
   } as any);
   return writes;
 }
