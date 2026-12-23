@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/node';
-import { copyFileSync, stat } from 'fs';
+import { copyFileSync, stat, writeFileSync } from 'fs';
 import os from 'os';
 import path from 'path';
 import { dir } from 'tmp-promise';
@@ -128,6 +128,32 @@ describe('uploadMetadataFiles', () => {
       expect.objectContaining({ ...target, localPath: logCopy }),
     ]);
   });
+
+  it.each(['journal-é.log', '记录-😀.log'])(
+    'declares the index page by its size in bytes for a log named %s',
+    async (logFile) => {
+      vi.mocked(stat).mockImplementation((_path, callback: any) => callback(null, { size: 100 }));
+      const runQuery = vi.fn().mockResolvedValue({
+        uploadMetadata: { info: { targets: [] }, userErrors: [] },
+      });
+      const ctx = {
+        ...baseContext,
+        options: { logFile },
+        announcedBuild: { id: '1' },
+        build: { storybookUrl: 'https://sample-storybook.dev-chromatic.com' },
+        client: { runQuery },
+      };
+
+      await uploadMetadataFiles(ctx);
+
+      const [[, html]] = vi.mocked(writeFileSync).mock.calls as [unknown, string][];
+      expect(Buffer.byteLength(html)).toBeGreaterThan(html.length);
+      expect(runQuery.mock.calls[0][1].files).toContainEqual({
+        contentLength: Buffer.byteLength(html),
+        filePath: '.chromatic/index.html',
+      });
+    }
+  );
 
   it('uploads the TurboSnap Manifest from the internal build directory', async () => {
     const runQuery = vi.fn().mockResolvedValue({

@@ -96,7 +96,7 @@ export async function uploadMetadataFiles(ctx: Context) {
         const html = metadataHtml(ctx, files);
         writeFileSync(path, html);
         files.push({
-          contentLength: html.length,
+          contentLength: Buffer.byteLength(html),
           localPath: path,
           targetPath: '.chromatic/index.html',
         });
