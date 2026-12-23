@@ -1,4 +1,4 @@
-<!-- Generated from exitCodeMeanings in node-src/failure/exitCodes.ts by exitCodes.test.ts. Paste into chromatic-docs cli.mdx#exit-codes. -->
+<!-- Generated from `exitCodeMeanings`; paste into chromatic-docs `cli.mdx#exit-codes`. Rewrite it with `yarn vitest run node-src/failure/exitCodes.test.ts -u`; a test fails while it is stale. -->
 
 | Exit code | Key | Description |
 | --- | --- | --- |
