@@ -130,11 +130,8 @@ Imports`
     commit('Change a file behind the barrel', 5);
 
     const cwd = path.join(root ?? '', ui);
-    const [check] = await previewReachChecks({
-      ...inputFor(cwd),
-      gitRoot: root,
-      options: { storybookBaseDir: ui },
-    });
+    const input = { ...inputFor(cwd), gitRoot: root };
+    const [check] = await previewReachChecks({ ...input, options: { storybookBaseDir: ui } });
 
     expect(check.title).toBe(
       `${ui}/.storybook/preview.ts reaches 7 project files and 1 package file`
@@ -146,6 +143,17 @@ Imports`
     expect(check.detail).toContain(
       `run chromatic trace -s storybook-static/preview-stats.json -b ${ui} <file>.`
     );
+
+    // Without storybookBaseDir, the project root is the folder doctor checks from, which still
+    // isn't the repository root.
+    const previous = process.cwd();
+    process.chdir(cwd);
+    try {
+      const [fromFolder] = await previewReachChecks(input);
+      expect(fromFolder).toEqual(check);
+    } finally {
+      process.chdir(previous);
+    }
   });
 
   // Doctor's own build sits in the temporary folder, whose path may have characters a shell reads.
