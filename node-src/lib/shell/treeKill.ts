@@ -5,10 +5,9 @@ import { promisify } from 'util';
 const pExec = promisify(exec);
 
 /**
- * Best effort process tree killing from a pid.
- *
- * @param pid Root process ID
- * @param signal Signal to send to the processes, default is 'SIGKILL'
+ * Best effort. On Linux and macOS, tries to send `signal` to each descendant of `pid` found when it
+ * runs, but not to `pid` itself. On Windows, `taskkill /T /F` ends `pid` and its descendants and
+ * ignores `signal`.
  */
 export async function treeKill(pid: number, signal: NodeJS.Signals = 'SIGKILL') {
   if (process.platform === 'win32') {

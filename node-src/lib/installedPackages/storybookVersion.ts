@@ -2,8 +2,8 @@ import semver from 'semver';
 
 import { viewLayers } from '../viewLayers';
 
-// Storybook's own package. From 8.2 it is the core runtime and every framework and renderer lists it
-// as a peer dependency, so a working install can always resolve it.
+// Storybook's own package. From 8.2 it is the core runtime, and every framework and renderer
+// lists it as a peer dependency.
 const STORYBOOK_PACKAGE = 'storybook';
 
 // The core package `storybook` wraps from 8.2 to 8.6, reachable under strict installs where
@@ -37,10 +37,6 @@ export class VersionNotFoundError extends Error {
 /**
  * Whether a version is from before Storybook 8.2, when `storybook` became the core every framework
  * and renderer depends on.
- *
- * @param version The version to check.
- *
- * @returns Whether the version is earlier than 8.2.
  */
 export function isLegacyVersion(version: string) {
   const coerced = semver.coerce(version);

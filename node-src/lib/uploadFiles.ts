@@ -10,13 +10,8 @@ import { uploadTimeout } from './uploadTimeout';
 const MAX_PARALLEL_UPLOADS = 10;
 
 /**
- * Upload Storybook build files to Chromatic.
- *
- * @param ctx The logger, HTTP client, environment, and options (for the abort signal).
- * @param targets The list of files to upload.
- * @param onProgress A callback to report progress on the upload.
- 
- * @returns A promise that resolves when all files are uploaded.
+ * Upload files to their presigned targets, ten at a time, retrying each one up to
+ * `CHROMATIC_RETRIES` times.
  */
 export async function uploadFiles(
   ctx: Pick<Context, 'log' | 'http' | 'env' | 'options'>,
@@ -30,7 +25,7 @@ export async function uploadFiles(
 
   await Promise.all(
     targets.map(({ contentLength, filePath, formAction, formFields, localPath }) => {
-      let fileProgress = 0; // The bytes uploaded for this particular file
+      let fileProgress = 0;
 
       ctx.log.debug(`Uploading ${filePath} (${filesize(contentLength)}) to ${formAction}`);
 

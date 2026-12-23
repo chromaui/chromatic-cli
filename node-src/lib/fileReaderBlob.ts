@@ -1,7 +1,8 @@
 import { createReadStream, ReadStream } from 'fs';
 
 /**
- * A file reader which offers a callback for tracking progress updates.
+ * A Blob-like file that node-fetch's FormData streams from disk, reporting each chunk read to
+ * `onProgress`.
  */
 export class FileReaderBlob {
   readStream: ReadStream;

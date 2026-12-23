@@ -2,11 +2,7 @@ import { IOSConfig } from '@expo/config-plugins';
 import { ExpoConfig } from '@expo/config-types';
 import { execa } from 'execa';
 
-/**
- * Read the Expo config by running `npx expo config --json`.
- *
- * @returns Partial expo config.
- */
+/** Read the Expo config by running `npx expo config --json`. */
 export async function readExpoConfig(): Promise<ExpoConfig> {
   try {
     const result = await execa('npx', ['expo', 'config', '--json']);
@@ -18,7 +14,8 @@ export async function readExpoConfig(): Promise<ExpoConfig> {
   }
 }
 
-// Re-export the sanitizedName function from expo/config-plugins to ensure iOS filename consistency.
+// Expo's own name sanitizer, so the xcodebuild workspace and scheme names match what
+// `expo prebuild` generates.
 export const sanitizedName = (name: string) => {
   return IOSConfig.XcodeUtils.sanitizedName(name);
 };

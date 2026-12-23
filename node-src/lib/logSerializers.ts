@@ -24,6 +24,5 @@ function stripEnvironmentPairs(err: any) {
 
 export const errorSerializer = (err: any) => ({
   ...stripEnvironmentPairs(err),
-  // Serialize the response part of err with the response serializer
   ...(err.response && { response: responseSerializer(err.response) }),
 });

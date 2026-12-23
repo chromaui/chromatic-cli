@@ -25,15 +25,12 @@ async function generateCommit(
 
   const randomBranchName = `temp-${Math.random().toString().slice(2)}`;
   const commitEnvironment = `GIT_COMMITTER_DATE='${nextDate()}'`;
-  // No parent, check out nothing
   if (parentCommits.length === 0) {
     await runGit(`git checkout --orphan ${randomBranchName}`);
     await runGit(`${commitEnvironment} git commit -m ${name} --allow-empty`);
   } else {
-    // Check out the first parent
     await runGit(`git checkout ${parentCommits[0]}`);
 
-    // If more parents, create merge commit
     await (parentCommits.length > 1
       ? runGit(`${commitEnvironment} git merge -m ${name} ${parentCommits.slice(1).join(' ')}`)
       : runGit(`${commitEnvironment} git commit -m ${name} --allow-empty`));
@@ -45,20 +42,11 @@ async function generateCommit(
 }
 
 /**
- * Take a repository description in the following format:
- *  [[name, parentNames]], where:
- *    - name is a string
- *    - parentNames can be false (no parent), a single string or array of strings
+ * Create a git repository from a description, `[[name, parentNames]]`, where `parentNames` is
+ * `false` for a root commit, one name, or an array of names for a merge commit. Commit times
+ * increase down the list.
  *
- * This function will take such a description and create a git repository with commits
- * following the structure above. Note commit times are assumed to be increasing down the list.
- *
- * Returns a map: name => commitHash
- *
- * @param runGit A function for running Git commands.
- * @param description A description of the Git history to use.
- *
- * @returns The commit map of the generated repository.
+ * @returns A map from each name to its commit's `hash` and `committedAt`.
  */
 export default async function generateGitRepository(runGit, description) {
   await runGit(`git init`);

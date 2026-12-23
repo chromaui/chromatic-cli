@@ -6,15 +6,7 @@ import { Context, TargetInfo } from '../types';
 import { FileReaderBlob } from './fileReaderBlob';
 import { uploadTimeout } from './uploadTimeout';
 
-/**
- * Upload a zip to Chromatic instead of individual files.
- *
- * @param ctx The logger, HTTP client, environment, and options (for the abort signal).
- * @param target The zip information to upload.
- * @param onProgress A callback to report progress on the upload.
- *
- * @returns A promise that resolves when the zip is uploaded.
- */
+/** Upload the zip to its presigned target, retrying up to `CHROMATIC_RETRIES` times. */
 export async function uploadZip(
   ctx: Pick<Context, 'log' | 'http' | 'env' | 'options'>,
   target: TargetInfo & { contentLength: number; localPath: string },

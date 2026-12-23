@@ -5,13 +5,6 @@ import type { AnalyticsClient } from './types';
 
 export type { AnalyticsClient } from './types';
 
-/**
- * Creates an analytics client.
- *
- * @param ctx The context set when executing the CLI.
- *
- * @returns An analytics client instance.
- */
 export function createAnalyticsClient(ctx: Context): AnalyticsClient {
   const analyticsDisabled = [
     'CHROMATIC_DISABLE_ANALYTICS',

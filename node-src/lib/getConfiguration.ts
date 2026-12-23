@@ -57,7 +57,6 @@ export async function getConfiguration(
   configFile?: string
 ): Promise<Configuration & { configFile?: string }> {
   const usedConfigFile = resolveConfigFileName(configFile);
-  // No explicit config file and no default config file exists
   if (!usedConfigFile) return {};
 
   try {
@@ -65,7 +64,6 @@ export async function getConfiguration(
     const configuration = configurationSchema.parse(JSON5.parse(rawJson));
     return { configFile: usedConfigFile, ...configuration };
   } catch (err) {
-    // Config file does not exist
     if (errIsNotExists(err)) {
       throw new Error(missingConfigurationFile(usedConfigFile));
     }
@@ -184,8 +182,6 @@ function editDistance(a: string, b: string) {
 }
 
 function errIsNotExists(err: Error) {
-  // Node includes ENOENT in message
-  // bun includes it in the  name
-  // toString is the shortest check for both
+  // Node puts ENOENT in the message, and older Bun releases in the name; toString() has both.
   return err.toString().includes('ENOENT');
 }

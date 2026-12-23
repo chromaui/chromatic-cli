@@ -2,9 +2,6 @@ import { Mock, vi } from 'vitest';
 
 import { Logger } from './log';
 
-/**
- * A test logger with spy functions for testing.
- */
 export default class TestLogger implements Logger {
   entries: any[];
   errors: any[];

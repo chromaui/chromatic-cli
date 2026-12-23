@@ -55,7 +55,6 @@ function expectCommitsToEqualNames(hashes, names, { commitMap }) {
   return expect(hashes).toEqual(names.map((name) => commitMap[name]?.hash || name));
 }
 
-// Helper to reduce `{ git: git as any }` boilerplate duplication
 function withGit(git: unknown, extra: Record<string, unknown> = {}) {
   return { git: git as any, ...extra };
 }
@@ -72,7 +71,7 @@ const options = {};
 // Each test changes into its repository's directory, so git runs there.
 const checkout = openRepository({ log: log as any, timeout: GitTimeout.default() });
 
-// This is built in from TypeScript 4.5
+// TypeScript has had a built-in `Awaited` since 4.5; this local copy shadows it.
 type Awaited<T> = T extends Promise<infer U> ? U : T;
 
 export interface Repository {
@@ -917,7 +916,7 @@ describe('getParentCommits', () => {
           ['C', 'branch'],
           ['F', 'branch2'],
         ],
-        // Talking to GH (etc) tells us that commit G is the merge commit for "branch"
+        // Talking to GH (etc) tells us that D is the merge commit for "branch" and E for "branch2"
         prs: [
           ['D', 'branch'],
           ['E', 'branch2'],

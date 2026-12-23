@@ -11,11 +11,9 @@ const MS_PER_BYTE_OF_LINK = 6000 / 1_000_000;
  * OS gives up on it (about 16 minutes on Linux) before the upload retries.
  *
  * @param environment The environment, for the base timeout in `CHROMATIC_UPLOAD_TIMEOUT` (60
- * seconds when unset or not a number).
+ * seconds when unset, negative or not a number).
  * @param contentLength The size of the upload in bytes.
  * @param parallelUploads How many uploads share the link with this one, including itself.
- *
- * @returns A signal that aborts once the attempt runs out of time.
  */
 export function uploadTimeout(
   environment: Pick<Context['env'], 'CHROMATIC_UPLOAD_TIMEOUT'>,

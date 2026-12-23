@@ -15,10 +15,6 @@ const SetComponentOwnersMutation = `
  * Tries to set component owners based on the COMPONENTOWNERS file, if present at the repository root.
  * Setting component owners is best effort and should never fail the build. Because of this, this function
  * never throws.
- *
- * @param deps Dependencies (the GraphQL client, the logger, the options)
- * @param rootPath Absolute path to the repository root.
- * @param buildId ID of the announced build.
  */
 export async function trySetComponentOwnersIfPresent(
   deps: Readonly<Pick<Deps, 'client' | 'log' | 'options'>>,

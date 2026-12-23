@@ -22,9 +22,8 @@ export type ConfirmShareStatus = 'complete' | 'error' | 'cancelled';
  * Report the final status of a share upload to the backend.
  *
  * @param ctx The task context, used for the GraphQL client and user token.
- * @param status The terminal status of the share upload.
  *
- * @returns The status echoed by the backend.
+ * @returns The share's status and the days until it expires, as the backend reports them.
  */
 export async function confirmShare(ctx: Context, status: ConfirmShareStatus) {
   if (!ctx.share?.shareId) {

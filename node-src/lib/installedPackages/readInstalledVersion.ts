@@ -12,7 +12,6 @@ import { isDirectory, isFile } from '../pathKind';
  *
  * @param log The logger to record a resolution failure with.
  * @param fromDirectory The absolute directory to resolve from.
- * @param packageName The package to read the version of.
  *
  * @returns The installed version, or undefined when the package cannot be resolved or read.
  */
@@ -29,7 +28,6 @@ export function readInstalledVersion(
  *
  * @param log The logger to record a resolution failure with.
  * @param fromDirectory The absolute directory to resolve from.
- * @param packageName The package to read.
  *
  * @returns The package's `package.json` path, name and version, or undefined when the package cannot be
  * resolved or read.
@@ -63,11 +61,6 @@ export function readInstalledPackage(
  * Resolves a package's own `package.json`. When the package's `exports` map leaves it out (as
  * `@chromatic-com/vitest` did before 1.0.2), Node refuses the subpath, so this looks for the file in
  * each `node_modules` Node searched. The first one there is the package Node found and refused.
- *
- * @param requireFromDirectory A `require` created for the directory to resolve from.
- * @param packageName The package whose manifest to find.
- *
- * @returns The absolute path of the package's `package.json`.
  */
 function resolvePackageJson(
   requireFromDirectory: ReturnType<typeof createRequire>,

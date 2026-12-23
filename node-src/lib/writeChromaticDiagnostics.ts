@@ -10,9 +10,8 @@ import { getSecrets, redact, scrubSecrets } from './utilities';
 const { writeFile } = jsonfile;
 
 /**
- * Extract important information from ctx, sort it and output into a json file
- *
- * @param ctx The context set when executing the CLI.
+ * Writes the context to the diagnostics file as JSON, without its clients, logger and environment,
+ * and with tokens redacted.
  */
 export async function writeChromaticDiagnostics(ctx: Context) {
   if (!ctx.options.diagnosticsFile) {
@@ -20,7 +19,6 @@ export async function writeChromaticDiagnostics(ctx: Context) {
   }
 
   try {
-    // Ensure the parent directory exists before writing file
     mkdirSync(path.dirname(ctx.options.diagnosticsFile), { recursive: true });
 
     await writeFile(ctx.options.diagnosticsFile, getDiagnostics(ctx), { spaces: 2 });
@@ -33,8 +31,6 @@ export async function writeChromaticDiagnostics(ctx: Context) {
 /**
  * Remove the diagnostics file we wrote during the run. Used to clean up a diagnostics file that
  * was enabled implicitly (e.g. for metadata upload) rather than requested by the user.
- *
- * @param ctx The context set when executing the CLI.
  */
 export function removeChromaticDiagnostics(ctx: Context) {
   if (!ctx.options.diagnosticsFile) {
@@ -48,13 +44,6 @@ export function removeChromaticDiagnostics(ctx: Context) {
   }
 }
 
-/**
- * Extract diagnostic information for the Chromatic diagnostics file.
- *
- * @param ctx The context set when executing the CLI.
- *
- * @returns An object containing all information for the Chromatic diagnostics file.
- */
 function getDiagnostics(ctx: Context) {
   // Drop some fields that are not useful to have and redact sensitive fields. The analytics
   // client holds the authenticated GraphQL client, and originalArgv may contain a raw token.
@@ -67,7 +56,6 @@ function getDiagnostics(ctx: Context) {
     getSecrets(ctx)
   );
 
-  // Sort top-level fields alphabetically
   return Object.fromEntries(
     Object.keys(data)
       .sort((a, b) => a.localeCompare(b))

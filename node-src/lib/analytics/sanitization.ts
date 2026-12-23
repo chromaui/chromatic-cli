@@ -10,8 +10,6 @@ function preservePathTail(match: string): string {
 /**
  * Remove PII and secrets from a stack trace.
  *
- * @param stackTrace Raw stack trace from an Error.
- *
  * @returns Sanitized stack trace, or empty string if none provided.
  */
 export function sanitizeStackTrace(stackTrace: string | undefined): string {

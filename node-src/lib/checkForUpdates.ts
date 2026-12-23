@@ -8,11 +8,6 @@ import { getPackageManagerCommand } from './getPackageManager';
 import { runCommand } from './shell/shell';
 import { withTimeout } from './utilities';
 
-/**
- * Reads the `registry` setting of the project's package manager.
- *
- * @returns The registry URL the package manager prints.
- */
 async function getRegistryUrl() {
   // Bun has no `config` command but reads the same `.npmrc`, so npm answers for it.
   const command = await getPackageManagerCommand(
@@ -25,13 +20,7 @@ async function getRegistryUrl() {
   return String(stdout).trim();
 }
 
-/**
- * Check for a newer version of the CLI.
- *
- * @param ctx The context set when executing the CLI.
- *
- * @returns A promise that resolves when we're done checking for new CLI versions.
- */
+/** Warns when the registry's `latest` CLI is a newer major version than this one. */
 export default async function checkForUpdates(ctx: Context) {
   if (ctx.options.skipUpdateCheck === true) {
     ctx.log.info(`Skipping update check`);
@@ -65,8 +54,6 @@ export default async function checkForUpdates(ctx: Context) {
 /**
  * Looks up the package's releases on the npm registry the package manager is set up with.
  *
- * @param ctx The context's HTTP client, logger, and package name.
- *
  * @returns The `latest` dist-tag as the registry returned it, which may not be a valid version,
  * and when each version was published, as ISO dates by version, if the registry says.
  */
@@ -92,7 +79,6 @@ export async function fetchReleases(ctx: Pick<Context, 'http' | 'log' | 'pkg'>) 
     };
   };
   try {
-    // If not fetched and read within 5 seconds, nevermind.
     return await withTimeout(lookup(), 5000);
   } catch (err) {
     // A request still waiting on an unresponsive registry would otherwise keep the process alive
