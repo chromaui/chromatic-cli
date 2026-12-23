@@ -21,14 +21,8 @@ const BuildProgressMessageSchema = z.object({
   status: z.string(),
 });
 
-/**
- * Represents a build progress message received from the notify service.
- */
 export type BuildProgressMessage = z.infer<typeof BuildProgressMessageSchema>;
 
-/**
- * Error thrown when there's a problem with the notify service.
- */
 export class NotifyServiceError extends Error {
   constructor(
     message: string,
@@ -41,9 +35,6 @@ export class NotifyServiceError extends Error {
   }
 }
 
-/**
- * Error thrown when a connection to the notify service cannot be established.
- */
 export class NotifyConnectionError extends NotifyServiceError {
   constructor(message: string, statusCode?: number, reason?: string, originalError?: Error) {
     super(message, statusCode, reason, originalError);
@@ -51,9 +42,7 @@ export class NotifyConnectionError extends NotifyServiceError {
   }
 }
 
-/**
- * Error thrown when the notify service fails to send a build progress message within the configured timeout interval.
- */
+/** The notify service closed the socket with `408 Request Timeout` after a long silence. */
 export class NotifyServiceMessageTimeoutError extends NotifyServiceError {
   constructor(message: string, statusCode?: number, reason?: string, originalError?: Error) {
     super(message, statusCode, reason, originalError);
@@ -61,9 +50,6 @@ export class NotifyServiceMessageTimeoutError extends NotifyServiceError {
   }
 }
 
-/**
- * Error thrown when there's an authentication or authorization problem with the notify service.
- */
 export class NotifyServiceAuthenticationError extends NotifyServiceError {
   constructor(message: string, statusCode: number, reason?: string, originalError?: Error) {
     super(message, statusCode, reason, originalError);
@@ -72,24 +58,16 @@ export class NotifyServiceAuthenticationError extends NotifyServiceError {
 }
 
 /**
- * Waits for a build to complete by establishing a WebSocket connection to the notify service
- * and listening for progress messages until the build is finished.
- *
- * @param arguments - Configuration object
- * @param arguments.notifyServiceUrl - The base URL of the notify service
- * @param arguments.buildId - The unique identifier of the build to monitor
- * @param arguments.progressMessageCallback - Optional callback function to handle progress messages
- * @param arguments.log - Logger instance for debug output
- * @param arguments.headers - Headers to add to the notify service handshake request
- *
- * @returns Promise that resolves when the build completes
+ * Waits for a build to complete by listening to the notify service's progress messages over a
+ * WebSocket.
  *
  * @throws {NotifyConnectionError} When a connection to the notify service cannot be established
- * @throws {NotifyServiceError} When the notify service connection closes unexpectedly, when the message from
- * the notify server fails to parse, or when the progressMessageCallback throws an error
- * @throws {NotifyServiceMessageTimeoutError} When the notify service closes the websocket connection due to no
- * messages being sent for an extended period of time.
- * @throws {NotifyServiceAuthenticationError} When there is an error authenticating with the notify service.
+ * @throws {NotifyServiceError} When the connection closes unexpectedly, a message fails to parse,
+ * or the progressMessageCallback throws an error
+ * @throws {NotifyServiceMessageTimeoutError} When the notify service closes the connection after
+ * sending no messages for too long
+ * @throws {NotifyServiceAuthenticationError} When the notify service answers the handshake with
+ * 400, 401, 403 or 404
  */
 export default async function waitForBuildToComplete({
   notifyServiceUrl,
@@ -167,7 +145,6 @@ export default async function waitForBuildToComplete({
     });
 
     subscriber.on('error', (error) => {
-      // Check if this is a connection error
       const errorCode = (error as any).code; // code attribute may be present: https://github.com/websockets/ws/blob/HEAD/doc/ws.md#event-error-1
       if (
         errorCode === 'ECONNREFUSED' ||

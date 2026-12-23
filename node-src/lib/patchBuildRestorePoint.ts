@@ -7,9 +7,6 @@ const restorePoints = new WeakMap<Context, RestorePoint>();
 
 /**
  * Remember where `--patch-build` returns the workspace to after the build.
- *
- * @param ctx The CLI context.
- * @param point The point `checkoutMergeBase` recorded.
  */
 export function setPatchBuildRestorePoint(ctx: Context, point: RestorePoint) {
   restorePoints.set(ctx, point);
@@ -17,8 +14,6 @@ export function setPatchBuildRestorePoint(ctx: Context, point: RestorePoint) {
 
 /**
  * Where `--patch-build` returns the workspace to after the build.
- *
- * @param ctx The CLI context.
  *
  * @returns The point `checkoutMergeBase` recorded, or undefined when this run checked nothing out.
  */

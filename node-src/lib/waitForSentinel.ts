@@ -2,21 +2,13 @@ import retry from 'async-retry';
 
 import { Context } from '../types';
 
-// A sentinel file is created by a zip-unpack lambda within the Chromatic infrastructure once the
-// uploaded zip is fully extracted. The contents of this file will consist of 'OK' if the process
-// completed successfully and 'ERROR' if an error occurred.
+// Chromatic writes a sentinel file once it has unpacked an uploaded zip or copied deduplicated
+// files. It holds 'OK' on success and 'ERROR' on failure.
 const SENTINEL_SUCCESS_VALUE = 'OK';
 
 /**
- * Wait for a sentinel file to appear within the provided URL by checking for its existence on a
- * loop.
- *
- * @param ctx The logger, HTTP client, and options (for the abort signal).
- * @param file The file information for locating the file.
- * @param file.name The name of the sentinel file in question.
- * @param file.url The url of the sentinel file in question.
- *
- * @returns A promise that resolves when the sentinel file is found.
+ * Poll a sentinel file once a second until it reads `OK`. A 404 means it isn't written yet, so the
+ * poll goes on; `ERROR` or a 403 rejects at once.
  */
 export async function waitForSentinel(
   ctx: Pick<Context, 'log' | 'http' | 'options'>,
@@ -59,7 +51,7 @@ export async function waitForSentinel(
       }
     },
     {
-      retries: 185, // 3 minutes and some change (matches the lambda timeout with some extra buffer)
+      retries: 185, // About 3 minutes: just over the zip-unpack Lambda's 3-minute timeout
       minTimeout: 1000,
       maxTimeout: 1000,
     }

@@ -42,13 +42,7 @@ function humanizeDuration(seconds: number) {
   return parts.join(' ');
 }
 
-/**
- * Parse CLI flags from argv.
- *
- * @param argv A list of arguments passed.
- *
- * @returns Validated requested platforms, or undefined if none specified.
- */
+/** Read the flags. `resolvePlatforms` checks the platform names. */
 function parseFlags(argv: string[]) {
   const { flags } = parseCommand(createReactNativeBuildCommand(), argv);
 
@@ -69,12 +63,8 @@ async function readReactNativeConfig() {
 }
 
 /**
- * Resolve the platforms to build by intersecting the Expo config with the requested platforms.
- *
- * @param config The Expo config.
- * @param requestedPlatforms The platforms requested by the user, or undefined for all.
- *
- * @returns The resolved list of platforms to build.
+ * Resolve the platforms to build by intersecting the Expo config with the requested platforms, or
+ * with all of them when `requestedPlatforms` is undefined.
  */
 function resolvePlatforms(config: ExpoConfig, requestedPlatforms: string[] | undefined) {
   if (requestedPlatforms) {
@@ -105,18 +95,7 @@ Available platforms: ${configPlatforms.join(', ')}`);
   return platforms;
 }
 
-/**
- * Build all requested platforms and return the artifacts.
- *
- * @param platforms The platforms to build.
- * @param appName The app name from Expo config, required for iOS builds.
- * @param artifactDirectory The directory to place build artifacts in.
- * @param overwrite Whether to overwrite existing build artifacts if they exist.
- * @param logStream The WriteStream to write build logs to.
- * @param androidBuildArchitectures Additional Android architectures to build for.
- *
- * @returns The list of build artifacts.
- */
+/** Build all requested platforms and return the artifacts. */
 async function buildPlatforms(
   platforms: string[],
   appName: string,
@@ -155,11 +134,6 @@ async function buildPlatforms(
   return artifacts;
 }
 
-/**
- * The main entrypoint for `chromatic react-native-build`.
- *
- * @param argv A list of arguments passed.
- */
 export async function main(argv: string[]) {
   const { requestedPlatforms, outputDir, overwrite } = parseFlags(argv);
   const { androidBuildArchitectures } = await readReactNativeConfig();

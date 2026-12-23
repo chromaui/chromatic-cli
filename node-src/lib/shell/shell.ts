@@ -9,11 +9,6 @@ import { treeKill } from './treeKill';
  * The returned object can be used in two ways:
  * 1. Buffered mode: await the result to get stdout/stderr after completion
  * 2. Streaming mode: access .stdout/.stderr properties during execution (requires buffer: false)
- *
- * @param command The command to run.
- * @param options Execa options. Note: `timeout` is handled internally.
- *
- * @returns An execa `ResultPromise` with .kill() and timeout overwritten.
  */
 export function runCommand(
   command: string | readonly [string, ...string[]],
@@ -50,7 +45,6 @@ export function runCommand(
     return true;
   };
 
-  // If we don't have a timeout, save some time by not creating a timeout promise
   if (timeout === undefined) {
     return subprocess;
   }
@@ -69,7 +63,6 @@ export function runCommand(
     }, timeout);
   });
 
-  // Ensure we clear the timeout in either case
   const racedPromise = Promise.race([subprocess, timeoutPromise]).finally(() => {
     clearTimeout(timeoutId);
   });

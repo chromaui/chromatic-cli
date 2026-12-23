@@ -6,18 +6,7 @@ import path from 'path';
 import { isDirectory, isFile } from '../pathKind';
 import { sanitizedName } from './expoConfig';
 
-/**
- * Execute a command with the needed context for a React Native Storybook build.
- *
- * @param command The command to execute.
- * @param args The arguments to pass to the command.
- * @param options Additional options for command execution, such as environment variables and working directory.
- * @param options.env Environment variables to add for the command execution.
- * @param options.cwd The working directory to execute the command in.
- * @param logStream The WriteStream to write command output to.
- *
- * @returns A promise that resolves when the command execution is complete.
- */
+/** Execute a command with the needed context for a React Native Storybook build. */
 export async function execWithBuildEnvironment(
   command: string,
   args: string[],
@@ -68,11 +57,6 @@ export async function execWithBuildEnvironment(
   });
 }
 
-/**
- * Validate that the parent directory of the output path exists.
- *
- * @param outputPath The full file path where the built artifact should be placed.
- */
 function validateOutputPath(outputPath: string) {
   const parentDirectory = path.dirname(outputPath);
   if (!isDirectory(parentDirectory)) {
@@ -133,7 +117,6 @@ export async function buildAndroid(
  *
  * @param name The app name from the Expo config, used to derive the xcodebuild file names and scheme.
  * @param outputPath The full file path where the built .app bundle should be placed.
- * @param logStream The WriteStream to write build logs to.
  *
  * @returns The build duration in seconds.
  */

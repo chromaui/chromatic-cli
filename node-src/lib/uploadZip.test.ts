@@ -11,11 +11,6 @@ import { uploadZip } from './uploadZip';
 /**
  * Upload a zip to a server that never answers the first `hangCount` uploads, like a connection that
  * dies partway through.
- *
- * @param hangCount How many uploads to leave unanswered.
- * @param retries How many times to retry the upload.
- *
- * @returns The upload's promise and a function that counts the requests received.
  */
 async function uploadToHangingServer(hangCount: number, retries: number) {
   let requestCount = 0;

@@ -30,8 +30,6 @@ interface UploadShareResult {
  * Reserve a share upload slot and obtain S3 presigned POST credentials.
  *
  * @param ctx The task context, used for the GraphQL client and user token.
- *
- * @returns Details about the share such as the URL and S3 upload credentials.
  */
 export async function reserveShare(ctx: Context) {
   const { uploadStorybookShare: result } = await ctx.client.runQuery<UploadShareResult>(

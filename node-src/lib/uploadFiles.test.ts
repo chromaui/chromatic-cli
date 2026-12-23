@@ -35,10 +35,6 @@ afterEach(() => {
 /**
  * Start a server that reads each upload and never answers the first `hangCount` of them, like a
  * connection that dies partway through.
- *
- * @param hangCount How many uploads to leave unanswered.
- *
- * @returns The URL to upload to, the requests received, and a function to stop the server.
  */
 async function startUploadServer(hangCount: number) {
   const requests: IncomingMessage[] = [];

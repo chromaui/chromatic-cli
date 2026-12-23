@@ -26,8 +26,6 @@ type RunBuild = NonNullable<Context['rebuildForBuild']>;
  * Collect the results of a run. Each value comes from the new build, or from the build it rebuilt
  * when the new build does not have it.
  *
- * @param ctx The context set when executing the CLI.
- *
  * @returns The details returned by the Node API and set as GitHub Action outputs.
  */
 export default function getRunOutput(

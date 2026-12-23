@@ -35,22 +35,13 @@ export interface AncestorBuildsQueryResult {
 }
 
 /**
- * If we have a build who's commit no longer exists in the repository (likely a rebase/force-pushed
- * commit) or it had uncommitted changes, search for an ancestor build which has a clean commit.
+ * Find an ancestor build to stand in for TurboSnap when a build's commit is gone from the
+ * repository (as after a rebase and force-push) or was a local build with uncommitted changes.
  *
- * To do this we use the `Build.ancestorBuilds` API on the index, which will give us a set of builds
- * in reverse "git-chronological" order. That is, if we pick the first build that the API gives us
- * that has a commit, it is guaranteed to be the min number of builds "back" in Chromatic's history.
- *
- * The purpose here is to allow us to substitute a build with a known clean commit for TurboSnap.
- *
- * @param deps Dependencies (client, repository).
- * @param buildNumber The build number to start searching from.
- * @param options Page size and limit options.
- * @param options.page How many builds to fetch each time.
- * @param options.limit How many builds to gather per query.
- *
- * @returns A build to be substituted
+ * The index's `Build.ancestorBuilds` walks build ancestry breadth-first, newest first within each
+ * step back, so the first one whose commit this repository has, and that isn't a local build with
+ * uncommitted changes, is the fewest builds back in Chromatic's history. Each query asks for up to
+ * `page` builds, and the search stops after `limit` builds in all.
  */
 export async function findAncestorBuildWithCommit(
   deps: Pick<Deps, 'client' | 'repository'>,

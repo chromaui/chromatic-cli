@@ -57,10 +57,9 @@ const getTimeString = () => timeFormat.format(new Date());
 const createPrefixer =
   (color = false, prefix?: string) =>
   (messages: string[]) => {
-    // Ignore empty log lines
+    // Empty lines get no prefix.
     if (messages.every((message) => /^\s*$/.test(message))) return messages;
 
-    // Use a timestamp as default prefix
     const pre = prefix ?? chalk.dim(getTimeString());
     if (pre === '') return color ? messages : messages.map((message) => stripAnsi(message));
 
@@ -118,7 +117,7 @@ const fileLogger = {
       try {
         rmSync(this.filepath, { force: true });
       } catch {
-        // Swallow any errors
+        // Removing the log file is cleanup; one that can't be removed stays behind.
       }
       this.filepath = undefined;
     }
@@ -141,7 +140,6 @@ const fileLogger = {
         this.disable();
         onError(err);
       } else {
-        // Ensure the parent directory exists before we create the stream
         mkdirSync(path.dirname(filepath), { recursive: true });
 
         this.stream = createWriteStream(filepath, { flags: 'a' });
@@ -203,20 +201,17 @@ export const createLogger = (flags?: Flags, options?: Partial<Options>) => {
     (...args: any[]) => {
       const logs = logVerbose(type, args);
 
-      // Always capture debug-level logs in the file, independent of the console level.
       if (LOG_LEVELS[fileLevel] >= LOG_LEVELS[type]) {
         fileLogger.append(...filePrefixer(logs));
       }
 
       if (logFileOnly) return;
 
-      // The console only shows messages at or above the configured level.
       if (LOG_LEVELS[level] < LOG_LEVELS[type]) return;
 
       const messages = interactive ? logInteractive(args) : logPrefixer(logs);
       if (messages.length === 0) return;
 
-      // Queue up the logs or print them right away
       if (enqueue) queue.push({ type, messages });
       else console[type](...messages);
     };
@@ -274,7 +269,6 @@ export const createLogger = (flags?: Flags, options?: Partial<Options>) => {
 
   debug.log = (...args: any[]) => logger.debug(withoutProxyURL(format(...args)));
 
-  // Redirect unhandled promise rejections
   process.off('unhandledRejection', handleRejection);
   process.on('unhandledRejection', (reason) =>
     logger.error('Unhandled promise rejection:', reason)

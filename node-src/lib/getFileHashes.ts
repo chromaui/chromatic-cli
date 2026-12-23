@@ -43,10 +43,8 @@ const hashFile = (buffer: Buffer, path: string, xxhash: XXHashAPI): Promise<stri
           return close(fd, () => reject(readError));
         }
         if (bytesRead < BUFFER_SIZE) {
-          // Do a single hash if the whole file fits into the buffer.
           done(fd, () => xxhash.h64Raw(buffer.subarray(0, bytesRead)));
         } else {
-          // Otherwise use incremental hashing.
           const hash = xxhash.create64();
           hash.update(buffer);
           readIncremental(fd, hash);
@@ -69,7 +67,6 @@ export const getFileHashes = async ({
   concurrency = getEnvironment().CHROMATIC_HASH_CONCURRENCY,
   directory = '',
 }: GetFileHashesInput) => {
-  // Limit the number of concurrent file reads and hashing operations.
   const limit = pLimit(concurrency);
   const xxhash = await xxHashWasm();
 
@@ -85,6 +82,5 @@ export const getFileHashes = async ({
     )
   );
 
-  // Path -> hash mapping
   return Object.fromEntries(hashes);
 };

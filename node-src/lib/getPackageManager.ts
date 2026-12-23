@@ -14,10 +14,6 @@ const SUPPORTED_LOCKS = Object.entries(LOCKS).filter(([, agent]) => SUPPORTED_AG
  * ni also detects package managers the CLI never supported, such as deno from a `deno.json`, even
  * next to another package manager's lockfile. Those use the closest supported lockfile instead,
  * else npm, as they did before ni detected them.
- *
- * @param agent The package manager ni detected.
- *
- * @returns A package manager the CLI supports.
  */
 const toSupportedAgent = (agent: Agent): Agent => {
   if (SUPPORTED_AGENTS.has(agent)) return agent;
@@ -33,7 +29,6 @@ const toSupportedAgent = (agent: Agent): Agent => {
  * Build a command for the project's package manager.
  *
  * @param runner The ni parser for the command, such as `parseNr` for `run`.
- * @param args The command's arguments.
  *
  * @returns The command as one string, e.g. `npm run build-storybook`. The arguments are joined
  * as they are, so ones `runCommand` must keep whole need their spaces escaped, not quoted.

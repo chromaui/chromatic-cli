@@ -14,9 +14,6 @@ export interface BuildWithCommitInfo {
 /**
  * The files changed since a build's commit.
  *
- * @param repository The repository to read.
- * @param commit The build's commit, as the index gave it.
- *
  * @returns The changed files. Throws `AncestorMissingError` when the commit isn't a SHA or git
  * reports it as a bad object, as for a full SHA the repository doesn't have.
  */
@@ -34,13 +31,8 @@ function getChangedFilesSinceBuild(repository: Repository, commit: string) {
  *
  * If the historical build's commit doesn't exist (for instance if it has been rebased and force-
  * pushed away) or the historical build had uncommitted changes, find the nearest ancestor build
- * that *does* have a valid commit, and return the differences along with the two builds (for
- * tracking purposes).
- *
- * @param deps Dependencies (log, client, repository).
- * @param build The build details for gathering changed files.
- *
- * @returns A list of changed files for the build, adding a replacement build if necessary.
+ * that *does* have a valid commit, and return the differences along with that replacement build
+ * (for tracking purposes).
  */
 export async function getChangedFilesWithReplacement(
   deps: Pick<Deps, 'log' | 'client' | 'repository'>,

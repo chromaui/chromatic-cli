@@ -11,14 +11,8 @@ export const lcfirst = (str: string) => `${str.charAt(0).toLowerCase()}${str.sli
 export const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * Rejects with `message` if `promise` hasn't settled within `ms`. The timer is unref'd, so it never
- * keeps the process alive by itself, not even while `promise` is still pending.
- *
- * @param promise The promise to race.
- * @param ms How long to wait, in milliseconds.
- * @param message The message of the error to reject with on timeout.
- *
- * @returns A promise that settles like `promise`, or rejects once `ms` has passed.
+ * Rejects with `message` if `promise` hasn't settled within `ms` milliseconds. The timer is
+ * unref'd, so it never keeps the process alive by itself, not even while `promise` is pending.
  */
 export const withTimeout = <T>(
   promise: Promise<T>,
@@ -50,7 +44,7 @@ export const rewriteErrorMessage = (err: Error, message: string) => {
     return err;
   } catch {
     const error = new Error(message);
-    error.stack = err.stack; // try to preserve the original stack
+    error.stack = err.stack;
     return error;
   }
 };
@@ -81,13 +75,6 @@ export const groupUntracedFilesByGlob = (untracedFiles: NonNullable<Context['unt
     .join('\n');
 };
 
-/**
- * Whether a file is a documentation file.
- *
- * @param filePath The path to the file.
- *
- * @returns True if the file is a documentation file.
- */
 export function isDocumentationFile(filePath: string) {
   return ['.md', '.txt'].some((extension) => filePath.toLowerCase().endsWith(extension));
 }

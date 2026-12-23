@@ -167,7 +167,6 @@ async function step(
     log.debug({ hitBoundaries }, `step: reached shallow boundary commit(s) during walk`);
   }
 
-  // No more commits uncovered commitsWithBuilds!
   if (candidateCommits.length === 0) {
     log.debug('step: no candidateCommits; we are done');
     return { commitsWithBuilds, visitedCommitsWithoutBuilds };
@@ -210,19 +209,11 @@ async function maximallyDescendentCommits(repository: Repository, commits: Sha[]
 /**
  * Gather the parent commits from Git.
  *
- * @param deps Dependencies (log, client, options, repository).
- * @param options Additional options for changing function flow.
- * @param options.git Git information for the current build.
- * @param options.ignoreLastBuildOnBranch Ignore the last Chromatic build associated with this
- * branch.
- *
  * @returns An object with:
  *   - `ancestorCommits` – the baseline parent commits to pass to the Chromatic build.
  *   - `visitedCommits` – every commit inspected during the walk, annotated with parent SHAs,
- *     build presence, and PR merge-point status. Populated on a best-effort basis; `undefined`
- *     if the git call to fetch commit details fails.
+ *     build presence, and PR merge-point status. Empty if git can't read the commit details.
  */
-// TODO: refactor this function
 // eslint-disable-next-line complexity, max-statements
 export async function getParentCommits(
   deps: Pick<Deps, 'options' | 'client' | 'log' | 'repository'>,
@@ -231,11 +222,10 @@ export async function getParentCommits(
   const { options, client, log, repository } = deps;
   const { branch, committedAt } = git;
 
-  // Include the latest build from this branch as an ancestor of the current build
   const { app } = await client.runQuery<FirstCommittedAtQueryResult>(
     FirstCommittedAtQuery,
     { branch, localBuilds: localBuildsSpecifier({ options }, git) },
-    { retries: 5 } // This query requires a request to an upstream provider which may fail
+    { retries: 5 }
   );
   const { firstBuild, lastBuild } = app;
   log.debug(`App firstBuild: %o, lastBuild: %o`, firstBuild, lastBuild);
@@ -297,11 +287,11 @@ export async function getParentCommits(
     app: { mergedPullRequests },
   } = await client.runQuery<MergeCommitsQueryResult>(
     MergeCommitsQuery,
-    { mergeInfoList: mergeInfoList.slice(0, 100) }, // Limit amount sent in API call
+    // Only the first 100 visited commits go to the index; merge commits further back aren't found.
+    { mergeInfoList: mergeInfoList.slice(0, 100) },
     { retries: 5 } // This query requires a request to an upstream provider which may fail
   );
 
-  // Track which visited commits the platform index identified as PR merge points.
   const mergePointCommits = new Set<string>();
   const existingHeadBuildCommits = await commitsExist(repository, [
     ...new Set(
@@ -338,7 +328,6 @@ export async function getParentCommits(
 
   const ancestorCommits = [...extraParentCommits, ...descendentCommits];
 
-  // Build the visited commit list from everything the walk touched, on a best-effort basis.
   const allVisitedShas = [...new Set([...visitedCommitsWithoutBuilds, ...commitsWithBuilds])];
   const commitsWithBuildsSet = new Set<string>(commitsWithBuilds);
   const details = await getVisitedCommitDetails(repository, allVisitedShas);

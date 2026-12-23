@@ -50,11 +50,6 @@ const {
 
 const ENVIRONMENT_WHITELIST = [/^GERRIT/, /^TRAVIS/];
 
-/**
- * Parse variables from the process environment.
- *
- * @returns An object containing parsed environment variables.
- */
 export default function getEnvironment(): Environment {
   return {
     CHROMATIC_DNS_FAILOVER_SERVERS: CHROMATIC_DNS_FAILOVER_SERVERS.split(',')

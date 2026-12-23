@@ -4,8 +4,6 @@ import { type Stats, statSync } from 'fs';
  * Whether a path is a file, following symlinks. Use it instead of `existsSync`, which is also true
  * for a folder.
  *
- * @param path The path.
- *
  * @returns True when it's a file. False when nothing is there, it's another kind, or the CLI can't
  * tell, as `existsSync` is false whenever it can't stat the path.
  */
@@ -14,8 +12,6 @@ export const isFile = (path: string) => !!statPath(path)?.isFile();
 /**
  * Whether a path is a folder, following symlinks. Use it instead of `existsSync`, which is also true
  * for a file.
- *
- * @param path The path.
  *
  * @returns True when it's a folder. False when nothing is there, it's another kind, or the CLI
  * can't tell, as `existsSync` is false whenever it can't stat the path.

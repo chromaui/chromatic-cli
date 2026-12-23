@@ -13,8 +13,6 @@ const mocksDirectory = fileURLToPath(new URL('../__mocks__/', import.meta.url));
  * projects and open security updates against them.
  *
  * @param mockPath Path of the project relative to `node-src/__mocks__`, such as `dependencyChanges/plain`
- *
- * @returns The path of the copy.
  */
 export function copyMockProject(mockPath: string) {
   const target = mkdtempSync(path.join(os.tmpdir(), 'chromatic-mock-'));

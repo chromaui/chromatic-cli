@@ -79,7 +79,6 @@ describe('waitForBuildToComplete', () => {
 
     server.on('connection', (ws) => {
       ws.send(JSON.stringify(testMessage));
-      // Send completion after progress message
       setTimeout(() => {
         ws.send(
           JSON.stringify({
