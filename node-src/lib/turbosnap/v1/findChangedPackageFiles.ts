@@ -2,8 +2,7 @@ import { readFileAt, Reference } from '../../../git';
 import { Deps } from '../../../types';
 import { isPackageMetadataFile } from '../../utilities';
 
-// eslint-disable-next-line complexity
-const isEqual = (left: unknown = {}, right: unknown = {}) => {
+function isEqual(left: unknown = {}, right: unknown = {}): boolean {
   if (typeof left !== typeof right) {
     return false;
   }
@@ -12,6 +11,10 @@ const isEqual = (left: unknown = {}, right: unknown = {}) => {
     return left === right;
   }
 
+  return areEntriesEqual(left, right);
+}
+
+function areEntriesEqual(left: object, right: object) {
   const entriesA = Object.entries(left).sort((a, b) => a[0].localeCompare(b[0]));
   const entriesB = Object.entries(right).sort((a, b) => a[0].localeCompare(b[0]));
 
@@ -29,7 +32,7 @@ const isEqual = (left: unknown = {}, right: unknown = {}) => {
   }
 
   return true;
-};
+}
 
 const dependencyFields = [
   'dependencies',
