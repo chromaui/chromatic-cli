@@ -697,6 +697,8 @@ is_e2e_node_drive() {
 # GITHUB_REF guessed as refs/heads/master, so the Action finds the branch from git in its working directory.
 # --merge-queue, with --action, runs the Action for a GitHub merge queue (a merge_group event) on --cwd's HEAD,
 # with the build's branch gh-readonly-queue/<branch>/pr-1-<sha>, as GitHub names it.
+# --event NAME FILE, with --action, runs the Action for a NAME event (such as pull_request or release) whose payload
+# is the JSON object in FILE; GITHUB_SHA and GITHUB_REF stay --cwd's HEAD and branch, as for a push.
 # --node calls run() from the chromatic/node bundle beside it (dist/node.cjs) through scripts/node-api.cjs;
 # its args are flags=<json>, options=<json>, argv=<json>, globs=<json>, wait=<ms> and abort=<ms>, and what run() gave
 # back lands in node-api.json.
@@ -713,7 +715,7 @@ cmd_run() {
   local label="${1:-}"; shift || true
   [[ -n "$label" ]] || die "run needs a label"
   require_safe_name label "$label"
-  local cwd="$REPO" CLI="$CLI" action=0 EMPTY_PUSH="" MERGE_QUEUE="" node_api=0 git_info=0 configuration=0 share_api=0 close_stdout=0 record_git=0 record_lost=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
+  local cwd="$REPO" CLI="$CLI" action=0 EMPTY_PUSH="" MERGE_QUEUE="" EVENT_NAME="" EVENT_FILE="" event_set=0 node_api=0 git_info=0 configuration=0 share_api=0 close_stdout=0 record_git=0 record_lost=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
   local fail_git="" fail_git_set=0 fail_git_exit=128 fail_git_exit_set=0 fail_git_stderr="" fail_git_stderr_set=0
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
@@ -722,6 +724,7 @@ cmd_run() {
       --action) action=1; shift ;;
       --empty-push) EMPTY_PUSH=1; shift ;;
       --merge-queue) MERGE_QUEUE=1; shift ;;
+      --event) EVENT_NAME="${2:-}" EVENT_FILE="${3:-}" event_set=1; shift 3 || die "--event needs an event name and a payload file" ;;
       --node) node_api=1; shift ;;
       --git-info) git_info=1; shift ;;
       --configuration) configuration=1; shift ;;
@@ -752,7 +755,15 @@ cmd_run() {
   fi
   [[ -n "$EMPTY_PUSH" ]] && (( ! action )) && die "--empty-push needs --action"
   [[ -n "$MERGE_QUEUE" ]] && (( ! action )) && die "--merge-queue needs --action"
-  [[ -n "$EMPTY_PUSH" && -n "$MERGE_QUEUE" ]] && die "run takes one of --empty-push and --merge-queue"
+  (( event_set && ! action )) && die "--event needs --action"
+  local events="${EMPTY_PUSH:+x}${MERGE_QUEUE:+x}"; (( event_set )) && events+=x
+  (( ${#events} > 1 )) && die "run takes one of --empty-push, --merge-queue and --event"
+  if (( event_set )); then
+    [[ "$EVENT_NAME" =~ ^[a-z_]+$ ]] || die "--event takes a GitHub event name, such as pull_request (got '$EVENT_NAME')"
+    # The Action JSON.parses the whole file, so it must hold exactly one value, and that value an object.
+    jq -se 'length == 1 and (.[0] | type == "object")' "$EVENT_FILE" > /dev/null 2>&1 \
+      || die "--event needs a file holding one JSON object (got '$EVENT_FILE')"
+  fi
   if (( action )); then CLI="$(cli_path "$(dirname "$CLI")/../action/register.cjs")"; fi
   if (( node_api || git_info || configuration || share_api )); then CLI="$(cli_path "$(dirname "$CLI")/node.cjs")"; fi
   local out="$EVIDENCE/$label"; mkdir -p "$out"
