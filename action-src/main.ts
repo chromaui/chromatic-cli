@@ -5,11 +5,11 @@ import { context } from '@actions/github';
 import * as Sentry from '@sentry/node';
 import path from 'path';
 
-import { run as runNode } from '../node-src';
+import { type Context, run as runNode } from '../node-src';
 import { getBranch, GitTimeout, openRepository } from '../node-src/git';
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
 import { createLogger } from '../node-src/lib/log';
-import { inActionFlagOrder, KNOWN_QUIRKS, readActionInputs } from '../node-src/options';
+import { inActionFlagOrder, readActionInputs } from '../node-src/options';
 
 // The checkout's branch, or undefined on a detached HEAD or when git fails. The Action hasn't read
 // its config yet, so git gets the default timeout.
@@ -105,7 +105,7 @@ const getBuildInfo = async (event: typeof context, workingDirectory: string) => 
 };
 
 // TODO: refactor this function
-// eslint-disable-next-line complexity, max-statements
+// eslint-disable-next-line complexity
 async function run() {
   const workingDirectory = getInput('workingDir') || getInput('workingDirectory');
   const { sha, branch, slug, mergeCommit } =
@@ -117,12 +117,10 @@ async function run() {
     const inputs = readActionInputs((name, multiline) =>
       multiline ? getMultilineInput(name) : getInput(name)
     );
-    // The environment and the merge queue warning take these inputs as typed; the flags parse them
-    // as JSON.
+    // The environment takes these inputs as typed; the flags parse them as JSON.
     const shaInput = getInput('chromaticSha');
     const branchName = getInput('branchName');
     const repositorySlug = getInput('repositorySlug');
-    const exitZeroOnChanges = getInput('exitZeroOnChanges');
 
     if (shaInput) {
       warning(`Chromatic sha was overridden by user to: ${shaInput}`);
@@ -138,21 +136,23 @@ async function run() {
 
     process.chdir(path.resolve(process.cwd(), workingDirectory || ''));
 
-    if (mergeQueue && exitZeroOnChanges === 'true') {
+    // The input or the config file can set it, so the warning reads the resolved options, which the
+    // first step's context has.
+    let warnedOnce = false;
+    const warnInMergeQueue = ({ options }: Pick<Context, 'options'>) => {
+      if (warnedOnce || !mergeQueue || options.exitZeroOnChanges !== true) return;
+      warnedOnce = true;
       warning(
         '`exitZeroOnChanges` is set to `true`, but you are running in a GitHub merge queue. Changes will not cause this build to fail. Consider removing this flag for merge queue runs to catch unexpected changes.'
       );
-    }
+    };
 
     const output = await runNode({
       options: {
         inAction: true,
+        experimental_onTaskStart: warnInMergeQueue,
       },
-      flags: inActionFlagOrder({
-        ...KNOWN_QUIRKS.actionDefaults({ mergeQueue }),
-        ...inputs,
-        interactive: false,
-      }),
+      flags: inActionFlagOrder({ ...inputs, interactive: false }),
     });
 
     for (const [key, value] of Object.entries(output)) setOutput(key, String(value));

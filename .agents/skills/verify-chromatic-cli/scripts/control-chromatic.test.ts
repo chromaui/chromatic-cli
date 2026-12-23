@@ -379,6 +379,49 @@ fs.writeFileSync('event.json', JSON.stringify({ event: JSON.parse(fs.readFileSyn
   expect(refused.stderr).toContain('--empty-push needs --action');
 });
 
+it('runs the Action for a merge queue with --action --merge-queue', () => {
+  const build = helperRun(['build-ref', 'merge-queue', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // Stands in for action/register.cjs: records the event it was given.
+  mkdirSync(join(bundle, '../../action'));
+  writeFileSync(
+    join(bundle, '../../action/register.cjs'),
+    `const fs = require('fs');
+fs.writeFileSync('event.json', JSON.stringify({ name: process.env.GITHUB_EVENT_NAME, event: JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')), ref: process.env.GITHUB_REF }));`
+  );
+  const run = (...options: string[]) =>
+    helperRun([
+      'run',
+      'merge-queue',
+      '--cli',
+      bundle,
+      ...options,
+      '--cwd',
+      root,
+      '--',
+      'skip=true',
+    ]);
+  const sha = git('rev-parse', 'HEAD').trim();
+  const branch = git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+  const ref = `refs/heads/gh-readonly-queue/${branch}/pr-1-${sha}`;
+
+  expect(run('--action', '--merge-queue').status).toBe(0);
+  expect(JSON.parse(readFileSync(join(root, 'event.json'), 'utf8'))).toEqual({
+    name: 'merge_group',
+    event: {
+      merge_group: { head_sha: sha, head_ref: ref },
+      repository: { full_name: 'my-org/my-app' },
+    },
+    ref,
+  });
+
+  expect(run('--merge-queue').stderr).toContain('--merge-queue needs --action');
+  const both = run('--action', '--merge-queue', '--empty-push');
+  expect(both.status).toBe(2);
+  expect(both.stderr).toContain('run takes one of --empty-push and --merge-queue');
+});
+
 it('drives run() from the node.cjs beside the bundle with --node and keeps tokens out of its evidence', () => {
   const build = helperRun(['build-ref', 'node', 'WORKTREE']);
   expect(build.status, build.stderr).toBe(0);

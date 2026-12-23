@@ -51,7 +51,7 @@ export interface ActionInput {
 }
 
 /** The run the Action is in, for defaults that depend on it. */
-export interface ActionRun {
+interface ActionRun {
   /** The workflow runs for a GitHub merge queue (`merge_group`). */
   mergeQueue: boolean;
 }
@@ -84,8 +84,8 @@ export interface UserOption {
   /** The GitHub Action input, named as the row is. */
   action: ActionInput | NotOn;
   /**
-   * The Action's value when the input isn't set. It's a known quirk: the Action passes it as a
-   * flag, so it beats the config file (see `KNOWN_QUIRKS`).
+   * The Action's fallback when neither the input nor the config file sets the option, in place of
+   * the CLI's.
    */
   actionDefault?: (run: ActionRun) => unknown;
   /** The field in `Options`. */

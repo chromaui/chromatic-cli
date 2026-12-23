@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   inputs: {},
   context: { eventName: 'push', payload: {} as Record<string, any>, sha: '', ref: '' },
   failed: [] as string[],
+  warnings: [] as string[],
 }));
 
 vi.mock('@actions/core', () => ({
@@ -21,7 +22,7 @@ vi.mock('@actions/core', () => ({
   getMultilineInput: (name: string) => (mocks.inputs[name] ?? '').split('\n').filter(Boolean),
   setFailed: (message: string) => mocks.failed.push(message),
   setOutput: vi.fn(),
-  warning: vi.fn(),
+  warning: (message: string) => mocks.warnings.push(message),
 }));
 vi.mock('@actions/github', () => ({ context: mocks.context }));
 vi.mock('../../errorMonitoring', () => ({}));
@@ -64,7 +65,9 @@ const ACTION_DEFAULTS = {
   // GitHub sets CI.
   fromCI: true,
   inAction: true,
-  // The Action's own defaults, passed as flags.
+  // Warns at the first step when exitZeroOnChanges is true in a merge queue.
+  experimental_onTaskStart: expect.any(Function),
+  // The Action's own fallbacks, in place of the CLI's.
   exitZeroOnChanges: true,
   fileHashing: true,
   skipUpdateCheck: false,
@@ -82,7 +85,7 @@ const ACTION_DEFAULTS = {
  * @param project.directoryInput The input that names the project's directory.
  *
  * @returns The options, the run's context, the `CHROMATIC_*` variables the build reads, what the run
- * printed, and what the Action reported as failed.
+ * printed, what the Action reported as failed, and the warnings it annotated.
  */
 async function resolveThroughAction(
   inputs: Record<string, string>,
@@ -92,20 +95,25 @@ async function resolveThroughAction(
     ...project
   }: Project & { event?: Record<string, unknown>; directoryInput?: string } = {}
 ) {
+  // A runner sets GITHUB_EVENT_NAME to the event that `context.eventName` reads.
   const { directory, seen, output, cleanup } = await makeProject({
     ...project,
-    variables: { CI: 'true', ...project.variables },
+    variables: { CI: 'true', GITHUB_EVENT_NAME: String(event.eventName), ...project.variables },
   });
   const previous = process.cwd();
   const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
   Object.assign(mocks.context, { sha: 'abc', ref: 'refs/heads/main' }, event);
   mocks.inputs = { [directoryInput]: directory, ...inputs };
   mocks.failed = [];
+  mocks.warnings = [];
   try {
     await import('../../../action-src/main');
     await vi.waitFor(() => expect(exit).toHaveBeenCalled());
     const { ctx, variables } = seen;
-    return { options: ctx?.options, ctx, variables, output, failed: mocks.failed };
+    // The build's steps are stubbed, so call the callback for two steps as the engine does.
+    for (const _ of [1, 2]) if (ctx) ctx.options.experimental_onTaskStart?.({ ...ctx });
+    const { failed, warnings } = mocks;
+    return { options: ctx?.options, ctx, variables, output, failed, warnings };
   } finally {
     process.chdir(previous);
     exit.mockRestore();
@@ -284,20 +292,52 @@ describe('an input beats the config file', () => {
   });
 });
 
-// Flipped by option registry 5h (CAP-6283), which moves these defaults below the config file.
-describe('known quirk (5h, CAP-6283): the Action defaults beat the config file', () => {
+describe('the config file beats the Action defaults', () => {
   const config = { zip: true, skipUpdateCheck: true, fileHashing: false, exitZeroOnChanges: false };
 
-  it('keeps zip, skipUpdateCheck, fileHashing and exitZeroOnChanges at their defaults', async () => {
+  it('reads zip, skipUpdateCheck, fileHashing and exitZeroOnChanges', async () => {
     const { options } = await resolveThroughAction(TOKEN, { config });
-    expect(options).toEqual({ ...ACTION_DEFAULTS, configFile: 'chromatic.config.json' });
+    expect(options).toEqual({ ...ACTION_DEFAULTS, ...config, configFile: 'chromatic.config.json' });
   });
 
-  it('keeps exitZeroOnChanges off in a merge queue over a config glob', async () => {
+  it('reads an exitZeroOnChanges glob in a merge queue', async () => {
     const { options } = await resolveThroughAction(TOKEN, {
       config: { exitZeroOnChanges: 'gh-readonly-queue/**' },
       event: MERGE_QUEUE,
     });
-    expect(options).toMatchObject({ exitZeroOnChanges: false });
+    expect(options).toMatchObject({ exitZeroOnChanges: 'gh-readonly-queue/**' });
+  });
+});
+
+describe('the merge queue warning', () => {
+  const WARNING =
+    '`exitZeroOnChanges` is set to `true`, but you are running in a GitHub merge queue. Changes will not cause this build to fail. Consider removing this flag for merge queue runs to catch unexpected changes.';
+
+  it.each<[string, Record<string, string>, Record<string, unknown> | undefined, string[]]>([
+    ['the input sets it', { exitZeroOnChanges: 'true' }, undefined, [WARNING]],
+    ['the config file sets it', {}, { exitZeroOnChanges: true }, [WARNING]],
+    [
+      'the input beats the config file',
+      { exitZeroOnChanges: 'false' },
+      { exitZeroOnChanges: true },
+      [],
+    ],
+    ['a glob sets it', {}, { exitZeroOnChanges: 'gh-readonly-queue/**' }, []],
+    ['nothing sets it', {}, undefined, []],
+  ])('in a merge queue when %s', async (_, inputs, config, expected) => {
+    const { options, warnings } = await resolveThroughAction(
+      { ...TOKEN, ...inputs },
+      { config, event: MERGE_QUEUE }
+    );
+    expect(options).toBeDefined();
+    expect(warnings).toEqual(expected);
+  });
+
+  it('stays off on a push', async () => {
+    const { options, warnings } = await resolveThroughAction(TOKEN, {
+      config: { exitZeroOnChanges: true },
+    });
+    expect(options).toMatchObject({ exitZeroOnChanges: true });
+    expect(warnings).toEqual([]);
   });
 });
