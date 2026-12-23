@@ -174,6 +174,7 @@ describe('inputs', () => {
     [{ ignoreLastBuildOnBranch: 'feat' }, { ignoreLastBuildOnBranch: 'feat' }],
     [{ junitReport: 'true' }, { junitReport: true }],
     [{ junitReport: 'r.xml' }, { junitReport: 'r.xml' }],
+    [{ logFile: 'true' }, { logFile: 'chromatic.log', persistLogFile: true }],
     [{ logFile: 'my.log' }, { logFile: 'my.log', persistLogFile: true }],
     [{ logFile: 'false' }, { logFile: false }],
     [{ onlyChanged: 'true' }, { onlyChanged: true }],
