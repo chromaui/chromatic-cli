@@ -25,7 +25,7 @@ const name = Object.hasOwn(SUBCOMMANDS, args[0]) ? args[0] : 'main';
 const commandArguments = name === 'main' ? args : args.slice(1);
 // init and doctor take the project token from the .env of the project they set up or check
 // (projectEnvironment), which may not be this folder. They still load this folder's other
-// settings, such as CHROMATIC_INDEX_URL, where a variable already set wins.
+// settings, such as CHROMATIC_INDEX_URL, as a build from this folder would.
 const loadEnvironment = ['init', 'doctor'].includes(name)
   ? () =>
       import('../node-src/lib/projectToken').then(({ projectEnvironment }) => {
@@ -47,8 +47,6 @@ let runsCommand;
 
 /**
  * Whether the command is a subcommand that takes no words, such as doctor or init.
- *
- * @returns Whether it takes none.
  */
 function takesNoWords() {
   return name !== 'main' && command.registeredArguments.length === 0;
@@ -58,8 +56,6 @@ function takesNoWords() {
  * Whether `-h` or `--help` comes before `--`, alone or in a group such as `-yh`, or, for a command
  * that takes no words, `help`, as in `chromatic init help`. Help wins over a flag set twice;
  * without help, the command reports that with its own exit code.
- *
- * @returns Whether to show the command's help.
  */
 function asksForHelp() {
   return (
@@ -71,8 +67,6 @@ function asksForHelp() {
 /**
  * What commander parses for `help`: `help <command>`, or the main help for anything else, as in
  * `help --help` or `help foo`.
- *
- * @returns The arguments for commander.
  */
 function helpArguments() {
   return Object.hasOwn(SUBCOMMANDS, args[1]) ? args.slice(0, 2) : ['--help'];
@@ -82,8 +76,6 @@ function helpArguments() {
  * What commander parses: help for `help [command]`, or for `-h` or `--help` anywhere before `--`;
  * the version for `--version` alone (or `-V`, for the main command); otherwise only the command's
  * name, so its action runs with the arguments as given.
- *
- * @returns The arguments for commander.
  */
 function programArguments() {
   if (name === 'main' && args[0] === 'help') return helpArguments();
@@ -138,8 +130,6 @@ function refuseWords(argv, usage) {
 /**
  * Loads the environment, then runs the command, or shows its help or the version. The commands are
  * built after .env loads, since help shows defaults from it, such as WEBPACK_STATS_FILE.
- *
- * @returns The command's run.
  */
 async function run() {
   await loadEnvironment();

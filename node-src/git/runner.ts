@@ -47,12 +47,6 @@ export type GitCommand = readonly ['git', ...string[]];
 /**
  * The execa options every git process starts with: the timeout, the working directory when there
  * is one, and `LANG=C`.
- *
- * @param settings The git settings.
- * @param settings.timeout
- * @param settings.cwd
- *
- * @returns Execa options for `runCommand`.
  */
 function baseOptions({ timeout, cwd }: GitSettings) {
   return { timeout, ...(cwd && { cwd }), ...defaultOptions };
@@ -60,13 +54,6 @@ function baseOptions({ timeout, cwd }: GitSettings) {
 
 /**
  * Run a git command and return its stdout.
- *
- * @param settings The logger, timeout and working directory.
- * @param command The command to execute.
- * @param options Execa options, plus `logResult`; see `RunGitOptions`.
- * @param options.logResult Whether to write the command's output to the debug log.
- *
- * @returns The command's stdout.
  */
 export async function runGit(
   settings: GitSettings,
@@ -126,11 +113,10 @@ export async function runGitToFile(settings: GitSettings, command: GitCommand, f
 /**
  * Run a git command whose NUL-separated output may be too large to hold at once, such as a listing
  * of every file in a monorepo, yielding each entry as it arrives. Only stdout is read, so a stderr
- * warning can't masquerade as an entry, and nothing is written to the debug log.
+ * warning can't masquerade as an entry, and the output isn't written to the debug log.
  *
  * @param settings The logger, timeout and working directory.
  * @param command The command to execute, which must separate its output with NUL (`-z`).
- * @param options Execa options
  *
  * @yields {string} Each NUL-terminated entry of the command's stdout, without the terminator.
  */
@@ -173,7 +159,6 @@ export async function* runGitEntries(
       yield partial;
     }
 
-    // If the process errors, this will throw
     await process;
   } catch (error) {
     throw translateGitError(log, command, error);
@@ -187,12 +172,6 @@ export async function* runGitEntries(
 
 /**
  * Run a git command and return only the first line of its output, stopping git once it arrives.
- *
- * @param settings The logger, timeout and working directory.
- * @param command The command to execute.
- * @param options Execa options
- *
- * @returns The first line of the command's output.
  */
 export async function runGitFirstLine(
   settings: GitSettings,
@@ -216,7 +195,6 @@ export async function runGitFirstLine(
 
         throw new Error(`Unexpected missing git command output for command: '${description}'`);
       })(),
-      // We expect this promise to resolve first
       new Promise<string>((resolve, reject) => {
         if (!process.stdout) {
           return reject(new Error('Unexpected missing stdout'));
@@ -236,15 +214,6 @@ export async function runGitFirstLine(
   }
 }
 
-/**
- * Run a git command and count the lines of its output.
- *
- * @param settings The logger, timeout and working directory.
- * @param command The command to execute.
- * @param options Execa options
- *
- * @returns The number of lines the command printed.
- */
 export async function runGitCountLines(
   settings: GitSettings,
   command: GitCommand,
@@ -269,7 +238,6 @@ export async function runGitCountLines(
   });
 
   try {
-    // If the process errors, this will throw
     await process;
   } catch (error) {
     throw translateGitError(log, command, error);
@@ -281,12 +249,6 @@ export async function runGitCountLines(
 /**
  * Turns a failure of a git command into the `GitError` for it, with the user-facing message for its
  * kind, where there is one.
- *
- * @param log Standard context logger.
- * @param command The command that failed.
- * @param error The failure.
- *
- * @returns The error to throw.
  */
 function translateGitError(log: Logger, command: GitCommand, error: any): GitError {
   const { message } = error;

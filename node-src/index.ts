@@ -137,13 +137,13 @@ export async function run({
 }
 
 /**
- * Entry point for testing only (typically invoked via `run` above)
+ * Run the build for a context the caller prepared. `run` calls it after reading package.json; it is
+ * also exported from `chromatic/node`, which tests use to pass a context directly.
  *
  * @param initialContext The context set when executing the CLI.
  *
- * @returns A promise that resolves when all steps are completed.
+ * @returns A promise that resolves when the run ends, also when a step failed.
  */
-// TODO: refactor this function
 // eslint-disable-next-line complexity, max-statements
 export async function runAll(initialContext: InitialContext) {
   let ctx: Context;
@@ -238,16 +238,14 @@ function shouldWriteDiagnosticsFile(ctx: Context): boolean {
 }
 
 /**
- * Decide whether to upload metadata files. An explicit --upload-metadata /
- * --no-upload-metadata always wins. Otherwise we default to uploading when
- * TurboSnap was enabled.
+ * Decide whether to upload metadata files: never for a build without a Storybook URL, then as
+ * --upload-metadata or --no-upload-metadata says, and otherwise when TurboSnap was enabled.
  *
  * @param ctx The context set when executing the CLI.
  *
  * @returns True if metadata files should be uploaded.
  */
 export function shouldUploadMetadata(ctx: PublicContext): boolean {
-  // Don't upload if we don't have a valid URL to S3
   if (!ctx.build?.storybookUrl) {
     return false;
   }
@@ -302,8 +300,6 @@ async function getBranchForSkip(ctx: InitialContext, partialOptions: Partial<Opt
     return false;
   }
 }
-
-// TODO: refactor this function (remove max-lines from file when we do)
 
 async function runBuild(ctx: Context) {
   try {

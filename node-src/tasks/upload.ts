@@ -118,14 +118,7 @@ const skipTurboSnapped = (
   return { kind: 'partial', output };
 };
 
-/**
- * Publish the built project's files to Chromatic and wait for the upload to finalize.
- *
- * @param deps Narrow set of cross-cutting dependencies the task needs.
- * @param input Per-pipeline-run input extracted from Context at the seam.
- *
- * @returns A TaskResult conveying the upload tallies, or a self-skip for `--dry-run`.
- */
+/** Publish the built project's files to Chromatic and wait for the upload to finalize. */
 async function uploadProject(
   deps: Deps,
   input: UploadInput

@@ -131,7 +131,8 @@ describe('serializeManifest', () => {
     expect(serialized.storybookHash).toBe(manifest.storybookHash);
     expect(serialized.storyFiles).toEqual(Object.fromEntries(manifest.storyFileHashes));
     expect(serialized.files['./src/Button.stories.tsx'].dependencies).toEqual(['./src/helper.ts']);
-    // structuredClone can hide fields that are not friendly to JSON.parse/JSON>stringify so we test the exact flow instead.
+    // Round-trip through JSON as the written file does: structuredClone keeps Maps and Sets that
+    // JSON would drop.
     // eslint-disable-next-line unicorn/prefer-structured-clone
     expect(JSON.parse(JSON.stringify(serialized))).toEqual(serialized);
   });

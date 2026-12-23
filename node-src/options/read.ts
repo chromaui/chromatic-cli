@@ -28,8 +28,6 @@ const CONFIG_KEYS = new Set(
  * @param command The command to declare them on.
  * @param options How to declare them.
  * @param options.hidden Leave them out of help, as doctor does: it reads them as a build does.
- *
- * @returns The command.
  */
 export function addMainOptions(command: Command, { hidden = false } = {}) {
   for (const { heading, rows } of SECTIONS) {
@@ -58,9 +56,6 @@ export function addMainOptions(command: Command, { hidden = false } = {}) {
  * reaches `flags.noOnlyChanged`. `true` and `false` aren't branches: `--no-only-changed=true` turns
  * TurboSnap off like the bare flag, and `=false` turns it on like `--only-changed=true`. Only
  * arguments before `--` are flags.
- *
- * @param command The command whose options are declared.
- * @param argv The arguments.
  *
  * @returns What `parseCommand` returns, with the branch, or `''`, in `flags.noOnlyChanged`, and
  * without the defaults commander fills in for options the config file sets.
@@ -114,8 +109,6 @@ function parseInput(text: string): unknown {
  * it; the diagnostics file shows it in `flags`.
  *
  * @param read Reads one input by name: with `getMultilineInput` when `multiline`, else `getInput`.
- *
- * @returns The flags for the inputs the user set, and empty lists for unset multi-line inputs.
  */
 export function readActionInputs(
   read: (name: string, multiline: boolean) => string | string[]
@@ -185,10 +178,6 @@ const actionFlagPosition = (key: string) => {
 
 /**
  * The Action's flags in the order it has always passed them to `run()`.
- *
- * @param flags The flags the Action passes: the inputs the user set, and its own.
- *
- * @returns The same flags, in that order.
  */
 export function inActionFlagOrder(flags: Flags): Flags {
   return Object.fromEntries(

@@ -13,8 +13,6 @@ import { MINIMUM_STORYBOOK_REACT_NATIVE_VERSION } from './constants';
  * version (if we can determine it). Any unknown state (package not resolved, package.json
  * unreadable, invalid semver version) falls through in case we're simply looking in the wrong place
  * for the package.json (e.g. due to workspace layouts, etc.).
- *
- * @param ctx The context set when executing the CLI.
  */
 export async function validateStorybookReactNativeVersion(
   ctx: Pick<Context, 'log'>
@@ -45,8 +43,6 @@ export async function validateStorybookReactNativeVersion(
  * `package.json` directly off disk rather than via `require.resolve('.../package.json')` because
  * `@storybook/react-native` declares an `exports` map that omits `./package.json`, which would
  * otherwise trigger ERR_PACKAGE_PATH_NOT_EXPORTED.
- *
- * @param ctx The context set when executing the CLI.
  *
  * @returns The installed version of `@storybook/react-native`, or `undefined` if it could not be
  * determined.

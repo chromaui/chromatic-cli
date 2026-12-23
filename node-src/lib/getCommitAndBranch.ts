@@ -31,20 +31,6 @@ function getBranchDetailsFromEnvironmentCI(log) {
   }
 }
 
-/**
- *  Gather commit and branch information from Git and the local environment.
- *
- * @param deps Dependencies.
- * @param deps.log The logger.
- * @param deps.repository The repository to describe.
- * @param options Some extra details about the repository.
- * @param options.branchName The name of the branch.
- * @param options.patchBaseRef The reference to the base side of a patch.
- * @param options.ci If we're running in a CI pipeline or not.
- *
- * @returns Commit and branch information.
- */
-// TODO: refactor this function
 // eslint-disable-next-line complexity, max-statements
 export default async function getCommitAndBranch(
   { log, repository }: { log: Logger; repository: Repository },

@@ -34,7 +34,6 @@ let mockBuildFeatures;
 vi.useFakeTimers();
 
 afterEach(() => {
-  // This would clear all existing timer functions
   vi.clearAllTimers();
   vi.clearAllMocks();
 });
@@ -77,7 +76,6 @@ vi.mock('node-fetch', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node-fetch')>()),
   default: vi.fn(async (url, { body } = {}) => ({
     ok: true,
-    // TODO: refactor this function
     // eslint-disable-next-line complexity, max-statements
     json: async () => {
       let query: string | undefined = '';
@@ -94,7 +92,6 @@ vi.mock('node-fetch', async (importOriginal) => ({
         return { 'dist-tags': { latest: '5.0.0' } };
       }
 
-      // Authenticate
       if (query?.match('CreateAppTokenMutation')) {
         return { data: { appToken: 'token' } };
       }
@@ -685,7 +682,7 @@ it('passes options error to experimental_onTaskError', async () => {
   await runAll(ctx);
 
   expect(ctx.extraOptions?.experimental_onTaskError).toHaveBeenCalledWith(
-    expect.anything(), // Context
+    expect.anything(),
     expect.objectContaining({
       formattedError: expect.stringContaining('Missing project token'), // Long formatted error fatalError https://github.com/chromaui/chromatic-cli/blob/217e77671179748eb4ddb8becde78444db93d067/node-src/ui/messages/errors/fatalError.ts#L11
       originalError: expect.any(Error),
@@ -788,9 +785,6 @@ const noApp = { ok: true, json: async () => ({ data: { app: null } }) };
  *
  * @param query The GraphQL operation to fail.
  * @param response The response to return for it, or undefined to throw an unclassified error.
- * @param flags More CLI flags to run with.
- *
- * @returns The context after the run.
  */
 async function runWithFailingRequest(
   query: string,

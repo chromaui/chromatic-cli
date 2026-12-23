@@ -39,9 +39,6 @@ export type PnpRuntime =
  * it can't use means for it.
  *
  * @param fromDirectory The absolute directory to look upward from for a `.pnp.cjs`.
- * @param log The logger.
- *
- * @returns The state of the runtime after the attempt.
  */
 export function ensurePnpRuntime(fromDirectory: string, log: Logger): PnpRuntime {
   if (process.versions.pnp) return { status: 'active' };

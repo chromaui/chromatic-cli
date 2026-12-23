@@ -29,11 +29,6 @@ interface PrepareOutput extends TraceChangedFilesOutput {
 /**
  * Validate the built Storybook (or E2E/React Native) artifacts, trace which specs are affected by
  * recent changes via TurboSnap, and hash the files for deduplicated upload.
- *
- * @param deps Narrow set of cross-cutting dependencies the task needs.
- * @param input Per-pipeline-run input extracted from Context at the seam.
- *
- * @returns A TaskResult conveying the validated file info, source directory, and TurboSnap results.
  */
 async function prepareProject(deps: Deps, input: PrepareInput): Promise<TaskResult<PrepareOutput>> {
   const browsers = input.announcedBuild?.browsers;

@@ -2,8 +2,7 @@
  * What each build step decides from a branch-glob option, given the context `run()` resolved and
  * the branch gitInfo found. Each step is reached the way the pipeline reaches it today: gitInfo
  * through its step's input and the run's runtime, the later steps through their own step's input
- * after gitInfo's output is applied. Option registry 5f decides these options once, so it changes
- * `runGitInfo` and the `decide*` helpers, not the table or the expectations.
+ * after gitInfo's output is applied.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

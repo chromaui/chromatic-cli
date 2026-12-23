@@ -14,7 +14,6 @@ vi.mock('fs-extra', () => ({
   readJson: vi.fn(),
 }));
 
-// Mock imports and force a specific override to keep the tests simpler
 const mockCreateRequire = vi.mocked(
   createRequire as (filename: string) => {
     resolve: { paths: (request: string) => string[] | null };

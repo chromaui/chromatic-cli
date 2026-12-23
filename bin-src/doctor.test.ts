@@ -964,7 +964,6 @@ describe('doctor at a monorepo root', () => {
   });
 });
 
-// Sets the root build-storybook script.
 function script(build: string) {
   writeFileSync(
     path.join(root, 'package.json'),
@@ -976,7 +975,6 @@ function script(build: string) {
   );
 }
 
-// Writes a Storybook main config into a folder under the root.
 function mainConfig(...folder: string[]) {
   mkdirSync(path.join(root, ...folder), { recursive: true });
   writeFileSync(path.join(root, ...folder, 'main.ts'), 'export default {}\n');

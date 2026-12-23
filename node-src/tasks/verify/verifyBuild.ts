@@ -132,7 +132,6 @@ export interface VerifyBuildResult {
   >;
 }
 
-// TODO: refactor this function
 /* eslint-disable complexity, max-statements */
 export const verifyBuild = async (
   deps: Deps,
@@ -224,7 +223,7 @@ export const verifyBuild = async (
       log.warn(paymentRequired(account));
       limitOutcome = 'ACCOUNT_PAYMENT_REQUIRED';
     } else {
-      // Future proofing for reasons we aren't aware of
+      // The index limited the build for a reason other than quota or payment.
       if (account) {
         log.warn(buildLimited(account));
       }

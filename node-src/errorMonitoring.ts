@@ -29,8 +29,6 @@ const stackFrames = (event: Pick<Sentry.ErrorEvent, 'exception'>) =>
  * (see "Wildcards" in https://docs.sentry.io/security-legal-pii/scrubbing/advanced-datascrubbing/).
  * The CLI only reports stack traces under `exception`, so frames elsewhere are not exempt.
  *
- * @param event The event to redact, without `sdkProcessingMetadata`.
- *
  * @returns A copy of the event with token-shaped strings replaced.
  */
 function redactTokens<T extends Omit<Sentry.ErrorEvent, 'sdkProcessingMetadata'>>(event: T): T {
@@ -52,8 +50,6 @@ function redactTokens<T extends Omit<Sentry.ErrorEvent, 'sdkProcessingMetadata'>
  * with only options, such as `git --version`, is named by its first one.
  *
  * @param args The command's arguments, after `git`.
- *
- * @returns The command's name.
  */
 function gitCommandName(args: readonly string[]) {
   // The value of `-c` or `-C` is a separate argument, so it isn't the subcommand.
@@ -95,10 +91,6 @@ function gitCommandFingerprint(error: unknown): string[] | undefined {
 /**
  * Groups a failure from the git module by its kind and the subcommand that hit it, such as a
  * timeout of `git log`.
- *
- * @param error The git module's error.
- *
- * @returns The fingerprint.
  */
 function gitErrorFingerprint(error: GitError) {
   // A command that failed for no reason of its own kind keeps the grouping of execa's error, which
@@ -124,11 +116,9 @@ function filterErrorEvent(event: Sentry.ErrorEvent, hint: Sentry.EventHint) {
   }
   // A fingerprint set where the error was captured is more specific, so keep it.
   event.fingerprint ??= gitCommandFingerprint(hint.originalException);
-  // Remove ANSI escape codes from error messages
   if (event.message) {
     event.message = stripAnsi(event.message);
   }
-  // And from exception messages
   if (event.exception?.values) {
     for (const [index, exception] of event.exception.values.entries()) {
       if (exception.value) {
@@ -150,18 +140,14 @@ function filterErrorEvent(event: Sentry.ErrorEvent, hint: Sentry.EventHint) {
  * token-shaped strings from messages. Breadcrumb data is redacted in `filterErrorEvent` instead:
  * here it holds the raw values an integration recorded, which can have circular references.
  *
- * @param breadcrumb A breadcrumb captured by Sentry.
- *
  * @returns The modified breadcrumb, or `null` when it is not desired.
  */
 function filterBreadcrumb(breadcrumb: Sentry.Breadcrumb) {
   if (breadcrumb.category === 'console') {
-    // Do not send breadcrumbs for console newlines
     if (breadcrumb.message === '') {
       // eslint-disable-next-line unicorn/no-null
       return null;
     }
-    // Otherwise remove ANSI escape codes
     if (breadcrumb.message) {
       breadcrumb.message = stripAnsi(breadcrumb.message);
     }
@@ -177,8 +163,6 @@ function filterBreadcrumb(breadcrumb: Sentry.Breadcrumb) {
  * Staging, dev, PR apps, and local indexes are Chromatic's own test runs.
  *
  * @param indexUrl The `CHROMATIC_INDEX_URL` the run uses, if any.
- *
- * @returns true for production Chromatic.
  */
 function isProductionIndex(indexUrl: string | undefined) {
   // Only an unset variable gets the default index; an empty one is an invalid URL.

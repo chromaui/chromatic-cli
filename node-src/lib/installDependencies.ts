@@ -8,9 +8,8 @@ import { runCommand } from './shell/shell';
 import { scrubSecrets } from './utilities';
 
 /**
- * Install dependencies using the package manager specified in the project's package.json.
- *
- * @returns The result of the install command.
+ * Install dependencies with the package manager ni detects for the project, giving up after 10
+ * minutes.
  */
 export async function installDependencies() {
   const command = await getPackageManagerCommand(parseNi, []);

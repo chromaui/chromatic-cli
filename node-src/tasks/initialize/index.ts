@@ -26,14 +26,6 @@ interface InitializeOutput {
   announcedBuild: AnnouncedBuild;
 }
 
-/**
- * Announces a new build on Chromatic and gathers resulting build data and metadata.
- *
- * @param deps Narrow set of cross-cutting dependencies the task needs.
- * @param input Per-pipeline-run input extracted from Context at the seam.
- *
- * @returns A TaskResult conveying the produced announced build and runtime metadata.
- */
 async function initialize(
   deps: InitializeDeps,
   input: InitializeInput

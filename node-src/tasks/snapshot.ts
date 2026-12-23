@@ -144,14 +144,9 @@ type SnapshotDeps = Pick<Deps, 'client' | 'log' | 'env' | 'options' | 'report'>;
 
 /**
  * Poll Chromatic until the published build finishes, reporting snapshot-count progress, then map the
- * terminal build status to an exit code and the message the snapshot task should log.
- *
- * @param deps Narrow set of cross-cutting dependencies the task needs.
- * @param input Per-pipeline-run input extracted from Context at the seam.
- *
- * @returns A TaskResult conveying the terminal exit code, or a self-skip for `--dry-run` / publish-only.
+ * terminal build status to an exit code and the message the snapshot task should log. Skips itself
+ * for `--dry-run` or when verify decided to skip snapshots.
  */
-// TODO: refactor this function
 // eslint-disable-next-line complexity
 async function snapshotProject(
   deps: SnapshotDeps,
@@ -237,7 +232,7 @@ function completedOutput(
     case 'PASSED':
       return { outcome: 'OK', log: 'passed', build: completedBuild };
 
-    // They may have sneakily looked at the build while we were waiting
+    // A reviewer can accept or deny tests while the build runs.
     case 'ACCEPTED':
     case 'PENDING':
     case 'DENIED': {

@@ -15,15 +15,6 @@ const REQUIRED_APK_ENTRIES = ['AndroidManifest.xml', 'resources.arsc'];
 // Entries only an Android App Bundle (.aab) has. Its manifest lives under base/, not at the root.
 const APP_BUNDLE_ENTRIES = new Set(['BundleConfig.pb', 'base/manifest/AndroidManifest.xml']);
 
-/**
- * Reads the names of the entries in the APK.
- *
- * @param apkPath - The path to storybook.apk.
- *
- * @returns The entry names.
- *
- * @throws {Error} if the file is not a zip
- */
 function readEntryNames(apkPath: string) {
   try {
     return new AdmZip(apkPath).getEntries().map((entry) => entry.entryName);
@@ -37,8 +28,6 @@ function readEntryNames(apkPath: string) {
  * Validates that the Android artifact is an APK that can run on Chromatic's emulators: a zip with
  * AndroidManifest.xml and resources.arsc at its root, not an Android App Bundle, and with x86_64
  * native libraries if it contains any native libraries at all.
- *
- * @param input - The source directory and the build's enabled browsers.
  *
  * @throws {Error} if the artifact is not an APK, or contains native libraries without x86_64
  * support
