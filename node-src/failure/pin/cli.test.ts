@@ -1,12 +1,11 @@
 /**
  * Pins how the `chromatic` command ends when `run()` resolves or rejects: `bin-src/main.ts` sets
  * the exit code, reports to Sentry through the real `beforeSend`, and prints the error. Also pins
- * `run()` in a folder without a package.json, which calls `process.exit(253)`.
+ * `run()` in a folder without a package.json, which resolves with 253.
  */
 import './environment';
 import '../../errorMonitoring';
 
-import { stripVTControlCharacters } from 'util';
 import { describe, expect, it, vi } from 'vitest';
 
 import { runCli } from './entries';
@@ -65,23 +64,13 @@ describe('bin-src/main.ts, when run() rejects with an error nobody named', () =>
 });
 
 describe('run() without a package.json', () => {
-  it('prints why and calls process.exit(253) before anything reports', async () => {
-    const exited = new Error('process.exit');
-    let printed = '';
-    const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
-      // The run's console is still captured when it exits.
-      printed = vi.mocked(console.error).mock.calls.flat().join('\n');
-      throw exited;
+  it('prints why and resolves with 253 instead of exiting the process, which stopped the addon', async () => {
+    const outcome = await runBuild({
+      steps: [],
+      packageJson: false,
+      says: 'No package.json found',
     });
-    try {
-      const rejected = await runBuild({ steps: [], packageJson: false }).catch((error) => error);
-      expect(rejected).toBe(exited);
-      expect(exit).toHaveBeenCalledWith(253);
-      expect(stripVTControlCharacters(printed)).toContain('No package.json found');
-      const { sentEvents } = await import('./sentry');
-      expect(await sentEvents()).toEqual([]);
-    } finally {
-      exit.mockRestore();
-    }
+    // No callback fires, so the printed line is all that says why.
+    expect(outcome).toEqual({ exitCode: 253, sentry: [], print: 'task', onTaskError: false });
   });
 });
