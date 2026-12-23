@@ -28,8 +28,10 @@ jobs:
             chromatic.tgz
             action/
 
-  smoke-test:
+  # The other package managers, Node versions and Windows run once per change, in the merge queue.
+  smoke-test-merge-queue:
     name: smoke-test (${{ matrix.name }})
+    if: github.event_name != 'pull_request'
     needs: pack
     runs-on: ${{ matrix.runs-on }}
     strategy:
@@ -81,22 +83,6 @@ jobs:
               pnpm install
               pnpm chromatic --build-script-name build-storybook --exit-zero-on-changes --force-rebuild
 
-          - name: npx
-            runs-on: ubuntu-latest
-            node-version: "22.22.3"
-            install-and-run: |
-              npm install
-              npx chromatic --build-script-name build-storybook --exit-zero-on-changes --force-rebuild
-
-          - name: node22
-            runs-on: ubuntu-latest
-            node-version: "22.22.3"
-            use-action: true
-            install-and-run: |
-              corepack enable
-              corepack use yarn@4.2.2
-              yarn install
-
           - name: node24
             runs-on: ubuntu-latest
             node-version: "24"
@@ -123,7 +109,7 @@ jobs:
               corepack use yarn@4.2.2
               yarn install
               yarn chromatic --build-script-name build-storybook --exit-zero-on-changes --force-rebuild
-    steps:
+    steps: &smoke-test-steps
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -176,3 +162,30 @@ jobs:
           LOG_LEVEL: debug
           DEBUG: chromatic-cli
           CHROMATIC_PROJECT_TOKEN: ${{ secrets.SMOKE_TESTS_CHROMATIC_PROJECT_TOKEN }}
+
+  # Every push to a pull request runs these two: npx installs the packed CLI as most users do, and
+  # node22 runs it through the GitHub Action.
+  smoke-test:
+    name: smoke-test (${{ matrix.name }})
+    needs: pack
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: npx
+            runs-on: ubuntu-latest
+            node-version: "22.22.3"
+            install-and-run: |
+              npm install
+              npx chromatic --build-script-name build-storybook --exit-zero-on-changes --force-rebuild
+
+          - name: node22
+            runs-on: ubuntu-latest
+            node-version: "22.22.3"
+            use-action: true
+            install-and-run: |
+              corepack enable
+              corepack use yarn@4.2.2
+              yarn install
+    steps: *smoke-test-steps

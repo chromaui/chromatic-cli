@@ -1,10 +1,11 @@
-name: Chromatic Main and Active PRs only
+name: Chromatic main
+
+# Pull requests and the merge queue build the Storybook in Test PR's `chromatic` job
+# (chromatic-prod.yml). This builds main itself.
 on:
   push:
     branches:
       - main
-  pull_request:
-    types: [ assigned, ready_for_review, review_requested ]
 
 permissions:
   contents: read
@@ -25,7 +26,6 @@ jobs:
           onlyChanged: true
           traceChanged: true
           diagnostics: true
-          skip: ${{ github.event.pull_request.draft == true }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
