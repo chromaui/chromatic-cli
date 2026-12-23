@@ -12,6 +12,13 @@ import { settle } from './settle';
 // be pinned per capture for deterministic output. 80 matches the sink width and `MAX_OPTIMAL_WIDTH`.
 const CAPTURE_WIDTH = 80;
 
+/** One task in a `captureSteps` sequence, driven the way `captureTask`'s arguments are. */
+export interface CaptureStep {
+  state: Task;
+  startingState?: Task;
+  makeRenderer?: (sink: Writable) => TaskRenderer;
+}
+
 /**
  * Capture the real Clack renderer's output for a single task state, as a settled ANSI frame.
  *
@@ -29,8 +36,19 @@ const CAPTURE_WIDTH = 80;
 export function captureTask(
   state: Task,
   startingState?: Task,
-  makeRenderer: (sink: Writable) => TaskRenderer = clackTaskLogRenderer
+  makeRenderer?: (sink: Writable) => TaskRenderer
 ): string {
+  return captureSteps([{ state, startingState, makeRenderer }]);
+}
+
+/**
+ * Capture several tasks in order into one frame, the way a run renders each step below the last.
+ * Every step but the last should be finished (`success`, `skipped` or `error`), because only the
+ * last step's animated renderer gets its one tick.
+ *
+ * @param steps The tasks to drive, in order, each as `captureTask` takes it.
+ */
+export function captureSteps(steps: CaptureStep[]): string {
   const { sink, read } = createSink();
 
   // Clack drops transient `.message()` output in non-TTY mode, gated on `process.env.CI === 'true'`.
@@ -44,7 +62,11 @@ export function captureTask(
     intro({ pkg } as Pick<Context, 'pkg'>, sink);
     // Fire animated renderers' interval once inside the same sync window, so a single bar/spinner
     // frame is captured deterministically (no real timer ever fires in this await-free drive).
-    withOneTick(() => drive(makeRenderer(sink), state, startingState));
+    withOneTick(() => {
+      for (const { state, startingState, makeRenderer = clackTaskLogRenderer } of steps) {
+        drive(makeRenderer(sink), state, startingState);
+      }
+    });
   } finally {
     process.stdout.columns = previousColumns;
     // In-progress (`pending`/`updating`) frames never reach `succeed`/`fail`, so the spinner/progress
