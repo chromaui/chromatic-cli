@@ -220,7 +220,7 @@ describe('reports on the way to a passing build', () => {
 });
 
 describe('TurboSnap 2.0', () => {
-  it("reports stats it can't build a manifest from, then 1.0 fails the build", async () => {
+  it("reports stats it can't build a manifest from, then 1.0 fails the build as the user's", async () => {
     const outcome = await runBuild({
       steps: ['prepare'],
       repository: true,
@@ -245,13 +245,13 @@ describe('TurboSnap 2.0', () => {
         ctx.turboSnap = {};
       },
     });
-    // First 2.0's report of stats with no stories entry it recognizes, then 1.0's failure to find
-    // CSF globs in them, which fails the build.
+    // 2.0 reports stats with no stories entry it recognizes. 1.0's failure to find CSF globs in them
+    // fails the build as the user's, after logging what to fix, so Sentry gets only 2.0's report.
     expect(outcome).toEqual({
-      thrown: 'Error: Could not retrieve dependent story files.',
+      thrown: 'TaskFailure: Could not retrieve dependent story files.',
       exitCode: 255,
-      sentry: ['Error', 'Error'],
-      print: 'box',
+      sentry: ['Error'],
+      print: 'task',
       onTaskError: true,
     });
   });

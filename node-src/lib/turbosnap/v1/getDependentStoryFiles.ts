@@ -1,5 +1,6 @@
 import path from 'path';
 
+import { userFailure } from '../../../failure';
 import { Module, Reason, Stats, TurboSnap, UntracedFile } from '../../../types';
 import noCSFGlobs from '../../../ui/messages/errors/noCSFGlobs';
 import tracedAffectedFiles from '../../../ui/messages/info/tracedAffectedFiles';
@@ -255,7 +256,7 @@ export async function getDependentStoryFiles(
         entryFile,
       })
     );
-    throw new Error('Did not find any CSF globs in preview-stats.json');
+    throw userFailure('UNKNOWN_ERROR', 'Did not find any CSF globs in preview-stats.json');
   }
 
   const isCsfGlob = (name: NormalizedName) => csfGlobsByName.has(name);
