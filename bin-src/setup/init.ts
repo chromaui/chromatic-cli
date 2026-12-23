@@ -84,8 +84,15 @@ function explainUnedited(
       `${file} doesn't parse, so init left it as it is. Run ${color.cta('npx chromatic doctor')} to see why.`
     );
   } else if (missing.length > 0) {
+    // configValues sets a key to undefined to mean remove it.
+    const set = missing.filter((key) => wanted[key] !== undefined);
+    const removed = missing.filter((key) => wanted[key] === undefined);
+    const changes = [
+      set.length > 0 && `set ${describe(set, wanted)}`,
+      removed.length > 0 && `remove ${removed.map((key) => `"${key}"`).join(', ')}`,
+    ].filter(Boolean);
     clack.log.warn(
-      `Set ${describe(missing, wanted)} in ${file}. init can't edit JSON5 syntax such as unquoted keys, so it left the file as it is.`
+      `In ${file}, ${changes.join(' and ')}. init can't edit JSON5 syntax such as unquoted keys, so it left the file as it is.`
     );
   } else {
     clack.log.success(`${file} already has what Chromatic needs`);

@@ -364,6 +364,48 @@ describe('init with an existing config', () => {
     expect(logged.some((line) => line.includes('removed "playwright"'))).toBe(true);
   });
 
+  it.each([
+    [
+      '.',
+      'storybook',
+      'playwright: true, vitest: true',
+      'In chromatic.config.json5, remove "vitest", "playwright".',
+    ],
+    [
+      'packages/app',
+      'cypress',
+      'playwright: true',
+      'In packages/app/chromatic.config.json5, set "cypress": true, "storybookBaseDir": "packages/app" and remove "playwright".',
+    ],
+    [
+      'packages/app',
+      'cypress',
+      'onlyChanged: false',
+      'In packages/app/chromatic.config.json5, set "cypress": true, "storybookBaseDir": "packages/app".',
+    ],
+  ])(
+    "says which keys to set and which to remove in a JSON5 config it can't edit, in %s for %s with %s",
+    async (project, framework, keys, instruction) => {
+      write('.storybook/main.ts', 'export default {}\n');
+      write('packages/app/cypress.config.ts', 'export default {}\n');
+      const json5 = `{\n  // set up by hand\n  ${keys},\n}\n`;
+      const configFile = path.join(root, project, 'chromatic.config.json5');
+      writeFileSync(configFile, json5);
+      commit();
+      process.chdir(root);
+      vi.stubEnv('CHROMATIC_INDEX_URL', 'http://127.0.0.1:9');
+
+      // The closing check fails on the config init had to leave as it is.
+      await expect(
+        main(['--yes', '--skip-install', '--project', project, '--framework', framework])
+      ).rejects.toMatchObject({ exitCode: 1 });
+
+      expect(readFileSync(configFile, 'utf8')).toBe(json5);
+      const warned = vi.mocked(clack.log.warn).mock.calls.map(([text]) => String(text));
+      expect(warned).toContainEqual(expect.stringContaining(instruction));
+    }
+  );
+
   it('keeps the framework the config names when setups are equally near', async () => {
     write('packages/app/.storybook/main.ts', 'export default {}\n');
     write('packages/app/playwright.config.ts', 'export default {}\n');
