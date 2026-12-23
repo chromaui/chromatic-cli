@@ -91,14 +91,22 @@ export function reactNativeOnlyChangedChecks(input: DoctorInput): Check[] {
   ];
 }
 
-// Whether a build here turns TurboSnap on, and from which package script if one does.
+// Whether a build here turns TurboSnap on, and from which package script if one does. When the
+// script runs several builds, the one that fails here decides: one with no branch glob, else one
+// whose glob matches this branch.
 const turboSnapSetting = (input: DoctorInput) => {
   const script = input.flagKeys.has('onlyChanged') ? undefined : onlyChangedScript(input);
   if (!script) return { script, onlyChanged: input.options.onlyChanged };
   const scripts = input.packageJson?.scripts;
+  const globs = chromaticFlags(scripts?.[script], scripts)
+    .filter((flags) => /--only-changed(?!=false)(?=[\s=]|$)/.test(flags))
+    .map((flags) => scriptBranches(flags));
+  const branch = input.options.branchName || input.branch;
   return {
     script,
-    onlyChanged: scriptBranches(chromaticFlags(scripts?.[script], scripts)) ?? true,
+    onlyChanged: globs.includes(undefined)
+      ? true
+      : (globs.find((glob) => !offBranch(branch, glob)) ?? globs[0] ?? true),
   };
 };
 
