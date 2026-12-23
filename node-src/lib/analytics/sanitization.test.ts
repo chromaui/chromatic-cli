@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
-import { sanitizeStackTrace } from './sanitization';
+import { createLogger } from '../log';
+import { sanitizeCommandForTelemetry, sanitizeForTelemetry } from './sanitization';
 
-describe('sanitizeStackTrace', () => {
+describe('sanitizeForTelemetry', () => {
   const cases: { name: string; input: string | undefined; expected: string }[] = [
     { name: 'undefined input', input: undefined, expected: '' },
     { name: 'empty string input', input: '', expected: '' },
@@ -84,6 +85,58 @@ describe('sanitizeStackTrace', () => {
   ];
 
   it.each(cases)('$name', ({ input, expected }) => {
-    expect(sanitizeStackTrace(input)).toBe(expected);
+    expect(sanitizeForTelemetry(input)).toBe(expected);
+  });
+
+  it('redacts a run secret that the length cap would cut', () => {
+    const logger = createLogger();
+    logger.setSecrets(['cut-credential']);
+    onTestFinished(() => logger.setSecrets([]));
+
+    const input = `${'x'.repeat(7990)}cut-credential${'y'.repeat(100)}`;
+
+    expect(sanitizeForTelemetry(input)).toBe(`${'x'.repeat(7990)}<redacted>`);
+  });
+});
+
+describe('sanitizeCommandForTelemetry', () => {
+  it.each([
+    ['', ''],
+    [
+      String.raw`npm run build-storybook -- --output-dir=/home/Alice\ Smith/my\ app`,
+      String.raw`npm run build-storybook -- --output-dir=<path>/my\ app`,
+    ],
+    ['yarn build-storybook -o storybook-static', 'yarn build-storybook -o storybook-static'],
+    [
+      `node build.cjs --title "My Project" --team 'Acme Corp' --dir 'my dir/sb'`,
+      'node build.cjs --title <redacted> --team <redacted> --dir <redacted>',
+    ],
+    // An apostrophe in a folder name must not pair with a later quote.
+    [
+      `node bob's/fail.cjs --password 'hunter2' --title="it's mine" o'neil/b.cjs`,
+      'node <path>/fail.cjs --password <redacted> --title=<redacted> <path>/b.cjs',
+    ],
+    // Folder names in other alphabets, with a decomposed accent, with punctuation the stack trace
+    // matcher stops at, in the middle of a path, and with Windows separators.
+    [
+      "node 開発チーム/a.cjs e\u0301quipe/b.cjs build/team(v2)/c.cjs a=b,c:d's/d.cjs",
+      'node <path>/a.cjs <path>/b.cjs <path>/c.cjs <path>/d.cjs',
+    ],
+    [
+      String.raw`node my-team\build\run.cjs --config=C:\Users\Me\c.json`,
+      'node <path>/run.cjs --config=<path>/c.json',
+    ],
+  ])('%j', (input, expected) => {
+    expect(sanitizeCommandForTelemetry(input)).toBe(expected);
+  });
+
+  it('redacts a run secret before it splits the command into paths', () => {
+    const logger = createLogger();
+    logger.setSecrets(['secret/value']);
+    onTestFinished(() => logger.setSecrets([]));
+
+    expect(sanitizeCommandForTelemetry('build --token=secret/value')).toBe(
+      'build --token=<redacted>'
+    );
   });
 });
