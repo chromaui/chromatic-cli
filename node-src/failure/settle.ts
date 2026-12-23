@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/node';
 
+import type { Output } from '../lib/getRunOutput';
 import type { Logger } from '../lib/log';
 import { rewriteErrorMessage } from '../lib/utilities';
 import type { Context, InitialContext } from '../types';
@@ -138,14 +139,17 @@ export function settleOptionsFailure(ctx: InitialContext, thrown: Error | Error[
 }
 
 /**
- * End a run in a folder with no `package.json`. It exits the process, also when `run()` was called
- * from another program, such as Storybook running the Visual Tests addon.
+ * End a run in a folder with no `package.json`: print why and give `run()` 253 to resolve with. The
+ * CLI and the Action exit with it, and a program that called `run()`, such as Storybook running the
+ * Visual Tests addon, keeps running.
  *
  * @param log The run's logger.
+ *
+ * @returns What `run()` resolves with.
  */
-export function endRunWithoutPackageJson(log: Logger): never {
+export function endRunWithoutPackageJson(log: Logger): Pick<Output, 'code'> {
   log.error(noPackageJson());
-  process.exit(exitCodes.PACKAGE_JSON_NOT_FOUND);
+  return { code: exitCodes.PACKAGE_JSON_NOT_FOUND };
 }
 
 /**

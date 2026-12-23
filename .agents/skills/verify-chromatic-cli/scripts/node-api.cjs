@@ -46,7 +46,7 @@ const record = {
   onTaskError: [],
   onTask: [],
 };
-// Also on process.exit, which run() calls itself (253) when there is no package.json.
+// Also on process.exit, which run() called itself (253) with no package.json before CAP-6316.
 process.on('exit', () => writeFileSync(recordPath, `${JSON.stringify(record, undefined, 2)}\n`));
 
 const describe = (error) => ({

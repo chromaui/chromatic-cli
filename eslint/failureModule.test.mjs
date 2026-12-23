@@ -47,9 +47,13 @@ describe("only settle.ts writes a run's exit code", () => {
 });
 
 describe('node-src never exits the process', () => {
-  it("flags run()'s exit when it found no package.json, which stopped the addon's Storybook", () => {
-    expect(rulesHit('process.exit(253);', 'node-src/index.ts')).toEqual(['failure/process-exit']);
-  });
+  it.each(['node-src/index.ts', 'node-src/failure/settle.ts'])(
+    "flags run()'s exit when it found no package.json, which stopped the addon's Storybook, in %s",
+    (filename) => {
+      const code = 'process.exit(exitCodes.PACKAGE_JSON_NOT_FOUND);';
+      expect(rulesHit(code, filename)).toEqual(['failure/process-exit']);
+    }
+  );
 
   it.each([`import { exit } from 'node:process';`, `import { exitCode } from 'process';`])(
     'flags %s',
@@ -65,7 +69,6 @@ describe('node-src never exits the process', () => {
   });
 
   it.each([
-    ['process.exit(253);', 'node-src/failure/settle.ts'],
     ['process.exitCode = code;', 'bin-src/main.ts'],
     ['process.exitCode = 1;', 'action-src/main.ts'],
     ['process.exitCode = 0;', 'node-src/git/gitBinary.fake.ts'],

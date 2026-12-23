@@ -32,7 +32,7 @@ const outcomeWrites = {
 
 // node-src is also `chromatic/node`, which the Visual Tests addon runs inside Storybook, so exiting
 // the process there stops the user's Storybook. Past mistake: run() exited with 253 when it found no
-// package.json; that exit now lives in endRunWithoutPackageJson until run() returns 253 instead.
+// package.json, from endRunWithoutPackageJson in settle.ts, which now returns 253 instead.
 const exitMessage =
   "chromatic/node runs inside other programs, such as Storybook, so it never exits the process. Throw a failure from node-src/failure and let the CLI's or the Action's main set the exit code.";
 const processExit = ['exit', 'exitCode'].map((property) => ({
@@ -89,7 +89,7 @@ export const failureModule = [
   },
   {
     files: ['node-src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
-    ignores: [...ignores, 'node-src/failure/settle.ts'],
+    ignores,
     plugins,
     rules: {
       'failure/process-exit': ['error', ...processExit],
