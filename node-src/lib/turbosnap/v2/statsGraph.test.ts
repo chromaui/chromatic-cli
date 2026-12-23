@@ -168,13 +168,13 @@ describe('readStatsGraph unhashable paths', () => {
   it('skips a module named after a directory rather than failing the read', async () => {
     const story = '/repo/packages/ui/src/Button.stories.tsx';
     // rspack names one record after a directory on `storybook-builder-rsbuild` 3.3.0/3.3.1. Reading
-    // it throws EISDIR, which would fail the whole manifest to an internalError bail.
+    // it throws EISDIR, which would fail the whole manifest.
     const directory = '/repo/packages/ui/node_modules/@storybook/react/dist/';
 
     const { input } = createFixture({
       fileHashes: { [story]: 'S' },
       // The record's `modules` entry is a directory on disk; reading it throws EISDIR, so the adapter
-      // reports it as not a file and the sweep skips it.
+      // reports it as not a file and the reader leaves it unhashed.
       directories: { [directory]: [] },
     });
     const graph = await readGraph(

@@ -38,8 +38,6 @@ describe('realProjectFiles untrackedPaths', () => {
 
   /**
    * Creates a repository ignoring `generated/` and `*.log`, and enters it.
-   *
-   * @returns The absolute path of the repository.
    */
   function ignoringRepository(): string {
     const root = repository();

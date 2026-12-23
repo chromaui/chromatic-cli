@@ -14,13 +14,6 @@ vi.mock('../../getFileHashes', { spy: true });
 const log = new TestLogger();
 const deps = { log, repository: openRepository({ log, timeout: GitTimeout.default() }) };
 
-/**
- * "Installs" a package under a directory's `node_modules` to match a real repository structure.
- *
- * @param root The directory to install within.
- * @param packageName The package's name.
- * @param packageJson The manifest to write, verbatim.
- */
 function install(root: string, packageName: string, packageJson: Record<string, unknown>) {
   write(root, `node_modules/${packageName}/package.json`, JSON.stringify(packageJson));
 }
@@ -216,9 +209,8 @@ describe('realProjectFiles isFile and isDirectory', () => {
   });
 
   it('ignores a name too long for the file system', () => {
-    // Some builders name a module after their whole loader chain instead of a real file path that
-    // lives on disk. It's unlikely for a real file path to be larger than ENAMETOOLONG so we'll
-    // simply ignore it and move on.
+    // Some builders name a module after its whole loader chain instead of a file on disk. A name
+    // too long to stat (ENAMETOOLONG) is unlikely to be a real file, so it reads as absent.
     const root = temporaryDirectory();
     const tooLongToName = path.join(root, `styles.module.css?source=${'A'.repeat(26_000)}`);
 

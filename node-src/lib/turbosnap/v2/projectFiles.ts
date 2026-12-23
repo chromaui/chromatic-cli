@@ -19,11 +19,11 @@ import { FileHash } from './graph';
  * the rules about what the project means live here rather than at each call site.
  */
 export interface ProjectFiles {
-  /** False when the path names are too long. Every other failure throws. */
+  /** False when nothing is there or the path is too long to stat. Any other stat error throws. */
   isFile(absolutePath: AbsolutePath): boolean;
-  /** False when the path names are too long. Every other failure throws. */
+  /** False when nothing is there or the path is too long to stat. Any other stat error throws. */
   isDirectory(absolutePath: AbsolutePath): boolean;
-  /** Resolves the package manifest. Undefined when unresolvable. */
+  /** The package's version as Node resolves it from the directory. Undefined when it can't. */
   packageVersion(fromDirectory: AbsolutePath, packageName: string): string | undefined;
   /**
    * A hash for every path given. Throws, naming the path, when a file cannot be read or no hash came
@@ -71,12 +71,6 @@ export interface ProjectFiles {
  * The adapter backed by the real disk and the repository the CLI runs in. Constructed explicitly by
  * the caller, never defaulted: a default is exactly how a test would silently read the machine it
  * runs on.
- *
- * @param deps The logger, and the repository git reads.
- * @param deps.log The logger to use.
- * @param deps.repository The repository git reads the index of.
- *
- * @returns An adapter to read from the real file system.
  */
 export function realProjectFiles(deps: Pick<Deps, 'log' | 'repository'>): ProjectFiles {
   const { log, repository } = deps;
@@ -103,10 +97,6 @@ export function realProjectFiles(deps: Pick<Deps, 'log' | 'repository'>): Projec
 /**
  * Resolves a path to the file it leads to, through any symlinks (a base dir linked from `apps/`, a
  * static dir linked from a package). A path that can't be resolved is returned as is.
- *
- * @param absolutePath The path to resolve.
- *
- * @returns The real path, or the given path when there is nothing there to resolve.
  */
 function realPath(absolutePath: AbsolutePath): AbsolutePath {
   try {
@@ -134,12 +124,8 @@ function statFile(log: Logger, absolutePath: AbsolutePath): Stats | undefined {
 }
 
 /**
- * Content-hashes files by absolute path, bounded by a concurrency limit.
- *
- * @param absolutePaths The absolute paths to hash.
- * @param concurrency The number of files to hash at once. Defaults via `getFileHashes` when omitted.
- *
- * @returns The content hash of each file, keyed by the absolute path it was read from.
+ * Content-hashes files by absolute path, at most `concurrency` at once, or `getFileHashes`'
+ * default when omitted.
  */
 async function hashFileContents(
   absolutePaths: AbsolutePath[],
@@ -162,14 +148,6 @@ async function hashFileContents(
   return hashes;
 }
 
-/**
- * Names the file a failed read was about.
- *
- * @param error The thrown read failure.
- * @param absolutePaths The paths the read was asked about.
- *
- * @returns The path, or a description of the set it came from.
- */
 function namePathThatFailed(error: any, absolutePaths: AbsolutePath[]): string {
   return error?.path ? String(error.path) : `one of the ${absolutePaths.length} files hashed`;
 }
@@ -179,12 +157,6 @@ function namePathThatFailed(error: any, absolutePaths: AbsolutePath[]): string {
  * because the disk under a repository root holds `node_modules`, build output and everything else
  * `.gitignore` excludes, none of which a user's glob means; the index is also exactly the universe
  * v1's git diff drew changed files from.
- *
- * @param repository The repository to list.
- * @param gitRoot The absolute repository root.
- * @param globs Optional patterns to narrow the candidate listing.
- *
- * @yields {AbsolutePath} The absolute path of each candidate indexed entry.
  */
 async function* trackedFiles(
   repository: Repository,
@@ -200,11 +172,6 @@ async function* trackedFiles(
  * Lists the files a path names: every file under a directory, or the file itself. Storybook accepts a
  * single file as a `staticDirs` entry and serves it at its basename, so the sweep has to see it too.
  *
- * @param log The logger to use.
- * @param absolutePath The absolute directory to walk, or the absolute file to list.
- *
- * @returns The absolute path of every file found.
- *
  * @throws {Error} When the path itself cannot be stat'd for a reason other than absence, such as a
  * symlink cycle at the path or a permission error, since those are the `isFile` and `isDirectory`
  * rules.
@@ -218,14 +185,10 @@ function listTree(log: Logger, absolutePath: AbsolutePath): AbsolutePath[] {
 /**
  * Lists every file under a directory, recursively, following symlinks. A directory that doesn't exist
  * contributes nothing rather than throwing: a configured-but-missing `staticDir` is not an error, and
- * v1 never matches such a path either. The same holds for a broken symlink, whose target can't be read.
- *
- * @param log The logger to use.
- * @param directory The absolute directory to walk.
- * @param ancestorDirectories Resolved real paths in the current branch, so a symlink cycle
- * terminates without suppressing sibling aliases to the same directory.
- *
- * @returns The absolute path of every file found.
+ * v1 never matches such a path either. So does a broken symlink, or a directory or entry that can't
+ * be resolved, listed or stat'd, such as one denied with EACCES; those are logged at debug level.
+ * `ancestorDirectories` holds the real paths of the directories above this one in the walk, so a
+ * symlink cycle ends without hiding sibling links to the same directory.
  */
 function listFilesRecursively(
   log: Logger,

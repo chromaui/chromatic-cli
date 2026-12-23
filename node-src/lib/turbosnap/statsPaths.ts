@@ -19,13 +19,7 @@ export const getPackageName = (modulePath: string) => {
  * paths can be relative (`./module.js`) or absolute (`/path/to/project/module.js`). The webpack
  * stats may have been generated in a subdirectory, so relative paths are anchored to the Storybook
  * project root. The result is a relative POSIX path compatible with `git diff --name-only`.
- * Virtual paths (e.g. Vite) are returned as-is.
- *
- * @param filePath The path to the file.
- * @param rootPath The absolute git repository root.
- * @param projectRoot The absolute Storybook project root.
- *
- * @returns A normalized path to the file.
+ * Names that start with `/virtual:` (Vite) are returned as-is.
  */
 function normalizePath(
   filePath: string,
@@ -43,14 +37,9 @@ function normalizePath(
 /**
  * Converts a module name found in the stats to the repository-relative path of the file it names,
  * comparable to `git diff --name-only` output. Strips the NUL that marks proxies of a relative path
- * and query params such as `?ngResource`. Opaque NUL ids (`\0commonjsHelpers.js`) name no file, so
- * they keep the NUL and can never match a changed file.
- *
- * @param name The module name from the stats.
- * @param rootPath The absolute git repository root.
- * @param projectRoot The absolute Storybook project root, which relative names are relative to.
- *
- * @returns The normalized name.
+ * and query params such as `?ngResource`, except from webpack `sync` and `lazy` context names,
+ * whose regexes can hold a `?`. Opaque NUL ids (`\0commonjsHelpers.js`) name no file, so they keep
+ * the NUL and can never match a changed file. Relative names are relative to `projectRoot`.
  */
 export function normalizeStatsName(
   name: string,
@@ -67,11 +56,8 @@ export function normalizeStatsName(
 }
 
 /**
- * The Storybook project root that relative stats paths are relative to.
- *
- * @param ctx The context set when executing the CLI.
- *
- * @returns The absolute project root.
+ * The Storybook project root that relative stats paths are relative to, or the working directory
+ * when the Storybook metadata has none.
  */
 export const getStatsProjectRoot = (ctx: Pick<Context, 'storybook'>): AbsolutePath =>
   ctx.storybook?.projectRoot ?? process.cwd();
@@ -80,19 +66,13 @@ export const getStatsProjectRoot = (ctx: Pick<Context, 'storybook'>): AbsolutePa
  * The source file names a stats module stands for, root first. Webpack/rspack concatenate modules
  * and expose the combined files in `module.modules`; a plain module names only itself.
  *
- * The root is always the module's own name, never the first entry of `module.modules`: only the own
- * name is guaranteed to spell the file the record stands for. `storybook-builder-rsbuild` 3.3.0/3.3.1
- * fills `modules` with the record's require-contexts instead of its concatenated files, so reading the
- * root from there yields a glob, which has no file on disk; when story detection still treated any
- * off-disk importer as a story importer, that promoted the whole record to one. webpack and rspack
- * both carry the real (absolute) source path in `nameForCondition`, so it is preferred over `name`.
- * The concatenation suffix is stripped from every name and duplicates are dropped, so the root never
- * duplicates a member that spells the same file without it. Empty names are dropped too, so a record
- * whose own name is empty reads its first member as the root.
- *
- * @param module The stats module to read the file names of.
- *
- * @returns The source file names, root first, with empty entries and duplicates dropped.
+ * The root comes from the module's own `nameForCondition` or `name`, not from `modules[0]`, unless
+ * both are empty:
+ * `storybook-builder-rsbuild` 3.3.0 and 3.3.1 fill `modules` with the record's require-contexts
+ * (globs) instead of its concatenated files. webpack and rspack carry the absolute source path in
+ * `nameForCondition`, so it wins over `name`. Every name loses its ` + N modules` suffix, and
+ * duplicates and empty names are dropped, so a record whose own name is empty reads its first
+ * member as the root.
  */
 export function moduleFileNames(
   module: Pick<Module, 'name' | 'nameForCondition' | 'modules'>
@@ -111,24 +91,11 @@ export function moduleFileNames(
 // and canonical keys alike.
 const NODE_MODULES_SEGMENT = /(?:^|[\\/])node_modules(?:[\\/]|$)/;
 
-/**
- * Whether a path passes through a `node_modules` directory.
- *
- * @param filePath The path to test, raw or canonical.
- *
- * @returns Whether the path contains a `node_modules` segment.
- */
 export function isNodeModulesPath(filePath: string): boolean {
   return NODE_MODULES_SEGMENT.test(filePath);
 }
 
-/**
- * Strips a trailing ` + N modules` suffix from a concatenated module's name, leaving the root file.
- *
- * @param statsPath The module name from the stats file.
- *
- * @returns The name without the concatenation suffix.
- */
+/** Strips the ` + N modules` suffix webpack and rspack add to a concatenated module's name. */
 export function stripConcatenatedModuleSuffix(statsPath: string): string {
   return statsPath.replace(/ \+ \d+ modules?$/, '');
 }

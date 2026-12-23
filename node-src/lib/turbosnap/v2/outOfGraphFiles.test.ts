@@ -143,7 +143,7 @@ describe('hashOutOfGraphFiles', () => {
     ],
   ])('refuses to sweep when the config dir %s', async (_, directories) => {
     // Storybook requires main.*, so a directory without one is not a config directory. Refusing here
-    // is what guarantees the config section is never empty.
+    // keeps a wrong config directory from passing as one whose config files were all skipped.
     await expect(hashSweep(makeInput({ directories }), skipNothing)).rejects.toThrow(
       MissingStorybookConfigError
     );

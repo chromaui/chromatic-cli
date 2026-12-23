@@ -20,14 +20,10 @@ export interface StatsRoots {
 
 /**
  * The canonical paths of a stats module's source files: its `moduleFileNames`, each folded
- * onto the file it stands for (see `foldStatsId`) and normalized, root first. The single
- * place the "canonical file names" rule lives, so every walk over
- * `stats.modules` reads the same definition.
+ * onto the file it stands for (see `foldStatsId`) and normalized, root first. `moduleKeys` applies
+ * the same rule to a module's root.
  *
- * @param module The stats module.
- * @param roots The roots to anchor against. See `StatsRoots`.
- *
- * @returns The canonical file paths, root first, with empty entries and duplicates dropped.
+ * @returns The canonical file paths, root first. Two names that fold onto one file both stay.
  */
 export function canonicalFileNames(module: Module, roots: StatsRoots): FilePath[] {
   return moduleFileNames(module).map((name) => canonicalName(name, roots));
@@ -49,11 +45,6 @@ export type ModuleKeyOf = (statsName: string) => FilePath;
  * reasons by the whole request, which folds onto the file after it. A reason naming no module in
  * the stats falls back to folding its name. The keys agree as long as each name belongs to one
  * module; when two modules share a name with different files, the last one listed wins.
- *
- * @param stats The stats file.
- * @param roots The roots to anchor against. See `StatsRoots`.
- *
- * @returns The lookup from a stats module name to the module's canonical key.
  */
 export function moduleKeys(stats: Stats, roots: StatsRoots): ModuleKeyOf {
   const byName = new Map<string, FilePath>();
@@ -72,11 +63,6 @@ export function moduleKeys(stats: Stats, roots: StatsRoots): ModuleKeyOf {
  * (null `moduleName`) dropped, each mapped to the importing module's key (see `moduleKeys`). The
  * single place the "canonical importers" rule lives, so `readStatsGraph` and story detection cannot
  * drift apart.
- *
- * @param module The stats module.
- * @param keyOf The module keys of the stats file; see `moduleKeys`.
- *
- * @returns The canonical importer paths.
  */
 export function canonicalImporters(
   module: Pick<Module, 'reasons'>,
@@ -92,9 +78,6 @@ export function canonicalImporters(
  * The canonical path of a stats module's root source file: the first of its `canonicalFileNames`.
  * Only the root identifies the module and matches it against importers; the other inner names of a
  * concatenation group are its descendants.
- *
- * @param module The stats module.
- * @param roots The roots to anchor against. See `StatsRoots`.
  *
  * @returns The canonical root path, or undefined when the module names no files.
  */
@@ -131,8 +114,6 @@ function isGeneratedNodeModulesPath(filePath: string): boolean {
  * `.federation`). Package stores like pnpm's `.pnpm` count as installed packages.
  *
  * @param filePath The path to test, raw or canonical.
- *
- * @returns Whether the path is inside an installed package.
  */
 export function isInstalledPackagePath(filePath: string): boolean {
   return isNodeModulesPath(filePath) && !isGeneratedNodeModulesPath(filePath);
@@ -217,8 +198,6 @@ function packageCopy(
  *
  * @param filePaths Every on-disk file in the build, keyed by canonical path. Copies are counted
  * across all of them, not per roll-up.
- *
- * @returns The path to roll a file up under.
  */
 export function buildRollUpPath(filePaths: Iterable<FilePath>): (filePath: FilePath) => FilePath {
   const copiesByPackage = new Map<string, Set<string>>();
@@ -288,8 +267,6 @@ const CONTEXT_DESCRIPTOR = new RegExp(
  * the first `!=!`.
  *
  * @param moduleName The raw module name from the stats.
- *
- * @returns Whether the name carries a require-context mode marker.
  */
 export function isContextName(moduleName: string): boolean {
   const matchResource = moduleName.indexOf('!=!');
@@ -300,10 +277,6 @@ export function isContextName(moduleName: string): boolean {
 
 /**
  * Whether a file path names a synthetic module whose contents do not exist as a file on disk.
- *
- * @param path The module name from the stats file.
- *
- * @returns Whether the path must not be resolved or read from disk.
  */
 export function isSyntheticFile(path: FilePath): boolean {
   // Note: The file path of the data: "files" start with `data:image/svg+xml` or similar rather than
@@ -328,12 +301,6 @@ export function isSyntheticFile(path: FilePath): boolean {
  * `foldStatsId`): this function also keys real on-disk paths, where a literal `?` or `!` can
  * be part of the filename. Synthetic modules (e.g. Vite's `virtual:` entries and inline `data:` URLs)
  * have no on-disk location and are returned unchanged.
- *
- * @param statsPath The module name from the stats file (relative like `./src/x` or absolute).
- * @param projectRoot The absolute Storybook project root to anchor against.
- * @param statsRoot The directory relative stats paths are named from. Defaults to the project root.
- *
- * @returns The canonical project-root-relative POSIX path.
  */
 export function normalizeStatsPath(
   statsPath: FilePath,
@@ -350,10 +317,6 @@ export function normalizeStatsPath(
 /**
  * Adds the `./` prefix that marks a path as living inside the project. A path that already escapes
  * the project keeps its leading `../`, which is prefix enough to read.
- *
- * @param relativePath The project-relative POSIX path.
- *
- * @returns The path with an explicit prefix.
  */
 function prefixInProjectPath(relativePath: FilePath): FilePath {
   return relativePath.startsWith('../') ? relativePath : `./${relativePath}`;
@@ -384,10 +347,6 @@ function prefixInProjectPath(relativePath: FilePath): FilePath {
  * purpose: it keeps the file after a match resource's `!=!` hashed, even though no node is keyed
  * by it. The shared normalizers never fold: they also key real disk paths, where a `?` or `!` is
  * part of the filename.
- *
- * @param statsPath The module name from the stats file.
- *
- * @returns The path of the file the id stands for, or the id unchanged when synthetic.
  */
 export function foldStatsId(statsPath: FilePath): FilePath {
   // The whole id is checked first: a bare data URL can carry a `!` in its payload.
@@ -395,13 +354,11 @@ export function foldStatsId(statsPath: FilePath): FilePath {
     return statsPath;
   }
 
-  // The resource a loader chain loads is folded by the same rules as a bare id.
   const resource = stripLoaderChain(statsPath);
   if (isSyntheticFile(resource)) {
     return resource;
   }
 
-  // A NUL proxy for a relative path stands for that path, without the NUL or the query.
   const unproxied = resource.startsWith(NULL_BYTE) ? resource.slice(NULL_BYTE.length) : resource;
   return stripQuery(unproxied);
 }
@@ -413,10 +370,6 @@ export function foldStatsId(statsPath: FilePath): FilePath {
  * whose own name contains `!` (`./src/!important.css`) folds onto the wrong path. webpack splits
  * import requests on `!` too, but a Vite id has no loader chain, so there the rule is a known
  * tradeoff rather than a match for the builder.
- *
- * @param statsPath The module name from the stats file.
- *
- * @returns The loaded resource, or the name unchanged when it has no chain.
  */
 function stripLoaderChain(statsPath: FilePath): FilePath {
   return statsPath.slice(statsPath.lastIndexOf('!') + 1);
@@ -429,8 +382,6 @@ function stripLoaderChain(statsPath: FilePath): FilePath {
  * require-context names away from here, since their `?` belongs to a glob rather than a query.
  *
  * @param statsPath The module name from the stats file, without a loader chain.
- *
- * @returns The file name without the query.
  */
 function stripQuery(statsPath: FilePath): FilePath {
   const queryStart = statsPath.indexOf('?');
@@ -439,14 +390,9 @@ function stripQuery(statsPath: FilePath): FilePath {
 
 /**
  * Resolves a stats module path to an absolute on-disk path for hashing, anchoring relative paths at
- * the Storybook project root. Escape markers are removed first; see `stripNullBytes`. The id
- * is folded onto the file it stands for by the caller before it reaches here; see
+ * `statsRoot`. A ` + N modules` suffix and escape markers are removed first; see `stripNullBytes`.
+ * The id is folded onto the file it stands for by the caller before it reaches here; see
  * `foldStatsId`.
- *
- * @param statsPath The module name from the stats file.
- * @param statsRoot The absolute directory relative stats paths are named from.
- *
- * @returns The absolute path to the file on disk.
  */
 export function resolveStatsPath(statsPath: FilePath, statsRoot: AbsolutePath): AbsolutePath {
   const stripped = stripNullBytes(stripConcatenatedModuleSuffix(statsPath));
@@ -456,10 +402,6 @@ export function resolveStatsPath(statsPath: FilePath, statsRoot: AbsolutePath): 
 /**
  * Removes the NUL bytes webpack uses to escape a path (`#` is `\0#`), leaving the name the file has
  * on disk.
- *
- * @param statsPath The module name from the stats file.
- *
- * @returns The name with the escape markers removed.
  */
 function stripNullBytes(statsPath: FilePath): FilePath {
   return statsPath.replaceAll(NULL_BYTE, '');
@@ -471,11 +413,6 @@ function stripNullBytes(statsPath: FilePath): FilePath {
  * matcher v1 uses on its changed files, so a glob means the same thing to both generations. An empty
  * glob names nothing, so it is ignored here rather than by every caller: picomatch rejects an empty
  * pattern, and one can arrive from an empty flag value or a configuration file entry.
- *
- * @param gitRoot The absolute repository root the globs are relative to.
- * @param globs The user's globs.
- *
- * @returns The check, by absolute path.
  */
 export function gitRootGlobMatcher(
   gitRoot: AbsolutePath,

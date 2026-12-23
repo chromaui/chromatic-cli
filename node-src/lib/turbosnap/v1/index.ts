@@ -18,8 +18,6 @@ import { isPreviewConfigInStats } from './previewConfigInStats';
  * @param ctx The context set when executing the CLI.
  * @param stats The parsed Stats Graph, read once by the dispatcher for both generations.
  * @param statsPath The path the Stats Graph was read from, used in v1 trace reporting.
- *
- * @returns The trace result: skipped, bailed, or traced with the affected story files.
  */
 // eslint-disable-next-line complexity,max-statements
 export async function traceChangedFiles(

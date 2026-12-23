@@ -6,10 +6,6 @@ import { Stats } from '../../../types';
 /**
  * Reads a stats file such as `preview-stats.json`.
  *
- * @param filePath The path to the stats file.
- *
- * @returns The parsed stats.
- *
  * @throws {TypeError} When the parsed JSON has no top-level `modules` array, the shape Storybook's
  * `--stats-json` writes. Every reader indexes `modules`, so it would otherwise fail later with a
  * TypeError that doesn't name the file.

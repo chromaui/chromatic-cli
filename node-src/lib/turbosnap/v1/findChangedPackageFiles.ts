@@ -2,7 +2,6 @@ import { readFileAt, Reference } from '../../../git';
 import { Deps } from '../../../types';
 import { isPackageMetadataFile } from '../../utilities';
 
-// TODO: refactor this function
 // eslint-disable-next-line complexity
 const isEqual = (left: unknown = {}, right: unknown = {}) => {
   if (typeof left !== typeof right) {
@@ -24,7 +23,6 @@ const isEqual = (left: unknown = {}, right: unknown = {}) => {
   for (const [index, [keyA, valueA]] of entriesA.entries()) {
     const [keyB, valueB] = entriesB[index];
 
-    // values might be objects, so recursively compare
     if (keyA !== keyB || !isEqual(valueA, valueB)) {
       return false;
     }
@@ -71,8 +69,9 @@ const createGitFileReader = ({ repository }: Pick<Deps, 'repository'>): GitFileR
   };
 };
 
-// Filters a list of manifest files by whether they have dependency-related changes compared to
-// their counterpart from another (baseline) commit.
+// Keeps the files whose dependency fields differ from the baseline commit's copy. A lockfile that
+// isn't JSON fails to parse and so always counts as changed, while an npm `package-lock.json` v3
+// has none of those fields at the top level, so when both copies read and parse it never does.
 const getManifestFilesWithChangedDependencies = async (
   readGitFile: GitFileReader,
   manifestFiles: string[],
@@ -101,7 +100,7 @@ const getManifestFilesWithChangedDependencies = async (
   return withChangedDependencies.flat();
 };
 
-// Yields a list of package.json files with dependency-related changes compared to the baseline.
+// Lists the changed manifests and lockfiles whose dependency fields differ from any baseline.
 export const findChangedPackageFiles = async (
   ctx: Pick<Deps, 'repository'>,
   packageMetadataChanges: { changedFiles: string[]; commit: string }[]
@@ -114,6 +113,5 @@ export const findChangedPackageFiles = async (
       return getManifestFilesWithChangedDependencies(readGitFile, changedManifestFiles, commit);
     })
   );
-  // Remove duplicate entries (in case multiple ancestor builds changed the same package.json)
   return [...new Set(changedManifestFiles.flat())];
 };

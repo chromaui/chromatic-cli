@@ -146,8 +146,8 @@ describe('collectStorybookFiles', () => {
   });
 
   it('rolls a file the preview and one story both import into the preview subtree, not just the story', () => {
-    // Reproduces the audit's synthetic repro: a theme shared between the preview and Button.stories,
-    // under a non-default config dir. Missing this would make the theme storyReachable only, so
+    // A theme shared between the preview and Button.stories, under a non-default config dir.
+    // Missing the preview there would make the theme storyReachable only, so
     // editing it moves Button's hash but not the preview's, and Badge (which never imports it) is
     // never recaptured despite the preview affecting every story.
     const shared = './src/theme.ts';

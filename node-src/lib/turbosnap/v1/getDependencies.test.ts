@@ -111,7 +111,6 @@ describe('getDependencies', () => {
         'ansi-html',
         'any-observable',
         'archiver',
-        // ...
       ])
     );
   }, 15_000); // Increase test timeout to account for I/O in CI

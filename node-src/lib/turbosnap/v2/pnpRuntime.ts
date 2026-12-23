@@ -5,12 +5,7 @@ import { Logger } from '../../log';
 /**
  * Loads the project's Yarn Plug'n'Play runtime when the stats list files inside Yarn's zip archives,
  * so TurboSnap 2.0 can resolve and read those dependencies. Projects that don't use Plug'n'Play
- * never look for one.
- *
- * @param stats The preview stats file.
- * @param input Where to look for the runtime and what to log with.
- * @param input.configDir The absolute Storybook config directory to look upward from.
- * @param input.log The logger.
+ * never look for one. The runtime is looked for in `input.configDir` and the directories above it.
  *
  * @throws {VersionNotFoundError} When the runtime isn't active and can't be loaded.
  */

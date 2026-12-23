@@ -132,9 +132,9 @@ describe('buildManifest attribution', () => {
   });
 
   it('reports a file reached only through a synthetic node as story-reachable', async () => {
-    // The defect this exists to prevent: pruning runs after hashing, so the written graph has a hole
-    // where the require-context was. A reachability walk over it calls a correctly-attributed file
-    // unreachable — the artifact behind the false "moment is in globals" reading.
+    // Pruning runs after hashing, so the written graph has a hole where the require-context was,
+    // and a reachability walk over it calls a correctly attributed file unreachable. Attribution
+    // has to come from the walk that built the hashes.
     const lazyGlob = './src/lib/ lazy namespace object';
     const throughGlob = '/repo/packages/ui/src/lib/Widget.stories.tsx';
 

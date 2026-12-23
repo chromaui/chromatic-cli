@@ -23,7 +23,6 @@ interface OnDiskFiles {
  * require-context glob.
  */
 interface StoryDetectionContext extends StatsRoots {
-  // Which canonical paths have a real file on disk.
   onDiskFiles: OnDiskFiles;
   // The stats file's module keys, shared with the graph so both read one lookup; see `moduleKeys`.
   keyOf: ModuleKeyOf;
@@ -66,9 +65,6 @@ const EXTERNAL_MODULE = /^external "/;
 /**
  * Detects which modules in the stats are story files.
  *
- * @param context The context required for story detection. See `StoryDetectionContext`.
- * @param stats The stats file to parse.
- *
  * @returns The canonical paths of the story files, and whether the stats hold a stories entry we
  * recognize, even one that imports nothing, or a module that a recognized story importer imports.
  * The caller uses it to tell stats whose story imports don't resolve to files, or a Storybook with no
@@ -95,7 +91,6 @@ export function detectStoryFiles(
     // every module the collector takes for an importer.
     foundStoriesEntry ||= matchedStoryImporters.length > 0 || storiesEntries.has(module.filePath);
 
-    // Story files must live on disk
     if (!module.onDisk) {
       continue;
     }
@@ -108,10 +103,6 @@ export function detectStoryFiles(
   return { storyFiles, foundStoriesEntry };
 }
 
-/**
- * A raw stats module after the per-module work every step needs: the canonical file path, whether it
- * has a file on disk, and its canonical importer names.
- */
 interface ProcessedModule {
   // The raw stats module name, left un-normalized: `isLazyContext` and `excludesNodeModules` read
   // the literal ` lazy ` marker and the include-regex text, which normalization would destroy. Do
@@ -119,24 +110,14 @@ interface ProcessedModule {
   rawName: string;
   // The module's canonical root file path (see `rootFilePath`). Also serves as its importer key.
   filePath: FilePath;
-  // Whether `filePath` has a real file on disk.
   onDisk: boolean;
   // The canonical importer names, from the module reasons.
   importers: FilePath[];
 }
 
 /**
- * Turns each stats module into a `ProcessedModule`, so the heavy per-module work (the canonical
- * path and the canonical importer names) runs one time and both steps read the same shape. It walks
- * the stats modules once.
- *
- * A module is kept when it is not an external and has a non-null canonical file path. On-disk and
- * off-disk modules are both kept.
- *
- * @param context The context required for story detection. See `StoryDetectionContext`.
- * @param stats The stats file to parse.
- *
- * @returns The processed modules.
+ * Resolves each stats module's canonical path and importer names once, for both detection steps.
+ * Externals and modules without a root file path are dropped; off-disk modules are kept.
  */
 function processModules(context: StoryDetectionContext, stats: Stats): ProcessedModule[] {
   const { onDiskFiles, keyOf } = context;
@@ -175,13 +156,6 @@ function processModules(context: StoryDetectionContext, stats: Stats): Processed
  * A story a `node_modules` glob deliberately asked for survives, because its context did not exclude
  * `node_modules`. So does a story on Vite, where the stories entry imports the matched files directly
  * from the very list the indexer built, so no context claims it.
- *
- * @param filePath The module's canonical file path.
- * @param matchedStoryImporters The story importers that claim it.
- * @param contextsExcludingNodeModules Canonical keys of the lazy contexts whose glob excluded
- * `node_modules`; see `excludesNodeModules`.
- *
- * @returns Whether the module is a story file.
  */
 function isStoryFile(
   filePath: FilePath,
@@ -205,12 +179,6 @@ function isStoryFile(
  * entry file) as a story importer too, so both builders are covered. Being off disk is not enough: a
  * preview annotation loaded through a match resource whose alias file doesn't exist
  * (`./missing.js!=!./annotation.js`) is off disk too, and its imports are globals, not stories.
- *
- * @param context The context required for story detection. See `StoryDetectionContext`.
- * @param modules The processed modules to scan (see `processModules`).
- *
- * @returns The canonical keys of the stories entries we recognize, and the set of canonical importer
- * keys that indicate a story file.
  */
 function collectStoryImporters(
   context: StoryDetectionContext,
@@ -257,10 +225,6 @@ function collectStoryImporters(
 /**
  * Whether a module name is a lazy require-context: the glob module a builder generates in place of
  * direct story imports. It is not a file on disk.
- *
- * @param moduleName The raw module name from the stats.
- *
- * @returns Whether the module is a lazy require-context.
  */
 function isLazyContext(moduleName: string): boolean {
   return LAZY_CONTEXT_MARKER.test(moduleName);
@@ -270,10 +234,6 @@ function isLazyContext(moduleName: string): boolean {
  * Whether a lazy context's stories glob excludes `node_modules`. A glob that does not name
  * `node_modules` excludes it: Storybook's indexer then ignores `node_modules` and so does the
  * builder, so such a context should never yield a story from there.
- *
- * @param contextName The raw name of a lazy require-context.
- *
- * @returns Whether the context's glob excluded `node_modules`.
  */
 function excludesNodeModules(contextName: string): boolean {
   return !isNodeModulesPath(contextName.split(LAZY_CONTEXT_MARKER)[0]);

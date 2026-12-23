@@ -13,8 +13,6 @@ const isUserCode = ({ name, moduleName = name }: { name?: string; moduleName?: s
  * dependent story files while being (somewhat) human readable. It outputs a new file alongside the
  * original stats file, with `.trimmed.json` as file extension.
  *
- * @param statsFile The stats file location.
- *
  * @returns The file path to the trimmed stats file.
  */
 export async function trimStatsFile(statsFile: string) {

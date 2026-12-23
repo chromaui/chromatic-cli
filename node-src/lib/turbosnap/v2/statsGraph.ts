@@ -23,7 +23,6 @@ import { ProjectFiles } from './projectFiles';
 import { partitionSkipped, SkipReason, SkipRule } from './skippedFiles';
 import { CONFIG_ENTRY_FILES, detectStoryFiles } from './storyDetection';
 
-/** The part of `ManifestInput` reading the stats file needs: the two roots and the disk. */
 export type StatsContext = Pick<ManifestInput, 'projectRoot' | 'statsRoot' | 'projectFiles'>;
 
 /**
@@ -37,7 +36,6 @@ export type StatsContext = Pick<ManifestInput, 'projectRoot' | 'statsRoot' | 'pr
  * members too, hashed as `SKIPPED_HASH`, which is what tells them apart from synthetic nodes.
  */
 export interface StatsGraph {
-  /** Every module path, with its content hash and the paths it depends on. */
   files: Map<FilePath, TurboSnapFile>;
   /**
    * An entry for every on-disk file, keyed by canonical path: its content hash, or
@@ -45,7 +43,6 @@ export interface StatsGraph {
    * means there is no file on disk.
    */
   hashes: Map<FilePath, FileHash>;
-  /** The on-disk files v2 skipped hashing, keyed by canonical path, each with its reason. */
   skippedFiles: Map<FilePath, SkipReason>;
   /**
    * The untraced files and every path they imported, directly or through further imports, before
@@ -69,10 +66,10 @@ export interface StatsGraph {
 // load annotations from `vite-app.js`; Storybook 10 loads them through `project-annotations.js`.
 // Include both the raw virtual IDs and the resolved IDs that begin with `/virtual:`.
 //
-// Storybook 10.3.0 up to the release that includes storybookjs/storybook#36345 omits
-// `project-annotations.js` and its edges from the stats. There, the globals fallback can still find
-// a disconnected annotation, but not one that a story also imports; the graph contains no evidence
-// that the file is global.
+// Storybook 10.3.0 before 10.6.8, and 11.0.0 alphas before alpha.9, omit `project-annotations.js`
+// and its edges from the stats (fixed in storybookjs/storybook#36345). There, the globals fallback
+// can still find a disconnected annotation, but not one that a story also imports; the graph
+// contains no evidence that the file is global.
 const VITE_COMPOSITION_ROOTS = new Set([
   '/virtual:/@storybook/builder-vite/vite-app.js',
   'virtual:@storybook/builder-vite/vite-app.js',
@@ -84,18 +81,9 @@ const VITE_COMPOSITION_ROOTS = new Set([
  * Reads a stats file into the graph the manifest rolls up: what each module is, what it depends on,
  * what it hashes to and which modules are story files.
  *
- * Locating files on disk happens here rather than in the caller because story detection depends on
- * it: telling a story file apart from a require-context glob is asking whether there is a real file
- * on disk. Hashing follows from the same lookup.
- *
- * @param stats The stats file to parse.
- * @param context The context the stats file was built in, which is needed to resolve module paths to
- * absolute files; see `StatsContext`.
- * @param skipRule Which on-disk files to leave unhashed; see `buildSkipRule`.
- * @param onDiskFiles The graph's files on disk, from `locateOnDiskFiles`; the same inventory
- * the skip rule was built from.
- *
- * @returns The unpruned graph; see `StatsGraph`.
+ * Story detection needs the on-disk inventory: telling a story file apart from a require-context
+ * glob is asking whether there is a real file on disk. The caller locates those files with
+ * `locateOnDiskFiles`, so the skip rule is built from the same inventory.
  */
 export async function readStatsGraph(
   stats: Stats,
@@ -119,12 +107,11 @@ export async function readStatsGraph(
   const files = new Map<FilePath, TurboSnapFile>();
   for (const module of stats.modules) {
     // A module may bundle several real files (webpack/rspack module concatenation), so resolve its
-    // canonical file paths, root first. Modules with no usable name (e.g. externals) are skipped.
+    // canonical file paths, root first. A module none of whose names yields a file is skipped.
     const fileNames = canonicalFileNames(module, roots);
     if (fileNames.length === 0) continue;
     const [sourceFilePath, ...concatenated] = fileNames;
 
-    // Canonicalised so a dependency edge names the same key wherever the builder spells it.
     const importers = liveImporters(module, sourceFilePath, droppedFiles, keyOf);
 
     linkConcatenatedFiles(files, sourceFilePath, concatenated, hashes);
@@ -157,10 +144,7 @@ export async function readStatsGraph(
  * inactive. Production builds also list each concatenated file on its own with no id, and a
  * `?query` request can give a built file a second, dropped module, so those files are left out.
  * A builder that omits `id` instead of writing `null` (rspack) drops nothing here, so its barrels
- * keep every edge, as before.
- *
- * @param stats The stats file.
- * @param roots The roots to anchor against. See `StatsRoots`.
+ * keep every edge.
  *
  * @returns The canonical root paths of the dropped modules.
  */
@@ -184,13 +168,6 @@ function findDroppedFiles(stats: Stats, roots: StatsRoots): Set<FilePath> {
  * it gives is inactive, its edge is cut, and the stories reach the module through the direct edges webpack adds.
  * An edge between two dropped modules stays: a file only a dropped barrel imports keeps rolling up
  * into the stories that import the barrel, instead of falling to the globals hash.
- *
- * @param module The stats module.
- * @param sourceFilePath The canonical path of the module's root file.
- * @param droppedFiles The files of the modules webpack dropped; see `findDroppedFiles`.
- * @param keyOf The module keys of the stats file; see `moduleKeys`.
- *
- * @returns The canonical importer paths to link.
  */
 function liveImporters(
   module: Module,
@@ -219,7 +196,6 @@ function liveImporters(
  * it is still recorded. An untracked file keeps its edges; see `SkipReason`.
  *
  * @param files The graph, mutated in place.
- * @param skippedFiles The skipped files with their reasons, keyed by canonical path.
  *
  * @returns The untraced files and everything the severed edges led to; see
  * `StatsGraph.untracedSubtrees`.
@@ -253,8 +229,6 @@ function wallOffUntracedFiles(
  * absent from the content hashes, but they are retained in this graph.
  * @param keyOf The module keys of the stats file, which name each builder-specific module by the
  * same key as its graph node; see `moduleKeys`.
- *
- * @returns The canonical paths of the global composition roots present in the graph.
  */
 function detectGlobalRoots(files: Map<FilePath, TurboSnapFile>, keyOf: ModuleKeyOf): Set<FilePath> {
   // The config entry loads the preview annotations on webpack/rspack, so it is a global root here
@@ -273,9 +247,6 @@ function detectGlobalRoots(files: Map<FilePath, TurboSnapFile>, keyOf: ModuleKey
  * an entry of its own, so no dependency reference names a file the serialized graph omits.
  *
  * @param files The map of files to their hashes and dependencies, mutated in place.
- * @param rootPath The canonical path of the concatenation root.
- * @param concatenated The canonical paths of the other files bundled into the same module.
- * @param hashes The hash of every on-disk file, keyed by canonical path, or `SKIPPED_HASH` for a file v2 skipped.
  */
 function linkConcatenatedFiles(
   files: Map<FilePath, TurboSnapFile>,
@@ -293,15 +264,6 @@ function linkConcatenatedFiles(
   }
 }
 
-/**
- * Gets the graph entry for a file, creating it (seeded with the file's content hash) if absent.
- *
- * @param files The map of files to their hashes and dependencies.
- * @param filePath The file to get or create an entry for.
- * @param hashes The hash of every on-disk file, keyed by canonical path, or `SKIPPED_HASH` for a file v2 skipped.
- *
- * @returns The file's graph entry.
- */
 function ensureFile(
   files: Map<FilePath, TurboSnapFile>,
   filePath: FilePath,
@@ -322,14 +284,11 @@ function ensureFile(
  * Synthetic modules (e.g. Vite's `virtual:` entries and inline `data:` URLs) have no on-disk
  * location. Skipping them is stats policy, which is why it is asked here rather than of the disk.
  * Beyond that, only a regular file is hashable, and what counts as one is the module's rule; see
- * `ProjectFiles.isFile`. Skipping a name with no file loses no evidence, because such a name is
- * never a source file and so can never be edited as one.
+ * `ProjectFiles.isFile`. A name with no file behind it, such as a require-context glob, keeps its
+ * graph node and path but has no bytes to hash.
  *
  * @param id The folded stats id; see `foldStatsId`.
  * @param statsRoot The directory relative stats paths are named from.
- * @param projectFiles How to read the disk.
- *
- * @returns The absolute path to hash, or undefined if there is no hashable file.
  */
 function hashableAbsolutePath(
   id: FilePath,
@@ -343,11 +302,6 @@ function hashableAbsolutePath(
 
 /**
  * Finds the file on disk behind every path the stats file names, keyed by canonical path.
- *
- * @param stats The stats file to parse.
- * @param context The roots and disk for this build.
- *
- * @returns The absolute on-disk path of each hashable file, keyed by its canonical path.
  */
 export function locateOnDiskFiles(
   stats: Stats,
@@ -384,13 +338,6 @@ export function locateOnDiskFiles(
  * Hashes every on-disk file, keyed by canonical path. A file v2 skips gets `SKIPPED_HASH` in
  * place of a content hash, so the one invariant the graph relies on, an entry per on-disk file, is
  * established where the skip is decided rather than by every caller.
- *
- * @param onDiskFiles The absolute path of each on-disk file, keyed by canonical path.
- * @param skipRule Which files to skip; see `buildSkipRule`.
- * @param projectFiles How to read the disk.
- *
- * @returns The hash of every on-disk file, and the skipped files with their reasons, both keyed by
- * canonical path.
  */
 async function hashOnDiskFiles(
   onDiskFiles: Map<FilePath, AbsolutePath>,

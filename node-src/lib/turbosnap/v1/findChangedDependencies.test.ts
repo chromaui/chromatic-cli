@@ -111,10 +111,8 @@ const noStats = { modules: [] };
 
 const AMetadataChanges = [{ changedFiles: ['package.json'], commit: 'A' }];
 
-// Recursive input type for buildDepGraph
 type builDepGraphInput = string | { name: string; dependencies: builDepGraphInput[] };
 
-// Test helper to build a dep graph structure from arrays of strings/objects
 function buildDepGraph(depSpec: builDepGraphInput[]) {
   return depSpec.map((dep) => {
     if (typeof dep === 'string') {
@@ -166,7 +164,7 @@ describe('findChangedDependencies', () => {
 
   it('returns nothing given no changes to found package metadata', async () => {
     const context = getContext({
-      // Only detected metadata change is to a file that's not on disk
+      // The only metadata change is to a manifest git doesn't track.
       git: { packageMetadataChanges: [{ changedFiles: ['foo/package.json'], commit: 'A' }] },
     });
 
@@ -272,7 +270,7 @@ describe('findChangedDependencies', () => {
       ['lodash@4.17.21'],
       // Baseline A /
       ['react@18.3.0'],
-      // BAseline A /subdir/
+      // Baseline A /subdir/
       ['lodash@4.18.0']
     );
 

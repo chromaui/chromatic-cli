@@ -7,9 +7,9 @@ export const compareBaseline = async (
 ) => {
   const changedDependencyNames = new Set<string>();
 
-  // createChangedPackagesGraph creates a graph of the dependencies that have changed between the
-  // two dependency graphs but only finds removed dependencies based on the first graph argument.
-  // Therefore, we need to run this twice to capture everything that changed.
+  // createChangedPackagesGraph(a, b) keeps the packages of `b` that `a` lacks at that version, plus
+  // their ancestors, so it misses a package only `a` has. Calling it both ways catches
+  // additions, upgrades and removals.
   const changedPackagesFromBase = await createChangedPackagesGraph(
     baselineDependencies,
     headDependencies

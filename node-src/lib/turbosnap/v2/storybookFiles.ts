@@ -26,23 +26,20 @@ import {
  */
 export interface FileAttribution {
   /**
-   * Files that can affect every story: what the builder's global composition roots reach, plus
-   * everything in no story or preview subtree and what those files import. Hashed into the shared
-   * `STORYBOOK_GLOBALS_KEY` `storybookConfigHashes` entry.
+   * Files that can affect every story, hashed into the shared `STORYBOOK_GLOBALS_KEY` entry; see
+   * that key for which files those are.
    */
   storybookGlobals: Set<FilePath>;
-  /** Files in a `.storybook/preview.*` subtree, hashed into the shared `preview` `storybookConfigHashes` entry. */
+  /** Files in a `<configDir>/preview.*` subtree, hashed into the shared `preview` entry. */
   previewSubtree: Set<FilePath>;
   /** Files in some story's transitive subtree, hashed into that story's `storyFiles` entry. */
   storyReachable: Set<FilePath>;
 }
 
 /**
- * Builds the file-hash entries of the `storybookConfigHashes` section: one rolled-up hash for the
- * preview config subtree and one for the Storybook globals. Every hashable file lands in at least one
- * hashing home — a story's own subtree, the shared `STORYBOOK_PREVIEW_KEY` entry, or the
- * `STORYBOOK_GLOBALS_KEY` roll-up — so nothing goes unhashed and the backend can still
- * attribute a change to the preview config or to a Storybook/framework global.
+ * Builds the `preview` and `storybookGlobals` entries of `storybookConfigHashes`, and records which
+ * of those homes, or a story's own subtree, each content-hashed file landed in. Every such file
+ * lands in at least one, except a file only an untraced file reaches.
  *
  * The globals roll-up starts from two kinds of roots:
  *
@@ -61,11 +58,10 @@ export interface FileAttribution {
  * the preview subtree are excluded because preview has its own Storybook-wide roll-up.
  *
  * @param files The map of files to their hashes and dependencies.
- * @param hashes The hash of every on-disk file, keyed by canonical path, or `SKIPPED_HASH` for a file v2 skipped.
- * A missing entry means no file on disk; see `hasContentHash`.
+ * @param hashes The hash of every on-disk file, keyed by canonical path, or `SKIPPED_HASH` for a
+ * file v2 skipped. A missing entry means no file on disk; see `hasContentHash`.
  * @param storyFiles The canonical paths of the story files. Their subtrees are walked here, so the
- * story-reachable set always agrees with `files`. Synthetic nodes are filtered out of the
- * attribution below.
+ * story-reachable set always agrees with `files`.
  * @param configDirectory The canonical manifest path of the project's Storybook config directory
  * (e.g. `./.storybook`).
  * @param globalRoots Builder-generated composition roots detected by the stats reader. Keeping the
@@ -75,8 +71,8 @@ export interface FileAttribution {
  * @param h64ToString The hash function.
  * @param rollUpPath The path each file is rolled up under; see `buildRollUpPath`.
  *
- * @returns The rolled-up hash per Storybook config file, and the `FileAttribution` recording
- * which of the three hashing homes each real file landed in.
+ * @returns The `preview` and `storybookGlobals` roll-ups, each left out when no content-hashed file
+ * feeds it, and the `FileAttribution`.
  */
 export function collectStorybookFiles(
   files: Map<FilePath, TurboSnapFile>,
@@ -88,10 +84,6 @@ export function collectStorybookFiles(
   h64ToString: (input: string) => string,
   rollUpPath: (filePath: FilePath) => FilePath
 ): { storybookConfigHashes: Map<StorybookFileKey, FileHash>; attribution: FileAttribution } {
-  // Every preview config subtree, unioned into one `preview` roll-up rather than one entry per path,
-  // so the map stays a homogeneous set of category roll-ups (preview, globals, config, static). The
-  // shared accumulator is safe because every preview feeds the same hash, so there is no cross-preview
-  // leak to keep apart.
   const storybookConfigHashes = new Map<StorybookFileKey, FileHash>();
   // A skipped preview still roots the subtree: an untracked preview keeps its edges, so the tracked
   // files it imports roll up here rather than falling through to globals. The roll-up leaves the
@@ -153,30 +145,10 @@ export function collectStorybookFiles(
   return { storybookConfigHashes, attribution };
 }
 
-/**
- * Narrows a walked set to the files that feed a hash; see `hasContentHash`.
- *
- * @param hashes The hash of every on-disk file, keyed by canonical path.
- * @param filePaths The paths a walk reached, synthetic nodes and skipped files included.
- *
- * @returns The content-hashed files among them.
- */
 function contentHashed(hashes: Map<FilePath, FileHash>, filePaths: Set<FilePath>): Set<FilePath> {
   return new Set([...filePaths].filter((filePath) => hasContentHash(hashes, filePath)));
 }
 
-/**
- * Walks the globals closure from the builder's composition roots and from the hashed files that
- * belong to no story subtree and no preview subtree. Both walks stop at story files, so a root that
- * also discovers the stories does not pull story code into globals.
- *
- * @param files The map of files to their hashes and dependencies.
- * @param globalRoots Builder-generated composition roots detected by the stats reader.
- * @param storyFiles The story files, where every walk stops.
- * @param unhomedFiles The hashed files in no story subtree and no preview subtree.
- *
- * @returns Every path the walks reached, synthetic nodes included.
- */
 function collectGlobalsClosure(
   files: Map<FilePath, TurboSnapFile>,
   globalRoots: Set<FilePath>,
