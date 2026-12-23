@@ -15,7 +15,7 @@ import { findBuildScriptName } from '../../node-src/storybook';
 import type { Flags, Options } from '../../node-src/types';
 import pkg from '../../package.json';
 import type { Fix } from './checks';
-import { packageScriptFlags } from './chromaticScript';
+import { packageScriptFlags, scriptUploadsPrebuilt } from './chromaticScript';
 import type { CliVersions } from './cliVersion';
 import { findGitRoot, repositoryAt, silentLog, unlessTimedOut } from './git';
 import { countGlobMatches } from './globMatches';
@@ -324,20 +324,6 @@ async function chromaticVersion(
   if (!packageJsonPath || deps.chromatic) return pkg.version;
   const directory = path.dirname(packageJsonPath);
   return (await installableVersion('chromatic', directory, pkg.version, options)) ?? pkg.version;
-}
-
-/**
- * Whether a package script runs Chromatic on a prebuilt Storybook, which may have no stats file.
- *
- * @param scripts The package's scripts.
- *
- * @returns True when a chromatic script passes -d or --storybook-build-dir.
- */
-function scriptUploadsPrebuilt(scripts: Record<string, string> = {}) {
-  return Object.values(scripts).some(
-    (script) =>
-      /\bchromatic\b/.test(script) && /(?:^|\s)(?:-d|--storybook-build-dir)(?=[\s=]|$)/.test(script)
-  );
 }
 
 /**
