@@ -28,7 +28,7 @@ describe('waitForBuildToComplete', () => {
   });
 
   afterAll(() => {
-    server?.close();
+    server.close();
   });
 
   beforeEach(() => {

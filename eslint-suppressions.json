@@ -17,11 +17,6 @@
       "count": 1
     }
   },
-  "node-src/index.test.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "node-src/index.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
@@ -47,11 +42,6 @@
       "count": 4
     }
   },
-  "node-src/lib/baselines/mocks/mockIndex.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "node-src/lib/getHasRouter.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
@@ -68,11 +58,6 @@
     }
   },
   "node-src/lib/react-native/validateStorybookVersion.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/lib/shell/treeKill.test.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }
@@ -103,11 +88,6 @@
     }
   },
   "node-src/lib/uploadZip.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/lib/waitForBuildToComplete.test.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }

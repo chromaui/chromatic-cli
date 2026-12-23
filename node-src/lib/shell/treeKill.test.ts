@@ -24,7 +24,7 @@ function spawnTree(): Promise<{ parent: ChildProcess; childPid: number }> {
       `,
     ]);
 
-    parent.stdout?.on('data', (data) => {
+    parent.stdout.on('data', (data) => {
       const match = data.toString().match(/child:(\d+)/);
       if (match) {
         resolve({ parent, childPid: Number(match[1]) });

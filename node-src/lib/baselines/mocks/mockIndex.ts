@@ -99,7 +99,7 @@ export default function createMockIndex(
     let hash: string;
     let committedAt: number;
 
-    if (commitMap[name]) {
+    if (Object.hasOwn(commitMap, name)) {
       const commitInfo = commitMap[name];
       hash = commitInfo.hash;
       committedAt = Math.floor(commitInfo.committedAt) * 1000;
