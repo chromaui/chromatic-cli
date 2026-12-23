@@ -21,6 +21,7 @@ const variables = { CHROMATIC_PROJECT_TOKEN: 'chpt_env' };
 const DEFAULTS = { ...CLI_DEFAULTS, configFile: 'chromatic.config.json', originalArgv: [] };
 const DIAGNOSTICS = 'chromatic-diagnostics.json';
 const LOG = 'chromatic.log';
+const E2E_LOG = { storybookLogFile: 'build-archive.log' };
 
 const fromConfig = async (config: Record<string, unknown>, argv: string[] = []) => {
   const { options, errors } = await resolveThroughRun({ argv, config, variables });
@@ -100,10 +101,14 @@ describe('config file keys', () => {
       { buildCommand: 'nx sb', outputDir: 'out' },
       { buildCommand: 'nx sb', outputDir: 'out', buildScriptName: undefined },
     ],
-    // Only the flags pick the E2E log file; the config keys keep Storybook's.
-    [{ playwright: true }, { playwright: true, buildScriptName: undefined }],
-    [{ cypress: true }, { cypress: true, buildScriptName: undefined }],
-    [{ vitest: true }, { vitest: true, buildScriptName: undefined }],
+    // E2E builds log to their own file, as the flags do, unless the file names one.
+    [{ playwright: true }, { playwright: true, buildScriptName: undefined, ...E2E_LOG }],
+    [{ cypress: true }, { cypress: true, buildScriptName: undefined, ...E2E_LOG }],
+    [{ vitest: true }, { vitest: true, buildScriptName: undefined, ...E2E_LOG }],
+    [
+      { playwright: true, storybookLogFile: 'sb.log' },
+      { playwright: true, buildScriptName: undefined, storybookLogFile: 'sb.log' },
+    ],
     [{ outputDir: 'out' }, { outputDir: 'out' }],
     [{ skip: true }, { skip: true }],
     [{ skipUpdateCheck: true }, { skipUpdateCheck: true }],

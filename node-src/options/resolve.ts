@@ -206,7 +206,7 @@ function layerInputs(
   { options, sources }: Resolving,
   layer: Layer
 ) {
-  const { argv, flags, configuration = {}, env, overrides } = input;
+  const { argv, configuration = {}, env, overrides } = input;
   layer('fallback', fallbacks(argv));
   if (overrides?.inAction) layer('fallback', actionFallbacks());
   // Two of them aren't fallbacks: the CI variable sets one, and the run's arguments the other.
@@ -218,9 +218,9 @@ function layerInputs(
   // The first of the flag, the config file and the variable that is set wins, even when empty.
   if (options.projectToken === '') options.projectToken = undefined;
   // False keeps no log. True, empty or unset logs to the default file, which E2E builds name for
-  // their archive build, as the flags alone say.
+  // their archive build, whether a flag or the config file makes the build E2E.
   if (['', true, undefined].includes(options.storybookLogFile)) {
-    const e2e = flags.playwright || flags.cypress || flags.vitest;
+    const e2e = options.playwright || options.cypress || options.vitest;
     options.storybookLogFile = e2e ? DEFAULT_E2E_LOG_FILE : DEFAULT_STORYBOOK_LOG_FILE;
   }
   layer('override', overrides && overridesRead(overrides));
