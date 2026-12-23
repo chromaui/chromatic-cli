@@ -6,6 +6,7 @@ import { isE2EBuild } from '../../node-src/lib/e2eUtils';
 import { isDirectory, isFile } from '../../node-src/lib/pathKind';
 import { getInstalledStorybookReactNativeVersion } from '../../node-src/lib/react-native/validateStorybookVersion';
 import {
+  getFileInfo,
   validateFiles,
   type ValidateFilesDeps,
   ValidateFilesInput,
@@ -118,11 +119,35 @@ function appPlatforms(buildDirectory: string) {
  *
  * @returns The error, or undefined when it's valid.
  */
-export async function validationError(deps: ValidateFilesDeps, input: ValidateFilesInput) {
+async function validationError(deps: ValidateFilesDeps, input: ValidateFilesInput) {
   try {
     await validateFiles(deps, input);
     return undefined;
   } catch (err) {
     return stripVTControlCharacters(err instanceof Error ? err.message : String(err));
   }
+}
+
+/**
+ * What the build's own checks say about a prebuilt Storybook.
+ *
+ * @param deps What validateFiles reads.
+ * @param directory The prebuilt folder.
+ *
+ * @returns Why it isn't usable, if it isn't, and the stats file the build finds in it, if any.
+ */
+export async function prebuiltDetails(deps: ValidateFilesDeps, directory: string) {
+  let buildStatsFile: string | undefined;
+  try {
+    buildStatsFile = getFileInfo(deps, directory, undefined).statsPath || undefined;
+  } catch {
+    // A folder the build can't read has no stats file it can use; validationError says why.
+  }
+  return {
+    buildDirectoryError: await validationError(deps, {
+      isReactNativeApp: false,
+      sourceDir: directory,
+    }),
+    buildStatsFile,
+  };
 }

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { isDirectory } from '../../node-src/lib/pathKind';
@@ -39,19 +39,9 @@ const scriptWritesStats = (input: DoctorInput) => {
 };
 
 // Whether a build with TurboSnap turned on stops for lack of a stats file: one that uploads a
-// prebuilt folder where, as validateFiles looks, no file ends in preview-stats.json.
-function stopsWithoutStats(input: DoctorInput) {
-  const folder = input.options.storybookBuildDir;
-  if (!folder || scriptWritesStats(input)) return false;
-  const directory = path.resolve(input.cwd, folder);
-  if (!isDirectory(directory)) return true;
-  try {
-    const files = readdirSync(directory, { recursive: true, encoding: 'utf8' });
-    return !files.some((f) => f.endsWith('preview-stats.json') && !f.startsWith('.chromatic'));
-  } catch {
-    return false; // The folder check reports a folder the build can't read.
-  }
-}
+// prebuilt folder where the build finds none, built by a script that doesn't write one.
+const stopsWithoutStats = (input: DoctorInput) =>
+  !!input.options.storybookBuildDir && !input.buildStatsFile && !scriptWritesStats(input);
 
 // externals, untraced and traceChanged need onlyChanged, so a fix that turns it off would break
 // the options.

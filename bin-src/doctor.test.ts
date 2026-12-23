@@ -478,8 +478,13 @@ describe('TurboSnap on by default', () => {
     files(prebuilt, { 'build-storybook': 'storybook build --stats-json' });
     expect(await turboSnapCheck()).toMatchObject({ status: 'pass', title: 'TurboSnap is on' });
 
-    // A stats file already in the folder, even a subfolder, is what the build reads.
+    // The build skips .chromatic, so a stats file only there doesn't count.
     files(prebuilt, { 'build-storybook': 'storybook build' });
+    mkdirSync(path.join(root, 'storybook-static', '.chromatic'), { recursive: true });
+    writeFileSync(path.join(root, 'storybook-static', '.chromatic', 'preview-stats.json'), '{}');
+    expect(await turboSnapCheck()).toMatchObject({ status: 'fail' });
+
+    // A stats file already in the folder, even a subfolder, is what the build reads.
     mkdirSync(path.join(root, 'storybook-static', 'stats'), { recursive: true });
     writeFileSync(path.join(root, 'storybook-static', 'stats', 'preview-stats.json'), '{}');
     expect(await turboSnapCheck()).toMatchObject({ status: 'pass' });

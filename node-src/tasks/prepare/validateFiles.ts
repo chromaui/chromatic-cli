@@ -112,7 +112,7 @@ function getOutputDirectory(buildLog: string) {
  *
  * @returns Object containing file lengths, paths, stats path, and total size
  */
-function getFileInfo(
+export function getFileInfo(
   deps: Pick<ValidateFilesDeps, 'log' | 'options'>,
   sourceDirectory: string,
   buildLogFile: string | undefined
