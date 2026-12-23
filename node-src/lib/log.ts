@@ -135,14 +135,24 @@ const fileLogger = {
     }
   },
   initialize(filepath: string, onError: LogFunction) {
+    // A log file the CLI can't write is reported, and the run goes on without one.
+    const fail = (err: unknown) => {
+      this.disable();
+      onError(err);
+    };
     rm(filepath, { force: true }, (err) => {
       if (err) {
-        this.disable();
-        onError(err);
+        fail(err);
       } else {
-        mkdirSync(path.dirname(filepath), { recursive: true });
+        try {
+          mkdirSync(path.dirname(filepath), { recursive: true });
+        } catch (mkdirError) {
+          fail(mkdirError);
+          return;
+        }
 
         this.stream = createWriteStream(filepath, { flags: 'a' });
+        this.stream.on('error', fail);
         this.filepath = filepath;
         this.append = (...messages: string[]) => {
           const line = messages
