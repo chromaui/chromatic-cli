@@ -6,13 +6,15 @@ import { describe, expect, it } from 'vitest';
 
 const root = path.resolve(import.meta.dirname, '..');
 const eslint = new ESLint({ cwd: root });
-// The level (0 off, 1 warn, 2 error) of each rule that demands docs, and of check-param-names.
+// The level (0 off, 1 warn, 2 error) of each rule that demands docs or checks the docs that exist.
 const jsdocLevels = async (file) => {
   const { rules } = await eslint.calculateConfigForFile(path.join(root, file));
   return Object.fromEntries(
     Object.entries(rules)
       .filter(([name]) =>
-        /^jsdoc\/(require-(jsdoc|param|returns|yields)|check-param-names)$/.test(name)
+        /^jsdoc\/(require-(jsdoc|param|returns|yields)|check-(param|tag)-names|tag-lines|sort-tags|match-description)$/.test(
+          name
+        )
       )
       .map(([name, setting]) => [name.slice('jsdoc/'.length), [setting].flat()[0]])
   );
@@ -51,6 +53,15 @@ const definingFiles = (module) =>
     });
 const publicSources = new Set(definingFiles(index));
 
+// These check the docs that exist, so they run on every file.
+const checksOnExistingDocs = {
+  'check-param-names': 1,
+  'check-tag-names': 1,
+  'tag-lines': 2,
+  'sort-tags': 2,
+  'match-description': 2,
+};
+
 describe('JSDoc requirements', () => {
   it('finds the files that define what chromatic/node exports', () => {
     expect([...publicSources]).toEqual(
@@ -66,7 +77,7 @@ describe('JSDoc requirements', () => {
         'require-param': 1,
         'require-returns': 1,
         'require-yields': 1,
-        'check-param-names': 1,
+        ...checksOnExistingDocs,
       });
     }
   );
@@ -79,7 +90,7 @@ describe('JSDoc requirements', () => {
         'require-param': 0,
         'require-returns': 0,
         'require-yields': 0,
-        'check-param-names': 1,
+        ...checksOnExistingDocs,
       });
     }
   );
