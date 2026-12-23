@@ -1,5 +1,7 @@
 /* eslint-disable max-lines -- the file grew past 500 lines pinning the snapshot routing (review request) */
 
+import { stripVTControlCharacters } from 'node:util';
+
 import waitForBuildToComplete, {
   NotifyConnectionError,
   NotifyServiceAuthenticationError,
@@ -753,8 +755,7 @@ const runInTerminal = async (status: string) => {
   } finally {
     write.mockRestore();
   }
-  // eslint-disable-next-line no-control-regex
-  const lines = written.replaceAll(/\u001B\[[\d;?]*[A-Za-z]/g, '').split('\n');
+  const lines = stripVTControlCharacters(written).split('\n');
   const index = lines.findIndex((line) => line.includes('Build 7'));
   return { line: lines[index], next: lines[index + 1] };
 };
