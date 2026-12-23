@@ -1,7 +1,7 @@
 import { parseNi } from '@antfu/ni';
 import { ExecaError } from 'execa';
 
-import { markNotOurBug } from '../failure';
+import { markEnvironmentFault } from '../failure';
 import { getPackageManagerCommand } from './getPackageManager';
 import { getRedactedSecrets } from './log';
 import { runCommand } from './shell/shell';
@@ -27,7 +27,7 @@ export async function installDependencies() {
     // a Node version the project rejects. Our own timeout and execa's output buffer limit are ours
     // to look into, and so is a working directory that no longer exists, which execa reports as a
     // plain `Error`, so those still reach Sentry.
-    throw err.isMaxBuffer ? err : markNotOurBug(err);
+    throw err.isMaxBuffer ? err : markEnvironmentFault(err);
   }
 }
 

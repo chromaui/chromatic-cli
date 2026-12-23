@@ -1,6 +1,5 @@
 import './errorMonitoring';
 
-import { getCliCommand } from '@antfu/ni';
 import * as Sentry from '@sentry/node';
 import chalk from 'chalk';
 import { execa, ExecaError } from 'execa';
@@ -9,13 +8,8 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { ourFailure, userFailure } from './failure';
 import { getCommit, getRepositoryRoot, GitError, GitTimeout, openRepository } from './git';
-import GraphQLClient from './io/graphqlClient';
-import { installDependencies } from './lib/installDependencies';
 import * as log from './lib/log';
-
-vi.mock('@antfu/ni');
 
 // The filters are tested through the options the module passes to `Sentry.init`.
 const { beforeBreadcrumb, beforeSend } = Sentry.getClient()?.getOptions() ?? {};
@@ -38,12 +32,6 @@ const execaError = (fields: Partial<ExecaError>) => Object.assign(new ExecaError
 const fingerprintOf = (originalException: unknown, event = {} as Sentry.ErrorEvent) =>
   filterErrorEvent(event, { originalException }).fingerprint;
 
-// Runs the dependency install with `command` and `args` as the package manager's install command.
-const install = async (command: string, ...args: string[]) => {
-  vi.mocked(getCliCommand).mockResolvedValue({ command, args });
-  return installDependencies().catch((error) => error);
-};
-
 describe('filterErrorEvent', () => {
   it('removes ANSI from error.message', () => {
     const actual = filterErrorEvent({ message: redError } as Sentry.ErrorEvent);
@@ -56,110 +44,6 @@ describe('filterErrorEvent', () => {
     } as Sentry.ErrorEvent);
     expect(actual.exception?.values?.[0].value).toBe('error');
     expect(actual.exception?.values?.[1].value).toBe('error');
-  });
-
-  it('drops task failures the user has to fix and keeps the rest', () => {
-    const event = { exception: { values: [{ value: 'Command failed' }] } } as Sentry.ErrorEvent;
-    const code = 'NPM_BUILD_STORYBOOK_FAILED';
-
-    expect(
-      filterErrorEvent(event, { originalException: userFailure(code, 'Command failed') })
-    ).toBeNull();
-    expect(filterErrorEvent(event, { originalException: ourFailure(code, 'Command failed') })).toBe(
-      event
-    );
-  });
-
-  it('drops commands stopped by SIGTERM or SIGINT from outside, but not by execa itself', async () => {
-    const event = { exception: { values: [{ value: 'Command was killed' }] } } as Sentry.ErrorEvent;
-    const stop = async (signal: NodeJS.Signals) => {
-      // Waits on stdin until killed, like a long listing interrupted by a CI job being cancelled.
-      const subprocess = execa('git', ['hash-object', '--stdin']);
-      subprocess.kill(signal);
-      return subprocess.catch((error) => error);
-    };
-    const terminated = await stop('SIGTERM');
-    const interrupted = await stop('SIGINT');
-    expect([terminated.signal, interrupted.signal]).toEqual(['SIGTERM', 'SIGINT']);
-
-    for (const originalException of [
-      terminated,
-      interrupted,
-      execaError({ command: 'git ls-files', exitCode: 143 }),
-      execaError({ command: 'yarn build-storybook', exitCode: 130 }),
-      // Such as TurboSnap's GitCommandError around a failed `git diff`, wrapped once more.
-      new Error('TurboSnap failed', {
-        cause: new Error('Git command failed: git diff', { cause: terminated }),
-      }),
-    ]) {
-      expect(filterErrorEvent(event, { originalException })).toBeNull();
-    }
-
-    // execa sends SIGTERM for its own timeout and cancel signal too.
-    const timedOut = await execa('git', ['hash-object', '--stdin'], { timeout: 1 }).catch(
-      (error) => error
-    );
-    const controller = new AbortController();
-    const canceling = execa('git', ['hash-object', '--stdin'], {
-      cancelSignal: controller.signal,
-    });
-    controller.abort();
-    const canceled = await canceling.catch((error) => error);
-    // Keeps writing until execa kills it for outgrowing the buffer.
-    const overflowed = await execa(
-      process.execPath,
-      ['--eval', 'setInterval(() => process.stdout.write("output"), 1)'],
-      { maxBuffer: 5 }
-    ).catch((error) => error);
-    expect([timedOut.signal, canceled.signal, overflowed.signal]).toEqual([
-      'SIGTERM',
-      'SIGTERM',
-      'SIGTERM',
-    ]);
-
-    for (const originalException of [
-      timedOut,
-      canceled,
-      overflowed,
-      await stop('SIGKILL'),
-      execaError({ command: 'git ls-files', exitCode: 137 }),
-    ]) {
-      expect(filterErrorEvent(event, { originalException })).toBe(event);
-    }
-  });
-
-  it('drops a failed dependency install, also as the cause of a task failure', async () => {
-    const event = { exception: { values: [{ value: 'Command failed' }] } } as Sentry.ErrorEvent;
-    // A package manager that isn't installed.
-    const notInstalled = await install('chromatic-no-such-package-manager', 'install');
-    // One killed by SIGKILL, such as by the runner running out of memory. Unlike other commands,
-    // which the test above keeps reportable when killed like this, an install is dropped.
-    const killed = await install(process.execPath, '--eval', "process.kill(process.pid,'SIGKILL')");
-    expect([notInstalled.code, killed.signal]).toEqual(['ENOENT', 'SIGKILL']);
-
-    for (const installError of [notInstalled, killed]) {
-      const taskFailure = ourFailure('NPM_INSTALL_FAILED', 'Failed to install dependencies', {
-        cause: installError,
-      });
-      expect(filterErrorEvent(event, { originalException: installError })).toBeNull();
-      expect(filterErrorEvent(event, { originalException: taskFailure })).toBeNull();
-    }
-  });
-
-  it('drops index outages, also as the cause of another error', async () => {
-    const event = { exception: { values: [{ value: 'No data' }] } } as Sentry.ErrorEvent;
-    // The index answers { app: null } with no errors when it can't load the project.
-    const client = new GraphQLClient(
-      { env: {}, log: log.createLogger() } as any,
-      'http://index',
-      {}
-    );
-    client.client.fetch = async () => ({ json: async () => ({ data: { app: null } }) }) as any;
-    const outage = await client.runQuery('query { app { id } }', {}).catch((error) => error);
-    const wrapped = new Error('Lookup failed', { cause: outage });
-
-    expect(filterErrorEvent(event, { originalException: outage })).toBeNull();
-    expect(filterErrorEvent(event, { originalException: wrapped })).toBeNull();
   });
 
   it.each([['stdout'], ['stderr']] as const)(
@@ -189,27 +73,6 @@ describe('filterErrorEvent', () => {
       expect(filterErrorEvent(event, { originalException: elsewhere })).not.toBeNull();
     }
   );
-
-  it('drops a git command that fails because git is not installed and keeps other git failures', async () => {
-    const event = { exception: { values: [{ value: 'git failed' }] } } as Sentry.ErrorEvent;
-    const directory = await mkdtemp(path.join(tmpdir(), 'not-a-repo-'));
-    onTestFinished(() => {
-      vi.unstubAllEnvs();
-      return rm(directory, { recursive: true });
-    });
-    vi.stubEnv('PATH', '');
-    const notInstalled = await rootOf(directory);
-    vi.unstubAllEnvs();
-    vi.stubEnv('GIT_CEILING_DIRECTORIES', path.dirname(directory));
-    const notARepo = await rootOf(directory);
-    // Fails the spawn with ENOENT too, though git is installed.
-    const missingCwd = await rootOf(path.join(directory, 'missing'));
-
-    expect(notInstalled).toHaveProperty('name', 'GitError');
-    expect(filterErrorEvent(event, { originalException: notInstalled })).toBeNull();
-    expect(filterErrorEvent(event, { originalException: notARepo })).toBe(event);
-    expect(filterErrorEvent(event, { originalException: missingCwd })).toBe(event);
-  });
 
   it('groups a git command killed by a signal with one whose shell exited 137', async () => {
     const subprocess = execa('git', ['hash-object', '--stdin']);

@@ -98,7 +98,7 @@ describe('errors from the index, through the real GraphQL client', () => {
       },
     ],
     [
-      'a refused connection exits 201 and stays out of Sentry (markNotOurBug in graphqlClient)',
+      'a refused connection exits 201 and stays out of Sentry (markEnvironmentFault in graphqlClient)',
       {
         throws: new FetchError('connect ECONNREFUSED', 'system', {
           code: 'ECONNREFUSED',
@@ -178,7 +178,7 @@ describe('aborts, signals and errors marked as not ours', () => {
     }
   });
 
-  it('EPIPE on stdout stays out of Sentry (markNotOurBug in errorMonitoring)', async () => {
+  it('EPIPE on stdout stays out of Sentry (markEnvironmentFault in errorMonitoring)', async () => {
     const epipe = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
     const step = throwing(() => {
       try {
@@ -190,6 +190,18 @@ describe('aborts, signals and errors marked as not ours', () => {
     });
     const outcome = await runBuild({ steps: [step] });
     expect(outcome).toEqual({ ...unknownError, thrown: 'Error: write EPIPE', sentry: [] });
+  });
+});
+
+describe('a cause chain that loops', () => {
+  it('is reported as it is; before shouldReport, beforeSend overflowed and Sentry got a RangeError', async () => {
+    const step = throwing(() => {
+      const looping = new Error('Loops');
+      looping.cause = new Error('Inner', { cause: looping });
+      return looping;
+    });
+    const outcome = await runBuild({ steps: [step] });
+    expect(outcome).toEqual({ ...unknownError, thrown: 'Error: Loops' });
   });
 });
 

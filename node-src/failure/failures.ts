@@ -55,33 +55,22 @@ class TaskFailure extends Error {
 
 const named = new WeakMap<TaskFailure, { fault: Fault; exitCodeKey: FailureCode }>();
 
+// Errors the CLI didn't create, rethrown as they are, that `markEnvironmentFault` gave the
+// `environment` fault.
 const environmentFaults = new WeakSet<object>();
 
 /**
- * Mark an error the CLI didn't create as one it can't fix, such as a package manager that failed in
- * the user's environment, so Sentry drops it. Mark it where it is thrown, as in
- * `throw markNotOurBug(err)`, and the error keeps its own name and Sentry grouping.
+ * Give an error the CLI didn't create the `environment` fault, such as a package manager that
+ * failed in the user's environment, so Sentry drops it. Mark it where it is thrown, as in
+ * `throw markEnvironmentFault(err)`, and the error keeps its own name and Sentry grouping.
  *
  * @param error The error to mark.
  *
  * @returns The same error.
  */
-export function markNotOurBug<T extends object>(error: T): T {
+export function markEnvironmentFault<E extends object>(error: E): E {
   environmentFaults.add(error);
   return error;
-}
-
-/**
- * Whether an error, or any error in its `cause` chain, is the environment's: an
- * `environmentFailure`, or an error marked with `markNotOurBug`, such as a `TaskFailure` whose cause
- * is a failed install.
- *
- * @param error The error to check.
- *
- * @returns True when the error or one of its causes is the environment's.
- */
-export function isNotOurBug(error: unknown): boolean {
-  return error instanceof Error && (environmentFaults.has(error) || isNotOurBug(error.cause));
 }
 
 /**
@@ -111,9 +100,7 @@ export function environmentFailure(
   message: string,
   options?: FailureOptions
 ) {
-  return markNotOurBug(
-    new TaskFailure('environment', exitCodeKey, message, options, environmentFailure)
-  );
+  return new TaskFailure('environment', exitCodeKey, message, options, environmentFailure);
 }
 
 /**
@@ -150,4 +137,16 @@ export function faultOf(error: unknown): Fault | undefined {
  */
 export function exitCodeKeyOf(error: unknown): FailureCode | undefined {
   return error instanceof TaskFailure ? named.get(error)?.exitCodeKey : undefined;
+}
+
+/**
+ * Whether `markEnvironmentFault` marked an error. Only `decide.ts` reads it; `faultOf` leaves it
+ * out, because callers such as the upload step act on the failures the CLI named.
+ *
+ * @param error An error.
+ *
+ * @returns True when the error was marked.
+ */
+export function hasEnvironmentMark(error: object) {
+  return environmentFaults.has(error);
 }

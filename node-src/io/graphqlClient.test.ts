@@ -4,7 +4,7 @@ import { AddressInfo } from 'node:net';
 import { FetchError } from 'node-fetch';
 import { describe, expect, it } from 'vitest';
 
-import { isNotOurBug } from '../failure';
+import { shouldReport } from '../failure';
 import { createLogger } from '../lib/log';
 import GraphQLClient from './graphqlClient';
 import { HTTPClientError } from './httpClient';
@@ -24,7 +24,7 @@ describe('runQuery', () => {
     // A real connection to a closed port, as node-fetch reports it.
     const refused = await queryIndex('http://127.0.0.1:9/graphql');
     expect(refused).toMatchObject({ code: 'ECONNREFUSED' });
-    expect(isNotOurBug(refused)).toBe(true);
+    expect(shouldReport(refused)).toBe(false);
 
     for (const code of [
       'ECONNRESET',
@@ -38,7 +38,7 @@ describe('runQuery', () => {
       const error = systemError(code);
       // The user still sees the same error and message.
       expect(await queryIndex('http://index', error)).toBe(error);
-      expect(isNotOurBug(error)).toBe(true);
+      expect(shouldReport(error)).toBe(false);
     }
   });
 
@@ -59,7 +59,7 @@ describe('runQuery', () => {
     server.close();
 
     expect(cutOff).toMatchObject({ code: 'ECONNRESET' });
-    expect(isNotOurBug(cutOff)).toBe(false);
+    expect(shouldReport(cutOff)).toBe(true);
   });
 
   it('keeps HTTP error responses and other fetch failures reportable', async () => {
@@ -71,7 +71,7 @@ describe('runQuery', () => {
       systemError('DEPTH_ZERO_SELF_SIGNED_CERT'),
     ]) {
       expect(await queryIndex('http://index', error)).toBe(error);
-      expect(isNotOurBug(error)).toBe(false);
+      expect(shouldReport(error)).toBe(true);
     }
   });
 });

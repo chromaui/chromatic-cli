@@ -2,7 +2,7 @@ import { getCliCommand as unmockedGetCliCommand } from '@antfu/ni';
 import { ExecaError } from 'execa';
 import { describe, expect, it, vi } from 'vitest';
 
-import { isNotOurBug, ourFailure } from '../failure';
+import { ourFailure, shouldReport } from '../failure';
 import { installDependencies } from './installDependencies';
 import { createLogger } from './log';
 import { runCommand as unmockedRunCommand } from './shell/shell';
@@ -58,11 +58,17 @@ describe('installDependencies', () => {
     }
 
     expect(err).toBe(failure);
-    expect(isNotOurBug(failure)).toBe(true);
+    expect(shouldReport(failure)).toBe(false);
     const taskFailure = ourFailure('NPM_INSTALL_FAILED', 'Failed to install dependencies', {
       cause: failure,
     });
-    expect(isNotOurBug(taskFailure)).toBe(true);
+    expect(shouldReport(taskFailure)).toBe(false);
+
+    // A package manager killed by SIGKILL, such as by a runner out of memory, is marked too, unlike
+    // other commands killed that way.
+    const killed = await install("process.kill(process.pid, 'SIGKILL')");
+    expect(killed.signal).toBe('SIGKILL');
+    expect(shouldReport(killed)).toBe(false);
 
     // Our own timeout and execa's buffer limit are ours to look into.
     for (const ours of [
@@ -71,7 +77,7 @@ describe('installDependencies', () => {
     ]) {
       runCommand.mockRejectedValueOnce(ours);
       await expect(installDependencies()).rejects.toBe(ours);
-      expect(isNotOurBug(ours)).toBe(false);
+      expect(shouldReport(ours)).toBe(true);
     }
   });
 
@@ -107,7 +113,7 @@ describe('installDependencies', () => {
     }
     expect(err.stdio[1]).toBe(err.stdout);
     expect(err.stdio[2]).toBe(err.stderr);
-    expect(isNotOurBug(err)).toBe(true);
+    expect(shouldReport(err)).toBe(false);
 
     // Output up to the limit stays as execa wrote it, and one character more is cut.
     const atLimit = await install(`process.stdout.write('x'.repeat(100000)); process.exitCode = 1`);
@@ -156,7 +162,7 @@ describe('installDependencies', () => {
     }
 
     expect(err).toEqual(new Error('Unable to determine the package manager install command'));
-    expect(isNotOurBug(err)).toBe(false);
+    expect(shouldReport(err)).toBe(true);
     expect(runCommand).not.toHaveBeenCalled();
   });
 });
