@@ -1,20 +1,24 @@
 /**
  * The rules that read `--ci`, `--no-ci` and the CI variable: the build's `fromCI` and `interactive`
  * options, the `fromCI` gitInfo sends the index, `isCI` in build-failure analytics, and whether
- * doctor and init may ask a question. Option registry 5j makes the last three read the resolved
- * options, so it flips the rows where `--no-ci` and `CI` disagree.
+ * doctor and init may ask a question. The middle two read the resolved `fromCI`, so `--ci` and
+ * `--no-ci` win over `CI` there. Doctor asks by the build's `interactive` rule, where `CI` and
+ * `--ci` both rule out questions and `--no-ci` doesn't bring them back. Init takes no build
+ * options, so it reads `CI` itself.
  */
 import { execFileSync } from 'child_process';
+import { Command } from 'commander';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { canAsk } from '../../../bin-src/setup/canAsk';
+import { canAsk, doctorCanAsk } from '../../../bin-src/setup/canAsk';
 import { GitTimeout, openRepository } from '../../git';
 import getCommitAndBranch from '../../lib/getCommitAndBranch';
 import TestLogger from '../../lib/testLogger';
 import { buildStorybook } from '../../tasks/build/buildStorybook';
+import { addMainOptions, parseMainCommand } from '..';
 import { FIXTURE_GIT } from './branchValues';
 import { resolveThroughRun } from './runOptions';
 
@@ -96,7 +100,11 @@ describe('the fromCI gitInfo sends the index', () => {
   it.each<[string, boolean | undefined, Record<string, string>, boolean]>([
     ['nothing set', undefined, {}, false],
     ['fromCI', true, {}, true],
-    ['CI set and fromCI false, as --no-ci leaves it', false, CI, true],
+    ['CI set and fromCI false, as --no-ci leaves it', false, CI, false],
+    // A provider env-ci finds by its own variables, without the CI variable.
+    ['a Jenkins job, fromCI false', false, { JENKINS_URL: 'https://ci.example.com/' }, true],
+    // env-ci finds Woodpecker by the CI variable itself, so --no-ci wins there too.
+    ['a Woodpecker job, fromCI false', false, { CI: 'woodpecker' }, false],
     ['GITHUB_REPOSITORY set', false, { GITHUB_REPOSITORY: 'my-org/my-app' }, true],
     ["Netlify's REPOSITORY_URL set", false, { REPOSITORY_URL: 'https://example.com' }, true],
   ])('%s', async (_, ci, variables, fromCI) => {
@@ -113,8 +121,8 @@ describe('the fromCI gitInfo sends the index', () => {
 describe('isCI in build-failure analytics', () => {
   it.each<[string, Record<string, string>, boolean, boolean]>([
     ['nothing set', {}, false, false],
-    ['CI set', CI, false, true],
-    ['--ci without CI', {}, true, false],
+    ['--no-ci with CI set', CI, false, false],
+    ['--ci without CI', {}, true, true],
   ])('%s', async (_, variables, fromCI, isCI) => {
     vi.stubEnv('CI', '');
     for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value);
@@ -134,18 +142,48 @@ describe('isCI in build-failure analytics', () => {
 type Terminal = [stdin: boolean, stdout: boolean];
 const BOTH: Terminal = [true, true];
 
-describe('whether doctor and init may ask', () => {
+describe('whether doctor may ask', () => {
+  it.each<[string, string[], Record<string, string>, Terminal, boolean]>([
+    ['nothing set, in a terminal', [], {}, BOTH, true],
+    ['without a terminal', [], {}, [false, false], false],
+    ['with only stdin a terminal', [], {}, [true, false], false],
+    ['with only stdout a terminal', [], {}, [false, true], false],
+    ['CI set', [], CI, BOTH, false],
+    ['--ci', ['--ci'], {}, BOTH, false],
+    ['--no-ci with CI set', ['--no-ci'], CI, BOTH, false],
+    ['--yes', ['--yes'], {}, BOTH, false],
+    ['--debug', ['--debug'], {}, BOTH, false],
+    ['--no-interactive', ['--no-interactive'], {}, BOTH, false],
+  ])('%s', (_, argv, variables, [stdin, stdout], asks) => {
+    // Outside the test runner, where a build may ask.
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('CI', '');
+    for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value);
+    restores.push(setTTY(process.stdin, stdin), setTTY(process.stdout, stdout));
+    const yes = argv.includes('--yes');
+    const { flags } = parseMainCommand(
+      addMainOptions(new Command()),
+      argv.filter((argument) => argument !== '--yes')
+    );
+    expect(doctorCanAsk(flags, yes)).toBe(asks);
+  });
+
+  it('never asks under the test runner', () => {
+    vi.stubEnv('CI', '');
+    restores.push(setTTY(process.stdin, true), setTTY(process.stdout, true));
+    const { flags } = parseMainCommand(addMainOptions(new Command()), []);
+    expect(doctorCanAsk(flags)).toBe(false);
+  });
+});
+
+describe('whether init may ask', () => {
   it.each<[string, Parameters<typeof canAsk>[0], Record<string, string>, Terminal, boolean]>([
     ['nothing set, in a terminal', {}, {}, BOTH, true],
     ['without a terminal', {}, {}, [false, false], false],
     ['with only stdin a terminal', {}, {}, [true, false], false],
     ['with only stdout a terminal', {}, {}, [false, true], false],
     ['CI set', {}, CI, BOTH, false],
-    ['--ci', { ci: true }, {}, BOTH, false],
-    ['--no-ci with CI set', { ci: false }, CI, BOTH, false],
     ['--yes', { yes: true }, {}, BOTH, false],
-    ['--debug', { debug: true }, {}, BOTH, false],
-    ['--no-interactive', { interactive: false }, {}, BOTH, false],
   ])('%s', (_, flags, variables, [stdin, stdout], asks) => {
     vi.stubEnv('CI', '');
     for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value);

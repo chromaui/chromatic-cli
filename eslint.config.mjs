@@ -49,7 +49,7 @@ const projectTokenRead = {
     "Resolve the token with resolveOptions (node-src/options), passing projectEnvironment (node-src/lib/projectToken.ts) as its env, so --project-token, the config file and the project's .env rank the way a build ranks them.",
 };
 
-// doctor and init decide in one place, canAsk(), whether they may stop for a question, so a flag
+// doctor and init decide in one file, canAsk.ts, whether they may stop for a question, so a flag
 // that promises no questions can't be missed in one of them.
 // process.stdin, process['stdin'], or a stdin imported from node:process or destructured from process.
 const isStdin = (path) =>
@@ -60,7 +60,7 @@ const askDecision = {
     `VariableDeclarator${isStdin('init')} > ObjectPattern > Property[key.name='isTTY']`,
   ].join(', '),
   message:
-    'Decide whether doctor or init may ask with canAsk() from bin-src/setup/canAsk.ts, which also rules out questions under --yes, CI, --ci, --debug and --no-interactive.',
+    "Decide whether doctor may ask with doctorCanAsk(), and init with canAsk(), from bin-src/setup/canAsk.ts: doctor asks by the build's interactive rule, which rules out CI, --ci, --debug and --no-interactive, and both rule out --yes.",
 };
 
 // Deep modules: folders under node-src/ that code outside imports only through their index.ts, and

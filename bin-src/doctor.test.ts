@@ -798,8 +798,10 @@ describe('fixes doctor holds back', () => {
   });
 });
 
-// Runs as if in a terminal, where doctor could ask questions, then puts stdin and stdout back.
+// Runs as if in a terminal outside the test runner, where doctor could ask questions, then puts
+// stdin and stdout back. afterEach unstubs NODE_ENV.
 async function inTerminal<T>(run: () => Promise<T>) {
+  vi.stubEnv('NODE_ENV', 'production');
   const streams = [process.stdin, process.stdout];
   const before = streams.map((stream) => stream.isTTY);
   for (const stream of streams) stream.isTTY = true;

@@ -21,7 +21,7 @@ import {
   unlockedFixesMessage,
 } from './setup/apply';
 import { statsFlagOptions } from './setup/buildCommandChecks';
-import { canAsk } from './setup/canAsk';
+import { doctorCanAsk } from './setup/canAsk';
 import { Check, type Fix, runChecks } from './setup/checks';
 import { readCliVersions } from './setup/cliVersion';
 import { describeProject } from './setup/detect';
@@ -182,8 +182,8 @@ export async function main(argv: string[]) {
 
   const cwd = process.cwd();
   // Questions go by ask. Under --yes someone may still be at the terminal, so fixes show diffs.
-  const terminal = canAsk(mainFlags);
-  const ask = canAsk({ ...mainFlags, yes: flags.yes });
+  const terminal = doctorCanAsk(mainFlags);
+  const ask = doctorCanAsk(mainFlags, flags.yes);
 
   // Same frame title as the main command, with what this command does on the line below.
   clack.intro(`Chromatic CLI v${pkg.version}`);
