@@ -21,7 +21,7 @@ import { BuildUploadHashesResponse, uploadHashes } from './uploadHashes';
 /**
  * The level a v2 failure is logged at: `error` when the user asked for TurboSnap, `debug`
  * otherwise, including when TurboSnap is on only by default, so a build that didn't ask shows no v2
- * failure.
+ * failure. `logUserError` logs uninstrumented stories at `warn` in place of `error`.
  */
 type FailureLogLevel = 'error' | 'debug';
 

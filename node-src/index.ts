@@ -142,7 +142,9 @@ export async function run({
  *
  * @param initialContext The context set when executing the CLI.
  *
- * @returns A promise that resolves when the run ends, also when a step failed.
+ * @returns A promise that resolves when the run ends, also when a step failed. It rejects when
+ * `experimental_onTaskError` throws while an options failure is settled, which also follows a build
+ * failure whose `experimental_onTaskError` threw.
  */
 // eslint-disable-next-line complexity, max-statements
 export async function runAll(initialContext: InitialContext) {

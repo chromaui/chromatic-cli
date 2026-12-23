@@ -29,8 +29,9 @@ interface PathSpec {
 }
 
 /**
- * List every file under `rootDirectory` with its size, by its path relative to `rootDirectory`
- * (`iframe.html`, not `storybook-static/iframe.html`). Any read error throws the `invalid` message.
+ * List every file under `rootDirectory`, except in a `.chromatic` folder at its root, with its size,
+ * by its path relative to `rootDirectory` (`iframe.html`, not `storybook-static/iframe.html`). Any
+ * read error throws the `invalid` message.
  */
 function getPathSpecsInDirectory(
   deps: Pick<ValidateFilesDeps, 'log' | 'options'>,
@@ -61,8 +62,9 @@ function getPathSpecsInDirectory(
 }
 
 /**
- * The directory the last `Output directory:` line of a Storybook build log names, on that line or,
- * inside a box of drawing characters, on a later one.
+ * The directory after the last `Output directory:` marker in a Storybook build log: the rest of its
+ * line, or else the next nonblank line without leading box-drawing characters. A marker with
+ * neither falls back to the marker before it.
  */
 function getOutputDirectory(buildLog: string) {
   const cleanLog = stripVTControlCharacters(buildLog);

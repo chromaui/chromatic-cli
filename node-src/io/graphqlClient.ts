@@ -70,8 +70,9 @@ const indexUnavailableError = () =>
 const hasNoData = (data: any) => !data || Object.keys(data).length === 0 || data.app === null;
 
 /**
- * Runs GraphQL operations against the index. `HTTPClient` retries each failed request, and
- * `runQuery` retries the operation when the index answers with RETRYABLE_ERROR_CODE.
+ * Runs GraphQL operations against the index. `HTTPClient` retries a request that fails or gets a
+ * non-2xx answer, and `runQuery` retries the operation when the index answers with
+ * RETRYABLE_ERROR_CODE.
  */
 export default class GraphQLClient {
   endpoint: string;
