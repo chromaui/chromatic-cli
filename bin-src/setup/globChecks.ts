@@ -7,8 +7,6 @@ import { relativeOrDot } from './shared';
  * Checks that each untraced and externals glob matches files, and offers a glob that does for one
  * that matches nothing.
  *
- * @param input What loadDoctorInput read.
- *
  * @returns One result per glob.
  */
 export function globChecks(input: DoctorInput): Check[] {
@@ -42,8 +40,6 @@ export function globChecks(input: DoctorInput): Check[] {
  *
  * @param input What doctor read.
  * @param glob A glob that matches files.
- *
- * @returns The globs.
  */
 function retargetedTo(input: DoctorInput, glob: string) {
   return retargetCandidates(glob).filter((old) => {
@@ -79,12 +75,6 @@ function globSuggestion(input: DoctorInput, glob: string) {
 
 /**
  * The warning for a glob that matches no files, with a glob that does if there is one.
- *
- * @param input What doctor read.
- * @param key The option the glob is in.
- * @param glob The glob.
- *
- * @returns The check.
  */
 function unmatchedGlobCheck(
   input: DoctorInput,

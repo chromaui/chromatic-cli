@@ -20,8 +20,6 @@ const RUNS_CLI =
  * The arguments a script passes to a Chromatic build: those of its first command that runs the
  * CLI, and not one of its utility subcommands.
  *
- * @param script The script's command.
- *
  * @returns The arguments as written, or undefined when the script runs no build.
  */
 export function chromaticArguments(script = '') {
@@ -37,10 +35,6 @@ const runsBuild = (script?: string) => chromaticArguments(script) !== undefined;
 /**
  * The script that runs a Chromatic build, whatever it's called, such as "chromatic" or
  * "publish-visuals": the one named "chromatic" if it builds, else the first that does.
- *
- * @param scripts The package's scripts.
- *
- * @returns The script's name, if there is one.
  */
 export function chromaticScript(scripts: Record<string, string> = {}) {
   if (runsBuild(scripts.chromatic)) return 'chromatic';
@@ -49,8 +43,6 @@ export function chromaticScript(scripts: Record<string, string> = {}) {
 
 /**
  * Reads the chromatic script's flags as a build does.
- *
- * @param argv The script's arguments.
  *
  * @returns The flags, or why the build would refuse them, such as an unknown flag.
  */
@@ -71,10 +63,6 @@ export function readScriptFlags(argv: string[]): { flags: Partial<Flags>; refuse
 
 /**
  * The quote a text leaves open, counting a quote inside the other kind as text, as a shell does.
- *
- * @param text The text.
- *
- * @returns The open quote, or undefined when every quote closes.
  */
 export function openQuote(text: string) {
   let open: string | undefined;
@@ -97,8 +85,6 @@ const hasVariable = (value: unknown): boolean =>
  * @param flags The script's flags.
  * @param cwd Working directory Chromatic runs from.
  * @param configFile The config file doctor read, if any.
- *
- * @returns True when the script's --config-file names another file.
  */
 export const readsOtherConfigFile = (flags: Partial<Flags>, cwd: string, configFile?: string) =>
   !!flags.configFile && path.resolve(cwd, flags.configFile) !== configFile;
@@ -127,9 +113,9 @@ function flagsDoctorReads(flags: Partial<Flags>, ownFlags: ReadonlySet<string>) 
 
 /**
  * The flags the chromatic script passes to a build, for the options doctor checks. Doctor leaves
- * out a value the shell may expand, and the whole script when a build refuses its flags, a quote cuts it
- * short, a backslash may escape what string-argv splits, it changes folders, or it reads another
- * config file than doctor did. Doctor then checks the options without them, as it did before it read the script.
+ * out a value the shell may expand, and the whole script when a build refuses its flags, a quote
+ * cuts it short, a backslash may escape what string-argv splits, it changes folders, or it reads
+ * another config file than doctor did. Doctor then checks the options without the script's flags.
  * Doctor's own flags stand for the ones CI passes instead, and --only-changed and --no-only-changed
  * decide TurboSnap together, so either replaces both of the script's.
  *

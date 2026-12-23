@@ -80,8 +80,6 @@ function installedVersion(directory: string) {
  * release age. A failed lookup becomes the reason in noLatest rather than an error, so doctor still
  * finishes offline.
  *
- * @param input What loadDoctorInput read.
- *
  * @returns The installed and latest versions, or undefined when package.json doesn't list
  * chromatic, so there's no line to show them on.
  */
@@ -117,9 +115,6 @@ function duration(milliseconds: number) {
 /**
  * How far one version is behind another, in its largest part that differs.
  *
- * @param installed The older version.
- * @param latest The newer version.
- *
  * @returns Such as "2 minor versions behind", and whether a major version separates them.
  */
 function behind(installed: string, latest: string) {
@@ -146,10 +141,6 @@ type TargetKey = 'major' | 'minor' | 'patch';
  * Storybook's upgrade also respects, each is the newest one old enough or exempt from it. When the
  * registry gives no publish time for the latest release, as some private registries don't, the
  * install decides.
- *
- * @param versions The installed and latest versions, publish times, and the minimum release age.
- *
- * @returns The targets that apply.
  */
 function updateTargets(versions: CliVersions & { installed: string; latest: string }) {
   const { installed, latest, published = {}, minimumAge, exempt = [] } = versions;
@@ -187,11 +178,6 @@ const releaseNotes = (major: number) =>
 
 /**
  * The warning shown before an update across major versions, with each one's release notes.
- *
- * @param installed The installed version.
- * @param target The version to update to.
- *
- * @returns The warning.
  */
 function majorWarning(installed: string, target: string) {
   const majors: number[] = [];
@@ -210,9 +196,6 @@ function majorWarning(installed: string, target: string) {
  *
  * @param key The target, such as major, which names the fix for --apply.
  * @param wanted The new range, such as ^18.15.3.
- * @param packageJsonPath The package.json that lists chromatic.
- *
- * @returns The fix.
  */
 function updateFix(key: TargetKey, wanted: string, packageJsonPath: string): Fix {
   return {
@@ -241,10 +224,6 @@ const UPDATE_IDS = [...NON_MAJOR_IDS, 'chromatic.update:major'];
 
 /**
  * What to do about a range doctor doesn't rewrite.
- *
- * @param range The chromatic version range in package.json.
- *
- * @returns The advice.
  */
 function unrewritableAdvice(range: string) {
   // A workspace or catalog version is defined elsewhere.
@@ -258,13 +237,6 @@ function unrewritableAdvice(range: string) {
  * how the range pins versions, such as ^ or ~. In a terminal, doctor asks which one to apply, if
  * any. --yes applies the minor or patch update and never crosses a major, so when a major update
  * is the only one, it's a question --yes skips.
- *
- * @param targets The update targets, from updateTargets.
- * @param range The chromatic version range in package.json.
- * @param packageJsonPath The package.json that lists chromatic.
- * @param installed The installed version.
- *
- * @returns The fix, or what to do instead.
  */
 function updateOffer(
   targets: ReturnType<typeof updateTargets>,
@@ -316,8 +288,6 @@ function updateOffer(
  * @param minimumAge How old a release must be, in milliseconds.
  * @param exempt Ranges of versions the package manager installs whatever their age.
  * @param target The newest version the package manager installs, if any is newer.
- *
- * @returns The sentence.
  */
 function gateSentence(minimumAge: number, exempt: string[] = [], target?: string) {
   const exempted = exempt.length > 0 ? ', or ones it exempts' : '';
@@ -330,12 +300,6 @@ function gateSentence(minimumAge: number, exempt: string[] = [], target?: string
 /**
  * What the Project line says about updating, and the fix: the latest release, any release-age gate
  * that holds it back, the release notes for a major update, and the update targets.
- *
- * @param versions The installed and latest versions, publish times, and the minimum release age.
- * @param range The chromatic version range in package.json.
- * @param packageJsonPath The package.json that lists chromatic.
- *
- * @returns The check's detail and fix.
  */
 function updateDetail(
   versions: CliVersions & { installed: string; latest: string },
@@ -363,8 +327,6 @@ function updateDetail(
  * chromatic.update, and only a major is left, if any. One that the range keeps doctor from
  * offering, such as catalog:, isn't.
  *
- * @param targets The update targets, from updateTargets.
- *
  * @returns The IDs, or undefined when a patch is left.
  */
 function inPlaceUpdates(targets: ReturnType<typeof updateTargets>) {
@@ -376,12 +338,6 @@ function inPlaceUpdates(targets: ReturnType<typeof updateTargets>) {
 /**
  * The Project line for the installed chromatic, when package.json lists it and doctor read its
  * versions.
- *
- * @param versions The installed and latest versions, from readCliVersions.
- * @param range The chromatic version range in package.json.
- * @param packageJsonPath The package.json that lists chromatic.
- *
- * @returns The check, or none.
  */
 export function cliVersionChecks(
   versions: CliVersions | undefined,
@@ -394,12 +350,6 @@ export function cliVersionChecks(
 /**
  * The Project line for the installed chromatic: how far behind the latest release it is, with a fix
  * that updates package.json, or why doctor couldn't tell.
- *
- * @param versions The installed and latest versions, from readCliVersions.
- * @param range The chromatic version range in package.json.
- * @param packageJsonPath The package.json that lists chromatic.
- *
- * @returns The check.
  */
 function cliVersionCheck(versions: CliVersions, range: string, packageJsonPath: string): Check {
   const { installed, latest, noLatest } = versions;

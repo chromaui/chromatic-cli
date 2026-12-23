@@ -13,8 +13,6 @@ const VITEST_CONFIG = /^vite(?:st)?\.config\.[cm]?[jt]s$/;
  * Whether the Vitest config sets chromaticPlugin's turboSnap option, without which the tests write
  * nothing for TurboSnap to read and a build with onlyChanged fails.
  *
- * @param cwd The project's directory.
- *
  * @returns The config file that calls chromaticPlugin, and true or false when its options say.
  * Only the file when doctor can't tell, such as when the options are in a variable; no file when
  * there's no Vitest config.
@@ -51,8 +49,6 @@ const vitestFolder = (input: DoctorInput) =>
  * The fix that turns TurboSnap on for Vitest, which stays off until onlyChanged is set. It's
  * offered only when the tests write what TurboSnap reads.
  *
- * @param input What loadDoctorInput read.
- *
  * @returns The fix, with a question when doctor can't tell; undefined when chromaticPlugin doesn't
  * set turboSnap: true or there's no Vitest config.
  */
@@ -77,8 +73,6 @@ function vitestTurnOnFix(input: DoctorInput) {
 /**
  * What a Vitest project needs before TurboSnap can work, when its config says it's missing.
  *
- * @param input What loadDoctorInput read.
- *
  * @returns The sentence for the check's detail, or an empty string.
  */
 export function vitestPluginNote(input: DoctorInput) {
@@ -92,10 +86,6 @@ export function vitestPluginNote(input: DoctorInput) {
 /**
  * The check for a Vitest project whose config file and flags don't set onlyChanged. TurboSnap
  * needs project changes for Vitest, so it stays off until a package script or onlyChanged turns it on.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns The check.
  */
 export function vitestOffCheck(input: DoctorInput): Check {
   const script = onlyChangedScript(input);

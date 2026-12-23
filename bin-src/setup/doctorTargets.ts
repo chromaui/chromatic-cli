@@ -22,13 +22,6 @@ import {
 import { configGitOptions, findGitRoot } from './git';
 import { readJson, relativeOrDot } from './shared';
 
-/**
- * Whether a package's scripts run the chromatic CLI.
- *
- * @param directory The package's directory.
- *
- * @returns True when a script runs chromatic.
- */
 function scriptRunsChromatic(directory: string) {
   const scripts: Record<string, string> =
     readJson(path.join(directory, 'package.json'))?.scripts ?? {};
@@ -48,11 +41,6 @@ const hasPathFlags = (mainFlags: Flags) =>
  * Whether a folder has anything for doctor to check: Chromatic set up (a config file, a script
  * that runs chromatic, or path flags), a Storybook config directory, or a Vitest, Playwright or
  * Cypress config. Reads the folder itself, so it works outside a git repository too.
- *
- * @param directory The folder doctor would check.
- * @param mainFlags The main command's flags.
- *
- * @returns True when doctor should check it.
  */
 export function hasProject(directory: string, mainFlags: Flags) {
   if (hasPathFlags(mainFlags) || hasConfigFile(directory) || scriptRunsChromatic(directory)) {
@@ -79,9 +67,8 @@ const hasStorybookFolder = (directory: string) =>
  *
  * @param cwd The directory doctor runs from.
  * @param directory The folder doctor would check.
- * @param mainFlags The main command's flags.
  *
- * @returns The failure to throw: exit code 2, as for --project.
+ * @returns The failure to throw, with exit code 2.
  */
 export async function noProject(cwd: string, directory: string, mainFlags: Flags) {
   const relative = relativeOrDot(cwd, directory);
@@ -112,9 +99,6 @@ const within = (folder: string, file: string) =>
  * The package a folder belongs to: the nearest folder at or above it with a package.json, up to
  * the repository root.
  *
- * @param directory Where to start.
- * @param gitRoot The repository root.
- *
  * @returns The package's folder, or the repository root when there's none below it.
  */
 function packageDirectory(directory: string, gitRoot: string) {
@@ -126,13 +110,14 @@ function packageDirectory(directory: string, gitRoot: string) {
 }
 
 /**
- * Decides what to check. From a project (a config file or .storybook here, or path flags), check
- * it. From anywhere else, return every project in the repository that has Chromatic set up, as
- * storybook automigrate does for multi-project repos; main asks which one when it can.
+ * Decides what to check. With --project, check that folder. From a project (a config file,
+ * .storybook or .rnstorybook here, or path flags) or outside a git repository, check this folder.
+ * From inside a project or a set-up package, check that one. From anywhere else, return every
+ * project in the repository that has Chromatic set up, as storybook automigrate does for
+ * multi-project repos; main asks which one when it can.
  *
  * @param cwd Where doctor runs.
  * @param flags doctor's own flags.
- * @param mainFlags The main command's flags.
  *
  * @returns The projects to check, and the ones found without Chromatic.
  */
@@ -232,7 +217,7 @@ export async function chooseTargets(cwd: string, flags: Record<string, any>, mai
  * @param found.targets Projects with Chromatic set up.
  * @param found.notSetUp Projects init could set up.
  *
- * @returns The failure to throw: exit code 2, as `--json` will report "project-required".
+ * @returns The failure to throw, with exit code 2.
  */
 export function projectRequired(
   cwd: string,

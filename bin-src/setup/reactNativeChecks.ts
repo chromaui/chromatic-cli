@@ -15,11 +15,6 @@ import { needsOnlyChanged, withQuestion } from './valueChecks';
  * The installed `@storybook/react-native` against the oldest version a build accepts, read the way
  * the build reads it. When nothing is installed here, the build will check what CI installs, so
  * only a declared range that allows no supported version fails.
- *
- * @param input What loadDoctorInput read.
- * @param deps The project's dependencies.
- *
- * @returns The check.
  */
 export function reactNativeVersionCheck(input: DoctorInput, deps: Record<string, string>): Check {
   const minimum = MINIMUM_STORYBOOK_REACT_NATIVE_VERSION;
@@ -58,8 +53,6 @@ export function reactNativeVersionCheck(input: DoctorInput, deps: Record<string,
 /**
  * TurboSnap on a React Native Storybook, where a build with it fails before it starts. A package
  * script's --only-changed wins over the config file, as a flag does in a build.
- *
- * @param input What loadDoctorInput read.
  *
  * @returns One check: whether a build here turns it on.
  */
@@ -149,10 +142,6 @@ const removeFix = (input: DoctorInput) =>
  * A React Native Storybook with no main config where the build reads it. Without
  * storybookConfigDir that's .rnstorybook, so one in .storybook, from before Storybook 9, is
  * pointed at.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns The check.
  */
 export function reactNativeNoStorybookCheck(input: DoctorInput): Check {
   const missing = {

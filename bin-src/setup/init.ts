@@ -54,15 +54,6 @@ const GITIGNORE_ENTRIES = [
 /**
  * Shows a change to a file the user already has and asks before making it. A new file, or a run
  * without a terminal, with --yes, or in a dry run, doesn't ask.
- *
- * @param session The setup session.
- * @param title What the change does.
- * @param edit The file and its new content.
- * @param edit.file The file.
- * @param edit.content Its new content.
- * @param question What to ask.
- *
- * @returns Whether to make the change.
  */
 async function confirmEdit(
   session: Session,
@@ -152,8 +143,6 @@ async function configStep(session: Session, project: Project) {
  *
  * @param scripts The package's scripts.
  * @param display The package.json, as shown to the user.
- *
- * @returns Whether to add the script.
  */
 function needsScript(scripts: Record<string, string> = {}, display: string) {
   if (chromaticScript(scripts)) return false;
@@ -170,7 +159,6 @@ function needsScript(scripts: Record<string, string> = {}, display: string) {
  * @param session The setup session.
  * @param file The package.json.
  * @param command What the script runs.
- * @param question What to ask.
  *
  * @returns Whether init added it.
  */
@@ -258,7 +246,6 @@ async function packageStep(session: Session, project: Project, dlx: string) {
     return true;
   }
 
-  // Install the packages first, with a script that runs the installed CLI.
   // The newest release the package manager's minimum release age lets it install, as storybook
   // init picks one; for chromatic, no newer than this CLI.
   const versions = await Promise.all(
@@ -319,11 +306,7 @@ async function installStep(session: Session, project: Project, packageManager: P
   }
 }
 
-/**
- * The main entrypoint for `chromatic init`: a step-by-step setup modeled on `storybook init`.
- *
- * @param argv A list of arguments passed.
- */
+/** `chromatic init`: a step-by-step setup modeled on `storybook init`. */
 // eslint-disable-next-line complexity, max-statements -- prototype; split into smaller steps if this ships
 export async function main(argv: string[]) {
   const { flags } = parseCommand(createInitCommand(), argv);
@@ -338,7 +321,6 @@ export async function main(argv: string[]) {
     )
   );
 
-  // 1. Preflight
   // A config file here may set gitTimeout, as when init runs again.
   const gitOptions = await configGitOptions();
   const gitRoot = await findGitRoot(process.cwd(), gitOptions);
@@ -357,7 +339,6 @@ export async function main(argv: string[]) {
     gitOptions,
   };
 
-  // 2. Detect
   const projects = findProjects(gitRoot, await listProjectFiles(gitRoot, gitOptions));
   const project = await pickProject(session, projects);
   const packageManager = await detectPackageManager(project.directory, gitRoot);
@@ -365,7 +346,6 @@ export async function main(argv: string[]) {
     `Package manager: ${PACKAGE_MANAGER_COMMANDS[packageManager].label} ${color.muted('·')} chromatic ${pkg.version} ${color.muted('·')} Node ${process.versions.node}`
   );
 
-  // 3. Token, 4. config file, 5. package.json and one install
   await tokenStep(session, project);
   await configStep(session, project);
   // Install even when package.json already had everything: an earlier run's install may have failed.
@@ -376,7 +356,6 @@ export async function main(argv: string[]) {
   );
   if (installAccepted) await installStep(session, project, packageManager);
 
-  // 6. .gitignore
   const gitignore = gitignoreAdditions(gitRoot, GITIGNORE_ENTRIES);
   const ignored = gitignore.missing.join(', ');
   if (
@@ -393,7 +372,6 @@ export async function main(argv: string[]) {
       `${session.writer.say('Added', 'add')} ${ignored} to ${session.writer.display(gitignore.file)}`
     );
   }
-  // 7. Run doctor on the result, as storybook add does
   const runFrom = relativeOrDot(startDirectory, project.directory);
   let failed = false;
   if (flags.dryRun) {
@@ -446,9 +424,6 @@ export async function main(argv: string[]) {
     failed = checks.some((c) => c.status === 'fail');
   }
 
-  // 8. Next steps
-  // The script that runs Chromatic, whatever it's called; without one, such as after a no to
-  // adding one, run the CLI directly.
   const commands = PACKAGE_MANAGER_COMMANDS[packageManager];
   // A dry run didn't write the script it would add.
   const scripts = readJson(path.join(project.directory, 'package.json'))?.scripts;

@@ -12,11 +12,6 @@ import type { DoctorInput } from './doctorInput';
  * backslash, or they leave a quote open. An open quote means chromaticArguments cut the script at
  * a quoted &&, ; or |, so a later spelling of --only-changed, which overrides an earlier one, is
  * lost even when buildOptions read the rest.
- *
- * @param build What buildOptions found.
- * @param script The script's command.
- *
- * @returns True when doctor may have misread them.
  */
 function unreadAsPassed(build: ReturnType<typeof buildOptions>, script?: string) {
   if (build.unreadable !== undefined || build.readable === false) return true;
@@ -27,8 +22,6 @@ function unreadAsPassed(build: ReturnType<typeof buildOptions>, script?: string)
 /**
  * The text up to the first &, ; or | outside quotes, where the shell ends the command. Read before
  * splitting into words, which drops the quotes around a value such as --log-prefix "|".
- *
- * @param text The text.
  *
  * @returns The text before that operator, or all of it.
  */
@@ -49,8 +42,6 @@ function untilUnquotedOperator(text: string) {
  * The values every --only-changed in the script passes, as written, read from its words.
  * chromaticArguments cuts the script at &&, ; or | even inside quotes, so this reads on from where
  * its arguments start, up to the first of those outside quotes.
- *
- * @param script The script's command.
  *
  * @returns Each value, true for a bare flag.
  */
@@ -76,8 +67,6 @@ function onlyChangedValues(script = '') {
 /**
  * The branch globs of a build whose script's own --only-changed turns TurboSnap on.
  *
- * @param build What buildOptions found.
- *
  * @returns The glob --only-changed limits TurboSnap to and the one --no-only-changed turns it off
  * on, or undefined when the script doesn't turn it on.
  */
@@ -91,8 +80,6 @@ function turnedOnGlobs(build: ReturnType<typeof buildOptions>) {
 
 /**
  * Whether the chromatic script's own --only-changed turns TurboSnap on, read as a build reads it.
- *
- * @param input What loadDoctorInput read.
  *
  * @returns The script, with the branch glob --only-changed limits TurboSnap to and the one
  * --no-only-changed turns it off on; unknown when it passes --only-changed with a value other than
@@ -121,8 +108,6 @@ export function scriptTurnsOnTurboSnap(input: DoctorInput) {
 /**
  * Finds a package script that turns TurboSnap on outside the config file.
  *
- * @param input What loadDoctorInput read.
- *
  * @returns The script's name, or undefined.
  */
 export function onlyChangedScript(input: DoctorInput) {
@@ -136,8 +121,6 @@ export function onlyChangedScript(input: DoctorInput) {
 
 /**
  * Finds a package script that turns TurboSnap off outside the config file.
- *
- * @param input What loadDoctorInput read.
  *
  * @returns The script's name, or undefined.
  */

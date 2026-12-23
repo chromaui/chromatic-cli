@@ -13,7 +13,7 @@ const TURBO_WORD = /(?:^|\s)turbo(?=\s|$)/;
 const FORWARDS = [
   /^(?:\.\/)?(?:node_modules\/\.bin\/)?(?:storybook(?:@\S+)?\s+build|build-storybook)(?=\s|$)/,
   /^nx\s+run(?=\s|$)/,
-  // yarn and pnpm pass a script's extra arguments on, as does bun run (best-effort, unverified).
+  // yarn, pnpm and bun run pass a script's extra arguments on.
   /^(?:yarn|pnpm|bun\s+run)\s/,
 ];
 // The build command runs without a shell, so these reach the first program as arguments.
@@ -84,7 +84,6 @@ export function classify(
  *
  * @param text The build command, trimmed.
  * @param kind What textKind found for it.
- * @param scripts The project's package scripts.
  *
  * @returns The script's name, or undefined when doctor can't follow it.
  */

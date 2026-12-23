@@ -16,10 +16,6 @@ export const PICK_IN_TERMINAL =
 /**
  * The command that applies a fix by its ID, or what to do instead when --apply would write nothing.
  *
- * @param fix The fix.
- * @param applyCommand The command that applies one fix by its ID.
- * @param id The ID to name, such as one of the fix's choices.
- *
  * @returns The command, colored, or PICK_IN_TERMINAL.
  */
 const applyLater = (fix: Fix, applyCommand: (id: string) => string, id = fix.id) =>
@@ -29,11 +25,6 @@ const applyLater = (fix: Fix, applyCommand: (id: string) => string, id = fix.id)
  * The fix IDs named with --apply. The parser drops an --apply without an ID, so a bare --apply or
  * --apply= is found in the arguments instead, up to the -- that ends the flags. Like an ID the
  * project doesn't offer, it exits 2.
- *
- * @param argv doctor's arguments.
- * @param apply The values the parser read for --apply.
- *
- * @returns The IDs.
  */
 export function appliedIds(argv: string[], apply: unknown[] = []) {
   const end = argv.includes('--') ? argv.indexOf('--') : argv.length;
@@ -51,11 +42,8 @@ export function appliedIds(argv: string[], apply: unknown[] = []) {
 }
 
 /**
- * The fixes named with --apply whose change is already in place, such as the build script once it exists.
- * They aren't offered, but naming one again applies nothing and doesn't fail.
- *
- * @param checks The project's checks.
- * @param apply The IDs named with --apply.
+ * The fixes named with --apply whose change is already in place, such as the build script once it
+ * exists. They aren't offered, but naming one again applies nothing and doesn't fail.
  *
  * @returns The IDs, in the order named.
  */
@@ -69,9 +57,6 @@ function inPlaceIds(checks: Check[], apply: string[]) {
  * The fixes named with --apply that start with nothing selected, such as externals when no folder
  * of unseen files starts ticked. --apply has nothing to write for them, but naming one doesn't fail.
  *
- * @param checks The project's checks.
- * @param apply The IDs named with --apply.
- *
  * @returns The IDs, in the order named.
  */
 function toPickIds(checks: Check[], apply: string[]) {
@@ -84,11 +69,6 @@ function toPickIds(checks: Check[], apply: string[]) {
 /**
  * The fixes named with --apply that are left to apply. It says which are already in place, and
  * which need a pick in a terminal.
- *
- * @param checks The project's checks.
- * @param apply The IDs named with --apply.
- *
- * @returns The IDs that have something to apply.
  */
 export function pendingIds(checks: Check[], apply: string[]) {
   const done = inPlaceIds(checks, apply);
@@ -109,7 +89,6 @@ export function pendingIds(checks: Check[], apply: string[]) {
  * with the choice --yes would pick isn't a conflict.
  *
  * @param checks The project's checks before any fix.
- * @param apply The IDs named with --apply.
  *
  * @returns The failure to throw, or undefined when each fix is named with one choice.
  */
@@ -132,14 +111,13 @@ export function conflictingChoicesFailure(checks: Check[], apply: string[]) {
  * The failure for fixes named with --apply that a project doesn't offer, that aren't already in
  * place, and that don't start with nothing selected. Doctor then applies none of the named fixes,
  * so a run never applies only some of them. For the unseen-file fix, it says how to make the stats
- * file that fix needs when there's none. A fix can appear only once another
- * is applied, such as the build script once storybookConfigDir finds the Storybook, so when other named
- * fixes are offered, it says to apply those first and run doctor again.
+ * file that fix needs when there's none. A fix can appear only once another is applied, such as the
+ * build script once storybookConfigDir finds the Storybook, so when other named fixes are offered,
+ * it says to apply those first and run doctor again.
  *
  * @param checks The project's checks before any fix.
  * @param apply The IDs named with --apply.
  * @param project The project, as shown to the user.
- * @param applyCommand The command that applies fixes by their IDs.
  *
  * @returns The failure to throw, or undefined when the project offers every named fix.
  */
@@ -179,10 +157,6 @@ export function notOfferedFailure(
  * What to print after --apply when the applied fixes made other fixes available, such as the build
  * script once storybookConfigDir finds the Storybook: each new fix with the command that applies it.
  *
- * @param before The project's checks before the fixes.
- * @param after The project's checks after them.
- * @param applyCommand The command that applies one fix by its ID.
- *
  * @returns The message, or undefined when no fix became available.
  */
 export function unlockedFixesMessage(
@@ -209,9 +183,6 @@ export function unlockedFixesMessage(
  * Prints what init does instead of applying doctor's fixes, without a terminal or with --yes, as
  * doctor does without --fix: each fix, and each choice --yes never picks, such as a major update,
  * with the command that applies it. Prints nothing when there's no fix.
- *
- * @param checks The project's checks.
- * @param applyCommand The command that applies one fix by its ID.
  */
 export function printFixCommands(checks: Check[], applyCommand: (id: string) => string) {
   const item = (title: string, fix: Fix, warning?: string) =>
@@ -245,9 +216,6 @@ export function printFixCommands(checks: Check[], applyCommand: (id: string) => 
  *
  * @param checks The project's checks.
  * @param rerun The command that applies every fix that asks no question.
- * @param applyCommand The command that applies one fix by its ID.
- *
- * @returns The message.
  */
 export function skippedFixesMessage(
   checks: Check[],

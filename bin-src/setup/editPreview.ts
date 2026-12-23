@@ -17,9 +17,6 @@ const CLOSING = /^\s*[\]}],?\s*$/;
  * say where a change goes. The file's outermost brace doesn't count, nor does a line that holds
  * values as well as opening one.
  *
- * @param lines The file's lines.
- * @param at The changed line.
- *
  * @returns The opening line's index, if there is one.
  */
 function parentLine(lines: string[], at: number) {
@@ -39,11 +36,10 @@ interface Op {
 
 /**
  * Lines kept, removed and added, by longest common subsequence, so an added line that repeats an
- * existing one, such as a second "with:", still shows.
+ * existing one still shows.
  *
  * @param a The lines before.
  * @param b The lines after.
- * @param same Whether two lines count as the same.
  *
  * @returns One step per line, with its index in each.
  */
@@ -72,7 +68,6 @@ function diffOps(a: string[], b: string[], same: (x: string, y: string) => boole
  *
  * @param a The lines before.
  * @param b The lines after.
- * @param same Whether two lines count as the same.
  *
  * @returns The table, one row per line before and one column per line after.
  */
@@ -120,10 +115,6 @@ function contextAbove(a: string[], b: string[], first: Op, previous: Op | undefi
 /**
  * A line shown as context, with its value left out, such as `"test": ...,`. Its key says where the
  * change goes, and its value can hold a secret, such as a token in a build command.
- *
- * @param line The line.
- *
- * @returns The line to show.
  */
 function withoutValue(line: string) {
   if (CLOSING.test(line) || HEADING.test(line)) return line;
@@ -133,8 +124,6 @@ function withoutValue(line: string) {
 
 /**
  * Runs of changed lines, as start and end indexes into the steps.
- *
- * @param ops The diff's steps.
  *
  * @returns Each run's first step and the step after its last.
  */
@@ -157,8 +146,6 @@ function changeGroups(ops: Op[]) {
  * @param before The file's text now.
  * @param after The file's text after the fix.
  * @param json Whether the file is JSON, where a line that only gains a comma isn't a change.
- *
- * @returns The changed lines, colored.
  */
 export function lineDiff(before: string, after: string, json: boolean) {
   const a = before.split('\n');
@@ -222,12 +209,8 @@ export const maskPasswords = (text: string) =>
 
 /**
  * Hides all but the last 4 characters of project tokens in a fix preview: the given secrets
- * wherever they appear, and other CHROMATIC_PROJECT_TOKEN values.
- *
- * @param text Preview text.
- * @param secrets Values to hide wherever they appear.
- *
- * @returns The text with tokens masked.
+ * wherever they appear, values after CHROMATIC_PROJECT_TOKEN=, "projectToken":, --project-token
+ * or a group of short flags with -t, and anything that starts with chpt_.
  */
 export function maskTokens(text: string, secrets: (string | undefined)[]) {
   let masked = text;
@@ -250,9 +233,6 @@ export function maskTokens(text: string, secrets: (string | undefined)[]) {
  * tokens spelled with escapes, as in "\u0063hpt_…", the file's own projectToken however it's
  * spelled, and URL passwords in its strings and comments. It reads the whole file, so a quote in a
  * comment can't be taken for the start of a string.
- *
- * @param text The file's text.
- * @param secrets Values to hide wherever they appear.
  *
  * @returns The text with each such string written as its masked value.
  */

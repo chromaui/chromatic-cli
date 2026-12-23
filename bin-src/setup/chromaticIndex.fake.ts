@@ -2,8 +2,8 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 /**
- * Starts a fake Chromatic index that answers createAppToken, `{ app { id } }` and the project's isReactNativeApp the way the real
- * one does. Point CHROMATIC_INDEX_URL at its URL.
+ * Starts a fake Chromatic index that answers createAppToken, `{ app { id } }` and the project's
+ * isReactNativeApp the way the real one does. Point CHROMATIC_INDEX_URL at its URL.
  *
  * @param projects The project ID, as 24 hex characters, for each project token it knows.
  * @param project How every project looks to a project token.
@@ -12,8 +12,6 @@ import type { AddressInfo } from 'node:net';
  * @param project.isReactNativeApp Whether it builds every project as a React Native app.
  * @param project.features How it fails the isReactNativeApp query instead: an `error`, as an
  * index refuses a query, or a reply that is `not-json`.
- *
- * @returns Its URL, and close to stop it.
  */
 export async function startFakeIndex(
   projects: Record<string, string>,

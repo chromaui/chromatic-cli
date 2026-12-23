@@ -27,8 +27,6 @@ export function globSuggestions(glob: string, prefix: string) {
  * glob checks.
  *
  * @param glob A glob that matches files.
- *
- * @returns The globs.
  */
 export function retargetCandidates(glob: string) {
   const parts = glob.split('/');
@@ -44,8 +42,6 @@ export function retargetCandidates(glob: string) {
  * pass over the repository.
  *
  * @param gitRoot Absolute repository root, if in a git repository.
- * @param cwd Working directory Chromatic runs from.
- * @param options The options a build would see.
  *
  * @returns Each glob's count, and the folders each `**\/` suggestion matches in.
  */

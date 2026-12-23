@@ -41,17 +41,12 @@ export async function configGitOptions(configFile?: string): Promise<GitOptions>
  * @param cwd Where git runs.
  * @param options Options with the `gitTimeout` to use: the project's once doctor has read them,
  * else `configGitOptions`. Without one, each command gets the default timeout.
- *
- * @returns The repository.
  */
 export const repositoryAt = (cwd: string, options: GitOptions = {}) =>
   openRepository({ log: silentLog(), timeout: GitTimeout.fromOptions(options), cwd });
 
 /**
  * The root of the repository a folder is in.
- *
- * @param cwd The folder.
- * @param options The project's options, for their `gitTimeout`.
  *
  * @returns The absolute root, or undefined when git can't tell, such as outside a repository. A
  * timeout throws.
@@ -64,8 +59,6 @@ export const findGitRoot = (cwd: string, options?: GitOptions) =>
  * isn't an answer, so it stops init or doctor with the message naming the command that timed out.
  *
  * @param answer What any other failure reads as.
- *
- * @returns A `catch` handler.
  */
 export function unlessTimedOut<T>(answer: T) {
   return (error: Error) => {
@@ -74,13 +67,6 @@ export function unlessTimedOut<T>(answer: T) {
   };
 }
 
-/**
- * Whether a git command failed because it ran out of time.
- *
- * @param error The failure.
- *
- * @returns True for a timeout.
- */
 export function isGitTimeout(error: Error) {
   // The git module keeps execa's error, which says whether the timeout fired, as the cause.
   return (error.cause as { isTimeout?: boolean } | undefined)?.isTimeout === true;
@@ -91,7 +77,6 @@ export function isGitTimeout(error: Error) {
  *
  * @param gitRoot Absolute repository root.
  * @param visit Called once per path, relative to the root.
- * @param options The project's options, for their `gitTimeout`.
  *
  * @returns A promise that settles when git has finished, and rejects when git fails.
  */
