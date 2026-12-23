@@ -2,9 +2,9 @@ import { getCliCommand as unmockedGetCliCommand } from '@antfu/ni';
 import { ExecaError } from 'execa';
 import { describe, expect, it, vi } from 'vitest';
 
+import { isNotOurBug, ourFailure } from '../failure';
 import { installDependencies } from './installDependencies';
 import { createLogger } from './log';
-import { exitCodes, isNotOurBug, TaskFailure } from './setExitCode';
 import { runCommand as unmockedRunCommand } from './shell/shell';
 
 vi.mock('@antfu/ni');
@@ -59,8 +59,7 @@ describe('installDependencies', () => {
 
     expect(err).toBe(failure);
     expect(isNotOurBug(failure)).toBe(true);
-    const taskFailure = new TaskFailure('Failed to install dependencies', {
-      exitCode: exitCodes.NPM_INSTALL_FAILED,
+    const taskFailure = ourFailure('NPM_INSTALL_FAILED', 'Failed to install dependencies', {
       cause: failure,
     });
     expect(isNotOurBug(taskFailure)).toBe(true);

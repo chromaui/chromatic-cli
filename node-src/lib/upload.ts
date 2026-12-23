@@ -1,11 +1,11 @@
 import * as Sentry from '@sentry/node';
 
+import { userFailure } from '../failure';
 import { Context, FileDesc, TargetInfo, TurboSnapStatus } from '../types';
 import { maxFileCountExceeded } from '../ui/messages/errors/maxFileCountExceeded';
 import { maxFileSizeExceeded } from '../ui/messages/errors/maxFileSizeExceeded';
 import { uploadFailed } from '../ui/messages/errors/uploadFailed';
 import makeZipFile from './compress';
-import { exitCodes, TaskFailure } from './setExitCode';
 import { uploadFiles } from './uploadFiles';
 import { uploadZip } from './uploadZip';
 
@@ -315,10 +315,7 @@ export async function uploadBuild(
         }
       }
       // The messages above explain the rejection, so this skips the fatal error block.
-      throw new TaskFailure('Upload rejected due to user error', {
-        exitCode: exitCodes.UNKNOWN_ERROR,
-        userError: true,
-      });
+      throw userFailure('UNKNOWN_ERROR', 'Upload rejected due to user error');
     }
 
     // The index service may decide this build can be skipped (e.g. TurboSnap determined no story

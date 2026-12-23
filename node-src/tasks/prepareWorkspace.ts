@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/node';
 
+import { ourFailure, userFailure } from '../failure';
 import {
   checkoutMergeBase,
   findMergeBase,
@@ -13,7 +14,6 @@ import {
 } from '../git';
 import { installDependencies } from '../lib/installDependencies';
 import { setPatchBuildRestorePoint } from '../lib/patchBuildRestorePoint';
-import { exitCodes, TaskFailure } from '../lib/setExitCode';
 import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
 import { step } from '../renderer/steps';
 import { Context, Deps, TaskFunction } from '../types';
@@ -50,19 +50,13 @@ const runPrepareWorkspace: TaskFunction<
   // Make sure the git repo is in a clean state (no changes / untracked files).
   if (!(await isWorkspaceClean(deps.repository))) {
     deps.log.error(workspaceNotClean());
-    throw new TaskFailure('Working directory is not clean', {
-      exitCode: exitCodes.GIT_NOT_CLEAN,
-      userError: true,
-    });
+    throw userFailure('GIT_NOT_CLEAN', 'Working directory is not clean');
   }
 
   // Make sure both the head and base branches are up-to-date with the remote.
   if (!(await isUpToDate(deps.repository))) {
     deps.log.error(workspaceNotUpToDate(await getUpdateMessage(deps.repository)));
-    throw new TaskFailure('Workspace not up-to-date with remote', {
-      exitCode: exitCodes.GIT_OUT_OF_DATE,
-      userError: true,
-    });
+    throw userFailure('GIT_OUT_OF_DATE', 'Workspace not up-to-date with remote');
   }
 
   deps.report({
@@ -84,10 +78,7 @@ const runPrepareWorkspace: TaskFunction<
     // In a shallow clone, git also finds no merge base when the shared history wasn't fetched.
     const shallow = !missingReference && (await getCloneDepth(deps.repository)) === 'shallow';
     deps.log.error(mergeBaseNotFound({ ...deps.options, missingRef: missingReference, shallow }));
-    throw new TaskFailure('Could not find a merge base', {
-      exitCode: exitCodes.GIT_NO_MERGE_BASE,
-      userError: true,
-    });
+    throw userFailure('GIT_NO_MERGE_BASE', 'Could not find a merge base');
   }
 
   deps.report({ output: `Checking out merge base commit '${mergeBase.slice(0, 7)}'` });
@@ -108,10 +99,8 @@ const runPrepareWorkspace: TaskFunction<
         `Failed to restore your workspace to its original branch: ${restoreError.message}`
       );
     }
-    throw new TaskFailure('Failed to install dependencies', {
-      exitCode: exitCodes.NPM_INSTALL_FAILED,
-      cause: err,
-    });
+    // Sentry drops it when installDependencies marked the install's own error as not our bug.
+    throw ourFailure('NPM_INSTALL_FAILED', 'Failed to install dependencies', { cause: err });
   }
 
   return { kind: 'continue', output: { mergeBase, restorePoint } };

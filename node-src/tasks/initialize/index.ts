@@ -1,8 +1,8 @@
 import { createAnalyticsClient } from '@cli/analytics';
 import { trySetComponentOwnersIfPresent } from '@cli/componentowners';
 import { validateStorybookReactNativeVersion } from '@cli/react-native/validateStorybookVersion';
-import { exitCodes, TaskFailure } from '@cli/setExitCode';
 
+import { faultOf, userFailure } from '../../failure';
 import { branchOption } from '../../options';
 import { fallbackFailureState } from '../../renderer/engine';
 import { clackTaskLogRenderer } from '../../renderer/engine/clack/taskLogRenderer';
@@ -103,10 +103,7 @@ const applyInitializeOutput = async (ctx: Context, output: InitializeOutput) => 
     // step's title, so log the fix at error level, which every log level but silent shows. The
     // failed step leaves it out (see initializeStep below), and the error keeps it for Node API callers.
     ctx.log.error(message);
-    throw new TaskFailure(message, {
-      exitCode: exitCodes.UNKNOWN_ERROR,
-      userError: true,
-    });
+    throw userFailure('UNKNOWN_ERROR', message);
   }
 
   if (!ctx.isOnboarding && (!ctx.git.parentCommits || ctx.git.parentCommits.length === 0)) {
@@ -123,7 +120,7 @@ export const initializeStep = step({
     success,
     // A user error logs its own message, so the failed step shows only its title.
     failure: (_ctx: Context, error: Error) =>
-      error instanceof TaskFailure && error.userError
+      faultOf(error) === 'user'
         ? { status: 'error', title: `${pending().title} failed` }
         : fallbackFailureState(pending().title, error),
   },

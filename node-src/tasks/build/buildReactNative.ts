@@ -3,11 +3,11 @@ import { createReadStream, mkdirSync, type WriteStream } from 'fs';
 import path from 'path';
 import { createInterface } from 'readline';
 
+import { userFailure } from '../../failure';
 import { openLogFileStream } from '../../lib/logFile';
 import { buildAndroid, buildIos, execWithBuildEnvironment } from '../../lib/react-native/build';
 import { readExpoConfig } from '../../lib/react-native/expoConfig';
 import { generateManifest } from '../../lib/react-native/generateManifest';
-import { exitCodes, TaskFailure } from '../../lib/setExitCode';
 import { Context, Deps } from '../../types';
 import { reactNativeBuildFailed } from '../../ui/messages/errors/buildFailed';
 import {
@@ -117,10 +117,7 @@ export const buildArtifacts = async (
 
   if (!needsAndroid && !needsIos) {
     deps.log.debug('No supported platforms found for React Native build:', platforms);
-    throw new TaskFailure(failedNoValidPlatforms().output, {
-      exitCode: exitCodes.NPM_BUILD_STORYBOOK_FAILED,
-      userError: true,
-    });
+    throw userFailure('NPM_BUILD_STORYBOOK_FAILED', failedNoValidPlatforms().output);
   }
 
   mkdirSync(path.join(input.sourceDir, '.chromatic'), { recursive: true });
@@ -146,10 +143,10 @@ export const buildArtifacts = async (
         tail
       )
     );
-    throw new TaskFailure(`Build failed, see logs at ${reactNativeBuildLogFile}`, {
-      exitCode: exitCodes.NPM_BUILD_STORYBOOK_FAILED,
-      userError: true,
-    });
+    throw userFailure(
+      'NPM_BUILD_STORYBOOK_FAILED',
+      `Build failed, see logs at ${reactNativeBuildLogFile}`
+    );
   }
 
   return { reactNativeBuildLogFile };

@@ -1,9 +1,9 @@
 import * as Sentry from '@sentry/node';
 
+import { userFailure } from '../failure';
 import { isE2EBuild } from '../lib/e2eUtils';
 import getStorybookInfo from '../lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../lib/getStorybookProjectRoot';
-import { exitCodes, TaskFailure } from '../lib/setExitCode';
 import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
 import { step } from '../renderer/steps';
 import { AbsolutePath, Context, Deps, Storybook, TaskFunction } from '../types';
@@ -47,10 +47,10 @@ const setStorybookInfo: TaskFunction<
     const scripts = (deps.packageJson.scripts ?? {}) as Record<string, string>;
     if (!buildScriptName || !scripts[buildScriptName]) {
       deps.log.error(missingBuildScriptName(buildScriptName ?? ''));
-      throw new TaskFailure(`Build script "${buildScriptName ?? ''}" not found in package.json`, {
-        exitCode: exitCodes.INVALID_OPTIONS,
-        userError: true,
-      });
+      throw userFailure(
+        'INVALID_OPTIONS',
+        `Build script "${buildScriptName ?? ''}" not found in package.json`
+      );
     }
   }
 

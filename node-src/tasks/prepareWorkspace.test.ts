@@ -10,7 +10,6 @@ import {
 } from '../git';
 import { installDependencies as unmockedInstallDependencies } from '../lib/installDependencies';
 import { getPatchBuildRestorePoint } from '../lib/patchBuildRestorePoint';
-import { TaskFailure } from '../lib/setExitCode';
 import TestLogger from '../lib/testLogger';
 import { Context } from '../types';
 import { prepareWorkspaceStep } from './prepareWorkspace';
@@ -76,7 +75,7 @@ describe('runPrepareWorkspace', () => {
 
     const error = await catchError(runPrepareWorkspace(deps, input));
 
-    expect(error).toBeInstanceOf(TaskFailure);
+    expect(error.name).toBe('TaskFailure');
     expect(error.message).toBe('Working directory is not clean');
     expect(error.exitCode).toBe(101);
     expect(error.userError).toBe(true);
@@ -89,7 +88,7 @@ describe('runPrepareWorkspace', () => {
 
     const error = await catchError(runPrepareWorkspace(deps, input));
 
-    expect(error).toBeInstanceOf(TaskFailure);
+    expect(error.name).toBe('TaskFailure');
     expect(error.message).toBe('Workspace not up-to-date with remote');
     expect(error.exitCode).toBe(102);
     expect(error.userError).toBe(true);
@@ -109,7 +108,7 @@ describe('runPrepareWorkspace', () => {
 
     const error = await catchError(runPrepareWorkspace(makeDeps(), input));
 
-    expect(error).toBeInstanceOf(TaskFailure);
+    expect(error.name).toBe('TaskFailure');
     expect(error.message).toBe('Could not find a merge base');
     expect(error.exitCode).toBe(103);
     expect(error.userError).toBe(true);
@@ -133,7 +132,7 @@ describe('runPrepareWorkspace', () => {
 
     const error = await catchError(runPrepareWorkspace(deps, input));
 
-    expect(error).toBeInstanceOf(TaskFailure);
+    expect(error.name).toBe('TaskFailure');
     expect(error.exitCode).toBe(103);
     expect(error.userError).toBe(true);
     expect(logError.mock.calls.at(-1)?.[0]).toMatch(/Git can't find \S*head\b/);
@@ -151,7 +150,7 @@ describe('runPrepareWorkspace', () => {
     const error = await catchError(runPrepareWorkspace(deps, input));
 
     expect(restoreWorkspace).toHaveBeenCalledWith(repository, restorePoint);
-    expect(error).toBeInstanceOf(TaskFailure);
+    expect(error.name).toBe('TaskFailure');
     expect(error.message).toBe('Failed to install dependencies');
     expect(error.exitCode).toBe(104);
     expect(error.userError).toBe(false);
@@ -173,7 +172,7 @@ describe('runPrepareWorkspace', () => {
 
     const error = await catchError(runPrepareWorkspace(deps, input));
 
-    expect(error).toBeInstanceOf(TaskFailure);
+    expect(error.name).toBe('TaskFailure');
     expect(error.exitCode).toBe(104);
     expect(error.cause).toBe(installError);
     expect(logError.mock.calls.at(-1)?.[0]).toBe(

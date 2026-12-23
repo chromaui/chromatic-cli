@@ -1,9 +1,9 @@
 import * as Sentry from '@sentry/node';
 import { describe, expect, it, vi } from 'vitest';
 
+import { exitCodes } from '../failure';
 import storybookInfo from '../lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../lib/getStorybookProjectRoot';
-import { exitCodes, TaskFailure } from '../lib/setExitCode';
 import { Deps, Storybook } from '../types';
 import { storybookInfoStep } from './storybookInfo';
 
@@ -120,7 +120,7 @@ describe('setStorybookInfo', () => {
       isReactNativeApp: false,
     }).catch((error_) => error_);
 
-    expect(error).toBeInstanceOf(TaskFailure);
+    expect(error.name).toBe('TaskFailure');
     expect(error).toMatchObject({
       message: 'Build script "build-sb" not found in package.json',
       exitCode: exitCodes.INVALID_OPTIONS,

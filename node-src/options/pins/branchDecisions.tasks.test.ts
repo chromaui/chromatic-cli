@@ -7,12 +7,12 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { exitCodes } from '../../failure';
 import { GitTimeout, openRepository } from '../../git';
 import * as checkout from '../../git/checkout';
 import * as metadata from '../../git/metadata';
 import { getParentCommits } from '../../lib/baselines/getParentCommits';
 import getCommitAndBranch from '../../lib/getCommitAndBranch';
-import { exitCodes } from '../../lib/setExitCode';
 import TestLogger from '../../lib/testLogger';
 import { gitInfoStep } from '../../tasks/gitInfo';
 import { initializeStep } from '../../tasks/initialize';
@@ -127,7 +127,7 @@ async function decideExitCode(input: { argv?: string[]; options?: Partial<Option
   ctx.build = { app: {}, number: 1, actualTestCount: 0, reportToken: 't' } as any;
   const result = await snapshotStep.run(ctx as any, snapshotStep.extractInput(ctx));
   if (result.kind !== 'continue') throw new Error(`snapshot stopped: ${result.kind}`);
-  return result.output.exitCode;
+  return exitCodes[result.output.outcome];
 }
 
 describe('gitInfo', () => {

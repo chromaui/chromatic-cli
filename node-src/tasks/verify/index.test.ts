@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../../lib/setExitCode';
+import { exitCodes } from '../../failure';
 import { verifyStep } from './index';
 
 const applyVerifyOutput = verifyStep.applyOutput;
@@ -33,7 +33,7 @@ describe('applyVerifyOutput', () => {
     const ctx = {} as any;
     applyVerifyOutput(ctx, {
       ...baseOutput,
-      limitExitCode: { code: exitCodes.ACCOUNT_QUOTA_REACHED, userError: true },
+      limitOutcome: 'ACCOUNT_QUOTA_REACHED',
     });
     expect(ctx.exitCode).toBe(exitCodes.ACCOUNT_QUOTA_REACHED);
     expect(ctx.userError).toBe(true);
@@ -44,7 +44,7 @@ describe('applyVerifyOutput', () => {
     applyVerifyOutput(ctx, {
       ...baseOutput,
       skipSnapshots: true,
-      limitExitCode: { code: exitCodes.ACCOUNT_QUOTA_REACHED, userError: true },
+      limitOutcome: 'ACCOUNT_QUOTA_REACHED',
     });
     expect(ctx.skipSnapshots).toBe(true);
     expect(ctx.exitCode).toBe(exitCodes.OK);

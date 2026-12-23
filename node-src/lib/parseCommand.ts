@@ -1,6 +1,6 @@
 import { Command, CommanderError, Option } from 'commander';
 
-import { exitCodes } from './setExitCode';
+import { exitCodes } from '../failure';
 
 /**
  * Arguments a command can't run with, such as an unknown flag or a value that isn't one of a

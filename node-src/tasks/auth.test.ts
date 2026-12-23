@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { TaskFailure } from '../lib/setExitCode';
 import { AuthDeps, AuthInput, authStep } from './auth';
 
 const runAuth = authStep.run;
@@ -90,7 +89,7 @@ describe('runAuth', () => {
     const error = await runAuth(deps, input).catch((error_) => error_);
 
     // A user error, so it isn't reported to Sentry and the task logs its own message
-    expect(error).toBeInstanceOf(TaskFailure);
+    expect(error.name).toBe('TaskFailure');
     expect(error).toMatchObject({ exitCode: 202, userError: true });
     expect(error.message).toMatch(/Invalid project ID: Project:abc/);
     expect(deps.log.error).toHaveBeenCalledWith(error.message);
@@ -105,7 +104,7 @@ describe('runAuth', () => {
     const error = await runAuth(deps, input).catch((error_) => error_);
 
     // A user error, so it isn't reported to Sentry and the task logs its own message
-    expect(error).toBeInstanceOf(TaskFailure);
+    expect(error.name).toBe('TaskFailure');
     expect(error).toMatchObject({ exitCode: 202, userError: true });
     expect(error.message).not.toContain('bad-token');
     expect(deps.log.error).toHaveBeenCalledWith(

@@ -9,11 +9,11 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { ourFailure, userFailure } from './failure';
 import { getCommit, getRepositoryRoot, GitError, GitTimeout, openRepository } from './git';
 import GraphQLClient from './io/graphqlClient';
 import { installDependencies } from './lib/installDependencies';
 import * as log from './lib/log';
-import { exitCodes, TaskFailure } from './lib/setExitCode';
 
 vi.mock('@antfu/ni');
 
@@ -60,18 +60,14 @@ describe('filterErrorEvent', () => {
 
   it('drops task failures the user has to fix and keeps the rest', () => {
     const event = { exception: { values: [{ value: 'Command failed' }] } } as Sentry.ErrorEvent;
-    const exitCode = exitCodes.NPM_BUILD_STORYBOOK_FAILED;
+    const code = 'NPM_BUILD_STORYBOOK_FAILED';
 
     expect(
-      filterErrorEvent(event, {
-        originalException: new TaskFailure('Command failed', { exitCode, userError: true }),
-      })
+      filterErrorEvent(event, { originalException: userFailure(code, 'Command failed') })
     ).toBeNull();
-    expect(
-      filterErrorEvent(event, {
-        originalException: new TaskFailure('Command failed', { exitCode }),
-      })
-    ).toBe(event);
+    expect(filterErrorEvent(event, { originalException: ourFailure(code, 'Command failed') })).toBe(
+      event
+    );
   });
 
   it('drops commands stopped by SIGTERM or SIGINT from outside, but not by execa itself', async () => {
@@ -142,8 +138,7 @@ describe('filterErrorEvent', () => {
     expect([notInstalled.code, killed.signal]).toEqual(['ENOENT', 'SIGKILL']);
 
     for (const installError of [notInstalled, killed]) {
-      const taskFailure = new TaskFailure('Failed to install dependencies', {
-        exitCode: exitCodes.NPM_INSTALL_FAILED,
+      const taskFailure = ourFailure('NPM_INSTALL_FAILED', 'Failed to install dependencies', {
         cause: installError,
       });
       expect(filterErrorEvent(event, { originalException: installError })).toBeNull();

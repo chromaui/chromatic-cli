@@ -52,8 +52,12 @@ process.on('exit', () => writeFileSync(recordPath, `${JSON.stringify(record, und
 const describe = (error) => ({
   name: error?.name,
   message: error?.message,
+  // A TaskFailure carries exitCode and userError. Its exitCodeKey and fault stay inside
+  // node-src/failure, so both read undefined here; a value means the module leaked them.
   exitCode: error?.exitCode,
   userError: error?.userError,
+  exitCodeKey: error?.exitCodeKey,
+  fault: error?.fault,
 });
 
 // The context a callback gets is the one the addon reads, so record what it holds for the branch.

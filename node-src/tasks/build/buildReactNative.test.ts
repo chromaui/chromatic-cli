@@ -2,13 +2,13 @@ import { execa as execaDefault, parseCommandString } from 'execa';
 import { Readable } from 'stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { exitCodes } from '../../failure';
 import {
   buildAndroid as buildAndroidDefault,
   buildIos as buildIosDefault,
 } from '../../lib/react-native/build';
 import { readExpoConfig as readExpoConfigDefault } from '../../lib/react-native/expoConfig';
 import { generateManifest } from '../../lib/react-native/generateManifest';
-import { exitCodes } from '../../lib/setExitCode';
 import TestLogger from '../../lib/testLogger';
 import { buildArtifacts, generateManifestStep } from './buildReactNative';
 

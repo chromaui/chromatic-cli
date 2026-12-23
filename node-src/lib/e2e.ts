@@ -3,10 +3,10 @@ import path from 'node:path';
 
 import { Runner } from '@antfu/ni';
 
+import { userFailure } from '../failure';
 import { Deps } from '../types';
 import missingDependency from '../ui/messages/errors/missingDependency';
 import { getPackageManagerCommand } from './getPackageManager';
-import { exitCodes, TaskFailure } from './setExitCode';
 
 export const buildBinName = 'build-archive-storybook';
 
@@ -74,10 +74,7 @@ export async function getE2EBuildCommand(
   } catch (err) {
     if (err.code === 'MODULE_NOT_FOUND') {
       deps.log.error(missingDependency({ dependencyName, flag }));
-      throw new TaskFailure(missingDependency({ dependencyName, flag }), {
-        exitCode: exitCodes.MISSING_DEPENDENCY,
-        userError: true,
-      });
+      throw userFailure('MISSING_DEPENDENCY', missingDependency({ dependencyName, flag }));
     }
 
     throw err;

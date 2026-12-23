@@ -772,7 +772,6 @@ const noApp = { ok: true, json: async () => ({ data: { app: null } }) };
  *
  * @param query The GraphQL operation to fail.
  * @param response The response to return for it, or undefined to throw an unclassified error.
- * @param abortController A controller passed as the abort signal, aborted when the request fails.
  * @param flags More CLI flags to run with.
  *
  * @returns The context after the run.
@@ -780,14 +779,12 @@ const noApp = { ok: true, json: async () => ({ data: { app: null } }) };
 async function runWithFailingRequest(
   query: string,
   response?: typeof forbidden | { ok: boolean; json: () => Promise<unknown> },
-  abortController?: AbortController,
   flags: string[] = []
 ) {
   const defaultFetch = fetch.getMockImplementation();
   if (!defaultFetch) throw new Error('node-fetch is not mocked');
   fetch.mockImplementation(async (url, init) => {
     if (!String(init?.body).includes(query)) return defaultFetch(url, init);
-    abortController?.abort();
     if (!response) throw new Error('Something unexpected');
     return response as any;
   });
@@ -796,7 +793,6 @@ async function runWithFailingRequest(
   });
 
   const ctx = getContext(['--project-token=asdf1234', '--junit-report', ...flags]);
-  ctx.extraOptions = { experimental_abortSignal: abortController?.signal };
   const run = { settled: false };
   const running = runAll(ctx).finally(() => (run.settled = true));
   while (!run.settled) await vi.advanceTimersByTimeAsync(1000);
@@ -883,9 +879,7 @@ it.each([
 );
 
 it('exits 201 when the index returns no app for a passed build report', async () => {
-  const ctx = await runWithFailingRequest('ReportQuery', noApp, undefined, [
-    '--exit-zero-on-changes',
-  ]);
+  const ctx = await runWithFailingRequest('ReportQuery', noApp, ['--exit-zero-on-changes']);
 
   expect(ctx.exitCode).toBe(201); // FETCH_ERROR
   expect(ctx.testLogger.errors[0]).toContain('Failed to generate build report');
@@ -895,16 +889,6 @@ it('keeps the build result when a later index request fails with an HTTP error s
   const ctx = await runWithFailingRequest('ReportQuery', forbidden);
 
   expect(ctx.exitCode).toBe(1); // BUILD_HAS_CHANGES
-});
-
-it('reports a canceled build when an index request fails with an HTTP error status', async () => {
-  const ctx = await runWithFailingRequest(
-    'AnnounceBuildMutation',
-    forbidden,
-    new AbortController()
-  );
-
-  expect(ctx.exitCode).toBe(6); // BUILD_WAS_CANCELED
 });
 
 describe('with patch builds', () => {

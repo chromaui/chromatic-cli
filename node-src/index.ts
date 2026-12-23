@@ -5,6 +5,13 @@ import { v4 as uuid } from 'uuid';
 
 import { setupContext } from './context';
 import {
+  endRunWithoutPackageJson,
+  presentBuildFailure,
+  recordBuildOutcome,
+  settleBuildFailure,
+  settleOptionsFailure,
+} from './failure';
+import {
   assertRepository,
   DEFAULT_GIT_TIMEOUT_SECONDS,
   getBranch,
@@ -18,7 +25,6 @@ import {
   GitTimeout,
   openRepository,
 } from './git';
-import { HTTPClientError } from './io/httpClient';
 import checkForUpdates from './lib/checkForUpdates';
 import checkNodeVersion from './lib/checkNodeVersion';
 import checkPackageJson from './lib/checkPackageJson';
@@ -31,10 +37,8 @@ import { createLogger } from './lib/log';
 import parseArguments from './lib/parseArguments';
 import { getPatchBuildRestorePoint } from './lib/patchBuildRestorePoint';
 import { readNearestPackageJson } from './lib/readNearestPackageJson';
-import { exitCodes, setExitCode, TaskFailure } from './lib/setExitCode';
-import { getTaskTitle } from './lib/tasks';
 import { uploadMetadataFiles } from './lib/uploadMetadataFiles';
-import { getSecrets, rewriteErrorMessage } from './lib/utilities';
+import { getSecrets } from './lib/utilities';
 import {
   removeChromaticDiagnostics,
   writeChromaticDiagnostics,
@@ -69,13 +73,6 @@ import {
   Options,
   PublicContext,
 } from './types';
-import buildCanceled from './ui/messages/errors/buildCanceled';
-import fatalError from './ui/messages/errors/fatalError';
-import fetchError from './ui/messages/errors/fetchError';
-import graphqlError from './ui/messages/errors/graphqlError';
-import missingStories from './ui/messages/errors/missingStories';
-import noPackageJson from './ui/messages/errors/noPackageJson';
-import taskError from './ui/messages/errors/taskError';
 import intro from './ui/messages/info/intro';
 import skipNoProjectToken from './ui/messages/warnings/skipNoProjectToken';
 
@@ -122,10 +119,7 @@ export async function run({
   checkNodeVersion(log, config.pkg.engines?.node);
 
   const packageInfo = await readNearestPackageJson();
-  if (!packageInfo) {
-    log.error(noPackageJson());
-    process.exit(253);
-  }
+  if (!packageInfo) return endRunWithoutPackageJson(log);
 
   const { path: packagePath, packageJson } = packageInfo;
   const ctx: InitialContext = {
@@ -152,16 +146,6 @@ export async function run({
 // TODO: refactor this function
 // eslint-disable-next-line complexity, max-statements
 export async function runAll(initialContext: InitialContext) {
-  const onError = (err: Error | Error[]) => {
-    initialContext.log.info('');
-    initialContext.log.error(fatalError(initialContext, [err].flat()));
-    initialContext.extraOptions?.experimental_onTaskError?.(initialContext, {
-      formattedError: fatalError(initialContext, [err].flat()),
-      originalError: err,
-    });
-    setExitCode(initialContext, exitCodes.INVALID_OPTIONS, true);
-  };
-
   let ctx: Context;
   try {
     initialContext = await setupContext(
@@ -182,7 +166,7 @@ export async function runAll(initialContext: InitialContext) {
 
     if (await shouldSkipWithoutProjectToken(initialContext, partialOptions)) {
       initialContext.log.warn(skipNoProjectToken());
-      setExitCode(initialContext, exitCodes.OK);
+      recordBuildOutcome(initialContext, 'OK');
       return;
     }
 
@@ -200,15 +184,16 @@ export async function runAll(initialContext: InitialContext) {
     ctx.log.setSecrets(getSecrets(ctx));
     ctx.log.setLogFile(ctx.options.logFile);
 
-    setExitCode(ctx, exitCodes.OK);
+    recordBuildOutcome(ctx, 'OK');
   } catch (err) {
-    return onError(err);
+    return settleOptionsFailure(initialContext, err);
   }
 
-  // Run these in parallel; neither should ever reject
+  // Run these in parallel. Only an experimental_onTaskError that throws rejects them, which then
+  // settles as an options failure and calls it again (CAP-6324).
   await Promise.all([runBuild(ctx), checkForUpdates(ctx)]).catch((error) => {
     Sentry.captureException(error);
-    onError(error);
+    settleOptionsFailure(initialContext, error);
   });
 
   if (shouldWriteDiagnosticsFile(ctx)) {
@@ -319,7 +304,7 @@ async function getBranchForSkip(ctx: InitialContext, partialOptions: Partial<Opt
 }
 
 // TODO: refactor this function (remove max-lines from file when we do)
-// eslint-disable-next-line complexity, max-statements
+
 async function runBuild(ctx: Context) {
   try {
     try {
@@ -343,36 +328,7 @@ async function runBuild(ctx: Context) {
       ctx.log.debug('Tasks completed');
     } catch (err) {
       Sentry.captureException(err);
-      const task = { title: getTaskTitle(ctx) };
-      // For HTTP status errors, keep a nonzero exit code a step already set and let the abort handler run
-      if (
-        err instanceof HTTPClientError &&
-        !ctx.exitCode &&
-        !ctx.options.experimental_abortSignal?.aborted
-      ) {
-        setExitCode(ctx, exitCodes.FETCH_ERROR);
-        throw rewriteErrorMessage(
-          err,
-          fetchError(task, { response: err.response, statusCode: err.response.status })
-        );
-      }
-      if (err.code === 'ECONNREFUSED') {
-        setExitCode(ctx, exitCodes.FETCH_ERROR);
-        throw rewriteErrorMessage(err, fetchError(task, err));
-      }
-      if (err.name === 'GraphQLError') {
-        setExitCode(ctx, exitCodes.GRAPHQL_ERROR);
-        throw rewriteErrorMessage(err, graphqlError(task, err));
-      }
-      if (err.message.startsWith('Cannot run a build with no stories')) {
-        setExitCode(ctx, exitCodes.BUILD_NO_STORIES);
-        throw rewriteErrorMessage(err, missingStories(ctx));
-      }
-      if (ctx.options.experimental_abortSignal?.aborted) {
-        setExitCode(ctx, exitCodes.BUILD_WAS_CANCELED, true);
-        throw rewriteErrorMessage(err, buildCanceled());
-      }
-      throw rewriteErrorMessage(err, taskError(task, err));
+      throw settleBuildFailure(ctx, err);
     } finally {
       const restorePoint = getPatchBuildRestorePoint(ctx);
       if (restorePoint) {
@@ -401,22 +357,7 @@ async function runBuild(ctx: Context) {
       }
     }
   } catch (error) {
-    // Set the fallback before formatting, so the debug block shows the code the process exits with.
-    // A TaskFailure thrown outside `runTask` brings its own exit code.
-    if (!ctx.exitCode) {
-      setExitCode(ctx, error instanceof TaskFailure ? error.exitCode : exitCodes.UNKNOWN_ERROR);
-    }
-    const formattedError = fatalError(ctx, error);
-
-    ctx.options.experimental_onTaskError?.(ctx, {
-      formattedError,
-      originalError: error,
-    });
-
-    if (!ctx.userError) {
-      ctx.log.info('');
-      ctx.log.error(formattedError);
-    }
+    presentBuildFailure(ctx, error);
   }
 }
 

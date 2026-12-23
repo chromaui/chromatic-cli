@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { readPackageUp } from 'read-package-up';
 
-import { exitCodes, TaskFailure } from './setExitCode';
+import { userFailure } from '../failure';
 
 // Like readPackageUp's lookup, skip a directory named package.json or a path it can't stat.
 const isFile = (file: string) => {
@@ -33,6 +33,6 @@ export async function readNearestPackageJson() {
       directory = path.dirname(directory);
     }
     Object.assign(err, { fileName: path.join(directory, 'package.json') });
-    throw new TaskFailure(err.message, { exitCode: exitCodes.UNKNOWN_ERROR, userError: true });
+    throw userFailure('UNKNOWN_ERROR', err.message);
   }
 }

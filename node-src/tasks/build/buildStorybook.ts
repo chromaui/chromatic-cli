@@ -3,12 +3,12 @@ import * as Sentry from '@sentry/node';
 import { readFileSync } from 'fs';
 import path from 'path';
 
+import { userFailure } from '../../failure';
 import { sanitizeStackTrace } from '../../lib/analytics/sanitization';
 import { buildBinName as e2eBuildBinName } from '../../lib/e2e';
 import { isE2EBuild, resolveE2EFramework } from '../../lib/e2eUtils';
 import { emailHash } from '../../lib/emailHash';
 import { openLogFileStream } from '../../lib/logFile';
-import { exitCodes, TaskFailure } from '../../lib/setExitCode';
 import { runCommand } from '../../lib/shell/shell';
 import { Context, Deps } from '../../types';
 import { buildFailed } from '../../ui/messages/errors/buildFailed';
@@ -53,7 +53,7 @@ function e2eBuildErrorMessage(
   err,
   workingDirectory: string,
   options: Context['options']
-): { exitCode: number; message: string } {
+): { exitCodeKey: 'MISSING_DEPENDENCY' | 'E2E_BUILD_FAILED'; message: string } {
   const flag = resolveE2EFramework(options);
   const errorMessage = err.message;
 
@@ -63,13 +63,13 @@ function e2eBuildErrorMessage(
   if (isE2EBuildCommandNotFoundError(errorMessage)) {
     const dependencyName = `@chromatic-com/${flag}`;
     return {
-      exitCode: exitCodes.MISSING_DEPENDENCY,
+      exitCodeKey: 'MISSING_DEPENDENCY',
       message: missingDependency({ dependencyName, flag, workingDir: workingDirectory }),
     };
   }
 
   return {
-    exitCode: exitCodes.E2E_BUILD_FAILED,
+    exitCodeKey: 'E2E_BUILD_FAILED',
     message: e2eBuildFailed({ flag, errorMessage }),
   };
 }
@@ -96,10 +96,7 @@ function handleBuildTimeout(
       buildLog,
     })
   );
-  throw new TaskFailure(`Command timed out: ${input.buildCommand}`, {
-    exitCode: exitCodes.STORYBOOK_BUILD_TIMEOUT,
-    userError: true,
-  });
+  throw userFailure('STORYBOOK_BUILD_TIMEOUT', `Command timed out: ${input.buildCommand}`);
 }
 
 function handleBuildFailure(
@@ -118,15 +115,12 @@ function handleBuildFailure(
     // installed the right dependency or run from the right directory
     const errorInfo = e2eBuildErrorMessage(err, process.cwd(), deps.options);
     const errorCategory =
-      errorInfo.exitCode === exitCodes.MISSING_DEPENDENCY
+      errorInfo.exitCodeKey === 'MISSING_DEPENDENCY'
         ? 'e2e_missing_dependency'
         : 'e2e_build_failed';
     trackBuildFailure(deps, input, errorCategory, err);
     deps.log.error(errorInfo.message);
-    throw new TaskFailure(`Command failed: ${input.buildCommand}`, {
-      exitCode: errorInfo.exitCode,
-      userError: true,
-    });
+    throw userFailure(errorInfo.exitCodeKey, `Command failed: ${input.buildCommand}`);
   }
 
   if (signal?.aborted) {
@@ -148,10 +142,7 @@ function handleBuildFailure(
       buildLog
     )
   );
-  throw new TaskFailure(`Command failed: ${input.buildCommand}`, {
-    exitCode: exitCodes.NPM_BUILD_STORYBOOK_FAILED,
-    userError: true,
-  });
+  throw userFailure('NPM_BUILD_STORYBOOK_FAILED', `Command failed: ${input.buildCommand}`);
 }
 
 function trackBuildFailure(

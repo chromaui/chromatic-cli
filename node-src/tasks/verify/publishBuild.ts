@@ -1,4 +1,4 @@
-import { exitCodes, TaskFailure } from '../../lib/setExitCode';
+import { ourFailure } from '../../failure';
 import { Context, Deps, TurboSnapStatus } from '../../types';
 import { publishFailed } from '../../ui/tasks/verify';
 
@@ -57,7 +57,7 @@ export const publishBuild = async (
 
   // Queueing the extract may have failed
   if (publishedBuild.status === 'FAILED') {
-    throw new TaskFailure(publishFailed(input).output, { exitCode: exitCodes.BUILD_FAILED });
+    throw ourFailure('BUILD_FAILED', publishFailed(input).output);
   }
 
   return {

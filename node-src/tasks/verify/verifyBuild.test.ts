@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../../lib/setExitCode';
+import { exitCodes } from '../../failure';
 import TestLogger from '../../lib/testLogger';
 import { verifyBuild } from './verifyBuild';
 
@@ -65,7 +65,7 @@ describe('verifyBuild', () => {
     );
     expect(client.runQuery).toHaveBeenCalledTimes(4);
     expect(result.build).toMatchObject(build);
-    expect(result.limitExitCode).toBe(undefined);
+    expect(result.limitOutcome).toBe(undefined);
     expect(result.skipSnapshots).toBe(false);
   });
 
@@ -111,7 +111,7 @@ describe('verifyBuild', () => {
     const result = await verifyBuild(buildDeps(client), defaultInput);
 
     expect(result.build).toMatchObject(build);
-    expect(result.limitExitCode).toBe(undefined);
+    expect(result.limitOutcome).toBe(undefined);
   });
 
   it('times out if upgrade builds take too long to complete', async () => {
@@ -148,7 +148,7 @@ describe('verifyBuild', () => {
     });
 
     const result = await verifyBuild(buildDeps(client), defaultInput);
-    expect(result.limitExitCode?.code).toBe(exitCodes.BUILD_WAS_LIMITED);
+    expect(result.limitOutcome).toBe('BUILD_WAS_LIMITED');
   });
 
   it('reports a limit exit code of 11 if snapshot quota was reached', async () => {
@@ -168,7 +168,7 @@ describe('verifyBuild', () => {
     });
 
     const result = await verifyBuild(buildDeps(client), defaultInput);
-    expect(result.limitExitCode?.code).toBe(exitCodes.ACCOUNT_QUOTA_REACHED);
+    expect(result.limitOutcome).toBe('ACCOUNT_QUOTA_REACHED');
   });
 
   it('reports a limit exit code of 12 if payment is required', async () => {
@@ -188,7 +188,7 @@ describe('verifyBuild', () => {
     });
 
     const result = await verifyBuild(buildDeps(client), defaultInput);
-    expect(result.limitExitCode?.code).toBe(exitCodes.ACCOUNT_PAYMENT_REQUIRED);
+    expect(result.limitOutcome).toBe('ACCOUNT_PAYMENT_REQUIRED');
   });
 
   it('skips snapshotting for publish-only builds', async () => {

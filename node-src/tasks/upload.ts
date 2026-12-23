@@ -1,6 +1,6 @@
 import path from 'path';
 
-import { TaskFailure } from '../lib/setExitCode';
+import { faultOf } from '../failure';
 import { uploadBuild, UploadBuildContext, UploadBuildResult } from '../lib/upload';
 import { throttle } from '../lib/utilities';
 import { waitForSentinel } from '../lib/waitForSentinel';
@@ -138,8 +138,9 @@ async function uploadProject(
   try {
     output = await uploadAndWaitForSentinels(deps, input, buildFileList(deps, input, true));
   } catch (err) {
-    // The index rejected the files themselves, so uploading them again without hashes won't help.
-    if (err instanceof TaskFailure) throw err;
+    // A failure the CLI named, such as the index rejecting the files themselves or being
+    // unavailable, won't go away by uploading again without hashes.
+    if (faultOf(err)) throw err;
     deps.log.warn(deduplicationFailed());
     // Retry without file deduplication. uploadBuild returns fresh tallies, so the failed attempt's
     // results are discarded simply by running again.

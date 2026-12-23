@@ -7,7 +7,7 @@ import waitForBuildToComplete, {
 } from '@cli/waitForBuildToComplete';
 import * as Sentry from '@sentry/node';
 
-import { exitCodes, setExitCode } from '../lib/setExitCode';
+import { type BuildOutcome, recordBuildOutcome } from '../failure';
 import { delay, throttle } from '../lib/utilities';
 import { branchOption } from '../options';
 import { clackProgressBarRenderer } from '../renderer/engine/clack/progressRenderer';
@@ -127,8 +127,7 @@ interface BuildQueryResult {
 // `build` carries the polled-to-completion build back to `applyOutput`, which writes it onto
 // Context so the success transition reads the completed status.
 interface SnapshotOutput {
-  exitCode: number;
-  userError: boolean;
+  outcome: BuildOutcome;
   log?: 'passed' | 'changes' | 'errors';
   build: Context['build'];
 }
@@ -237,35 +236,25 @@ function completedOutput(
 ): SnapshotOutput {
   switch (completedBuild.status) {
     case 'PASSED':
-      return { exitCode: exitCodes.OK, userError: false, log: 'passed', build: completedBuild };
+      return { outcome: 'OK', log: 'passed', build: completedBuild };
 
     // They may have sneakily looked at the build while we were waiting
     case 'ACCEPTED':
     case 'PENDING':
     case 'DENIED': {
       return completedBuild.autoAcceptChanges || exitZeroOnChanges
-        ? { exitCode: exitCodes.OK, userError: false, log: 'passed', build: completedBuild }
-        : {
-            exitCode: exitCodes.BUILD_HAS_CHANGES,
-            userError: true,
-            log: 'changes',
-            build: completedBuild,
-          };
+        ? { outcome: 'OK', log: 'passed', build: completedBuild }
+        : { outcome: 'BUILD_HAS_CHANGES', log: 'changes', build: completedBuild };
     }
 
     case 'BROKEN':
-      return {
-        exitCode: exitCodes.BUILD_HAS_ERRORS,
-        userError: true,
-        log: 'errors',
-        build: completedBuild,
-      };
+      return { outcome: 'BUILD_HAS_ERRORS', log: 'errors', build: completedBuild };
 
     case 'FAILED':
-      return { exitCode: exitCodes.BUILD_FAILED, userError: false, build: completedBuild };
+      return { outcome: 'BUILD_FAILED', build: completedBuild };
 
     case 'CANCELLED':
-      return { exitCode: exitCodes.BUILD_WAS_CANCELED, userError: true, build: completedBuild };
+      return { outcome: 'BUILD_WAS_CANCELED', build: completedBuild };
 
     default:
       throw new Error(`Unexpected build status: ${completedBuild.status}`);
@@ -345,7 +334,7 @@ const extractSnapshotInput = (ctx: Context): SnapshotInput => ({
 
 const applySnapshotOutput = (ctx: Context, output: SnapshotOutput) => {
   ctx.build = output.build;
-  setExitCode(ctx, output.exitCode, output.userError);
+  recordBuildOutcome(ctx, output.outcome);
 
   switch (output.log) {
     case 'passed':

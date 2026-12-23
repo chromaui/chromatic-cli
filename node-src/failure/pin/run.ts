@@ -143,8 +143,11 @@ export async function fakeIndex(importOriginal: <T>() => Promise<T>) {
   return { ...actual, default: vi.fn(fakeFetch) };
 }
 
-const fakeFetch = async (url: string, init: { body?: unknown } = {}) =>
-  answerRequest(url, init.body);
+// A declaration, so `fakeIndex` can use it while this file is still loading: the code under test
+// can import `node-fetch` while this file's own imports load.
+async function fakeFetch(url: string, init: { body?: unknown } = {}) {
+  return answerRequest(url, init.body);
+}
 
 /**
  * `runSteps` running only the current row's steps, after its `prepare`, and keeping what they threw.

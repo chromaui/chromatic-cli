@@ -639,7 +639,7 @@ describe('applySnapshotOutput', () => {
   it('sets the exit code, writes the build onto ctx, and logs the passed message', () => {
     const build = { number: 1, changeCount: 0, webUrl: 'https://x' } as any;
     const ctx = { log, options: {} } as any;
-    applySnapshotOutput(ctx, { exitCode: 0, userError: false, log: 'passed', build });
+    applySnapshotOutput(ctx, { outcome: 'OK', log: 'passed', build });
 
     expect(ctx.build).toBe(build);
     expect(ctx.exitCode).toBe(0);
@@ -649,7 +649,7 @@ describe('applySnapshotOutput', () => {
   it('sets the changes exit code as a user error and logs the changes message', () => {
     const build = { number: 1, changeCount: 2, webUrl: 'https://x' } as any;
     const ctx = { log, options: {} } as any;
-    applySnapshotOutput(ctx, { exitCode: 1, userError: true, log: 'changes', build });
+    applySnapshotOutput(ctx, { outcome: 'BUILD_HAS_CHANGES', log: 'changes', build });
 
     expect(ctx.exitCode).toBe(1);
     expect(ctx.userError).toBe(true);
@@ -659,12 +659,7 @@ describe('applySnapshotOutput', () => {
   it('logs the completed-build summary for a pending build', () => {
     const build = { number: 1, changeCount: 2, status: 'PENDING', webUrl: 'https://x' } as any;
     const ctx = { log, options: {} } as any;
-    applySnapshotOutput(ctx, {
-      exitCode: 0,
-      userError: false,
-      log: 'passed',
-      build,
-    });
+    applySnapshotOutput(ctx, { outcome: 'OK', log: 'passed', build });
 
     expect(ctx.exitCode).toBe(0);
     expect(ctx.log.info).toHaveBeenCalledWith(expect.stringContaining('View Build 1: https://x'));
