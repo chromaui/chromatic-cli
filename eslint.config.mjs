@@ -11,6 +11,7 @@ import tseslint from 'typescript-eslint';
 
 import { deepModuleRules } from './eslint/deepModules.mjs';
 import { doubleCasts } from './eslint/doubleCast.mjs';
+import { failureModule } from './eslint/failureModule.mjs';
 import { gitThroughModule } from './eslint/gitThroughModule.mjs';
 import {
   branchMatchingImports,
@@ -149,12 +150,7 @@ export default [
   },
   // Each file of the git module holds one area, so an agent that greps a function reads one small
   // file. git.ts grew to 996 lines before the module was split.
-  {
-    files: ['node-src/git/**'],
-    rules: {
-      'max-lines': ['error', 400],
-    },
-  },
+  { files: ['node-src/git/**'], rules: { 'max-lines': ['error', 400] } },
   // lint typescript
   ...tseslint.configs.strict,
   ...tseslint.configs.stylistic,
@@ -497,4 +493,6 @@ export default [
   // The option registry reads no files, and its files stay small, tests included, so this comes
   // after the test exceptions.
   ...optionsModule,
+  // Only settle.ts writes a run's exit code, and node-src never exits the process.
+  ...failureModule,
 ];
