@@ -1,7 +1,7 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-import { isDirectory, isFile } from '../../node-src/lib/pathKind';
+import { isDirectory } from '../../node-src/lib/pathKind';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import { decideBranchOptions } from '../../node-src/options';
 import { findBuildScriptName } from '../../node-src/storybook';
@@ -38,19 +38,19 @@ const scriptWritesStats = (input: DoctorInput) => {
   return /--(?:webpack-)?stats-json\b/.test(script);
 };
 
-/**
- * Whether a build with TurboSnap turned on stops for lack of a stats file. Only a build that
- * uploads a prebuilt Storybook can: doctor checks the folder it names, and the build script
- * when the folder has no stats file yet.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns True when the prebuilt folder has no preview-stats.json and the script won't write one.
- */
+// Whether a build with TurboSnap turned on stops for lack of a stats file. Only one that uploads a
+// prebuilt Storybook can: it reads any file under the folder that ends in preview-stats.json, as
+// validateFiles finds it, and the build script writes one when it passes --stats-json.
 function stopsWithoutStats(input: DoctorInput) {
   const folder = input.options.storybookBuildDir;
-  if (!folder || isFile(path.resolve(input.cwd, folder, 'preview-stats.json'))) return false;
-  return !scriptWritesStats(input);
+  if (!folder) return false;
+  const directory = path.resolve(input.cwd, folder);
+  const hasStats =
+    isDirectory(directory) &&
+    readdirSync(directory, { recursive: true, encoding: 'utf8' }).some(
+      (file) => file.endsWith('preview-stats.json') && !file.startsWith('.chromatic')
+    );
+  return !hasStats && !scriptWritesStats(input);
 }
 
 // externals, untraced and traceChanged need onlyChanged, so a fix that turns it off would break

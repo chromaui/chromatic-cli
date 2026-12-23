@@ -478,10 +478,10 @@ describe('TurboSnap on by default', () => {
     files(prebuilt, { 'build-storybook': 'storybook build --stats-json' });
     expect(await turboSnapCheck()).toMatchObject({ status: 'pass', title: 'TurboSnap is on' });
 
-    // A stats file already in the folder is what the build reads, however it got there.
+    // A stats file already in the folder, even a subfolder, is what the build reads.
     files(prebuilt, { 'build-storybook': 'storybook build' });
-    mkdirSync(path.join(root, 'storybook-static'));
-    writeFileSync(path.join(root, 'storybook-static', 'preview-stats.json'), '{"modules":[]}');
+    mkdirSync(path.join(root, 'storybook-static', 'stats'), { recursive: true });
+    writeFileSync(path.join(root, 'storybook-static', 'stats', 'preview-stats.json'), '{}');
     expect(await turboSnapCheck()).toMatchObject({ status: 'pass' });
 
     // Building from source, Chromatic adds --stats-json itself, whatever another script uploads.
