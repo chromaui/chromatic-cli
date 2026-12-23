@@ -1,3 +1,5 @@
+import * as Sentry from '@sentry/node';
+
 import type { Logger } from '../lib/log';
 import { rewriteErrorMessage } from '../lib/utilities';
 import type { Context, InitialContext } from '../types';
@@ -5,7 +7,7 @@ import fatalError from '../ui/messages/errors/fatalError';
 import noPackageJson from '../ui/messages/errors/noPackageJson';
 import { decideFailure } from './decide';
 import { type ExitCodeKey, exitCodes } from './exitCodes';
-import { exitCodeKeyOf, faultOf } from './failures';
+import { ArgumentError, exitCodeKeyOf, faultOf } from './failures';
 
 /**
  * How a published build ended, as Chromatic reports it: the build passed, has changes or errors,
@@ -70,8 +72,19 @@ export function settleTaskFailure(ctx: Context, thrown: unknown) {
 }
 
 /**
- * Settle what a build's steps threw: record the exit code `decideFailure` picks, if any, and
- * rewrite the error's message for the debug box and `run()`'s caller.
+ * Report a failure to Sentry, whose `beforeSend` drops it unless `shouldReport` says otherwise. Pass
+ * a fingerprint when its issue groups by something other than its stack trace. It is
+ * `Sentry.captureException` itself rather than a wrapper, because Sentry groups a value that isn't
+ * an `Error`, such as a GraphQL error, by the stack of the code that reports it, and a wrapper's
+ * frame would move those events to new issues.
+ */
+export const reportToSentry: (error: unknown, options?: { fingerprint?: string[] }) => void =
+  Sentry.captureException;
+
+/**
+ * Settle what a build's steps threw, after `runBuild` reports it: record the exit code
+ * `decideFailure` picks, if any, and rewrite the error's message for the debug box and `run()`'s
+ * caller.
  *
  * @param ctx The build's context.
  * @param thrown What the steps threw.
@@ -133,4 +146,37 @@ export function settleOptionsFailure(ctx: InitialContext, thrown: Error | Error[
 export function endRunWithoutPackageJson(log: Logger): never {
   log.error(noPackageJson());
   process.exit(exitCodes.PACKAGE_JSON_NOT_FOUND);
+}
+
+/**
+ * Settle a CLI run whose `run()` rejected. Arguments it can't run with print after `Error: ` and
+ * exit 254 without a report. Anything else is reported, prints its message, and exits 255.
+ *
+ * @param thrown What `run()` rejected with.
+ *
+ * @returns The code the CLI exits with.
+ */
+export function settleCliFailure(thrown: unknown) {
+  if (thrown instanceof ArgumentError) {
+    console.error(`Error: ${thrown.message}`);
+    return thrown.exitCode;
+  }
+  reportToSentry(thrown);
+  console.error(thrown instanceof Error ? thrown.message : thrown);
+  return exitCodes.UNKNOWN_ERROR;
+}
+
+/**
+ * Settle a failure of the GitHub Action, which prints it with its own annotations. A failure in its
+ * catch around `run()` (`action`) exits 1 without a report, as the Action always has; a failure
+ * outside it (`action-crash`), such as reading an event it doesn't expect, exits 1 and is reported.
+ *
+ * @param thrown What failed.
+ * @param point Which catch caught it.
+ *
+ * @returns The code the Action exits with.
+ */
+export function settleActionFailure(thrown: unknown, point: 'action' | 'action-crash') {
+  if (point === 'action-crash') reportToSentry(thrown);
+  return 1;
 }

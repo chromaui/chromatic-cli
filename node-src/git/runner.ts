@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 
 import type { Options } from 'execa';
 
-import { markNotOurBug } from '../failure';
+import { markEnvironmentFault } from '../failure';
 import type { Logger } from '../lib/log';
 import { runCommand } from '../lib/shell/shell';
 import { NULL_BYTE } from '../lib/utilities';
@@ -312,7 +312,7 @@ function translateGitError(log: Logger, command: GitCommand, error: any): GitErr
     // Only the user can install git. A missing `cwd` fails the spawn the same way, but that may be
     // our bug, so it stays reported.
     const notInstalled = failure('not-installed', gitNotInstalled({ command: description }));
-    return existsSync(error.cwd) ? markNotOurBug(notInstalled) : notInstalled;
+    return existsSync(error.cwd) ? markEnvironmentFault(notInstalled) : notInstalled;
   }
 
   if (message.includes('does not have any commits yet')) {

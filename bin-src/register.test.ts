@@ -66,7 +66,7 @@ describe('register', () => {
   });
 
   it('exits 254 when a command refuses its arguments', async () => {
-    const { ArgumentError } = await import('../node-src/lib/parseCommand');
+    const { ArgumentError } = await import('../node-src/failure');
     const output = await runSubcommand(new ArgumentError("unknown option '--bogus'"), 254);
     expect(output).toBe("Error: unknown option '--bogus'");
   });

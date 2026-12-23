@@ -5,9 +5,8 @@ import waitForBuildToComplete, {
   NotifyServiceError,
   NotifyServiceMessageTimeoutError,
 } from '@cli/waitForBuildToComplete';
-import * as Sentry from '@sentry/node';
 
-import { type BuildOutcome, recordBuildOutcome } from '../failure';
+import { type BuildOutcome, recordBuildOutcome, reportToSentry } from '../failure';
 import { delay, throttle } from '../lib/utilities';
 import { branchOption } from '../options';
 import { clackProgressBarRenderer } from '../renderer/engine/clack/progressRenderer';
@@ -305,7 +304,7 @@ async function waitForBuildToCompleteAndHandleErrors(
       },
     });
   } catch (error) {
-    Sentry.captureException(error);
+    reportToSentry(error);
     if (error instanceof NotifyConnectionError) {
       log.debug(
         `Failed to connect to notify service, falling back to polling: code: ${error.statusCode}, original error: ${error.originalError?.message}`

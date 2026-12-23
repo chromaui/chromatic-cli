@@ -24,7 +24,6 @@
         "node-src/failure/failures.ts",
         "node-src/failure/exitCodes.ts",
         "node-src/failure/decide.ts",
-        "node-src/errorMonitoring.ts",
         "node-src/failure/pin/sites.workspace.test.ts",
         "AGENTS.md",
         ".agents/skills/verify-chromatic-cli/SKILL.md",

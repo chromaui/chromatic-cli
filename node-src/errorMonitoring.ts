@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/node';
 import { ExecaError, parseCommandString } from 'execa';
 import stripAnsi from 'strip-ansi';
 
-import { faultOf, isNotOurBug, markNotOurBug } from './failure';
+import { markEnvironmentFault, shouldReport } from './failure';
 import { GitError } from './git';
 import { getRedactedSecrets } from './lib/log';
 import { scrubSecrets } from './lib/utilities';
@@ -45,37 +45,6 @@ function redactTokens<T extends Omit<Sentry.ErrorEvent, 'sdkProcessingMetadata'>
     });
   }
   return { ...redacted, fingerprint, release, dist } as T;
-}
-
-/**
- * Whether a child process looks stopped from outside the CLI, such as by a cancelled CI job, a job
- * timeout, or Ctrl+C: it died of SIGTERM or SIGINT, or exited 143 or 130, as a shell reports those.
- * When the CLI gets one of these signals and has no handler of its own for it, execa's exit
- * cleanup passes SIGTERM on to every child it runs. The CLI usually dies of the signal before it
- * can report anything, but as PID 1 in a container the kernel ignores the signal for it, so it
- * keeps running and reports each child's failure. A command that exits 143 or 130 by choice
- * matches too.
- *
- * @param error The captured exception, or an error in its `cause` chain, which for a failed
- * command is execa's error.
- *
- * @returns true when the error matches the cancellation filter.
- */
-function stoppedFromOutside(error: unknown): boolean {
-  if (error instanceof Error && !(error instanceof ExecaError)) {
-    return stoppedFromOutside(error.cause);
-  }
-  if (!(error instanceof ExecaError)) return false;
-  // execa sends SIGTERM itself on a `timeout`, a `cancelSignal`, or output that outgrew the
-  // buffer. Our own `.kill()` sends SIGKILL (see `runCommand`).
-  if (error.timedOut || error.isCanceled || error.isMaxBuffer) return false;
-  // A shell reports a child killed by signal N as exit code 128 + N.
-  return (
-    error.signal === 'SIGTERM' ||
-    error.signal === 'SIGINT' ||
-    error.exitCode === 143 ||
-    error.exitCode === 130
-  );
 }
 
 /**
@@ -140,23 +109,8 @@ function gitErrorFingerprint(error: GitError) {
 }
 
 /**
- * Whether an event should be dropped because its error isn't ours to fix, so reporting it only
- * buries our own bugs: a user error, such as a failing Storybook build or a dirty workspace, which
- * the output already explains; a command a cancelled CI job or Ctrl+C stopped; or an error marked
- * with `markNotOurBug` where it was thrown, such as a dependency install that failed in the user's
- * environment, either itself or as the cause of the error that wraps it.
- *
- * @param error The captured exception.
- *
- * @returns True when the event should not be sent.
- */
-function shouldDrop(error: unknown) {
-  return faultOf(error) === 'user' || stoppedFromOutside(error) || isNotOurBug(error);
-}
-
-/**
- * Drop failures that aren't ours to fix, remove ANSI escape codes from Sentry ErrorEvents, group
- * failed git commands by subcommand, and redact the logger's secrets.
+ * Drop failures `shouldReport` keeps out of Sentry, remove ANSI escape codes from Sentry
+ * ErrorEvents, group failed git commands by subcommand, and redact the logger's secrets.
  *
  * @param event An event containing a captured exception.
  * @param hint The event hint, which holds the original exception.
@@ -164,7 +118,7 @@ function shouldDrop(error: unknown) {
  * @returns The modified event, or `null` when it should not be sent.
  */
 function filterErrorEvent(event: Sentry.ErrorEvent, hint: Sentry.EventHint) {
-  if (shouldDrop(hint.originalException)) {
+  if (!shouldReport(hint.originalException)) {
     // eslint-disable-next-line unicorn/no-null
     return null;
   }
@@ -246,7 +200,7 @@ const isCustomerRun =
   isProductionIndex(process.env.CHROMATIC_INDEX_URL);
 
 // Whatever reads the CLI's output can close it early, such as a CI runner or a pipe into `head`.
-// Later writes then fail with EPIPE, which isn't ours to report, so mark the error as the stream
+// Later writes then fail with EPIPE, which the environment caused, so mark the error as the stream
 // emits it. An `error` listener would change what happens next: Node's console ignores its own
 // failed writes only while a stream has none, so the CLI would crash on the next log line.
 for (const stream of [process.stdout, process.stderr]) {
@@ -258,7 +212,7 @@ for (const stream of [process.stdout, process.stderr]) {
       err instanceof Error &&
       (err as NodeJS.ErrnoException).code === 'EPIPE'
     ) {
-      markNotOurBug(err);
+      markEnvironmentFault(err);
     }
     return emit(event, ...args);
   }) as typeof stream.emit;

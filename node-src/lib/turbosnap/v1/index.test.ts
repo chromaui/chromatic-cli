@@ -5,7 +5,7 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../../../failure';
+import { exitCodes } from '../../../failure/exitCodes';
 import { BaselineCheckoutFailedError, GitTimeout, openRepository } from '../../../git';
 import { Module } from '../../../types';
 import TestLogger from '../../testLogger';

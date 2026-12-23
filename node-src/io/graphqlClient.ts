@@ -1,7 +1,7 @@
 import retry from 'async-retry';
 import { FetchError } from 'node-fetch';
 
-import { environmentFailure, markNotOurBug } from '../failure';
+import { environmentFailure, markEnvironmentFault } from '../failure';
 import { Context } from '../types';
 import indexUnavailable from '../ui/messages/errors/indexUnavailable';
 import HTTPClient, { HTTPClientOptions } from './httpClient';
@@ -108,7 +108,7 @@ export default class GraphQLClient {
             { retries }
           )
           .then((result) => result.json() as any)
-          .catch((err) => bail(isConnectionFailure(err) ? markNotOurBug(err) : err));
+          .catch((err) => bail(isConnectionFailure(err) ? markEnvironmentFault(err) : err));
 
         if (!errors) {
           // The CLI's operations always select fields, so empty data has nothing for the caller

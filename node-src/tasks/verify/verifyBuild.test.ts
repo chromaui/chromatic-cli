@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../../failure';
+import { exitCodes } from '../../failure/exitCodes';
 import TestLogger from '../../lib/testLogger';
 import { verifyBuild } from './verifyBuild';
 

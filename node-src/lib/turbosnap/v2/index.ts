@@ -1,5 +1,4 @@
-import * as Sentry from '@sentry/node';
-
+import { reportToSentry } from '../../../failure';
 import { NoTrackedFilesError } from '../../../git';
 import GraphQLClient from '../../../io/graphqlClient';
 import type { AbsolutePath, HashBasedTurboSnap, Stats } from '../../../types';
@@ -187,6 +186,6 @@ function failed(
   error: unknown
 ): TraceChangedFilesV2Result {
   input.log[input.failureLogLevel](message, error);
-  Sentry.captureException(error);
+  reportToSentry(error);
   return { status: 'fallback' };
 }

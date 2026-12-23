@@ -2,7 +2,8 @@
 
 import { CommanderError } from 'commander';
 
-import { adaptArgv, ArgumentError } from '../node-src/lib/parseCommand';
+import { ArgumentError } from '../node-src/failure';
+import { adaptArgv } from '../node-src/lib/parseCommand';
 import { createProgram, SUBCOMMANDS } from './commands';
 import { SubcommandFailure } from './subcommandFailure';
 import { extraWords, extraWordsMessage, unknownCommandMessage } from './unknownInput';

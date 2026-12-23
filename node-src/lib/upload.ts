@@ -1,6 +1,4 @@
-import * as Sentry from '@sentry/node';
-
-import { userFailure } from '../failure';
+import { reportToSentry, userFailure } from '../failure';
 import { Context, FileDesc, TargetInfo, TurboSnapStatus } from '../types';
 import { maxFileCountExceeded } from '../ui/messages/errors/maxFileCountExceeded';
 import { maxFileSizeExceeded } from '../ui/messages/errors/maxFileSizeExceeded';
@@ -342,7 +340,7 @@ export async function uploadBuild(
             `Failed to prepare skipped build ${uploadBuild.build?.id}, continuing`,
             err
           );
-          Sentry.captureException(err);
+          reportToSentry(err);
         });
 
       // Query the skipped build for some stats that we'll return to the CLI/Action output.
@@ -359,7 +357,7 @@ export async function uploadBuild(
           `Failed to query fields for skipped build ${uploadBuild.build?.id}, continuing`,
           err
         );
-        Sentry.captureException(err);
+        reportToSentry(err);
       }
 
       return {

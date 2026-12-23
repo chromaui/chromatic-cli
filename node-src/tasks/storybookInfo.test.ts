@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/node';
 import { describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../failure';
+import { exitCodes } from '../failure/exitCodes';
 import storybookInfo from '../lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../lib/getStorybookProjectRoot';
 import { Deps, Storybook } from '../types';
@@ -15,7 +15,11 @@ vi.mock('../lib/getStorybookProjectRoot', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/getStorybookProjectRoot')>()),
   getStorybookProjectRoot: vi.fn(),
 }));
-vi.mock('@sentry/node', () => ({ setTag: vi.fn(), setContext: vi.fn() }));
+vi.mock('@sentry/node', () => ({
+  captureException: vi.fn(),
+  setTag: vi.fn(),
+  setContext: vi.fn(),
+}));
 
 const getStorybookInfo = vi.mocked(storybookInfo);
 const mockedGetStorybookProjectRoot = vi.mocked(getStorybookProjectRoot);

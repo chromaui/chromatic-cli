@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/node';
 import { readdir, realpath } from 'fs/promises';
 import semver from 'semver';
 
+import { reportToSentry } from '../../failure';
 import { HashBasedTurboSnap, Stats, TurboSnapOutcome, UntracedFile } from '../../types';
 import missingStatsFile from '../../ui/messages/errors/missingStatsFile';
 import untracedStorybookConfig from '../../ui/messages/warnings/untracedStorybookConfig';
@@ -269,7 +270,7 @@ async function runTurboSnapV2(
       'Failed to trace changed files with TurboSnap 2.0; this does not affect TurboSnap 1.0',
       error
     );
-    Sentry.captureException(error);
+    reportToSentry(error);
     return undefined;
   }
 }

@@ -1,7 +1,7 @@
 import { Command, Option } from 'commander';
 
+import { ArgumentError } from '../failure';
 import {
-  ArgumentError,
   collect,
   matchAnySpelling,
   negationName,
