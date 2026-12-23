@@ -10,6 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
 import { type AddressInfo, connect as connectSocket, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1481,6 +1482,70 @@ it('tunnels through the auth proxy only with its credentials, resets the first t
   expect(log).toContain(`CONNECT ${target} auth=rejected`);
   expect(log).not.toContain(password);
   expect(log).not.toContain(Buffer.from(`fake-user:${password}`).toString('base64'));
+});
+
+it('reports a completed snapshot build with the status its path names, changes nothing else, and never logs the token', async () => {
+  const freePort = () =>
+    new Promise<number>((resolve) => {
+      const server = createServer().listen(0, '127.0.0.1', () => {
+        resolve((server.address() as AddressInfo).port);
+        server.close();
+      });
+    });
+  // A stand-in index: every query's build passed, and it completed only when asked about build 2.
+  const seen: { path?: string; authorization?: string }[] = [];
+  const index = createHttpServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => (body += chunk));
+    request.on('end', () => {
+      seen.push({ path: request.url, authorization: request.headers.authorization });
+      const { variables } = JSON.parse(body);
+      const completedAt = variables.number === 2 ? 1 : null;
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ data: { app: { build: { status: 'PASSED', completedAt } } } }));
+    });
+  }).listen(0, '127.0.0.1');
+  await new Promise((resolve) => index.once('listening', resolve));
+  const port = await freePort();
+  const token = 'fake-report-token';
+  const proxy = spawn(
+    'node',
+    [fileURLToPath(new URL('status-proxy.mjs', import.meta.url)), String(port)],
+    {
+      env: {
+        ...process.env,
+        STATUS_PROXY_UPSTREAM: `http://127.0.0.1:${(index.address() as AddressInfo).port}`,
+      },
+    }
+  );
+  let log = '';
+  proxy.stdout.on('data', (chunk) => (log += chunk));
+  proxy.stderr.on('data', (chunk) => (log += chunk));
+  const ask = async (query: string, number: number) => {
+    const response = await fetch(`http://127.0.0.1:${port}/FAILED/graphql`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ query, variables: { number } }),
+    });
+    const { data } = await response.json();
+    return data.app.build.status;
+  };
+  try {
+    while (!log.includes('listening')) {
+      if (proxy.exitCode !== null) throw new Error(`proxy exited with ${proxy.exitCode}: ${log}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(await ask('query SnapshotBuildQuery($number: Int!) { x }', 1)).toBe('PASSED');
+    expect(await ask('query SnapshotBuildQuery($number: Int!) { x }', 2)).toBe('FAILED');
+    expect(await ask('query OtherQuery($number: Int!) { x }', 2)).toBe('PASSED');
+  } finally {
+    proxy.kill();
+    index.close();
+  }
+  expect(seen).toEqual(Array(3).fill({ path: '/graphql', authorization: `Bearer ${token}` }));
+  expect(log).toContain('{"number":2,"actualStatus":"PASSED","reportedStatus":"FAILED"}');
+  expect(log.match(/reportedStatus/g)).toHaveLength(1);
+  expect(log).not.toContain(token);
 });
 
 it('records nothing from an envelope the sink rejects', async () => {
