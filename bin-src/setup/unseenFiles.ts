@@ -1,6 +1,5 @@
 import path from 'node:path';
 
-import type { StorybookInfoDeps } from '../../node-src/lib/getStorybookInfo';
 import getStorybookInfo from '../../node-src/lib/getStorybookInfo';
 import { createLogger } from '../../node-src/lib/log';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
@@ -126,7 +125,7 @@ function externalsFix(
  * @returns The absolute directories.
  */
 async function staticDirectories(input: DoctorInput, projectRoot: string) {
-  const { options, packageJson } = input;
+  const { options, packageJson, environment } = input;
   // As storybookConfigDirectory: the build script counts when Storybook is built from source.
   const buildScriptName =
     uploadsOnlyPrebuilt(input) || options.buildCommand
@@ -136,8 +135,8 @@ async function staticDirectories(input: DoctorInput, projectRoot: string) {
     log: silentLog(),
     options: { ...options, buildScriptName },
     packageJson: packageJson ?? {},
-    env: {},
-  } as unknown as StorybookInfoDeps;
+    env: environment,
+  };
   const { staticDirs } = await getStorybookInfo(deps, projectRoot);
   return staticDirs;
 }

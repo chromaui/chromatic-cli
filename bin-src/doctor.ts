@@ -3,7 +3,6 @@ import path from 'node:path';
 import * as clack from '@clack/prompts';
 
 import getEnvironment from '../node-src/lib/getEnvironment';
-import type { StorybookInfoDeps } from '../node-src/lib/getStorybookInfo';
 import getStorybookInfo from '../node-src/lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../node-src/lib/getStorybookProjectRoot';
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
@@ -166,7 +165,7 @@ async function buildStorybookVersion(input: DoctorInput) {
   };
   const { storybookBaseDir } = options;
   const projectRoot = getStorybookProjectRoot({ storybookBaseDir, gitRootPath: input.gitRoot });
-  const storybook = await getStorybookInfo(deps as unknown as StorybookInfoDeps, projectRoot);
+  const storybook = await getStorybookInfo(deps, projectRoot);
   return storybook.version;
 }
 

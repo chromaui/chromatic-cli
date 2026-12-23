@@ -1,11 +1,10 @@
 import * as Sentry from '@sentry/node';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { StorybookInfoDeps } from '../lib/getStorybookInfo';
 import storybookInfo from '../lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../lib/getStorybookProjectRoot';
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
-import { Storybook } from '../types';
+import { Deps, Storybook } from '../types';
 import { storybookInfoStep } from './storybookInfo';
 
 const applyStorybookInfoOutput = storybookInfoStep.applyOutput;
@@ -23,14 +22,16 @@ const mockedGetStorybookProjectRoot = vi.mocked(getStorybookProjectRoot);
 const mockedSentrySetTag = vi.mocked(Sentry.setTag);
 const mockedSentrySetContext = vi.mocked(Sentry.setContext);
 
-const buildDeps = (overrides: Partial<StorybookInfoDeps> = {}): StorybookInfoDeps =>
+type StorybookInfoStepDeps = Pick<Deps, 'log' | 'options' | 'env' | 'packageJson'>;
+
+const buildDeps = (overrides: Partial<StorybookInfoStepDeps> = {}): StorybookInfoStepDeps =>
   ({
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     options: { buildScriptName: 'build-storybook' },
     env: {},
     packageJson: { scripts: { 'build-storybook': 'build-storybook' } },
     ...overrides,
-  }) as StorybookInfoDeps;
+  }) as StorybookInfoStepDeps;
 
 const buildStorybook = (overrides: Partial<Storybook> = {}): Storybook => ({
   version: '1.0.0',

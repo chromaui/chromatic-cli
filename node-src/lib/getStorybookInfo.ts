@@ -5,8 +5,18 @@ import { AbsolutePath, Deps, Storybook } from '../types';
 import { getStorybookMetadataFromProjectJson } from './getPrebuiltStorybookMetadata';
 import { findConfigDirectory, getStorybookMetadata } from './getStorybookMetadata';
 
-/** What finding a project's Storybook reads: the logger, options, environment and package.json. */
-export type StorybookInfoDeps = Pick<Deps, 'log' | 'options' | 'env' | 'packageJson'>;
+/**
+ * The fields finding a project's Storybook reads, so a caller without a build's context, such as
+ * doctor, passes its own values.
+ */
+export interface StorybookInfoDeps {
+  log: Deps['log'];
+  options: Partial<
+    Pick<Deps['options'], 'buildScriptName' | 'storybookBuildDir' | 'storybookConfigDir'>
+  >;
+  env: Pick<Deps['env'], 'CHROMATIC_STORYBOOK_VERSION'>;
+  packageJson: Deps['packageJson'];
+}
 
 /**
  * Get Storybook information from the user's local project.

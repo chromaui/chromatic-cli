@@ -10,6 +10,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 import { deepModuleRules } from './eslint/deepModules.mjs';
+import { doubleCasts } from './eslint/doubleCast.mjs';
 import { gitThroughModule } from './eslint/gitThroughModule.mjs';
 import {
   branchMatchingImports,
@@ -404,6 +405,8 @@ export default [
   ...deepModuleRules(deepModules),
   // Only the git module runs git.
   ...gitThroughModule,
+  // Code passes a module's function real values instead of casting through unknown or any.
+  ...doubleCasts,
   // Each block replaces no-restricted-syntax for its files, so the bin-src/*.ts block below repeats
   // these selectors.
   {

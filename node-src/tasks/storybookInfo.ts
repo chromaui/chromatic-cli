@@ -1,12 +1,12 @@
 import * as Sentry from '@sentry/node';
 
 import { isE2EBuild } from '../lib/e2eUtils';
-import getStorybookInfo, { type StorybookInfoDeps } from '../lib/getStorybookInfo';
+import getStorybookInfo from '../lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../lib/getStorybookProjectRoot';
 import { exitCodes, TaskFailure } from '../lib/setExitCode';
 import { clackTaskLogRenderer } from '../renderer/engine/clack/taskLogRenderer';
 import { step } from '../renderer/steps';
-import { AbsolutePath, Context, Storybook, TaskFunction } from '../types';
+import { AbsolutePath, Context, Deps, Storybook, TaskFunction } from '../types';
 import missingBuildScriptName from '../ui/messages/errors/missingBuildScriptName';
 import { initial, pending, success } from '../ui/tasks/storybookInfo';
 
@@ -28,7 +28,7 @@ interface StorybookInfoOutput {
 const setStorybookInfo: TaskFunction<
   StorybookInfoInput,
   StorybookInfoOutput,
-  StorybookInfoDeps
+  Pick<Deps, 'log' | 'options' | 'env' | 'packageJson'>
 > = async (deps, input) => {
   // Validate the build script for web storybooks. The throw lives here because it must be
   // gated on isReactNativeApp, which is only known after auth runs. Finding and defaulting

@@ -18,7 +18,7 @@ export const validating = (ctx: Context) => ({
 });
 
 export const invalid = (
-  ctx: Pick<Context, 'sourceDir' | 'buildLogFile' | 'options'>,
+  ctx: Pick<Context, 'sourceDir' | 'buildLogFile'> & Parameters<typeof buildType>[0],
   error?: Error
 ) => {
   let output = `Invalid ${buildType(ctx)} build at ${ctx.sourceDir}`;

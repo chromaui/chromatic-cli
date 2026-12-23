@@ -3,10 +3,13 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { isE2EBuild } from '../../node-src/lib/e2eUtils';
-import type { StorybookInfoDeps } from '../../node-src/lib/getStorybookInfo';
 import { isDirectory, isFile } from '../../node-src/lib/pathKind';
 import { getInstalledStorybookReactNativeVersion } from '../../node-src/lib/react-native/validateStorybookVersion';
-import { validateFiles, ValidateFilesInput } from '../../node-src/tasks/prepare/validateFiles';
+import {
+  validateFiles,
+  type ValidateFilesDeps,
+  ValidateFilesInput,
+} from '../../node-src/tasks/prepare/validateFiles';
 import type { Options } from '../../node-src/types';
 import { isReactNativeStorybook, RN_STORYBOOK_DIRECTORY } from './detect';
 
@@ -55,7 +58,7 @@ export function decideReactNative(
  *
  * @returns What resolveStorybook returns for it.
  */
-export async function reactNativeDetails(deps: StorybookInfoDeps) {
+export async function reactNativeDetails(deps: ValidateFilesDeps) {
   const { options } = deps;
   const buildDirectory = options.storybookBuildDir;
   return {
@@ -84,7 +87,7 @@ export async function reactNativeDetails(deps: StorybookInfoDeps) {
  *
  * @returns The error, or undefined when it's valid.
  */
-async function reactNativeBuildError(deps: StorybookInfoDeps, buildDirectory: string) {
+async function reactNativeBuildError(deps: ValidateFilesDeps, buildDirectory: string) {
   const browsers = appPlatforms(buildDirectory);
   if (browsers.length === 0) return 'It has neither storybook.apk nor storybook.app.';
   // eslint-disable-next-line no-restricted-syntax -- Matches the build, which skips generating manifest.json when anything is there (node-src/tasks/build/index.ts).
@@ -115,7 +118,7 @@ function appPlatforms(buildDirectory: string) {
  *
  * @returns The error, or undefined when it's valid.
  */
-export async function validationError(deps: StorybookInfoDeps, input: ValidateFilesInput) {
+export async function validationError(deps: ValidateFilesDeps, input: ValidateFilesInput) {
   try {
     await validateFiles(deps, input);
     return undefined;

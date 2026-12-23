@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import { dedent } from 'ts-dedent';
 
-import { Context } from '../../../types';
+import { Context, Options } from '../../../types';
 import { warning } from '../../components/icons';
 
 const getHint = (buildScriptName: string | undefined, buildScript: string) => {
@@ -25,7 +25,13 @@ const getHint = (buildScriptName: string | undefined, buildScript: string) => {
 };
 
 export default (
-  { sourceDir, options, packageJson }: Pick<Context, 'sourceDir' | 'options' | 'packageJson'>,
+  {
+    sourceDir,
+    options,
+    packageJson,
+  }: Pick<Context, 'sourceDir' | 'packageJson'> & {
+    options: Pick<Partial<Options>, 'buildScriptName'>;
+  },
   outputDirectory: string
 ) => {
   const { buildScriptName } = options;

@@ -6,7 +6,6 @@ import JSON5 from 'json5';
 import { getBranch } from '../../node-src/git';
 import { getConfiguration } from '../../node-src/lib/getConfiguration';
 import getEnvironment from '../../node-src/lib/getEnvironment';
-import type { StorybookInfoDeps } from '../../node-src/lib/getStorybookInfo';
 import { findConfigDirectory, findConfigFlags } from '../../node-src/lib/getStorybookMetadata';
 import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
 import { isFile } from '../../node-src/lib/pathKind';
@@ -373,7 +372,7 @@ async function resolveStorybook({
   isReactNativeApp?: boolean;
 }) {
   const log = silentLog();
-  const deps = { log, options, packageJson: packageJson ?? {} } as unknown as StorybookInfoDeps;
+  const deps = { log, options, packageJson: packageJson ?? {} };
   const projectRoot = getStorybookProjectRoot({
     storybookBaseDir: options.storybookBaseDir,
     gitRootPath: gitRoot,
