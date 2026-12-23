@@ -22,8 +22,6 @@ import { validateOptions } from './validate';
  * - `fallback`: the value when nothing sets the option, such as `dryRun: false`.
  * - `environment`: a variable, such as `CI` for `fromCI`, or `CHROMATIC_PROJECT_TOKEN`.
  * - `config`: the config file.
- * - `knownQuirk`: a value that beats the config file only because of a bug in `KNOWN_QUIRKS`,
- *   such as the parser's `fileHashing: true`. Fixing it moves the value to the layer it belongs in.
  * - `flag`: a CLI flag, or a flag the Action or a Node API caller passes to `run()`.
  * - `override`: `run({ options })`, as the Action and the Visual Tests addon pass it.
  * - `derived`: worked out by the run, such as `originalArgv`, or from other options, such as
@@ -33,8 +31,7 @@ import { validateOptions } from './validate';
  * to find what to fix, since editing the config file changes nothing for an option a flag sets. To
  * change which value wins, edit the layers in `resolveOptions`, never a reader of `sources`.
  */
-type OptionSource =
-  'fallback' | 'environment' | 'config' | 'knownQuirk' | 'flag' | 'override' | 'derived';
+type OptionSource = 'fallback' | 'environment' | 'config' | 'flag' | 'override' | 'derived';
 
 type Sources = { [K in keyof Options]?: OptionSource };
 
@@ -126,8 +123,6 @@ function flagValues(flags: Flags) {
  * @param input What the run was given.
  * @param input.argv The arguments the run started with.
  * @param input.flags The flags, as the parser or the Action read them.
- * @param input.parserDefaults Flags the parser filled in, such as `fileHashing` for
- * `--no-file-hashing`, so `sources` names them `knownQuirk`. Without it they count as flags.
  * @param input.configuration The config file's contents, in its own units.
  * @param input.env The run's environment, for `CHROMATIC_PROJECT_TOKEN`.
  * @param input.overrides `run({ options })`, which beats the config file and the flags. The
@@ -142,7 +137,6 @@ function flagValues(flags: Flags) {
 export function resolveOptions(input: {
   argv: string[];
   flags: Flags;
-  parserDefaults?: ReadonlySet<string>;
   configuration?: Configuration;
   env: Pick<Environment, 'CHROMATIC_PROJECT_TOKEN'>;
   overrides?: Partial<Options>;
@@ -178,20 +172,14 @@ function layerInputs(
   { options, sources }: Resolving,
   layer: Layer
 ) {
-  const { argv, flags, parserDefaults, configuration = {}, env, overrides } = input;
+  const { argv, flags, configuration = {}, env, overrides } = input;
   layer('fallback', fallbacks(argv));
   // Two of them aren't fallbacks: the CI variable sets one, and the run's arguments the other.
   sources.fromCI = 'environment';
   sources.originalArgv = 'derived';
   layer('environment', definedOnly({ projectToken: env.CHROMATIC_PROJECT_TOKEN }));
   layer('config', definedOnly({ ...configurationInOptionUnits(configuration) }));
-  const fromFlags = flagValues(flags);
-  const filledIn = KNOWN_QUIRKS.parserDefaultsAboveConfig(fromFlags, parserDefaults);
-  layer('knownQuirk', filledIn);
-  layer(
-    'flag',
-    Object.fromEntries(Object.entries(fromFlags).filter(([key]) => !(key in filledIn)))
-  );
+  layer('flag', flagValues(flags));
   // The first of the flag, the config file and the variable that is set wins, even when empty.
   if (options.projectToken === '') options.projectToken = undefined;
   // False keeps no log. True, empty or unset logs to the default file, which E2E builds name for

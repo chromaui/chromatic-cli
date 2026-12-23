@@ -23,18 +23,18 @@ const resolve = (
   argv: string[],
   input: Omit<Partial<Parameters<typeof resolveOptions>[0]>, 'argv' | 'flags'> = {}
 ) => {
-  const { flags, parserDefaults } = parseMainCommand(addMainOptions(new Command()), argv);
-  return resolveOptions({ argv, flags, parserDefaults, env: {}, ...input });
+  const { flags } = parseMainCommand(addMainOptions(new Command()), argv);
+  return resolveOptions({ argv, flags, env: {}, ...input });
 };
 
 describe('sources', () => {
   it('names no flag, config file or override when nothing is set', () => {
     const { sources } = resolve([]);
-    // A flag the parser fills in isn't the user's; anything else here is a reader adding a default.
+    // Anything here is a reader adding a default, or the parser filling one in as a flag.
     const set = Object.entries(sources).filter(([, source]) =>
-      ['config', 'flag', 'override', 'knownQuirk'].includes(source)
+      ['config', 'flag', 'override'].includes(source)
     );
-    expect(set).toEqual([['fileHashing', 'knownQuirk']]);
+    expect(set).toEqual([]);
   });
 
   it('takes each layer over the ones before it', () => {
@@ -72,11 +72,11 @@ describe('sources', () => {
     expect(() => requireProjectToken(options)).toThrow(missingProjectToken());
   });
 
-  it("keeps the parser's fileHashing over the config file, as a known quirk", () => {
+  it("takes the config file's fileHashing over its fallback, and the flag over both", () => {
     const configuration = { fileHashing: false };
     expect(resolve([], { configuration })).toMatchObject({
-      options: { fileHashing: true },
-      sources: { fileHashing: 'knownQuirk' },
+      options: { fileHashing: false },
+      sources: { fileHashing: 'config' },
     });
     expect(resolve(['--no-file-hashing'], { configuration })).toMatchObject({
       options: { fileHashing: false },

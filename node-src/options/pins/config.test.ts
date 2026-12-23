@@ -78,6 +78,7 @@ describe('config file keys', () => {
     [{ diagnosticsFile: 'd.json' }, { diagnosticsFile: 'd.json', persistDiagnosticsFile: true }],
     [{ diagnosticsFile: false }, { diagnosticsFile: false }],
     [{ fileHashing: true }, {}],
+    [{ fileHashing: false }, { fileHashing: false }],
     [{ junitReport: true }, { junitReport: 'chromatic-build-{buildNumber}.xml' }],
     [{ junitReport: 'r.xml' }, { junitReport: 'r.xml' }],
     [{ junitReport: false }, { junitReport: false }],
@@ -190,13 +191,5 @@ describe('the project token', () => {
     const { options, exitCode } = await resolveThroughRun({});
     expect(options).toBeUndefined();
     expect(exitCode).toBe(254);
-  });
-});
-
-// Flipped by option registry 5g (CAP-6282): commander fills in fileHashing: true for
-// --no-file-hashing, so the flags always set it and the config file's false never wins.
-describe('known quirk (5g, CAP-6282): the config file cannot turn fileHashing off', () => {
-  it('resolves fileHashing: true from "fileHashing": false', async () => {
-    expect(await fromConfig({ fileHashing: false })).toEqual(DEFAULTS);
   });
 });
