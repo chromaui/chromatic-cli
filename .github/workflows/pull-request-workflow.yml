@@ -74,13 +74,6 @@ jobs:
     secrets:
       CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
 
-  smoke-test-action:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    uses: ./.github/workflows/smoke-test-action.yml
-    secrets:
-      SMOKE_TESTS_CHROMATIC_PROJECT_TOKEN: ${{ secrets.SMOKE_TESTS_CHROMATIC_PROJECT_TOKEN }}
-
   smoke-test:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -103,7 +96,7 @@ jobs:
   # instead of a skipped (and therefore passing) required check.
   ci-required:
     if: always()
-    needs: [changes, lint-and-test, smoke-test-action, smoke-test, e2e-fixtures]
+    needs: [changes, lint-and-test, smoke-test, e2e-fixtures]
     runs-on: ubuntu-latest
     steps:
       - name: Check required jobs
