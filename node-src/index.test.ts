@@ -72,11 +72,173 @@ vi.mock('jsonfile', async (importOriginal) => {
 
 vi.mock('node-ask');
 
+// The fake index's answer to each GraphQL operation, keyed by a name the query contains. The mock
+// answers with the first one the query matches.
+const fakeIndexResponseByOperation: Record<string, (variables: Record<string, any>) => unknown> = {
+  CreateAppTokenMutation: () => ({ data: { appToken: 'token' } }),
+  CreateCLITokenMutation: () => ({ data: { cliToken: 'token' } }),
+  CLIAppInfo: () => ({ data: { app: { features: { isReactNativeApp: false } } } }),
+  AnnounceBuildMutation: (variables) => {
+    announcedBuild = variables.input;
+    return {
+      data: {
+        announceBuild: {
+          id: 'build-id',
+          number: 1,
+          status: 'ANNOUNCED',
+          app: {
+            turboSnapAvailability: 'APPLIED',
+          },
+        },
+      },
+    };
+  },
+  PublishBuildMutation: (variables) => {
+    publishedBuild = {
+      id: variables.id,
+      ...variables.input,
+      storybookUrl: 'https://5d67dc0374b2e300209c41e7-pfkaemtlit.chromatic.com/',
+    };
+    return {
+      data: {
+        publishBuild: {
+          status: 'PUBLISHED',
+          storybookUrl: 'https://5d67dc0374b2e300209c41e7-pfkaemtlit.chromatic.com/',
+        },
+      },
+    };
+  },
+  StartedBuildQuery: () => ({
+    data: {
+      app: {
+        build: {
+          startedAt: Date.now(),
+        },
+      },
+    },
+  }),
+  VerifyBuildQuery: () => ({
+    data: {
+      app: {
+        build: {
+          number: 1,
+          status: 'IN_PROGRESS',
+          specCount: 1,
+          componentCount: 1,
+          storybookUrl: 'https://5d67dc0374b2e300209c41e7-pfkaemtlit.chromatic.com/',
+          webUrl: 'http://test.com',
+          ...mockBuildFeatures,
+          app: {
+            account: {
+              billingUrl: 'https://foo.bar',
+              exceededThreshold: false,
+              paymentRequired: false,
+              setupUrl: 'https://setup.com',
+            },
+          },
+          tests: [
+            {
+              spec: { name: 'name', component: { displayName: 'component' } },
+              parameters: { viewport: 320, viewportIsDefault: false },
+              mode: { name: '320px' },
+            },
+          ],
+          startedAt: Date.now(),
+        },
+      },
+    },
+  }),
+  SnapshotBuildQuery: () => ({
+    data: {
+      app: { build: { status: 'PENDING', changeCount: 1, completedAt: 12_345 } },
+    },
+  }),
+  FirstCommittedAtQuery: () => ({ data: { app: { firstBuild: { committedAt: null } } } }),
+  HasBuildsWithCommitsQuery: () => ({ data: { app: { hasBuildsWithCommits: [] } } }),
+  BaselineCommitsQuery: () => ({
+    data: {
+      app: {
+        baselineBuilds: [
+          {
+            id: 'build-id',
+            number: 1,
+            status: 'PASSED',
+            commit: 'ba5e11', // A SHA, so the CLI diffs against it rather than looking for a replacement
+            committedAt: 1234,
+            completedAt: 12_345,
+            changeCount: 1,
+          },
+        ],
+      },
+    },
+  }),
+  UploadBuildMutation: (variables) => uploadTargetsResponse('uploadBuild', variables),
+  UploadMetadataMutation: (variables) => uploadTargetsResponse('uploadMetadata', variables),
+  BuildUploadHashes: (variables) => {
+    uploadedHashes = variables.input;
+    return { data: { buildUploadHashes: { build: { turboSnapStatus: null } } } };
+  },
+  SkipBuildMutation: () => ({
+    data: {
+      skipBuild: true,
+    },
+  }),
+  LastBuildQuery: () => ({
+    data: {
+      app: {
+        isOnboarding: true,
+      },
+    },
+  }),
+};
+
+function uploadTargetsResponse(
+  key: 'uploadBuild' | 'uploadMetadata',
+  variables: Record<string, any>
+) {
+  const contentTypes = {
+    html: 'text/html',
+    js: 'text/javascript',
+    json: 'application/json',
+    log: 'text/plain',
+    ts: 'text/typescript',
+    tsx: 'text/typescript',
+  };
+  // With --zip, the index also hands out a zip target and adds its sentinel to the list.
+  const zipSentinelUrl = 'https://s3.amazonaws.com/upload/.chromatic/unpacked.txt?sig';
+  return {
+    data: {
+      [key]: {
+        info: {
+          sentinelUrls: variables.zip ? [zipSentinelUrl] : [],
+          targets: variables.files.map(({ filePath }) => ({
+            contentType: contentTypes[filePath.split('.').at(-1)],
+            fileKey: '',
+            filePath,
+            formAction: 'https://s3.amazonaws.com',
+            formFields: {},
+          })),
+          ...(variables.zip && {
+            zipTarget: {
+              contentType: 'application/zip',
+              fileKey: '',
+              filePath: 'storybook.zip',
+              formAction: 'https://s3.amazonaws.com/zip',
+              formFields: {},
+              sentinelUrl: zipSentinelUrl,
+            },
+          }),
+        },
+        userErrors: [],
+      },
+    },
+  };
+}
+
 vi.mock('node-fetch', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node-fetch')>()),
   default: vi.fn(async (url, { body } = {}) => ({
     ok: true,
-    // eslint-disable-next-line complexity, max-statements
     json: async () => {
       let query: string | undefined = '';
       let variables: Record<string, any> = {};
@@ -92,193 +254,11 @@ vi.mock('node-fetch', async (importOriginal) => ({
         return { 'dist-tags': { latest: '5.0.0' } };
       }
 
-      if (query?.match('CreateAppTokenMutation')) {
-        return { data: { appToken: 'token' } };
-      }
-      if (query?.match('CreateCLITokenMutation')) {
-        return { data: { cliToken: 'token' } };
-      }
-
-      if (query?.match('CLIAppInfo')) {
-        return { data: { app: { features: { isReactNativeApp: false } } } };
-      }
-
-      if (query?.match('AnnounceBuildMutation')) {
-        announcedBuild = variables.input;
-        return {
-          data: {
-            announceBuild: {
-              id: 'build-id',
-              number: 1,
-              status: 'ANNOUNCED',
-              app: {
-                turboSnapAvailability: 'APPLIED',
-              },
-            },
-          },
-        };
-      }
-
-      if (query?.match('PublishBuildMutation')) {
-        publishedBuild = {
-          id: variables.id,
-          ...variables.input,
-          storybookUrl: 'https://5d67dc0374b2e300209c41e7-pfkaemtlit.chromatic.com/',
-        };
-        return {
-          data: {
-            publishBuild: {
-              status: 'PUBLISHED',
-              storybookUrl: 'https://5d67dc0374b2e300209c41e7-pfkaemtlit.chromatic.com/',
-            },
-          },
-        };
-      }
-
-      if (query?.match('StartedBuildQuery')) {
-        return {
-          data: {
-            app: {
-              build: {
-                startedAt: Date.now(),
-              },
-            },
-          },
-        };
-      }
-
-      if (query?.match('VerifyBuildQuery')) {
-        return {
-          data: {
-            app: {
-              build: {
-                number: 1,
-                status: 'IN_PROGRESS',
-                specCount: 1,
-                componentCount: 1,
-                storybookUrl: 'https://5d67dc0374b2e300209c41e7-pfkaemtlit.chromatic.com/',
-                webUrl: 'http://test.com',
-                ...mockBuildFeatures,
-                app: {
-                  account: {
-                    billingUrl: 'https://foo.bar',
-                    exceededThreshold: false,
-                    paymentRequired: false,
-                    setupUrl: 'https://setup.com',
-                  },
-                },
-                tests: [
-                  {
-                    spec: { name: 'name', component: { displayName: 'component' } },
-                    parameters: { viewport: 320, viewportIsDefault: false },
-                    mode: { name: '320px' },
-                  },
-                ],
-                startedAt: Date.now(),
-              },
-            },
-          },
-        };
-      }
-
-      if (query?.match('SnapshotBuildQuery')) {
-        return {
-          data: {
-            app: { build: { status: 'PENDING', changeCount: 1, completedAt: 12_345 } },
-          },
-        };
-      }
-
-      if (query?.match('FirstCommittedAtQuery')) {
-        return { data: { app: { firstBuild: { committedAt: null } } } };
-      }
-
-      if (query?.match('HasBuildsWithCommitsQuery')) {
-        return { data: { app: { hasBuildsWithCommits: [] } } };
-      }
-
-      if (query?.match('BaselineCommitsQuery')) {
-        return {
-          data: {
-            app: {
-              baselineBuilds: [
-                {
-                  id: 'build-id',
-                  number: 1,
-                  status: 'PASSED',
-                  commit: 'ba5e11', // A SHA, so the CLI diffs against it rather than looking for a replacement
-                  committedAt: 1234,
-                  completedAt: 12_345,
-                  changeCount: 1,
-                },
-              ],
-            },
-          },
-        };
-      }
-
-      if (query?.match('UploadBuildMutation') || query?.match('UploadMetadataMutation')) {
-        const key = query?.match('UploadBuildMutation') ? 'uploadBuild' : 'uploadMetadata';
-        const contentTypes = {
-          html: 'text/html',
-          js: 'text/javascript',
-          json: 'application/json',
-          log: 'text/plain',
-          ts: 'text/typescript',
-          tsx: 'text/typescript',
-        };
-        // With --zip, the index also hands out a zip target and adds its sentinel to the list.
-        const zipSentinelUrl = 'https://s3.amazonaws.com/upload/.chromatic/unpacked.txt?sig';
-        return {
-          data: {
-            [key]: {
-              info: {
-                sentinelUrls: variables.zip ? [zipSentinelUrl] : [],
-                targets: variables.files.map(({ filePath }) => ({
-                  contentType: contentTypes[filePath.split('.').at(-1)],
-                  fileKey: '',
-                  filePath,
-                  formAction: 'https://s3.amazonaws.com',
-                  formFields: {},
-                })),
-                ...(variables.zip && {
-                  zipTarget: {
-                    contentType: 'application/zip',
-                    fileKey: '',
-                    filePath: 'storybook.zip',
-                    formAction: 'https://s3.amazonaws.com/zip',
-                    formFields: {},
-                    sentinelUrl: zipSentinelUrl,
-                  },
-                }),
-              },
-              userErrors: [],
-            },
-          },
-        };
-      }
-
-      if (query?.match('BuildUploadHashes')) {
-        uploadedHashes = variables.input;
-        return { data: { buildUploadHashes: { build: { turboSnapStatus: null } } } };
-      }
-
-      if (query?.match('SkipBuildMutation')) {
-        return {
-          data: {
-            skipBuild: true,
-          },
-        };
-      }
-
-      if (query?.match('LastBuildQuery')) {
-        return {
-          data: {
-            app: {
-              isOnboarding: true,
-            },
-          },
-        };
+      const operation = Object.keys(fakeIndexResponseByOperation).find((name) =>
+        query?.match(name)
+      );
+      if (operation) {
+        return fakeIndexResponseByOperation[operation](variables);
       }
 
       throw new Error(query ? `Unknown Query: ${query}` : `Unmocked request to ${url}`);
