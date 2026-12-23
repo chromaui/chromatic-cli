@@ -82,8 +82,8 @@ describe('the build options', () => {
   });
 });
 
-// A git repository with two commits, as getCommitAndBranch reads it.
-const repository = () => {
+// A git repository with two commits, or one, as getCommitAndBranch reads it.
+const repository = (commits: 1 | 2 = 2) => {
   const cwd = mkdtempSync(path.join(tmpdir(), 'option-pins-'));
   restores.push(() => rmSync(cwd, { recursive: true, force: true }));
   const git = (...arguments_: string[]) =>
@@ -91,12 +91,12 @@ const repository = () => {
   git('init', '-q', '-b', 'main');
   // In CI, a repository with one commit stops the build.
   git('commit', '-q', '--allow-empty', '-m', 'one');
-  git('commit', '-q', '--allow-empty', '-m', 'two');
+  if (commits === 2) git('commit', '-q', '--allow-empty', '-m', 'two');
   const log = new TestLogger();
   return { log, repository: openRepository({ log, timeout: GitTimeout.default(), cwd }) };
 };
 
-describe('the fromCI gitInfo sends the index', () => {
+describe('the fromCI gitInfo sends the index, which also decides the one-commit check', () => {
   it.each<[string, boolean | undefined, Record<string, string>, boolean]>([
     ['nothing set', undefined, {}, false],
     ['fromCI', true, {}, true],
@@ -115,6 +115,11 @@ describe('the fromCI gitInfo sends the index', () => {
     for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value);
     const result = await getCommitAndBranch(repository(), { ci });
     expect(result.fromCI).toBe(fromCI);
+    // The same value decides whether a repository with one commit stops the build.
+    const oneCommit = getCommitAndBranch(repository(1), { ci });
+    await (fromCI
+      ? expect(oneCommit).rejects.toThrow('Found only one commit')
+      : expect(oneCommit).resolves.toMatchObject({ fromCI: false }));
   });
 });
 
