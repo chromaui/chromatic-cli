@@ -69,6 +69,10 @@ describe('reject cases', () => {
       /Unsupported Storybook React Native version/
     );
     await expect(validateStorybookReactNativeVersion(ctx)).rejects.toThrow(/8\.6\.0/);
+    // The initialize step shows only its title for a user's failure, so the fix is logged.
+    expect(ctx.log.error).toHaveBeenCalledWith(
+      expect.stringMatching(/Unsupported Storybook React Native version.*8\.6\.0/s)
+    );
   });
 });
 

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'fs';
 import path from 'path';
 import { stripVTControlCharacters } from 'util';
 
+import { userFailure } from '../../failure';
 import { posix } from '../../lib/posix';
 import { Context, Deps, Options } from '../../types';
 import deviatingOutputDirectory from '../../ui/messages/warnings/deviatingOutputDirectory';
@@ -64,7 +65,8 @@ function getPathSpecsInDirectory(
     });
   } catch (err) {
     deps.log.debug(err);
-    throw new Error(
+    throw userFailure(
+      'UNKNOWN_ERROR',
       invalid({ sourceDir: rootDirectory, buildLogFile, options: deps.options }, err).output
     );
   }
@@ -230,7 +232,8 @@ export async function validateFiles(
 
   const validatorResult = validator(fileInfo, browsers);
   if (!validatorResult.valid) {
-    throw new Error(
+    throw userFailure(
+      'UNKNOWN_ERROR',
       input.isReactNativeApp
         ? invalidReactNative({ sourceDir }, validatorResult.missingFiles).output
         : invalid({ sourceDir, buildLogFile, options: deps.options }).output

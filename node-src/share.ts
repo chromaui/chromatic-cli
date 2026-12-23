@@ -3,6 +3,7 @@ import { v4 as uuid } from 'uuid';
 
 import { InitialContext } from '.';
 import { setupContext } from './context';
+import { userFailure } from './failure';
 import { GitTimeout, openRepository } from './git';
 import getEnvironment from './lib/getEnvironment';
 import { createLogger } from './lib/log';
@@ -135,7 +136,7 @@ async function setupShareContext(shareOptions: ShareOptions): Promise<Context> {
 
   const packageInfo = await readPackageUp({ cwd: process.cwd(), normalize: false });
   if (!packageInfo) {
-    throw new Error('No package.json found');
+    throw userFailure('PACKAGE_JSON_NOT_FOUND', 'No package.json found');
   }
 
   const { path: packagePath, packageJson } = packageInfo;

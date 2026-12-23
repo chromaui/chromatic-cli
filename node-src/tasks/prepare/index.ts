@@ -1,3 +1,4 @@
+import { faultOf } from '../../failure';
 import { fallbackFailureState } from '../../renderer/engine';
 import { clackTaskLogRenderer } from '../../renderer/engine/clack/taskLogRenderer';
 import { step } from '../../renderer/steps';
@@ -111,6 +112,13 @@ export const prepareStep = step({
       ),
   },
   extractInput: extractPrepareInput,
-  run: prepareProject,
+  // A user's failure prints no debug box, and the failed step shows only its title in a terminal, so
+  // its message is logged where it ends the step. Not where it's thrown: validateFiles retries a
+  // failed read, and TurboSnap only warns about a missing stats file when it is on by default.
+  run: (deps, input) =>
+    prepareProject(deps, input).catch((err) => {
+      if (faultOf(err) === 'user') deps.log.error(err.message);
+      throw err;
+    }),
   applyOutput: applyPrepareOutput,
 });

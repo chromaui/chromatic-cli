@@ -3,7 +3,7 @@ import { createReadStream, mkdirSync, type WriteStream } from 'fs';
 import path from 'path';
 import { createInterface } from 'readline';
 
-import { userFailure } from '../../failure';
+import { faultOf, userFailure } from '../../failure';
 import { openLogFileStream } from '../../lib/logFile';
 import { buildAndroid, buildIos, execWithBuildEnvironment } from '../../lib/react-native/build';
 import { readExpoConfig } from '../../lib/react-native/expoConfig';
@@ -157,5 +157,10 @@ export const generateManifestStep = async (
   input: { sourceDir: string }
 ) => {
   deps.log.debug('Generating manifest.json file for React Native build');
-  return await generateManifest(deps, { sourceDir: input.sourceDir });
+  // A user's failure prints no debug box, and the failed step shows only its title in a terminal, so
+  // its message is logged here. Not in generateManifest, whose subcommand prints the error itself.
+  return await generateManifest(deps, { sourceDir: input.sourceDir }).catch((err) => {
+    if (faultOf(err) === 'user') deps.log.error(err.message);
+    throw err;
+  });
 };

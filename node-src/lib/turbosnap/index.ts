@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/node';
 import { readdir, realpath } from 'fs/promises';
 import semver from 'semver';
 
-import { reportToSentry } from '../../failure';
+import { reportToSentry, userFailure } from '../../failure';
 import { HashBasedTurboSnap, Stats, TurboSnapOutcome, UntracedFile } from '../../types';
 import missingStatsFile from '../../ui/messages/errors/missingStatsFile';
 import untracedStorybookConfig from '../../ui/messages/warnings/untracedStorybookConfig';
@@ -199,7 +199,7 @@ function missingStatsFileError(ctx: Pick<TurboSnapInput, 'storybook'>) {
   const nonLegacyStatsSupported =
     ctx.storybook.version && semver.gte(semver.coerce(ctx.storybook.version) || '0.0.0', '8.0.0');
 
-  return new Error(missingStatsFile({ legacy: !nonLegacyStatsSupported }));
+  return userFailure('UNKNOWN_ERROR', missingStatsFile({ legacy: !nonLegacyStatsSupported }));
 }
 
 async function runTurboSnapV2(

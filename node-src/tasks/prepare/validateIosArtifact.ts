@@ -1,6 +1,7 @@
 import path from 'path';
 import { readFileSync } from 'simple-plist';
 
+import { userFailure } from '../../failure';
 import { invalidIosArtifact } from '../../ui/tasks/prepare';
 
 export interface ValidateIosArtifactInput {
@@ -106,11 +107,11 @@ export async function validateIosArtifact(input: ValidateIosArtifactInput) {
 
   const platform = devicePlatform(plist);
   if (platform) {
-    throw new Error(invalidIosArtifact({ platform }).output);
+    throw userFailure('UNKNOWN_ERROR', invalidIosArtifact({ platform }).output);
   }
 
   const families = nonIPhoneFamilies(plist);
   if (families) {
-    throw new Error(invalidIosArtifact({ families }).output);
+    throw userFailure('UNKNOWN_ERROR', invalidIosArtifact({ families }).output);
   }
 }
