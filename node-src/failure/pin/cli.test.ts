@@ -6,6 +6,7 @@
 import './environment';
 import '../../errorMonitoring';
 
+import { stripVTControlCharacters } from 'util';
 import { describe, expect, it, vi } from 'vitest';
 
 import { runCli } from './entries';
@@ -66,13 +67,17 @@ describe('bin-src/main.ts, when run() rejects with an error nobody named', () =>
 describe('run() without a package.json', () => {
   it('prints why and calls process.exit(253) before anything reports', async () => {
     const exited = new Error('process.exit');
+    let printed = '';
     const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
+      // The run's console is still captured when it exits.
+      printed = vi.mocked(console.error).mock.calls.flat().join('\n');
       throw exited;
     });
     try {
       const rejected = await runBuild({ steps: [], packageJson: false }).catch((error) => error);
       expect(rejected).toBe(exited);
       expect(exit).toHaveBeenCalledWith(253);
+      expect(stripVTControlCharacters(printed)).toContain('No package.json found');
       const { sentEvents } = await import('./sentry');
       expect(await sentEvents()).toEqual([]);
     } finally {

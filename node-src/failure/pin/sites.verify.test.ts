@@ -110,7 +110,7 @@ const snapshot = (status: string): BuildRow => ({
 const ended = (exitCode: number): Outcome => ({
   exitCode,
   sentry: [],
-  print: 'task',
+  print: 'nothing',
   onTaskError: false,
 });
 

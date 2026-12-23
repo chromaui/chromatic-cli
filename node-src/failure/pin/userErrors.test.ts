@@ -6,6 +6,7 @@
 import './environment';
 import '../../errorMonitoring';
 
+import AdmZip from 'adm-zip';
 import path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -39,6 +40,48 @@ const beforePrepare = (ctx: Context, browsers = ['chrome']) => {
   ctx.announcedBuild = { id: 'build-id', number: 1, browsers } as Context['announcedBuild'];
   ctx.turboSnap = {};
 };
+
+// What the steps before prepare would have set for a prebuilt React Native app.
+const beforeNativePrepare = (ctx: Context, browser: string) => {
+  beforePrepare(ctx, [browser]);
+  ctx.isReactNativeApp = true;
+  ctx.turboSnap = undefined;
+  ctx.sourceDir = path.resolve('prebuilt');
+};
+
+/**
+ * A prebuilt Android app whose `storybook.apk` holds these entries.
+ *
+ * @param entries The paths in the zip file.
+ *
+ * @returns The row.
+ */
+const androidApp = (...entries: string[]): BuildRow => ({
+  steps: ['prepare'],
+  files: { 'prebuilt/manifest.json': '{}' },
+  prepare: (ctx) => {
+    beforeNativePrepare(ctx, 'android');
+    const zip = new AdmZip();
+    for (const entry of entries) zip.addFile(entry, Buffer.from('data'));
+    zip.writeZip('prebuilt/storybook.apk');
+  },
+});
+
+/**
+ * A prebuilt iOS app whose `Info.plist` holds these keys.
+ *
+ * @param keys The plist's keys and values, as XML.
+ *
+ * @returns The row.
+ */
+const iosApp = (keys: string): BuildRow => ({
+  steps: ['prepare'],
+  files: {
+    'prebuilt/manifest.json': '{}',
+    'prebuilt/storybook.app/Info.plist': `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>${keys}</dict></plist>`,
+  },
+  prepare: (ctx) => beforeNativePrepare(ctx, 'ios'),
+});
 
 /**
  * A plain `Error` that reaches Sentry today.
@@ -179,6 +222,62 @@ describe('user-caused plain Errors that 2d turns into user failures', () => {
         },
       },
       reported(/^Error: React Native Storybook config directory not found/),
+    ],
+    [
+      'prepare: an Android App Bundle named storybook.apk',
+      androidApp('BundleConfig.pb', 'base/manifest/AndroidManifest.xml'),
+      reported(/^Error: Your storybook.apk is an Android App Bundle/),
+    ],
+    [
+      'prepare: a storybook.apk without resources.arsc',
+      androidApp('AndroidManifest.xml'),
+      reported(/^Error: .*it has no resources.arsc/),
+    ],
+    [
+      'prepare: a storybook.apk whose native libraries have no x86_64 build',
+      androidApp('AndroidManifest.xml', 'resources.arsc', 'lib/arm64-v8a/libapp.so'),
+      reported(/^Error: .*does not include x86_64 support/),
+    ],
+    [
+      'prepare: a storybook.app built for devices, not the simulator',
+      iosApp('<key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>'),
+      reported(/^Error: .*built for iPhoneOS, not the iOS simulator/),
+    ],
+    [
+      'prepare: a storybook.app that runs only on iPad',
+      iosApp('<key>UIDeviceFamily</key><array><integer>2</integer></array>'),
+      reported(/^Error: .*supports iPad but not iPhone/),
+    ],
+    [
+      'initialize: @storybook/react-native older than 9.0.0',
+      {
+        steps: ['initialize'],
+        files: {
+          'node_modules/@storybook/react-native/package.json': JSON.stringify({
+            name: '@storybook/react-native',
+            version: '8.0.0',
+          }),
+        },
+        index: {
+          AnnounceBuildMutation: {
+            data: {
+              announceBuild: {
+                id: 'build-id',
+                number: 1,
+                browsers: ['android'],
+                reportToken: 'report-token',
+                features: { isReactNativeApp: true },
+                app: { id: 'app-id', isOnboarding: false },
+              },
+            },
+          },
+        },
+        prepare: (ctx) => {
+          afterGitInfo(ctx);
+          ctx.storybook = { projectRoot: process.cwd() } as Context['storybook'];
+        },
+      },
+      reported(/^Error: .*Unsupported Storybook React Native version/),
     ],
   ])('%s', async (_, row, expected) => {
     expect(await runBuild(row)).toEqual(expected);

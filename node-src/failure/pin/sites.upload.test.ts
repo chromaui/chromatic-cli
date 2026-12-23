@@ -122,7 +122,7 @@ describe('upload', () => {
     expect(outcome).toEqual({
       exitCode: 0,
       sentry: ['Error', 'Error'],
-      print: 'task',
+      print: 'nothing',
       onTaskError: false,
     });
   });

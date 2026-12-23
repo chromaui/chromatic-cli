@@ -1,7 +1,7 @@
 /**
  * Pins how `share()` from `chromatic/node`, which the Visual Tests addon calls, fails: it rejects,
- * or calls `onError` and resolves when the caller passes one. It sets no exit code, and nothing on
- * its path loads Sentry.
+ * or calls `onError` and resolves when the caller passes one. It sets no exit code, prints only a
+ * failed task's own title, and nothing on its path loads Sentry.
  */
 import './environment';
 
@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ShareOptions } from '../../share';
 import { type BuildRow, inProject, throwing } from './run';
-import { sentEvents, sentryStarted } from './sentry';
+import { sentryStarted } from './sentry';
 
 vi.mock('@sentry/node', (importOriginal) =>
   import('./sentry').then((pin) => pin.recordingSentry(importOriginal))
@@ -28,24 +28,32 @@ const describeError = (error: any) => error && `${error.name}: ${error.message}`
  *
  * @param row The failure path.
  *
- * @returns What `share()` rejected with, what it passed `onError`, and what reached Sentry.
+ * @returns What `share()` rejected with, what it passed `onError`, and for both calls the exit code,
+ * what printed and what reached Sentry.
  */
 async function share(row: BuildRow) {
   const { share: shareStorybook } = await import('../../share');
   const options: ShareOptions = { userToken: 'user-token' };
-  const { result: rejected } = await inProject(row, () =>
-    shareStorybook(options).then(
-      () => undefined,
-      (error: unknown) => describeError(error)
-    )
-  );
   const onError = vi.fn();
-  const { result } = await inProject(row, () => shareStorybook({ ...options, onError }));
+  const calls = [
+    () => shareStorybook(options).then(() => undefined, describeError),
+    () => shareStorybook({ ...options, onError }),
+  ];
+  const ended: Awaited<ReturnType<typeof inProject<unknown>>>[] = [];
+  const exitCodes: unknown[] = [];
+  for (const call of calls) {
+    process.exitCode = undefined;
+    ended.push(await inProject(row, call));
+    exitCodes.push(process.exitCode);
+  }
+  const [{ result: rejected }, { result: resolved }] = ended;
   return {
     rejected,
     onError: onError.mock.calls.map(([error]) => describeError(error)),
-    resolved: result,
-    sentry: await sentEvents(),
+    resolved,
+    exitCodes,
+    print: ended.map(({ print }) => print),
+    sentry: ended.flatMap(({ sentry }) => sentry),
     sentryStarted: sentryStarted(),
   };
 }
@@ -67,6 +75,8 @@ describe('share()', () => {
       rejected: 'Error: No package.json found',
       onError: ['Error: No package.json found'],
       resolved: { shareUrl: '' },
+      exitCodes: [undefined, undefined],
+      print: ['nothing', 'nothing'],
       sentry: [],
       sentryStarted: false,
     });
@@ -81,6 +91,8 @@ describe('share()', () => {
       rejected: 'GraphQLError: Not allowed',
       onError: ['GraphQLError: Not allowed'],
       resolved: { shareUrl: '' },
+      exitCodes: [undefined, undefined],
+      print: ['nothing', 'nothing'],
       sentry: [],
       sentryStarted: false,
     });
@@ -102,6 +114,8 @@ describe('share()', () => {
       rejected: 'Error: Something broke',
       onError: ['Error: Something broke'],
       resolved: { shareUrl: 'https://share.example.com/share-id' },
+      exitCodes: [undefined, undefined],
+      print: ['task', 'task'],
       sentry: [],
       sentryStarted: false,
     });

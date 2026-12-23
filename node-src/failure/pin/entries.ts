@@ -24,17 +24,17 @@ export async function runCli(
   const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
   vi.mocked(run).mockClear();
   try {
-    const { lines, box, ...ended } = await inProject(input, async () => {
+    const { lines, print, ...ended } = await inProject(input, async () => {
       process.exitCode = undefined;
       await main(argv);
       return process.exitCode;
     });
-    const failed = vi.mocked(run).mock.settledResults.some(({ type }) => type === 'rejected');
+    const rejection = vi.mocked(run).mock.settledResults.find(({ type }) => type === 'rejected');
     return {
       ...(ended.thrown === undefined ? {} : { thrown: ended.thrown }),
       exitCode: ended.result,
       sentry: ended.sentry,
-      print: printedByMain(lines, box, failed),
+      print: printedByMain(lines, print, rejection?.value),
     };
   } finally {
     process.exitCode = undefined;
@@ -43,23 +43,23 @@ export async function runCli(
 }
 
 /**
- * What the CLI printed: the debug box, the error as `main`'s catch prints it when `run()` rejected,
- * or else only the task's own output.
+ * What the CLI printed: what the run printed, unless that is nothing and `main`'s catch printed the
+ * error `run()` rejected with.
  *
  * @param lines What the run printed.
- * @param box Whether the debug box printed.
- * @param failed Whether `run()` rejected.
+ * @param print What the run printed before `main` caught anything.
+ * @param rejection What `run()` rejected with, if it did.
  *
  * @returns The kind of output.
  */
-function printedByMain(lines: string[], box: boolean, failed: boolean): Outcome['print'] {
-  if (box) return 'box';
-  if (!failed) return 'task';
-  return lines.at(-1)?.startsWith('Error: ') ? 'error-prefixed' : 'message';
+function printedByMain(lines: string[], print: Outcome['print'], rejection: unknown) {
+  if (print !== 'nothing' || !(rejection instanceof Error)) return print;
+  if (lines.includes(`Error: ${rejection.message}`)) return 'error-prefixed';
+  return lines.includes(rejection.message) ? 'message' : 'nothing';
 }
 
 /**
- * `index.ts` with `run` wrapped in a spy, so `runCli` can tell whether it rejected.
+ * `index.ts` with `run` wrapped in a spy, so `runCli` can read what it rejected with.
  *
  * @param importOriginal Loads the real `index.ts`.
  *
@@ -101,7 +101,7 @@ export async function runAction(
   }) as never);
   const variables = { CI: 'true', GITHUB_EVENT_NAME: String(event.eventName), ...input.variables };
   try {
-    const { box, ...ended } = await inProject({ ...input, variables }, async () => {
+    const { print, ...ended } = await inProject({ ...input, variables }, async () => {
       const all = Object.entries({ workingDir: process.cwd(), ...inputs });
       const restore = setVariables(
         Object.fromEntries(all.map(([name, value]) => [`INPUT_${name.toUpperCase()}`, value]))
@@ -121,7 +121,7 @@ export async function runAction(
       ...(ended.thrown === undefined ? {} : { thrown: ended.thrown }),
       exitCode: ended.result,
       sentry: ended.sentry,
-      print: box ? 'box' : 'task',
+      print,
       errors,
     };
   } finally {

@@ -1,12 +1,14 @@
 /**
  * Pins runAll's catch around option handling: every failure there exits 254, prints the debug box,
- * calls `experimental_onTaskError` and reports nothing, before any step runs.
+ * calls `experimental_onTaskError` and reports nothing, before any step runs. Also pins `--skip`,
+ * which ends a build with exit 0 there without a token, or in gitInfo with one.
  */
 import './environment';
 import '../../errorMonitoring';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { git } from './__fixtures__/project';
 import { type BuildRow, runBuild } from './run';
 
 vi.mock('@sentry/node', (importOriginal) =>
@@ -51,6 +53,19 @@ describe("runAll's catch around option handling", () => {
       repository: true,
       argv: ['--skip', 'main'],
     });
-    expect(outcome).toEqual({ exitCode: 0, sentry: [], print: 'task', onTaskError: false });
+    expect(outcome).toEqual({ exitCode: 0, sentry: [], print: 'nothing', onTaskError: false });
+  });
+});
+
+describe('--skip past option handling', () => {
+  it('--skip with a project token: gitInfo tells the index to skip, and the build exits 0', async () => {
+    const outcome = await runBuild({
+      steps: ['gitInfo'],
+      repository: true,
+      argv: ['--skip', 'main'],
+      prepare: (_, directory) => git(directory, 'commit', '--allow-empty', '--message', 'Two'),
+      index: { SkipBuildMutation: { data: { skipBuild: true } } },
+    });
+    expect(outcome).toEqual({ exitCode: 0, sentry: [], print: 'nothing', onTaskError: false });
   });
 });

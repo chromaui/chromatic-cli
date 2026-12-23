@@ -147,7 +147,7 @@ describe('aborts, signals and errors marked as not ours', () => {
       thrown: 'AbortError: This operation was aborted',
       exitCode: 6,
       sentry: ['AbortError'],
-      print: 'task',
+      print: 'nothing',
       onTaskError: true,
     });
   });

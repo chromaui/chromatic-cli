@@ -10,6 +10,7 @@ import { stripVTControlCharacters } from 'util';
 import { vi } from 'vitest';
 
 import { decideBranchOptions, keepBranchDecisions } from '../../options';
+import { fallbackFailureState } from '../../renderer/engine';
 import type { Step } from '../../renderer/steps';
 import type { Context, Options } from '../../types';
 import { makeProject, type Project } from './__fixtures__/project';
@@ -47,14 +48,17 @@ export interface BuildRow extends Project {
 export interface Outcome {
   /** The error the steps threw, as `name: message`, before runBuild rewrote it. */
   thrown?: string;
+  /** The code `run()` resolves with, or the exit code a main sets. */
   exitCode: number | undefined;
   /** The events Sentry sent, by type, with the fingerprint a capture set. */
   sentry: string[];
   /**
-   * `box` for the debug box, `task` when only the task's own output explains it, `message` for the
-   * error's message alone and `error-prefixed` for `Error: ` and the message, as a main prints them.
+   * What explains the failure on the console: `box` for the debug box, `task` for the failed task's
+   * own failure title, `message` for the error's message alone and `error-prefixed` for `Error: ` and
+   * the message, as a main prints them, or `nothing`, such as for an abort or a build that ends by
+   * its own result.
    */
-  print: 'box' | 'task' | 'message' | 'error-prefixed';
+  print: 'box' | 'task' | 'message' | 'error-prefixed' | 'nothing';
   /** Whether `experimental_onTaskError` fired. */
   onTaskError: boolean;
 }
@@ -67,6 +71,8 @@ interface Current {
   directory: string;
   /** What the row's steps threw. */
   thrown?: string;
+  /** The title the failed task's failure state has, which a run without a terminal prints. */
+  failedTitle?: string;
   /** The operations the row sent that it has no answers for. */
   unanswered: string[];
 }
@@ -161,6 +167,11 @@ export async function rowSteps(importOriginal: <T>() => Promise<T>) {
         await actual.runSteps(ctx, selected);
       } catch (error) {
         current.thrown = describeError(error);
+        const failed = selected.find(({ name }) => name === ctx.task);
+        const state =
+          failed?.transitions.failure?.(ctx, error) ??
+          (failed && fallbackFailureState(failed.transitions.pending(ctx).title, error as Error));
+        current.failedTitle = state && stripVTControlCharacters(state.title);
         throw error;
       }
     },
@@ -250,6 +261,19 @@ export function setVariables(variables: Record<string, string>) {
 export const DEBUG_BOX = 'Please provide us with the above CLI output';
 
 /**
+ * What a run printed to explain its failure, before a main adds its own message.
+ *
+ * @param lines What the run printed.
+ *
+ * @returns `box`, `task` when the failed task's failure title printed, or `nothing`.
+ */
+function printed(lines: string[]): Outcome['print'] {
+  if (lines.some((line) => line.includes(DEBUG_BOX))) return 'box';
+  const { failedTitle } = current;
+  return failedTitle && lines.includes(failedTitle) ? 'task' : 'nothing';
+}
+
+/**
  * Starts a run in a fresh project for the row and records how it ended.
  *
  * @param input The failure path.
@@ -258,7 +282,7 @@ export const DEBUG_BOX = 'Please provide us with the above CLI output';
  * @returns How the run ended, and what `start` returned.
  */
 export async function inProject<T>(input: BuildRow, start: () => Promise<T>) {
-  Object.assign(current, { row: input, thrown: undefined, unanswered: [] });
+  Object.assign(current, { row: input, thrown: undefined, failedTitle: undefined, unanswered: [] });
   current.directory = makeProject(input);
   const restoreVariables = setVariables(input.variables ?? {});
   const previous = process.cwd();
@@ -272,8 +296,13 @@ export async function inProject<T>(input: BuildRow, start: () => Promise<T>) {
       const operations = current.unanswered.join(', ');
       throw new Error(`The row sent operations it has no answers for: ${operations}`);
     }
-    const box = lines.some((line) => line.includes(DEBUG_BOX));
-    return { result, lines, box, thrown: current.thrown, sentry: await sentEvents() };
+    return {
+      result,
+      lines,
+      print: printed(lines),
+      thrown: current.thrown,
+      sentry: await sentEvents(),
+    };
   } finally {
     process.chdir(previous);
     restore();
@@ -296,7 +325,7 @@ export async function inProject<T>(input: BuildRow, start: () => Promise<T>) {
 export async function runBuild(input: BuildRow): Promise<Outcome> {
   const { run } = await import('../../index');
   const onTaskError = vi.fn();
-  const { result, box, ...ended } = await inProject(input, () =>
+  const { result, print, ...ended } = await inProject(input, () =>
     run({
       argv: [...(input.token === false ? [] : TOKEN), ...(input.argv ?? [])],
       options: { experimental_onTaskError: onTaskError, ...input.options },
@@ -306,7 +335,7 @@ export async function runBuild(input: BuildRow): Promise<Outcome> {
     ...(ended.thrown === undefined ? {} : { thrown: ended.thrown }),
     exitCode: result.code,
     sentry: ended.sentry,
-    print: box ? 'box' : 'task',
+    print,
     onTaskError: onTaskError.mock.calls.length > 0,
   };
 }

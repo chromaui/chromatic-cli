@@ -1,5 +1,6 @@
 /**
- * Clears the variables a run reads, so a CI job or a machine with a token sees what a laptop sees.
+ * Clears the variables a run reads, so a CI job, a machine with a token, or a shell with a
+ * `CHROMATIC_*` switch such as `CHROMATIC_TURBOSNAP_DISABLE_HASHES` sees what a laptop sees.
  * `getEnvironment` reads them when it loads, so a pin file imports this first.
  *
  * Rows run real git and a whole `run()`, which can pass Vitest's 5-second default on a busy machine. A row that times
@@ -11,12 +12,7 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 const CLEARED = [
   'CI',
-  'CHROMATIC_PROJECT_TOKEN',
-  'CHROMATIC_SHA',
-  'CHROMATIC_BRANCH',
-  'CHROMATIC_SLUG',
-  'CHROMATIC_ACTION',
-  'CHROMATIC_PULL_REQUEST_SHA',
+  'DISABLE_ERROR_MONITORING',
   'GITHUB_ACTIONS',
   'GITHUB_EVENT_NAME',
   'GITHUB_REPOSITORY',
@@ -29,6 +25,9 @@ const CLEARED = [
 ];
 
 for (const name of CLEARED) vi.stubEnv(name, '');
+for (const name of Object.keys(process.env)) {
+  if (name.startsWith('CHROMATIC_')) vi.stubEnv(name, undefined);
+}
 afterAll(() => {
   vi.unstubAllEnvs();
 });

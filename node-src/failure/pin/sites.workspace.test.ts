@@ -85,7 +85,7 @@ describe('failures a patch build throws before the build', () => {
     expect(outcome).toEqual(userFailure('TaskFailure: Working directory is not clean', 101));
   });
 
-  it('a branch behind its upstream', async () => {
+  it('a branch ahead of its upstream', async () => {
     const remote = mkdtempSync(path.join(tmpdir(), 'failure-pin-remote-'));
     onTestFinished(() => rmSync(remote, { recursive: true, force: true }));
     const row = patchBuild();

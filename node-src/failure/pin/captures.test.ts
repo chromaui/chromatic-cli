@@ -41,7 +41,7 @@ const published = (ctx: Context) => {
 const passed = (sentry: string[]): Outcome => ({
   exitCode: 0,
   sentry,
-  print: 'task',
+  print: 'nothing',
   onTaskError: false,
 });
 
@@ -108,6 +108,30 @@ describe('reports that keep the build going', () => {
         },
       },
       passed(['Error', 'Error', 'Error']),
+    ],
+    [
+      'uploadMetadataFiles: a log file it cannot copy, such as a folder',
+      {
+        steps: [],
+        argv: ['--upload-metadata'],
+        files: { 'chromatic-log/.keep': '' },
+        prepare: (ctx) => {
+          published(ctx);
+          ctx.options.logFile = path.resolve('chromatic-log');
+        },
+        index: {
+          UploadMetadataMutation: ({ files }) => ({
+            data: {
+              uploadMetadata: {
+                info: { targets: files.map(({ filePath }: any) => target(filePath)) },
+                userErrors: [],
+              },
+            },
+          }),
+          upload: { status: 204 },
+        },
+      },
+      passed(['Error']),
     ],
   ])('%s', async (_, row, expected) => {
     expect(await runBuild(row)).toEqual(expected);
@@ -228,6 +252,37 @@ describe('TurboSnap 2.0', () => {
       exitCode: 255,
       sentry: ['Error', 'Error'],
       print: 'box',
+      onTaskError: true,
+    });
+  });
+
+  it('reports an E2E index.json it cannot read, then 1.0 fails the build', async () => {
+    const outcome = await runBuild({
+      steps: ['prepare'],
+      repository: true,
+      argv: ['--vitest'],
+      files: {
+        'storybook-static/iframe.html': '<html></html>',
+        'storybook-static/index.html': '<html></html>',
+        'storybook-static/index.json': '{',
+        'storybook-static/preview-stats.json': JSON.stringify({
+          modules: [{ id: './src/Button.tsx', name: './src/Button.tsx', reasons: [] }],
+        }),
+      },
+      prepare: (ctx) => {
+        afterGitInfo(ctx, { changedFiles: ['src/Button.tsx'] });
+        ctx.sourceDir = path.resolve('storybook-static');
+        ctx.storybook = { configDir: '.storybook', projectRoot: process.cwd(), staticDirs: [] };
+        ctx.announcedBuild = BUILD as unknown as Context['announcedBuild'];
+        ctx.turboSnap = {};
+      },
+    });
+    // The SyntaxError escapes 2.0's own handling, so its outer catch reports it.
+    expect(outcome).toEqual({
+      thrown: 'TaskFailure: Could not retrieve dependent test files.',
+      exitCode: 254,
+      sentry: ['SyntaxError'],
+      print: 'task',
       onTaskError: true,
     });
   });

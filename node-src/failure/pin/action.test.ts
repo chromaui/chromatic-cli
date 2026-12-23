@@ -76,7 +76,7 @@ describe('action-src/main.ts', () => {
     expect(outcome).toEqual({
       exitCode: 1,
       sentry: [],
-      print: 'task',
+      print: 'nothing',
       errors: [
         expect.stringContaining('JSON'),
         expect.stringContaining('TaskFailure'),
@@ -92,7 +92,7 @@ describe('action-src/main.ts', () => {
     expect(outcome).toEqual({
       exitCode: 1,
       sentry: ['TypeError'],
-      print: 'task',
+      print: 'nothing',
       errors: [expect.stringContaining('TypeError'), expect.stringContaining("reading 'sha'")],
     });
   });
@@ -104,7 +104,7 @@ describe('action-src/main.ts', () => {
     expect(outcome).toEqual({
       exitCode: 1,
       sentry: [],
-      print: 'task',
+      print: 'nothing',
       errors: ['fork event is not supported in this action'],
     });
   });
