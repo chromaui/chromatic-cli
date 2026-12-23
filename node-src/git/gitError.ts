@@ -21,10 +21,6 @@ interface GitFailureDetails {
 /**
  * Describe a command for logs and error messages. Arguments are shell-quoted where needed, so
  * argument boundaries stay visible and the line can be pasted into a terminal.
- *
- * @param command The command as an argv array.
- *
- * @returns The command as one line.
  */
 export function describeCommand(command: GitCommand) {
   return command
@@ -45,8 +41,6 @@ export class GitError extends Error {
    *
    * @param command The command that needs a repository.
    * @param details What git left behind, if it ran.
-   *
-   * @returns The error.
    */
   static notARepository(command: GitCommand, details?: GitFailureDetails) {
     return new GitError(

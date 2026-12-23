@@ -12,12 +12,13 @@ const MAX_ARG_BYTES = 8192;
 const limitProbes = pLimit(10);
 
 /**
- * Finds the top one or two components of a real path inside the repository, in Git's spelling.
+ * Finds the top one or two components of a real path inside the repository, spelled as on disk.
  *
  * @param repositoryRoot The repository containing the index.
  * @param absolutePath The real file on disk.
  *
- * @returns The first and optional second components, or no components outside the repository.
+ * @returns The first and optional second components, or none for the root itself or a path
+ * outside the repository.
  */
 function untrackedScope(repositoryRoot: string, absolutePath: string): string[] {
   const relative = path.relative(repositoryRoot, absolutePath);
@@ -160,8 +161,6 @@ export interface UntrackedPaths {
  * @param repository The repository to list.
  * @param realPaths When given, list only the areas holding these real files; the listing's `has`
  * then throws for any other path inside the repository.
- *
- * @returns The listing, queried by absolute path.
  *
  * @throws {NoTrackedFilesError} When git lists no tracked files.
  */

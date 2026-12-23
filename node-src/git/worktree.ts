@@ -32,10 +32,6 @@ const lockfilePathspecs = [
 
 /**
  * Whether the checkout has no changes and no untracked files.
- *
- * @param repository The repository to check.
- *
- * @returns True if `git status --porcelain` prints nothing.
  */
 export async function isWorkspaceClean(repository: Repository): Promise<boolean> {
   const status = await runGit(settingsOf(repository), ['git', 'status', '--porcelain']);
@@ -45,8 +41,6 @@ export async function isWorkspaceClean(repository: Repository): Promise<boolean>
 /**
  * Whether HEAD is the commit its upstream points to, after updating the remotes. Any git failure
  * on the way is logged as a warning and counts as up to date.
- *
- * @param repository The repository to check.
  *
  * @returns True unless HEAD and its upstream are different commits.
  */
@@ -86,16 +80,14 @@ export async function isUpToDate(repository: Repository): Promise<boolean> {
  * The part of `git status` that says how the branch differs from its upstream, such as "Your
  * branch is behind 'origin/main' by 1 commit". It expects a clean workspace.
  *
- * @param repository The repository to check.
- *
  * @returns The message, without the branch line or what follows the first blank line.
  */
 export async function getUpdateMessage(repository: Repository): Promise<string> {
   const status = await runGit(settingsOf(repository), ['git', 'status']);
   return status
-    .split(/(\r\n|\r|\n){2}/)[0] // drop the 'nothing to commit' part
+    .split(/(\r\n|\r|\n){2}/)[0]
     .split(newline)
-    .filter((line) => !line.startsWith('On branch')) // drop the 'On branch x' part
+    .filter((line) => !line.startsWith('On branch'))
     .join(EOL)
     .trim();
 }
@@ -103,8 +95,6 @@ export async function getUpdateMessage(repository: Repository): Promise<string> 
 /**
  * Record where HEAD points, so `restoreWorkspace` can return to it later. This doesn't read the
  * reflog, as `git checkout -` does, because the reflog can be disabled or empty.
- *
- * @param repository The repository to read.
  *
  * @returns The current branch, or the current commit when HEAD is detached.
  */
@@ -126,9 +116,6 @@ async function recordHead(
 
 /**
  * Record where HEAD points and which lockfiles are untracked, then check out the merge base.
- *
- * @param repository The repository to check out in.
- * @param target The merge base commit.
  *
  * @returns Where HEAD pointed before, for `restoreWorkspace`.
  */

@@ -87,8 +87,6 @@ const { beforeSend } = Sentry.getClient()?.getOptions() ?? {};
  *
  * @param call The git call to run.
  * @param names Strings to replace by stable names, such as the repository's path.
- *
- * @returns The error and what Sentry does with it.
  */
 async function failureOf(call: () => Promise<unknown>, names: Record<string, string> = {}) {
   const error = await call().then(

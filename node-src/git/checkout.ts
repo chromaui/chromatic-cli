@@ -17,8 +17,6 @@ const newline = /\r\n|\r|\n/; // Git may return \n even on Windows, so we can't 
  * Check that git finds a repository, so a caller can fail with one message outside a repository
  * whatever it reads first.
  *
- * @param repository The repository to check.
- *
  * @throws {GitError} `GitError.notARepository`, naming `git rev-parse --git-dir`, outside a
  * repository.
  */
@@ -29,8 +27,6 @@ export async function assertRepository(repository: Repository) {
 /**
  * The version of git on the host, such as `2.39.5`.
  *
- * @param repository The repository git runs in.
- *
  * @returns The version, without git's own suffix such as `(Apple Git-154)`.
  */
 export async function getVersion(repository: Repository) {
@@ -40,8 +36,6 @@ export async function getVersion(repository: Repository) {
 
 /**
  * The user's email from git's config.
- *
- * @param repository The repository to read.
  *
  * @returns The email, or undefined when git has none, which it reports by exiting 1.
  */
@@ -62,8 +56,6 @@ export async function getUserEmail(repository: Repository) {
  * Azure DevOps SSH remotes do. Short-form HTTPS remotes (`.../_git/<repo>`) omit the project when
  * it shares the repo's name, so they produce `<repo>/<repo>`. Azure DevOps project and repo names
  * may contain spaces, so their percent-encoded segments are decoded.
- *
- * @param repository The repository to read.
  *
  * @returns The slug of the remote URL, or undefined when git can't read the URL, such as with no
  * `origin` remote.
@@ -91,7 +83,6 @@ async function readSlug(repository: Repository) {
   return safeDecode(slug);
 }
 
-// Returns `<project>/<repo>` for Azure DevOps HTTPS remotes, or undefined for any other remote
 function getAzureHttpsSlug(remoteUrl: string) {
   if (!remoteUrl.includes('/_git/')) return undefined;
   let url: URL;
@@ -123,8 +114,6 @@ function safeDecode(value: string) {
 /**
  * The branch HEAD is on.
  *
- * @param repository The repository to read.
- *
  * @returns The branch name, or `HEAD` when HEAD is detached.
  */
 export async function getBranch(repository: Repository) {
@@ -139,22 +128,19 @@ export async function getBranch(repository: Repository) {
       // Git v1.8 and above
       // Throws when in detached HEAD state
       const reference = await runGit(settings, ['git', 'symbolic-ref', 'HEAD']);
-      return reference.replace(/^refs\/heads\//, ''); // strip the "refs/heads/" prefix
+      return reference.replace(/^refs\/heads\//, '');
     } catch {
       // Git v1.7 and above
       // Yields 'HEAD' when in detached HEAD state
       const reference = await runGit(settings, ['git', 'rev-parse', '--abbrev-ref', 'HEAD']);
-      return reference.replace(/^heads\//, ''); // strip the "heads/" prefix that's sometimes present
+      // `--abbrev-ref` prints `heads/<branch>` when a tag has the branch's name.
+      return reference.replace(/^heads\//, '');
     }
   }
 }
 
 /**
  * Whether HEAD has at least one parent commit.
- *
- * @param repository The repository to read.
- *
- * @returns True if `git log --skip=1` finds a commit.
  */
 export async function hasPreviousCommit(repository: Repository) {
   const result = await runGit(settingsOf(repository), [
@@ -174,8 +160,6 @@ export async function hasPreviousCommit(repository: Repository) {
 
 /**
  * The repository's root directory, with `git rev-parse --show-toplevel`.
- *
- * @param repository The repository.
  *
  * @returns The absolute path of the root.
  */
@@ -252,8 +236,6 @@ async function hashUncommittedFiles(repository: Repository, ignoredFiles: (strin
       return [path.relative(repositoryRoot, absolutePath).split(path.sep).join('/')];
     })
   );
-  // Combine file listings into one path per line, stripping empty lines (including trailing
-  // newlines from each output).
   const paths = [stagedOutput, unstagedOutput, untrackedOutput]
     .flatMap((output) => output.split(newline))
     .filter((listedPath) => listedPath && !ignoredPaths.has(listedPath));
@@ -277,9 +259,8 @@ async function hashUncommittedFiles(repository: Repository, ignoredFiles: (strin
     return '';
   }
 
-  // Pass the combined list of filenames to hash-object to retrieve a list of hashes. Then pass
-  // the list of hashes to hash-object again to retrieve a single hash of all hashes. We use
-  // stdin to avoid the limit on command line arguments.
+  // On stdin, so no number of files can exceed the command-line limit. `--stdin-paths` reads each
+  // path from the repository root, wherever git runs.
   const fileHashes = await runGit(settings, ['git', 'hash-object', '--stdin-paths'], {
     input: files,
   });
@@ -289,7 +270,7 @@ async function hashUncommittedFiles(repository: Repository, ignoredFiles: (strin
   });
   const uncommittedHash = uncommittedHashWithPadding.trim();
 
-  // In case there are no uncommited changes (empty list), we always get this same hash.
+  // The empty blob's hash, which `hash-object --stdin` prints for no input.
   const noChangesHash = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391';
   return uncommittedHash === noChangesHash ? '' : uncommittedHash;
 }

@@ -31,8 +31,6 @@ beforeEach(() => {
  *
  * @param entries The entries to read from.
  * @param feed Writes the output to read, once the iteration is waiting on it.
- *
- * @returns The first entry.
  */
 async function firstEntryOf(entries: AsyncIterable<string>, feed?: () => void) {
   const first = (async () => {

@@ -70,8 +70,6 @@ afterEach(() => {
 /**
  * Create an empty directory that is removed after the test. Its path is resolved through symlinks,
  * as git prints it, such as `/private/var` on macOS.
- *
- * @returns The directory's path.
  */
 export function createDirectory() {
   const directory = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'chromatic-pin-')));
@@ -83,8 +81,6 @@ export function createDirectory() {
  * Open a repository in `root`, or `git init` a new one on branch `main`.
  *
  * @param root An existing repository to use, such as a clone.
- *
- * @returns Helpers to change the repository.
  */
 export function createRepository(root?: string): TestRepository {
   const directory = root ?? createDirectory();
@@ -131,8 +127,6 @@ export function createRepository(root?: string): TestRepository {
  *
  * @param origin The repository to clone.
  * @param args Options for `git clone`, such as `--depth=1`.
- *
- * @returns The clone.
  */
 export function cloneRepository(origin: TestRepository, ...args: string[]) {
   const directory = createDirectory();

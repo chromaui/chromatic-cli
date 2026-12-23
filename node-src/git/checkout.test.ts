@@ -97,14 +97,12 @@ describe('getSlug', () => {
     ['git@github.com:chromaui/chromatic-cli.git', 'chromaui/chromatic-cli'],
     ['https://github.com/chromaui/chromatic-cli', 'chromaui/chromatic-cli'],
     ['https://gitlab.com/foo/bar.baz.git', 'foo/bar.baz'],
-    // Trailing slashes
     ['https://github.com/chromaui/chromatic-cli/', 'chromaui/chromatic-cli'],
     ['https://gitlab.com/foo/bar.baz.git/', 'foo/bar.baz'],
     ['ssh://git@github.com/chromaui/chromatic-cli.git//', 'chromaui/chromatic-cli'],
     // `_git` only means Azure DevOps on its hosts
     ['https://github.com/owner/my_git_repo.git', 'owner/my_git_repo'],
     ['https://gitlab.com/group/_git/repo.git', '_git/repo'],
-    // Azure DevOps
     ['https://dev.azure.com/org/project/_git/repo', 'project/repo'],
     ['https://org@dev.azure.com/org/project/_git/repo', 'project/repo'],
     ['git@ssh.dev.azure.com:v3/org/project/repo', 'project/repo'],

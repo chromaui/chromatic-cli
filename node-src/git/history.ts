@@ -17,10 +17,6 @@ const newline = /\r\n|\r|\n/; // Git may return \n even on Windows, so we can't 
 // Lists `git diff` paths from the root despite a user's `diff.relative`, on any git (not --no-relative, which needs 2.28).
 const fromRepositoryRoot = ['-c', 'diff.relative=false'] as const;
 
-// NOTE: At some point we should check that the commit has been pushed to the
-// remote and the branch matches with origin/REF, but for now we are naive about
-// adhoc builds.
-
 /**
  * Read a commit's SHA, date and author.
  *
@@ -39,7 +35,7 @@ export async function getCommit(repository: Repository, revision = '') {
     'log',
     '-n',
     '1',
-    // Technically this yields the author info, not committer info
+    // `%ct` is the committer's date, but `%ae` and `%an` are the author's email and name.
     '--format=%H ## %ct ## %ae ## %an',
     ...(revision ? [revision] : []),
   ]);
@@ -72,14 +68,6 @@ export async function commitExists(repository: Repository, commit: Sha): Promise
   }
 }
 
-/**
- * Check commits one at a time with `commitExists`.
- *
- * @param repository The repository to look in.
- * @param commits The commits to check.
- *
- * @returns The subset of `commits` that exist.
- */
 async function checkEachCommit(repository: Repository, commits: readonly Sha[]) {
   const existing = new Set<Sha>();
   for (const commit of commits) {
@@ -91,9 +79,6 @@ async function checkEachCommit(repository: Repository, commits: readonly Sha[]) 
 /**
  * Which of several commits are in the repository, with one `git cat-file --batch-check` that reads
  * them from stdin. Falls back to one `commitExists` per commit if that call fails.
- *
- * @param repository The repository to look in.
- * @param commits The commits.
  *
  * @returns The commits that exist, as given (not expanded to full SHAs).
  */
@@ -144,9 +129,7 @@ export class AncestorMissingError extends Error {
   }
 }
 
-/**
- * Error thrown when a `git` subprocess fails for an unknown reason.
- */
+/** `getChangedFilesSince` failed for any reason but a bad object. */
 export class GitCommandError extends Error {
   constructor(
     public command: string,
@@ -219,10 +202,6 @@ export async function getChangedFilesSince(repository: Repository, commit: Sha) 
  * one on the base branch, but if that fails we just pick the first one and hope it works out.
  * Luckily this is an uncommon scenario.
  *
- * @param repository The repository to search.
- * @param head The head branch.
- * @param base The base branch.
- *
  * @returns The merge base, or undefined when the refs share no history. Throws
  * `MissingReferenceError` when git can't find either ref.
  */
@@ -255,8 +234,6 @@ export async function findMergeBase(
   if (mergeBases.length === 0) return undefined;
   if (mergeBases.length === 1) return mergeBases[0];
 
-  // If we find multiple merge bases, look for one on the base branch.
-  // If we don't find a merge base on the base branch, just return the first one.
   const branchNames = await Promise.all(
     mergeBases.map(async (sha) => {
       const name = await runGit(settings, [
@@ -266,7 +243,8 @@ export async function findMergeBase(
         '--exclude=tags/*',
         sha,
       ]);
-      return name.replace(/~\d+$/, ''); // Drop the potential suffix
+      // `name-rev` names a commit n first-parent steps behind a branch `<branch>~<n>`.
+      return name.replace(/~\d+$/, '');
     })
   );
   const baseReferenceIndex = branchNames.indexOf(base);
@@ -329,9 +307,6 @@ type VisitedCommitDetail = Pick<
  * traversal. The `hasBuild` and `isMergePoint` fields are left out; callers annotate them from
  * their own data. Only for diagnostics, so it never fails.
  *
- * @param repository The repository to read.
- * @param commits The commits.
- *
  * @returns One entry per commit git found, or none if `commits` is empty or git fails.
  */
 export async function getVisitedCommitDetails(
@@ -340,12 +315,9 @@ export async function getVisitedCommitDetails(
 ): Promise<VisitedCommitDetail[]> {
   if (commits.length === 0) return [];
 
-  // %H = full SHA, %P = space-separated parent SHAs, %s = subject line (first line of message)
-  // %x00 = NUL field separator (safe even with special chars in subject)
-  // --no-walk=unsorted shows only the listed objects, no ancestor traversal
-  // The SHAs are passed via stdin rather than as arguments, since a long ancestor walk can visit
-  // enough commits to exceed the OS limit on command line length (E2BIG).
-  // This data is only used for diagnostics, so a failure here must never fail the build.
+  // NUL separates the fields, since a subject can hold any other character. The SHAs go on stdin,
+  // since a long ancestor walk can visit enough commits to exceed the OS limit on command line
+  // length (E2BIG).
   let result: string;
   try {
     result = await runGit(
@@ -362,7 +334,6 @@ export async function getVisitedCommitDetails(
   }
   if (!result.trim()) return [];
 
-  // Output is a sequence of: <sha>\0<parents>\0<subject>\0 per commit
   const fields = result.split(NULL_BYTE);
   const details: VisitedCommitDetail[] = [];
   for (let index = 0; index + 2 < fields.length; index += 3) {

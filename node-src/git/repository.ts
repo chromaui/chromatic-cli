@@ -13,8 +13,6 @@ export const GitTimeout = {
    *
    * @param options The parsed options.
    * @param options.gitTimeout The timeout in milliseconds, if the user set one.
-   *
-   * @returns The timeout.
    */
   fromOptions: (options: { gitTimeout?: number }) => GitTimeout.fromPublicOptions(options),
   /**
@@ -47,8 +45,6 @@ export interface Repository {
  * @param settings.log The logger for each command and its result.
  * @param settings.timeout How long each command may run.
  * @param settings.cwd Where git runs; the current directory when it runs, if unset.
- *
- * @returns The repository.
  */
 export function openRepository(settings: {
   log: Logger;
@@ -60,13 +56,6 @@ export function openRepository(settings: {
   return Object.freeze({ log, timeout, cwd } satisfies GitSettings) as unknown as Repository;
 }
 
-/**
- * The settings a repository runs git with.
- *
- * @param repository The repository.
- *
- * @returns Its logger, timeout and working directory.
- */
 export function settingsOf(repository: Repository) {
   // eslint-disable-next-line cast/no-double-cast -- Unwraps the opaque handle openRepository made from GitSettings.
   return repository as unknown as GitSettings;
@@ -77,7 +66,6 @@ export function settingsOf(repository: Repository) {
  *
  * @param repository The repository to read.
  * @param read The reader, which throws when git fails.
- * @param logFailure How the failure is logged.
  *
  * @returns The detail, or undefined when `read` failed.
  */
