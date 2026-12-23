@@ -139,6 +139,11 @@ describe('chromaticArguments with the package scripts', () => {
       })
     ).toBe('');
     expect(chromaticArguments('npm run a', { a: 'npm run b', b: 'yarn a' })).toBeUndefined();
+    // yarn run and bun run run the binary when no script has its name.
+    for (const runner of ['yarn run', 'bun run'])
+      expect(chromaticArguments(`${runner} chromatic --only-changed`, { lint: 'eslint .' })).toBe(
+        '--only-changed'
+      );
     // pnpm exec runs the package even when a script has that name.
     expect(
       chromaticArguments('pnpm exec chromatic --only-changed', { exec: 'echo not a build' })

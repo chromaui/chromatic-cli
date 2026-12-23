@@ -15,10 +15,11 @@ const PREFIX = String.raw`(?:\w+=\S*\s+)*(?:(?:dotenv|cross-env|env-cmd)(?:\s+(?
 
 // A command that runs the CLI, with its arguments: `chromatic --exit-zero-on-changes`, after the
 // prefix or a package runner (`npx -y`, `pnpm exec`, `yarn dlx`, `npm exec --`, `bunx`, `bun x`), or
-// as `./node_modules/.bin/chromatic`. Not `echo chromatic`.
+// as `./node_modules/.bin/chromatic`. Not `echo chromatic`. `yarn run` and `bun run` run the binary
+// when no script has its name; a script that does is followed first.
 // eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates PREFIX above
 const RUNS_CLI = new RegExp(
-  String.raw`^${PREFIX}(?:(?:npx|bunx|bun\s+x|pnpm(?:\s+(?:dlx|exec))?|yarn(?:\s+(?:dlx|exec))?|npm\s+exec)\s+(?:-\S+\s+)*)?(?:\.\/)?(?:node_modules\/\.bin\/)?chromatic(?:@\S*)?(?=\s|$)(.*)$`
+  String.raw`^${PREFIX}(?:(?:npx|bunx|bun\s+(?:x|run)|pnpm(?:\s+(?:dlx|exec))?|yarn(?:\s+(?:dlx|exec|run))?|npm\s+exec)\s+(?:-\S+\s+)*)?(?:\.\/)?(?:node_modules\/\.bin\/)?chromatic(?:@\S*)?(?=\s|$)(.*)$`
 );
 
 // A command that runs a package script, with the runner, the script's name and what follows it:
