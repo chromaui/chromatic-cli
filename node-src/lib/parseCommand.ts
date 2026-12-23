@@ -1,19 +1,6 @@
 import { Command, CommanderError, Option } from 'commander';
 
-import { exitCodes } from '../failure';
-
-/**
- * Arguments a command can't run with, such as an unknown flag or a value that isn't one of a
- * flag's choices. The CLI prints the message and exits with `exitCode` before anything runs.
- */
-export class ArgumentError extends Error {
-  readonly exitCode = exitCodes.INVALID_OPTIONS;
-
-  constructor(message: string) {
-    super(message);
-    this.name = 'ArgumentError';
-  }
-}
+import { ArgumentError } from '../failure';
 
 /**
  * commander's error for an unknown command or flag, with its "Did you mean …?" when it has one.

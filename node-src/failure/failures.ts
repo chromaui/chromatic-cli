@@ -55,6 +55,20 @@ class TaskFailure extends Error {
 
 const named = new WeakMap<TaskFailure, { fault: Fault; exitCodeKey: FailureCode }>();
 
+/**
+ * Arguments a command can't run with, such as an unknown flag or a value that isn't one of a
+ * flag's choices. The CLI prints the message after `Error: ` and exits with `exitCode` before
+ * anything runs, and Sentry doesn't get it. `bin-src/register.js` reads `exitCode` for subcommands.
+ */
+export class ArgumentError extends Error {
+  readonly exitCode = exitCodes.INVALID_OPTIONS;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'ArgumentError';
+  }
+}
+
 // Errors the CLI didn't create, rethrown as they are, that `markEnvironmentFault` gave the
 // `environment` fault.
 const environmentFaults = new WeakSet<object>();

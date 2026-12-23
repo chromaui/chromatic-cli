@@ -7,7 +7,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../../failure';
+import { exitCodes } from '../../failure/exitCodes';
 import { GitTimeout, openRepository } from '../../git';
 import * as checkout from '../../git/checkout';
 import * as metadata from '../../git/metadata';

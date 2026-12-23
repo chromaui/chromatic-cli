@@ -1,6 +1,4 @@
-import * as Sentry from '@sentry/node';
-
-import { ourFailure, userFailure } from '../failure';
+import { ourFailure, reportToSentry, userFailure } from '../failure';
 import {
   checkoutMergeBase,
   findMergeBase,
@@ -94,7 +92,7 @@ const runPrepareWorkspace: TaskFunction<
     } catch (restoreError) {
       // Like the build's own restore, a failed restore must not replace the install failure, such
       // as when the install fails on the user's branch too.
-      Sentry.captureException(restoreError);
+      reportToSentry(restoreError);
       deps.log.error(
         `Failed to restore your workspace to its original branch: ${restoreError.message}`
       );

@@ -1,8 +1,8 @@
-import * as Sentry from '@sentry/node';
 import { copyFileSync, stat, writeFileSync } from 'fs';
 import path from 'path';
 import { dir, DirectoryResult, withFile } from 'tmp-promise';
 
+import { reportToSentry } from '../failure';
 import { HTTPClientError } from '../io/httpClient';
 import { MAIN_CONFIG_PATTERN, PREVIEW_CONFIG_PATTERN } from '../storybook';
 import { Context, FileDesc } from '../types';
@@ -107,7 +107,7 @@ export async function uploadMetadataFiles(ctx: Context) {
         const failures = await uploadMetadata(ctx, files);
         for (const { target, error } of failures) {
           ctx.log.debug(`Failed to upload metadata file ${target.targetPath}`, error);
-          Sentry.captureException(error, {
+          reportToSentry(error, {
             // The index will read the manifest from S3, so keep its failures in one issue per kind.
             ...(target.targetPath === MANIFEST_TARGET_PATH && {
               fingerprint: ['turbosnap-manifest-upload', uploadErrorKind(error)],
@@ -120,7 +120,7 @@ export async function uploadMetadataFiles(ctx: Context) {
     // Log the error but don't rethrow to fail upwards. This step is a best-effort stage and
     // shouldn't impact the build pipeline.
     ctx.log.debug('Failed to upload metadata files to Chromatic', err);
-    Sentry.captureException(err);
+    reportToSentry(err);
   } finally {
     await snapshotDirectory
       ?.cleanup()
@@ -148,7 +148,7 @@ function snapshotLogFile(ctx: Context, logFile: string, directory: string) {
     ctx.log.debug(`Failed to copy ${logFile} for the metadata upload`, err);
     // A missing log has nothing to upload. Any other failure leaves the log out of `.chromatic/`,
     // so report it rather than let the log disappear without a trace.
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') Sentry.captureException(err);
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportToSentry(err);
     return undefined;
   }
 }

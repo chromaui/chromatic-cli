@@ -4,7 +4,7 @@ import { execa as execaDefault, parseCommandString } from 'execa';
 import { readFileSync } from 'fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../../failure';
+import { exitCodes } from '../../failure/exitCodes';
 import TestLogger from '../../lib/testLogger';
 import { buildStorybook } from './buildStorybook';
 

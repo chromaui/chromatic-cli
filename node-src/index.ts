@@ -1,6 +1,5 @@
 import 'any-observable/register/zen';
 
-import * as Sentry from '@sentry/node';
 import { v4 as uuid } from 'uuid';
 
 import { setupContext } from './context';
@@ -8,6 +7,7 @@ import {
   endRunWithoutPackageJson,
   presentBuildFailure,
   recordBuildOutcome,
+  reportToSentry,
   settleBuildFailure,
   settleOptionsFailure,
 } from './failure';
@@ -192,7 +192,7 @@ export async function runAll(initialContext: InitialContext) {
   // Run these in parallel. Only an experimental_onTaskError that throws rejects them, which then
   // settles as an options failure and calls it again (CAP-6324).
   await Promise.all([runBuild(ctx), checkForUpdates(ctx)]).catch((error) => {
-    Sentry.captureException(error);
+    reportToSentry(error);
     settleOptionsFailure(initialContext, error);
   });
 
@@ -327,7 +327,8 @@ async function runBuild(ctx: Context) {
       ]);
       ctx.log.debug('Tasks completed');
     } catch (err) {
-      Sentry.captureException(err);
+      // Here, so Sentry groups a failure that isn't an `Error` by this stack, as it always has.
+      reportToSentry(err);
       throw settleBuildFailure(ctx, err);
     } finally {
       const restorePoint = getPatchBuildRestorePoint(ctx);
@@ -340,7 +341,7 @@ async function runBuild(ctx: Context) {
         } catch (restoreError) {
           // Never let a restore failure mask the original pipeline error, but the user does need
           // to know their workspace may still be checked out on the merge base commit.
-          Sentry.captureException(restoreError);
+          reportToSentry(restoreError);
           ctx.log.error(
             `Failed to restore your workspace to its original branch: ${restoreError.message}`
           );
@@ -353,7 +354,7 @@ async function runBuild(ctx: Context) {
         await ctx.analytics?.shutdown();
       } catch (error) {
         // Analytics shutdown should never crash the CLI, but we want to know about it
-        Sentry.captureException(error);
+        reportToSentry(error);
       }
     }
   } catch (error) {

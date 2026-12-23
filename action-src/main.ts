@@ -6,6 +6,7 @@ import * as Sentry from '@sentry/node';
 import path from 'path';
 
 import { type Context, run as runNode } from '../node-src';
+import { settleActionFailure } from '../node-src/failure';
 import { getBranch, GitTimeout, openRepository } from '../node-src/git';
 import { allowPnpRuntime } from '../node-src/lib/installedPackages';
 import { createLogger } from '../node-src/lib/log';
@@ -169,7 +170,7 @@ async function run() {
     if (error_.description) error(error_.description);
 
     setFailed(error_.message);
-    process.exitCode = 1;
+    process.exitCode = settleActionFailure(error_, 'action');
   }
 }
 
@@ -178,7 +179,7 @@ run()
   .catch((runError) => {
     error(runError);
     setFailed(runError.message);
-    Sentry.captureException(runError);
+    process.exitCode = settleActionFailure(runError, 'action-crash');
   })
   // The Action is bundled as CommonJS (action/register.cjs), which has no top-level await.
   // eslint-disable-next-line unicorn/prefer-top-level-await

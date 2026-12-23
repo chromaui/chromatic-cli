@@ -2,7 +2,7 @@ import { execa as execaDefault, parseCommandString } from 'execa';
 import { Readable } from 'stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../../failure';
+import { exitCodes } from '../../failure/exitCodes';
 import {
   buildAndroid as buildAndroidDefault,
   buildIos as buildIosDefault,

@@ -1,5 +1,4 @@
-import * as Sentry from '@sentry/node';
-
+import { reportToSentry } from '../../failure';
 import GraphQLClient from '../../io/graphqlClient';
 import { Logger } from '../log';
 import type { AnalyticsEvent } from './events';
@@ -39,7 +38,7 @@ export class IndexAnalyticsClient implements AnalyticsClient {
       .runQuery(TrackCLITelemetryEventMutation, { input }, { retries: 0 })
       .catch((err) => {
         this.logger.debug('[analytics] trackEvent failed', err);
-        Sentry.captureException(err);
+        reportToSentry(err);
       });
 
     this.pending.push(promise);

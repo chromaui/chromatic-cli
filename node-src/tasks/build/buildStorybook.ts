@@ -1,9 +1,8 @@
 import { AnalyticsEvent } from '@cli/analytics/events';
-import * as Sentry from '@sentry/node';
 import { readFileSync } from 'fs';
 import path from 'path';
 
-import { userFailure } from '../../failure';
+import { reportToSentry, userFailure } from '../../failure';
 import { sanitizeStackTrace } from '../../lib/analytics/sanitization';
 import { buildBinName as e2eBuildBinName } from '../../lib/e2e';
 import { isE2EBuild, resolveE2EFramework } from '../../lib/e2eUtils';
@@ -165,7 +164,7 @@ function trackBuildFailure(
     });
   } catch (error) {
     // Analytics should be best-effort, never fail the build, but we want to know about it
-    Sentry.captureException(error);
+    reportToSentry(error);
   }
 }
 
