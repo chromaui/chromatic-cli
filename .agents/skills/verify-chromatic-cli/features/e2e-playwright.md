@@ -10,6 +10,7 @@
 - `pw-tmpdir-space` builds into the default temporary directory when `TMPDIR` has a space in it.
 - `pw-only-changed` refuses `--only-changed` with exit `254`, because TurboSnap 1.0 finds no test files the change reaches.
 - `pw-no-archives` fails the build with exit `51` when the tests haven't run.
+- `pw-config` builds with `"playwright": true` in `chromatic.config.json` and no flag, and logs the archive build to `build-archive.log`, as `--playwright` does.
 
 ## How to get to it (user POV)
 
@@ -31,6 +32,7 @@ Preconditions:
 - **`TMPDIR` with a space.** Run `mkdir -p "$WORK/tmp with space" && VERIFY_ROOT="${VERIFY_ROOT:-${TMPDIR:-/tmp}/verify-chromatic-cli}" TMPDIR="$WORK/tmp with space" $S run pw-tmpdir-space --cwd "$F" -- --playwright --force-rebuild --exit-zero-on-changes`. Exit code `0`. stdout shows `--output-dir=<WORK>/tmp\ with\ space/chromatic-…` and `Tested 2 tests; captured 2 snapshots`. 18.17.0 also exits `0` here.
 - **Only changed.** Commit another change and rerun the tests: `echo '// Another Button change' >> "$F/src/Button.tsx" && $S commit "$F" "Another Button change" && (cd "$F" && npm test)`. Then run `LOG_LEVEL=debug $S run pw-only-changed --cwd "$F" -- --playwright --only-changed --exit-zero-on-changes`. Exit code `254`. stdout shows `found 1 parent build and 1 changed file`, `Tracing changed files with TurboSnap 1.0`, `Could not retrieve dependent test files.` and `✖ TurboSnap disabled until base directory is set correctly`.
 - **No archives.** Run `mv "$F/test-results" "$WORK/pw-results" && $S run pw-no-archives --cwd "$F" -- --playwright --force-rebuild --exit-zero-on-changes; mv "$WORK/pw-results" "$F/test-results"`. Exit code `51`. stderr starts with ``✖ Failed to run `chromatic --playwright`:`` and ends with `ENOENT: no such file or directory, scandir '<F>/test-results/chromatic-archives/archive'`.
+- **Config file instead of the flag.** Run `echo '{"playwright":true}' > "$F/chromatic.config.json" && $S commit "$F" "Configure Playwright" && (cd "$F" && npm test) && rm -f "$F"/build-*.log`. Then run `NODE_PATH="$F/node_modules" $S run pw-config --cwd "$F" -- --exit-zero-on-changes --diagnostics-file "$EVIDENCE/pw-config/d.json"`, with no `--playwright`. The helper sets `NODE_PATH` only from the E2E flags, and passes the shell's own `NODE_PATH` through, so a config-only drive sets it itself. Exit code `0`. stdout shows `View build log at <F>/build-archive.log` and `Tested 2 tests; captured 2 snapshots`, `jq -r .options.storybookLogFile "$EVIDENCE/pw-config/d.json"` is `build-archive.log`, and `ls "$F"/build-*.log` lists only `build-archive.log`. CLI 19.0.3 and earlier log to `build-storybook.log` here (CAP-5964). Remove `chromatic.config.json` and commit before the next step.
 - **Proof.** Keep `stdout.txt`, `stderr.txt` and `exit_code` for each label, and the diagnostics file for the baseline.
 
 ## Gotchas
