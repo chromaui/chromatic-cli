@@ -39,6 +39,7 @@ const http = { fetch: vi.fn() };
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 // The deps the render engine's `buildDeps` takes from ctx, plus the given reporter.
@@ -1592,7 +1593,6 @@ describe('sentinel handling', () => {
     const upload = runUpload(ctx);
     await vi.advanceTimersByTimeAsync(5000);
     await upload;
-    vi.useRealTimers();
 
     expect(polls).toBe(2);
     expect(client.runQuery).toHaveBeenCalledTimes(1);
@@ -1638,7 +1638,6 @@ describe('sentinel handling', () => {
     const upload = runUpload(ctx).catch((error) => error);
     await vi.advanceTimersByTimeAsync(400_000);
     const error = await upload;
-    vi.useRealTimers();
 
     // An HTTPClientError would end the run as a fetch error (exit 201) instead of 255 as before.
     expect(error).not.toBeInstanceOf(HTTPClientError);
