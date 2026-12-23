@@ -67,6 +67,31 @@ const runUpload = async (ctx: any) => {
   return result;
 };
 
+// One uploadBuild batch with one file to upload and a zip target whose sentinel is the batch's last.
+const zipBatchResult = (index: number, sentinelUrls: string[]) => ({
+  uploadBuild: {
+    info: {
+      sentinelUrls,
+      targets: [
+        {
+          contentType: 'application/javascript',
+          filePath: `${index}.js`,
+          formAction: `https://s3.amazonaws.com/presigned?${index}.js`,
+          formFields: {},
+        },
+      ],
+      zipTarget: {
+        contentType: 'application/zip',
+        filePath: 'storybook.zip',
+        formAction: 'https://s3.amazonaws.com/presigned?storybook.zip',
+        formFields: {},
+        sentinelUrl: sentinelUrls.at(-1),
+      },
+    },
+    userErrors: [],
+  },
+});
+
 describe('uploadProject', () => {
   it('retrieves the upload locations and uploads the files', async () => {
     const client = { runQuery: vi.fn() };
@@ -739,6 +764,7 @@ describe('uploadProject', () => {
               filePath: 'storybook.zip',
               formAction: 'https://s3.amazonaws.com/presigned?storybook.zip',
               formFields: {},
+              sentinelUrl: 'https://asdqwe.chromatic.com/sentinel.txt',
             },
           },
           userErrors: [],
@@ -790,6 +816,12 @@ describe('uploadProject', () => {
       );
       expect(http.fetch).not.toHaveBeenCalledWith(
         'https://s3.amazonaws.com/presigned?iframe.html',
+        expect.anything(),
+        expect.anything()
+      );
+      // An uploaded zip still has to be unpacked before the build can go on.
+      expect(http.fetch).toHaveBeenCalledWith(
+        'https://asdqwe.chromatic.com/sentinel.txt',
         expect.anything(),
         expect.anything()
       );
@@ -876,6 +908,65 @@ describe('uploadProject', () => {
         expect.anything(),
         expect.anything()
       );
+    });
+
+    it('stops waiting on the zip sentinel when the zip upload falls back to files', async () => {
+      vi.useFakeTimers();
+      const sentinelBase = 'https://chromatic-builds.s3.amazonaws.com/app-upload/.chromatic';
+      const copySentinel = `${sentinelBase}/files-copied.1.txt?sig=1`;
+      // Each batch signs its own zip sentinel URL. The names are arbitrary, so matching the file
+      // name instead of the URL the index gives fails.
+      const zipSentinels = [
+        `${sentinelBase}/unpacked-a.txt?sig=1`,
+        `${sentinelBase}/unpacked-b.txt?sig=2`,
+      ];
+      const client = { runQuery: vi.fn() };
+      // Answers every call, so a retry of the whole upload shows up as extra calls.
+      client.runQuery.mockImplementation(async (_query, { files }) =>
+        files[0].filePath === '0.js'
+          ? zipBatchResult(0, [copySentinel, zipSentinels[0]])
+          : zipBatchResult(1000, [zipSentinels[1]])
+      );
+
+      makeZipFileMock.mockReturnValue(Promise.resolve({ path: 'storybook.zip', size: 80 }));
+      createReadStreamMock.mockReturnValue({ pipe: vi.fn() } as any);
+      http.fetch.mockImplementation(async (url: string) => {
+        if (url.endsWith('storybook.zip')) throw new Error('Request Entity Too Large');
+        // No zip was uploaded, so nothing writes its sentinel.
+        if (zipSentinels.includes(url)) {
+          throw Object.assign(new Error('Not Found'), { response: { status: 404 } });
+        }
+        return { ok: true, text: () => Promise.resolve('OK') };
+      });
+
+      const ctx = {
+        client,
+        env: { ...environment, CHROMATIC_RETRIES: 0 },
+        log: new TestLogger(),
+        http,
+        sourceDir: '/static/',
+        options: { zip: true },
+        fileInfo: {
+          lengths: Array.from({ length: 1001 }, (_, index) => ({
+            knownAs: `${index}.js`,
+            contentLength: 42,
+          })),
+          paths: Array.from({ length: 1001 }, (_, index) => `${index}.js`),
+        },
+        announcedBuild: { id: '1' },
+      } as any;
+      const result = runUpload(ctx).finally(() => vi.useRealTimers());
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+
+      expect(await result).toMatchObject({ kind: 'continue' });
+      expect(client.runQuery).toHaveBeenCalledTimes(2);
+      // The mock answers whatever the query asks for, so check that it asks for the URL.
+      expect(client.runQuery.mock.calls[0][0]).toMatch(/zipTarget \{[^}]*\bsentinelUrl\b/);
+      const fetched = http.fetch.mock.calls.map(([url]) => url);
+      expect(fetched.filter((url) => zipSentinels.includes(url))).toEqual([]);
+      expect(fetched).toContain(copySentinel);
+      expect(fetched).toContain('https://s3.amazonaws.com/presigned?1000.js');
+      expect(ctx.uploadedFiles).toBe(2);
     });
   });
 
