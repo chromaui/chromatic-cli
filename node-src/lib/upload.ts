@@ -40,6 +40,7 @@ const UploadBuildMutation = `
           filePath
           formAction
           formFields
+          sentinelUrl
         }
       }
       build {
@@ -126,7 +127,7 @@ interface UploadBuildMutationResult {
     info?: {
       sentinelUrls: string[];
       targets: TargetInfo[];
-      zipTarget?: TargetInfo;
+      zipTarget?: TargetInfo & { sentinelUrl: string };
     };
     build?: {
       id: string;
@@ -256,7 +257,10 @@ export async function uploadBuild(
     onError?: (error: Error, path?: string) => void;
   } = {}
 ): Promise<UploadBuildResult> {
-  const sentinelUrls: string[] = [];
+  let sentinelUrls: string[] = [];
+  // Each batch can return its own signed URL for the zip's sentinel. The index puts the same string
+  // in that batch's sentinelUrls.
+  const zipSentinelUrls = new Set<string>();
   let uploadedBytes = 0;
   let uploadedFiles = 0;
 
@@ -378,6 +382,7 @@ export async function uploadBuild(
     // If all files in the batch are copied rather than uploaded, we won't receive a zipTarget.
     if (uploadBuild.info?.zipTarget) {
       zipTarget = uploadBuild.info.zipTarget;
+      zipSentinelUrls.add(uploadBuild.info.zipTarget.sentinelUrl);
     }
   }
 
@@ -402,6 +407,8 @@ export async function uploadBuild(
       return { sentinelUrls, uploadedBytes, uploadedFiles };
     } catch (err) {
       ctx.log.debug({ err }, 'Error uploading zip, falling back to uploading individual files');
+      // The files are uploaded one by one instead, so the zip's sentinel isn't needed.
+      sentinelUrls = sentinelUrls.filter((url) => !zipSentinelUrls.has(url));
     }
   }
 

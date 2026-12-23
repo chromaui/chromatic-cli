@@ -230,11 +230,13 @@ vi.mock('node-fetch', async (importOriginal) => ({
           ts: 'text/typescript',
           tsx: 'text/typescript',
         };
+        // With --zip, the index also hands out a zip target and adds its sentinel to the list.
+        const zipSentinelUrl = 'https://s3.amazonaws.com/upload/.chromatic/unpacked.txt?sig';
         return {
           data: {
             [key]: {
               info: {
-                sentinelUrls: [],
+                sentinelUrls: variables.zip ? [zipSentinelUrl] : [],
                 targets: variables.files.map(({ filePath }) => ({
                   contentType: contentTypes[filePath.split('.').at(-1)],
                   fileKey: '',
@@ -242,6 +244,16 @@ vi.mock('node-fetch', async (importOriginal) => ({
                   formAction: 'https://s3.amazonaws.com',
                   formFields: {},
                 })),
+                ...(variables.zip && {
+                  zipTarget: {
+                    contentType: 'application/zip',
+                    fileKey: '',
+                    filePath: 'storybook.zip',
+                    formAction: 'https://s3.amazonaws.com/zip',
+                    formFields: {},
+                    sentinelUrl: zipSentinelUrl,
+                  },
+                }),
               },
               userErrors: [],
             },
@@ -431,6 +443,10 @@ vi.mock('./lib/getStorybookInfo', () => ({
 }));
 
 vi.mock('./lib/uploadFiles');
+
+vi.mock('./lib/compress', () => ({
+  default: vi.fn(async () => ({ path: 'storybook.zip', size: 80 })),
+}));
 
 vi.mock('./lib/shell/shell', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./lib/shell/shell')>();
@@ -1040,6 +1056,37 @@ it('skips building and uploads directly with storybook-build-dir', async () => {
     ],
     expect.any(Function)
   );
+});
+
+it('uploads the files without waiting on the zip sentinel when the zip upload fails', async () => {
+  const respond = fetch.getMockImplementation();
+  if (!respond) throw new Error('The node-fetch mock has no implementation to wrap');
+  onTestFinished(() => {
+    fetch.mockImplementation(respond);
+  });
+  fetch.mockImplementation(async (url, init) => {
+    if (url === 'https://s3.amazonaws.com/zip') {
+      return { ok: false, status: 413, url, text: async () => '' } as any;
+    }
+    // No zip was uploaded, so nothing writes its sentinel. It reads 404 in production; answering
+    // ERROR makes a wait on it fail at once instead of after 3 minutes of polls.
+    if (String(url).includes('unpacked.txt')) return { ok: true, text: async () => 'ERROR' } as any;
+    return respond(url, init);
+  });
+
+  const ctx = getContext(['--project-token=asdf1234', '--zip']);
+  ctx.env.CHROMATIC_RETRIES = 0;
+  await runAll(ctx);
+
+  const urls = fetch.mock.calls.map(([url]) => url);
+  expect(urls).toContain('https://s3.amazonaws.com/zip');
+  expect(urls.filter((url) => String(url).includes('unpacked.txt'))).toEqual([]);
+  // The Storybook's files go up once, without a second round after a failed sentinel wait.
+  const buildUploads = upload.mock.calls.filter(([, targets]) =>
+    targets.some(({ targetPath }) => targetPath === 'iframe.html')
+  );
+  expect(buildUploads).toHaveLength(1);
+  expect(ctx.exitCode).toBe(1);
 });
 
 it.each(['playwright', 'cypress', 'vitest'])('builds with $0 with --%s', async (e2ePackage) => {
