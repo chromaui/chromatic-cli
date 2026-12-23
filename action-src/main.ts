@@ -20,7 +20,6 @@ const getCurrentBranch = async (cwd: string) => {
   return branch === 'HEAD' ? undefined : branch;
 };
 
-// TODO: refactor this function
 // eslint-disable-next-line complexity
 const getBuildInfo = async (event: typeof context, workingDirectory: string) => {
   switch (event.eventName) {
@@ -105,7 +104,6 @@ const getBuildInfo = async (event: typeof context, workingDirectory: string) => 
   }
 };
 
-// TODO: refactor this function
 // eslint-disable-next-line complexity
 async function run() {
   const workingDirectory = getInput('workingDir') || getInput('workingDirectory');

@@ -106,8 +106,8 @@ describe('traceChangedFiles', () => {
 
   it('falls back without uploading when manifest construction fails', async () => {
     const fixture = setup();
-    // A file the sweep found and then could not read is the one unreadability the module treats as a
-    // bug rather than an answer; see ProjectFiles.
+    // Failing to hash a file the manifest listed is a bug to report, not a user error; see
+    // ProjectFiles.hashAll.
     const error = new Error('Could not hash /repo/packages/ui/src/Button.stories.tsx');
 
     await expect(

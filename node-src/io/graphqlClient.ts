@@ -31,10 +31,6 @@ const CONNECTION_ERROR_CODES = new Set([
  * 200 whose body a reset cuts off. An error response that fails while it's read, such as a 500 cut
  * off by a reset, stays reported: `HTTPClient` puts the response on it, or node-fetch rejects with
  * a plain `Error` while it decompresses one.
- *
- * @param err The error the fetch threw.
- *
- * @returns True for a connection failure Sentry should drop.
  */
 function isConnectionFailure(err: unknown) {
   return (
@@ -59,8 +55,6 @@ export interface GraphQLError {
  * rejects the machine's IP address: it treats the request as anonymous and resolves `app` to null
  * instead of reporting an error. An outage is monitored on the index side, so it is the
  * environment's. It keeps its own name, which the debug box prints.
- *
- * @returns The failure to throw.
  */
 const indexUnavailableError = () =>
   Object.assign(environmentFailure('FETCH_ERROR', indexUnavailable()), {
@@ -71,14 +65,14 @@ const indexUnavailableError = () =>
  * Whether an answer without errors has nothing for the caller. The CLI's operations always select
  * fields, so no data, empty data and a null app all mean the index couldn't answer.
  *
- * @param data The answer's `data`.
- *
  * @returns True when the query should fail with `indexUnavailableError`.
  */
 const hasNoData = (data: any) => !data || Object.keys(data).length === 0 || data.app === null;
 
 /**
- * Interact with a GraphQL server using fetch and retries.
+ * Runs GraphQL operations against the index. `HTTPClient` retries a request that fails or gets a
+ * non-2xx answer, and `runQuery` retries the operation when the index answers with
+ * RETRYABLE_ERROR_CODE.
  */
 export default class GraphQLClient {
   endpoint: string;
@@ -129,10 +123,9 @@ export default class GraphQLClient {
         if (!errors) return hasNoData(data) ? bail(indexUnavailableError()) : data;
         if (!Array.isArray(errors)) return bail(errors);
 
-        // GraphQL typically returns a list of errors
         this.client.log.debug({ errors }, 'GraphQL errors');
         for (const err of errors) {
-          // Throw an error to retry the query if it's safe to do so, otherwise bail
+          // The index marks the errors that are safe to retry with RETRYABLE_ERROR_CODE.
           if (err.extensions && err.extensions.code === RETRYABLE_ERROR_CODE) throw err;
 
           err.name = err.name || 'GraphQLError';

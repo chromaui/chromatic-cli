@@ -42,8 +42,6 @@ const FAMILY_NAMES: Record<number, string> = {
  * runs on the simulator or names no platform. CFBundleSupportedPlatforms is what the installer
  * checks, so DTPlatformName is only a fallback.
  *
- * @param plist The parsed Info.plist.
- *
  * @returns A comma-separated list of platforms, or undefined.
  */
 function devicePlatform(plist: InfoPlist) {
@@ -65,8 +63,6 @@ function devicePlatform(plist: InfoPlist) {
  * The device families the app supports when iPhone is not one of them, or undefined when it runs on
  * iPhone. An app without UIDeviceFamily runs on iPhone only.
  *
- * @param plist The parsed Info.plist.
- *
  * @returns A comma-separated list of device families, or undefined.
  */
 function nonIPhoneFamilies(plist: InfoPlist) {
@@ -85,8 +81,6 @@ function nonIPhoneFamilies(plist: InfoPlist) {
 /**
  * Validates that the iOS app can be installed on an iPhone simulator. Chromatic captures iOS
  * stories on iPhone simulators, so the app must be a simulator build that supports iPhone.
- *
- * @param input - The source directory and the build's enabled browsers.
  *
  * @throws {Error} if the app was built for a device, or does not support iPhone
  */

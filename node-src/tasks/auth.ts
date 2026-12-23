@@ -13,7 +13,6 @@ const CreateCLITokenMutation = `
   }
 `;
 
-// Legacy mutation
 export const CreateAppTokenMutation = `
   mutation CreateAppTokenMutation($projectToken: String!) {
     appToken: createAppToken(code: $projectToken)
@@ -54,11 +53,6 @@ interface AuthOutput {
  * the Chromatic API, scoped to a specific project.
  *
  * In 'app' mode, creates an app token by authenticating directly with a project token.
- *
- * @param deps - The authentication dependencies, including the GraphQL client and environment config.
- * @param input - The authentication input, which determines the mode and supplies the required credentials.
- *
- * @returns A promise resolving to the authentication token string.
  */
 const getToken = async (deps: AuthDeps, input: AuthInput): Promise<string> => {
   switch (input.mode) {
@@ -114,10 +108,8 @@ const runAuth: TaskFunction<AuthInput, AuthOutput, AuthDeps> = async (deps, inpu
     throw error;
   }
 
-  // Pre-flight: fetch app type so storybookInfo can skip the build-storybook script
-  // check for react-native projects. Skip if projectToken is absent (e.g. cli mode
-  // without a project token). On any failure, soft-fail and assume a web storybook —
-  // announceBuild will make the authoritative determination.
+  // Pre-flight: fetch the app type so storybookInfo can skip the build-storybook script check for
+  // React Native projects. On any failure, assume a web Storybook.
   let isReactNativeApp = false;
   try {
     const { app } = await deps.client.runQuery<{

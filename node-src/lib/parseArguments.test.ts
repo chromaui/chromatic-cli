@@ -69,7 +69,6 @@ describe('parseArguments', () => {
     [['--trace-changed'], { traceChanged: '' }],
     [['--trace-changed', 'expanded'], { traceChanged: 'expanded' }],
 
-    // Branch flags.
     [['--skip'], { skip: '' }],
     [['--skip', ''], { skip: '' }],
     [['--skip', 'dependabot/**'], { skip: 'dependabot/**' }],
@@ -93,7 +92,6 @@ describe('parseArguments', () => {
     [['--only-story-files', 'src/**/*.stories.tsx'], { onlyStoryFiles: ['src/**/*.stories.tsx'] }],
     [['--only-story-names', 'Path/To/Story'], { onlyStoryNames: ['Path/To/Story'] }],
 
-    // Building Storybook.
     [['-b', 'build:sb'], { buildScriptName: 'build:sb' }],
     [['-b', '-t', 'x'], { buildScriptName: '', projectToken: ['x'] }],
     // -b requires a value, so it takes the rest of its group, as -t does.
@@ -264,7 +262,7 @@ describe('parseArguments', () => {
     expect(refused).not.toContain('chpt_secret');
   });
 
-  // meow read each letter as a flag of its own, so these differ from main on purpose.
+  // meow read each letter as a flag of its own. The CLI reads the rest of the group instead.
   it.each<[string[], Record<string, unknown>]>([
     [['-tchpt_abc'], { projectToken: ['chpt_abc'] }],
     [['-ddist'], { storybookBuildDir: ['dist'] }],

@@ -80,9 +80,8 @@ mutation PrepareBuild(
 }
 `;
 
-// If the build is skipped, we need to pull some of the build stats separately so we can return them
-// to the CLI/Action output. These line up with the fields in the return shape of `run()` in
-// node-src/index.ts.
+// A skipped build never reaches verify, so query the stats `getRunOutput` reports for the
+// CLI/Action output here.
 const SkippedBuildQuery = `
   query SkippedBuildQuery($number: Int!) {
     app {
@@ -164,11 +163,6 @@ interface UploadBuildMutationResult {
  * Always upload manifest.json.
  * Only includes storybook.apk if 'android' is in the browser list.
  * Only includes storybook.app if 'ios' is in the browser list.
- *
- * @param files The list of files to filter.
- * @param browsers The list of target browsers.
- *
- * @returns Filtered list of files to upload.
  */
 function filterBundleFilesByBrowser(files: FileDesc[], browsers: string[] = []): FileDesc[] {
   const hasAndroid = browsers.includes('android');
@@ -187,18 +181,12 @@ function filterBundleFilesByBrowser(files: FileDesc[], browsers: string[] = []):
       return true;
     }
 
-    // Skip anything that isn't what we need
     return false;
   });
 }
 
 /**
  * Pair each upload target returned by the server with the local file it was requested for.
- *
- * @param targets The upload targets returned by the server.
- * @param files The files whose paths were sent to the server.
- *
- * @returns Each target merged with its matching file.
  */
 function withLocalFiles(targets: TargetInfo[], files: FileDesc[]): (FileDesc & TargetInfo)[] {
   // Metadata files can share a target path; reverse so the first file wins, as `find` did.
@@ -236,18 +224,6 @@ export interface UploadBuildContext extends Pick<
   announcedBuild: Pick<Context['announcedBuild'], 'id' | 'number' | 'reportToken' | 'browsers'>;
 }
 
-/**
- * Upload build files to Chromatic.
- *
- * @param ctx The announced build, the TurboSnap result it sends, and the clients to upload with.
- * @param files The list of files to upload.
- * @param options A collection of callbacks for each stage of the upload.
- * @param options.onProgress A callback to track progress of the upload.
- * @param options.onError A callback for when uploading the files fails.
- *
- * @returns The upload tallies.
- */
-// TODO: refactor this function
 // eslint-disable-next-line complexity, max-statements
 export async function uploadBuild(
   ctx: UploadBuildContext,
@@ -272,7 +248,6 @@ export async function uploadBuild(
   const targets: (TargetInfo & FileDesc)[] = [];
   let zipTarget: TargetInfo | undefined;
 
-  // Filter files based on browser requirements
   const browsers = ctx.announcedBuild?.browsers || [];
   const filteredFiles = ctx.isReactNativeApp ? filterBundleFilesByBrowser(files, browsers) : files;
 
@@ -347,7 +322,6 @@ export async function uploadBuild(
           reportToSentry(err);
         });
 
-      // Query the skipped build for some stats that we'll return to the CLI/Action output.
       let skippedBuild: SkippedBuildFields | undefined;
       try {
         const { app } = await ctx.client.runQuery<SkippedBuildQueryResult>(
@@ -461,9 +435,6 @@ interface UploadMetadataMutationResult {
 
 /**
  * Upload metadata files to Chromatic for debugging issues with Chromatic support.
- *
- * @param ctx The context set when executing the CLI.
- * @param files The list of metadata files to upload.
  *
  * @returns The files that failed to upload, each with its error. One failure doesn't stop the rest.
  */

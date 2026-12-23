@@ -60,10 +60,11 @@ export interface TaskConfig<TInput, TOutput, TPartial = never, TDeps = Deps> {
  *
  * @param ctx The CLI context (mutated: task, startedAt, skip). Also records the task's title for error
  *   messages.
- * @param config The task configuration.
- * @param renderer The presentation adapter.
  *
- * @returns A promise that resolves when the task completes (rejects, after `renderer.fail`, on error).
+ * @returns A promise that resolves when the task completes. When `extractInput`, `run` or applying
+ * the result throws, it calls `renderer.fail` and rejects. A throw anywhere else, such as from
+ * `experimental_onTaskStart`, `renderer.start` or `experimental_onTaskComplete`, rejects without
+ * `renderer.fail`.
  */
 export async function runTask<TInput, TOutput, TPartial = never>(
   ctx: Context,
@@ -102,11 +103,6 @@ export async function runTask<TInput, TOutput, TPartial = never>(
 
 /**
  * Build the `Deps` a task's `run` receives: the parts of the context a task body may use.
- *
- * @param ctx The CLI context.
- * @param report The reporter for the running task, from `makeReporter`.
- *
- * @returns The task's dependencies.
  */
 function buildDeps(ctx: Context, report: TaskReporter): Deps {
   return {
@@ -133,8 +129,6 @@ function buildDeps(ctx: Context, report: TaskReporter): Deps {
  * @param ctx The CLI context.
  * @param renderer The active renderer for the running task.
  * @param initialTitle The title each update shows until one arrives with a title of its own.
- *
- * @returns A `TaskReporter` closed over the current task's renderer.
  */
 function makeReporter(ctx: Context, renderer: TaskRenderer, initialTitle: string): TaskReporter {
   let title = initialTitle;
@@ -162,9 +156,6 @@ function makeReporter(ctx: Context, renderer: TaskRenderer, initialTitle: string
  * drive the UI.
  *
  * @param ctx The CLI context (mutated: skip). Also records the task's title for error messages.
- * @param config The task configuration supplying transitions and apply hooks.
- * @param result The result of the called task.
- * @param renderer The renderer to drive.
  */
 // eslint-disable-next-line complexity
 async function applyResult<TInput, TOutput, TPartial>(
@@ -220,13 +211,6 @@ async function applyResult<TInput, TOutput, TPartial>(
 /**
  * Derive the `Task` state for a failure. Prefers an explicit `failure` transition from
  * `ui/tasks/*`; otherwise builds a fallback from the pending title.
- *
- * @param ctx The CLI context.
- * @param config The task configuration, used for an explicit `failure` transition.
- * @param error The thrown error whose message becomes the failure body.
- * @param pendingTitle The title of the pending task.
- *
- * @returns The `Task` state describing the failure for the renderer.
  */
 function failureState<TInput, TOutput, TPartial>(
   ctx: Context,
@@ -239,12 +223,8 @@ function failureState<TInput, TOutput, TPartial>(
 
 /**
  * The failure state `runTask` derives when a task supplies no explicit `failure` transition.
- * Exported so Storybook frames can render the exact state the runtime would produce.
- *
- * @param pendingTitle The title of the task's `pending` transition.
- * @param error The thrown error whose message becomes the failure body.
- *
- * @returns The `Task` state describing the failure for the renderer.
+ * Exported for `failure` transitions that fall back to it, and so Storybook frames can render the
+ * exact state the runtime would produce.
  */
 export function fallbackFailureState(pendingTitle: string, error: Error): Task {
   return {

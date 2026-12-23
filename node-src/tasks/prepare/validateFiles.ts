@@ -23,26 +23,15 @@ export interface ValidateFilesOutput {
   sourceDir: string;
 }
 
-/**
- * Represents a file path specification with its content length.
- */
 interface PathSpec {
   pathname: string;
   contentLength: number;
 }
 
 /**
- * Recursively get all file paths in a directory with their content lengths.
- * Paths are returned relative to the root directory (e.g., if rootDir is storybook-static,
- * paths will be like iframe.html rather than storybook-static/iframe.html).
- * Excludes the .chromatic directory which is reserved for internal use.
- *
- * @param deps - The narrowed dependencies (logger, options) for error messaging
- * @param rootDirectory - The root directory to scan
- * @param buildLogFile - The build log file path, surfaced in the failure message
- * @param dirname - The current subdirectory being scanned (relative to rootDirectory)
- *
- * @returns Array of path specifications with pathname and content length
+ * List every file under `rootDirectory`, except in a `.chromatic` folder at its root, with its size,
+ * by its path relative to `rootDirectory` (`iframe.html`, not `storybook-static/iframe.html`). Any
+ * read error throws the `invalid` message.
  */
 function getPathSpecsInDirectory(
   deps: Pick<ValidateFilesDeps, 'log' | 'options'>,
@@ -73,12 +62,9 @@ function getPathSpecsInDirectory(
 }
 
 /**
- * Extracts the output directory path from a Storybook build log.
- * Looks for the last occurrence of "Output directory: " in the log.
- *
- * @param buildLog - The contents of the build log file
- *
- * @returns The output directory path if found, undefined otherwise
+ * The directory after the last `Output directory:` marker in a Storybook build log: the rest of its
+ * line, or else the next nonblank line without leading box-drawing characters. A marker with
+ * neither falls back to the marker before it.
  */
 function getOutputDirectory(buildLog: string) {
   const cleanLog = stripVTControlCharacters(buildLog);
@@ -103,14 +89,8 @@ function getOutputDirectory(buildLog: string) {
 }
 
 /**
- * Analyzes a directory to extract file information needed for upload.
- * Processes all files to calculate total size, collect paths, and locate stats files.
- *
- * @param deps - The narrowed dependencies (logger, options) for error messaging
- * @param sourceDirectory - The directory to analyze
- * @param buildLogFile - The build log file path, surfaced in the failure message
- *
- * @returns Object containing file lengths, paths, stats path, and total size
+ * The files in `sourceDirectory` and their total size. `paths`, the files to upload, leaves out
+ * `preview-stats.json`, which becomes `statsPath`, and `manager-stats.json`.
  */
 export function getFileInfo(
   deps: Pick<ValidateFilesDeps, 'log' | 'options'>,
@@ -131,34 +111,16 @@ export function getFileInfo(
   return { lengths, paths, statsPath, total };
 }
 
-/**
- * Determines if a directory contains a valid Storybook build.
- * A valid Storybook must have non-zero total size and contain both
- * iframe.html and index.html files, which are essential for Storybook operation.
- *
- * @param fileInfo - Object containing paths array and total size
- * @param fileInfo.paths - Array of file paths in the directory
- * @param fileInfo.total - Total size of all files in bytes
- *
- * @returns True if the directory contains a valid Storybook build
- */
+/** A Storybook build needs `iframe.html` and `index.html` at its root and a nonzero size. */
 const isValidStorybook = ({ paths, total }) => {
   const missingFiles = ['iframe.html', 'index.html'].filter((f) => !paths.includes(f));
   return { valid: total > 0 && missingFiles.length === 0, missingFiles };
 };
 
 /**
- * Determines if a directory contains a valid React Native Storybook build.
- * A valid React Native Storybook must have non-zero total size, contain a
- * manifest.json file, and storybook.apk _and/or_ storybook.app depending on
- * the builds enabled browsers.
- *
- * @param fileInfo - Object containing paths array and total size
- * @param fileInfo.paths - Array of file paths in the directory
- * @param fileInfo.total - Total size of all files in bytes
- * @param browsers - The list of browsers to capture for the build
- *
- * @returns True if the directory contains a valid React Native Storybook build
+ * A React Native build needs `manifest.json`, `storybook.apk` when Android is enabled, a
+ * `storybook.app` directory when iOS is, and a nonzero size. A build with neither browser enabled
+ * is invalid.
  */
 const isValidReactNativeStorybook = (
   { paths, total },
@@ -176,12 +138,10 @@ const isValidReactNativeStorybook = (
     missingFiles.push('manifest.json');
   }
 
-  // Ensure we have a storybook.apk file on Android builds
   if (hasAndroid && !paths.includes('storybook.apk')) {
     missingFiles.push('storybook.apk');
   }
 
-  // Ensure we have a storybook.app directory on iOS builds
   if (hasIOS && !paths.some((path: string) => path.startsWith('storybook.app/'))) {
     missingFiles.push('storybook.app');
   }
@@ -193,9 +153,6 @@ const isValidReactNativeStorybook = (
  * Validates that the source directory contains a valid Storybook build.
  * If validation fails and a build log is available, attempts to find the
  * correct output directory from the log and retries validation.
- *
- * @param deps - The narrowed dependencies (logger, options, package manifest)
- * @param input - Source directory, build type and build log info
  *
  * @returns The validated file info and the (possibly corrected) source directory
  *

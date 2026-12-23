@@ -16,7 +16,6 @@ interface VerifyOutput {
   announcedBuild: Context['announcedBuild'];
   storybookUrl: string;
   build: Context['build'];
-  // TECHDEBT: if we add a third flag here, we should refactor to something more extensible
   isPublishOnly: boolean;
   skipSnapshots: boolean;
   limitOutcome?: VerifyBuildResult['limitOutcome'];
@@ -25,11 +24,6 @@ interface VerifyOutput {
 /**
  * Publish the uploaded build and wait for Chromatic to verify it has started, surfacing build
  * metadata (component/spec counts, TurboSnap status, limits) for the snapshot task that follows.
- *
- * @param deps Narrow set of cross-cutting dependencies the task needs.
- * @param input Per-pipeline-run input extracted from Context at the seam.
- *
- * @returns A TaskResult conveying the verified build, or a self-skip for `--dry-run`.
  */
 async function verifyProject(deps: Deps, input: VerifyInput): Promise<TaskResult<VerifyOutput>> {
   if (deps.options.dryRun) {

@@ -7,7 +7,6 @@ import { ArgumentError } from '../failure';
  *
  * @param word An unknown command, such as `trce`, or flag, such as `--onlychanged`. A flag's value
  * is left out, since a mistyped flag can carry a secret, as in --projet-token=….
- * @param candidates The commands, or the flags.
  *
  * @returns The message, without commander's `error: ` prefix.
  */
@@ -30,11 +29,6 @@ export function unknownError(word: string, candidates: string[]) {
 /**
  * Collects every value of a flag that can be set more than once into an array. Declare a
  * repeatable option with `.argParser(collect)`; `parseCommand` then fills it with `[]` when unset.
- *
- * @param value The value after this occurrence of the flag.
- * @param previous The values collected so far.
- *
- * @returns The values so far, with this one added.
  */
 export const collect = (value: string, previous: string[] = []) => [...previous, value];
 
@@ -66,9 +60,6 @@ const afterNegation = new WeakMap<Option, string>();
  * Lets a `--no-` flag take a value, as in `--no-only-changed <branch>` or `--no-only-changed=`,
  * by reading it as a hidden option that takes one. Without a value, the `--no-` flag keeps its
  * meaning. The hidden option can't be passed by its own name.
- *
- * @param option The hidden option that holds the value.
- * @param negated The `--no-` flag, such as `--no-only-changed`.
  */
 export function takeValueAfterNegation(option: Option, negated: string) {
   afterNegation.set(option, negated);
@@ -80,8 +71,6 @@ const routedOnly = (option: Option) => afterNegation.has(option);
  * Lets a main command option match regardless of case or of underscores when it takes no value and
  * has no default, as meow read those. meow read other flags that take no value, such as a
  * subcommand's or a `--no-` flag, only by their own name.
- *
- * @param option An option of the main command.
  */
 export function matchAnySpelling(option: Option) {
   if (!takesValue(option) && !option.negate) anySpelling.add(option);
@@ -90,8 +79,6 @@ export function matchAnySpelling(option: Option) {
 /**
  * Accepts `--no-<flag>` for every flag without choices, and `--<flag>` for every `--no-<flag>`, as
  * meow did, and ignores extra words.
- *
- * @param command The command to adjust.
  */
 function readLikeMeow(command: Command) {
   command.allowExcessArguments();
@@ -116,27 +103,13 @@ function readLikeMeow(command: Command) {
 
 /**
  * The long flags declared on a command, which suggestions for an unknown flag come from.
- *
- * @param command The command.
- *
- * @returns The flags, such as `--only-changed`.
  */
 const declaredFlags = (command: Command) =>
   command.options
     .filter((o) => o.long && !added.has(o) && !routedOnly(o))
     .map((o) => o.long as string);
 
-/**
- * The option a flag names on the command, if any. Long flags match their kebab-case or camelCase
- * spelling, such as --projectToken for --project-token. A flag that takes one value, or one in
- * `anySpelling`, also matches regardless of case or of underscores, such as --build_script_name or
- * --DRY-RUN, as meow read them.
- *
- * @param command The command.
- * @param flag The flag, without any `=value`.
- *
- * @returns The option, or `help` for the command's help flag.
- */
+/** --projectToken and other camelCase spellings of a long flag, in kebab-case. */
 const exactName = (flag: string) =>
   flag.startsWith('--')
     ? `--${flag.slice(2).replaceAll(/([\da-z])([A-Z])/g, (_, a, b) => `${a}-${b.toLowerCase()}`)}`
@@ -156,8 +129,6 @@ export const looseName = (flag: string) =>
  * `--no-`, such as --no-ONLY-CHANGED, and any other flag by its exact name.
  *
  * @param flag The flag, without any `=value`.
- *
- * @returns The flag's name.
  */
 export const negationName = (flag: string) =>
   flag.startsWith('--no-') ? `--no-${looseName(`--${flag.slice(5)}`).slice(2)}` : exactName(flag);
@@ -169,6 +140,14 @@ const matchesAnySpelling = (option: Option) =>
   option.defaultValue === undefined &&
   (takesValue(option) || anySpelling.has(option));
 
+/**
+ * The option a flag names on the command, if any. Long flags match their kebab-case or camelCase
+ * spelling, such as --projectToken for --project-token. A flag that takes one value and has no
+ * default, or one in `anySpelling`, also matches regardless of case or of underscores, such as
+ * --build_script_name or --DRY-RUN, as meow read them. `flag` has no `=value`.
+ *
+ * @returns The option, or `help` for the command's help flag.
+ */
 function findOption(command: Command, flag: string) {
   const options = command.options.filter((o) => !routedOnly(o));
   const exact = exactName(flag);
@@ -211,9 +190,6 @@ function findOption(command: Command, flag: string) {
  * - A boolean flag with a value other than true or false, as in --dry-run=yes, is reported in
  *   `notBoolean`.
  * - The help flag is taken out, and reported in `help`.
- *
- * @param command The command whose options are declared.
- * @param argv The arguments.
  *
  * @returns The arguments for commander, the unknown flags' names, the boolean flags given another
  * value, the flags missing their value, whether help was asked for, and the error for a flag set
@@ -429,9 +405,6 @@ export function adaptArgv(command: Command, argv: string[]) {
 /**
  * Parses arguments with a commander command, reading them the way meow did (see `adaptArgv`).
  * Prints nothing and ignores help flags: the CLI's program shows help.
- *
- * @param command The command whose options are declared.
- * @param argv The arguments.
  *
  * @returns The flags by camelCase name, the words, and the flags commander filled in with a
  * default, such as `fileHashing` for `--no-file-hashing`.

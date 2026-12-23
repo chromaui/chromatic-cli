@@ -622,7 +622,6 @@ describe('snapshotProject', () => {
 
     const { report } = await runSnapshot(ctx);
 
-    // Simulate progress messages through the callback
     progressCallback({ inProgressCount: 3, status: 'IN_PROGRESS' });
     progressCallback({ inProgressCount: 1, status: 'IN_PROGRESS' });
 

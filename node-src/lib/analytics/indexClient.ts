@@ -45,7 +45,6 @@ export class IndexAnalyticsClient implements AnalyticsClient {
   }
 
   async shutdown(): Promise<void> {
-    // Currently no cap on the number of pending events. YAGNI. Will add batching/capping later if it becomes an issue.
     this.logger.debug(`[analytics] shutdown: flushing ${this.pending.length} pending event(s)`);
 
     let timeoutId: ReturnType<typeof setTimeout> | undefined;

@@ -6,8 +6,6 @@ import { runTask, TaskConfig, TaskRenderer } from './index';
 
 /**
  * A `TaskRenderer` implementation that records the `Task` state objects passed to each lifecycle hook.
- *
- * @returns A `TaskRenderer` plus the `calls` array it records into.
  */
 function recordingRenderer() {
   const calls: { hook: keyof TaskRenderer; state: Task }[] = [];
@@ -49,7 +47,7 @@ describe('runTask', () => {
       extractInput: () => ({ value: 1 }),
       run: async (_deps, input) => ({ kind: 'continue', output: { doubled: input.value * 2 } }),
       applyOutput: (c, output) => {
-        // applyOutput is where business results land back on the context. Just shoving the result on an arbitrary field for demonstration purposes
+        // applyOutput is where a result lands on the context; this test uses an arbitrary field.
         (c as any).result = output.doubled;
       },
     };
@@ -61,7 +59,6 @@ describe('runTask', () => {
     expect(calls[0].state.title).toBe('Doing the thing');
     expect(calls[1].state.title).toBe('Did the thing');
 
-    // Business logic ran and result was applied to context
     expect((ctx as any).result).toBe(2);
     expect(ctx.task).toBe('auth');
     expect(getTaskTitle(ctx)).toBe('Did the thing');

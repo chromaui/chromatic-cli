@@ -9,7 +9,6 @@ import { createLogger } from '../lib/log';
 import GraphQLClient from './graphqlClient';
 import { HTTPClientError } from './httpClient';
 
-// Runs one query at `endpoint`, failing its fetch with `error` when given, and returns what it threw.
 const queryIndex = async (endpoint: string, error?: Error) => {
   const ctx = { env: { CHROMATIC_DNS_SERVERS: [] }, log: createLogger() } as any;
   const client = new GraphQLClient(ctx, endpoint, {});

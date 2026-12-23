@@ -1409,7 +1409,6 @@ describe('uploadProject', () => {
       } as any;
       await runUpload(ctx);
 
-      // First attempt uses hashes
       expect(client.runQuery).toHaveBeenNthCalledWith(
         1,
         expect.stringMatching(/UploadBuildMutation/),

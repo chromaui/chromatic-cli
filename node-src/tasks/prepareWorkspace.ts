@@ -45,13 +45,11 @@ const runPrepareWorkspace: TaskFunction<
 > = async (deps, input) => {
   const { patchHeadRef, patchBaseRef } = input;
 
-  // Make sure the git repo is in a clean state (no changes / untracked files).
   if (!(await isWorkspaceClean(deps.repository))) {
     deps.log.error(workspaceNotClean());
     throw userFailure('GIT_NOT_CLEAN', 'Working directory is not clean');
   }
 
-  // Make sure both the head and base branches are up-to-date with the remote.
   if (!(await isUpToDate(deps.repository))) {
     deps.log.error(workspaceNotUpToDate(await getUpdateMessage(deps.repository)));
     throw userFailure('GIT_OUT_OF_DATE', 'Workspace not up-to-date with remote');
@@ -61,7 +59,6 @@ const runPrepareWorkspace: TaskFunction<
     output: `Looking up the git merge base for '${patchHeadRef}' on '${patchBaseRef}'`,
   });
 
-  // Get the merge base commit hash.
   let missingReference: string | undefined;
   const mergeBase = await findMergeBase(
     deps.repository,
