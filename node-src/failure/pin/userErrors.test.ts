@@ -310,12 +310,17 @@ describe('user-caused failures', () => {
   });
 
   it('--no-ci with CI set lets a repository with one commit through gitInfo', async () => {
-    // --skip ends the build in gitInfo, once it has passed the one-commit check.
+    // --skip ends the build in gitInfo, once it has passed the one-commit check. A CI provider in
+    // the machine's own variables, such as JENKINS_URL, would still count, so blank all but what git
+    // and the test runner need.
+    const machine = Object.keys(process.env).filter(
+      (name) => !/^(PATH|HOME|TMPDIR|NODE_ENV|VITEST\w*|GIT_\w+)$/.test(name)
+    );
     const row: BuildRow = {
       steps: ['gitInfo'],
       repository: true,
       argv: ['--no-ci', '--skip'],
-      variables: { CI: 'true' },
+      variables: { ...Object.fromEntries(machine.map((name) => [name, ''])), CI: 'true' },
       index: { SkipBuildMutation: { data: { skipBuild: true } } },
     };
     expect(await runBuild(row)).toEqual({
