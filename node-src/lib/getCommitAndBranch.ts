@@ -80,7 +80,6 @@ export default async function getCommitAndBranch(
   } = process.env;
 
   const {
-    isCi,
     service,
     prBranch,
     branch: ciBranch,
@@ -93,9 +92,20 @@ export default async function getCommitAndBranch(
   const isGitHubAction = GITHUB_ACTIONS === 'true';
   const isGitHubPrBuild = GITHUB_EVENT_NAME === 'pull_request';
 
+  // `ci` is the resolved fromCI option: --ci or --no-ci, else the CI variable. env-ci names a
+  // provider it finds by that provider's own variables, such as JENKINS_URL. Without one, its isCi
+  // is only the CI variable again, which would undo --no-ci. Woodpecker is found by CI=woodpecker,
+  // the CI variable again, so it counts only through `ci`. It decides both whether a repository
+  // with one commit stops the build and the fromCI gitInfo sends the index.
+  const fromCI =
+    !!ci ||
+    (!!service && service !== 'woodpecker') ||
+    !!process.env.REPOSITORY_URL || // https://www.netlify.com/docs/continuous-deployment/
+    !!process.env.GITHUB_REPOSITORY;
+
   if (!(await hasPreviousCommit(repository))) {
     const message = gitOneCommit(isGitHubAction);
-    if (isCi) {
+    if (fromCI) {
       throw userFailure('UNKNOWN_ERROR', message);
     } else {
       log.warn(message);
@@ -179,16 +189,6 @@ export default async function getCommitAndBranch(
       notHead(process.env.CI_BRANCH) ||
       'HEAD';
   }
-
-  // `ci` is the resolved fromCI option: --ci or --no-ci, else the CI variable. env-ci names a
-  // provider it finds by that provider's own variables, such as JENKINS_URL. Without one, its isCi
-  // is only the CI variable again, which would undo --no-ci. Woodpecker is found by CI=woodpecker,
-  // the CI variable again, so it counts only through `ci`.
-  const fromCI =
-    !!ci ||
-    (!!service && service !== 'woodpecker') ||
-    !!process.env.REPOSITORY_URL || // https://www.netlify.com/docs/continuous-deployment/
-    !!process.env.GITHUB_REPOSITORY;
 
   // Strip off any `origin/` prefix that's added sometimes.
   if (!branchName && !isFromEnvironmentVariable && ORIGIN_PREFIX_REGEXP.test(branch)) {

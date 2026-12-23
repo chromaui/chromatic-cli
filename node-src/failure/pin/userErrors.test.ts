@@ -121,6 +121,22 @@ describe('user-caused failures', () => {
       /Found only one commit/,
     ],
     [
+      'gitInfo: --ci without CI in a repository with one commit (Found only one commit)',
+      { steps: ['gitInfo'], repository: true, argv: ['--ci'] },
+      /Found only one commit/,
+    ],
+    [
+      // --no-ci overrides only the CI variable. A provider env-ci finds by its own variables counts.
+      'gitInfo: --no-ci in a Jenkins job with one commit (Found only one commit)',
+      {
+        steps: ['gitInfo'],
+        repository: true,
+        argv: ['--no-ci'],
+        variables: { JENKINS_URL: 'https://ci.example.com/' },
+      },
+      /Found only one commit/,
+    ],
+    [
       'gitInfo: a GitHub pull_request run without GITHUB_HEAD_REF or GITHUB_SHA',
       {
         steps: ['gitInfo'],
@@ -291,5 +307,22 @@ describe('user-caused failures', () => {
   ])('%s', async (_, row, message) => {
     expect(await runBuild(row)).toEqual(FAILED_BY_USER);
     expect(await printedErrors(row)).toMatch(message);
+  });
+
+  it('--no-ci with CI set lets a repository with one commit through gitInfo', async () => {
+    // --skip ends the build in gitInfo, once it has passed the one-commit check.
+    const row: BuildRow = {
+      steps: ['gitInfo'],
+      repository: true,
+      argv: ['--no-ci', '--skip'],
+      variables: { CI: 'true' },
+      index: { SkipBuildMutation: { data: { skipBuild: true } } },
+    };
+    expect(await runBuild(row)).toEqual({
+      exitCode: 0,
+      sentry: [],
+      print: 'nothing',
+      onTaskError: false,
+    });
   });
 });
