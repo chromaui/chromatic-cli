@@ -12,12 +12,7 @@ import {
   isPackageManifestFile,
   matchesFile,
 } from '../../utilities';
-import {
-  getPackageName,
-  getStatsProjectRoot,
-  normalizeStatsName,
-  stripConcatenatedModuleSuffix,
-} from '../statsPaths';
+import { getPackageName, normalizeStatsName, stripConcatenatedModuleSuffix } from '../statsPaths';
 import { storybookConfigFileKind } from '../storybookConfigFiles';
 import { TraceChangedFilesResult, TurboSnapV1Input } from '../types';
 import { classifyChangedStorybookFilesDetail } from './classifyBailDetail';
@@ -71,14 +66,16 @@ export async function getDependentStoryFiles(
   changedFiles: string[],
   changedDependencies: string[] = []
 ): Promise<DependentStoryFilesResult> {
-  const { rootPath } = ctx.git || {};
+  const { rootPath } = ctx.git;
   if (!rootPath) {
     throw new Error('Failed to determine repository root');
   }
 
-  const projectRoot = getStatsProjectRoot(ctx);
-  const configDirectory = ctx.storybook?.configDir ?? path.resolve(projectRoot, '.storybook');
-  const staticDirectoriesAbsolute = ctx.storybook?.staticDirs ?? [];
+  const {
+    projectRoot,
+    configDir: configDirectory,
+    staticDirs: staticDirectoriesAbsolute,
+  } = ctx.storybook;
   const baseDirectory = relativeTo(rootPath, projectRoot);
   const { storybookBuildDir, untraced = [] } = ctx.options;
 

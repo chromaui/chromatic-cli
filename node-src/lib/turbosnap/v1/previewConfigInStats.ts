@@ -2,12 +2,7 @@ import { PREVIEW_CONFIG_PATTERN } from '../../../storybook';
 import { Stats } from '../../../types';
 import { findStorybookConfigFile } from '../../getStorybookMetadata';
 import { relativeTo } from '../../getStorybookProjectRoot';
-import {
-  getStatsProjectRoot,
-  moduleFileNames,
-  normalizeStatsName,
-  stripConcatenatedModuleSuffix,
-} from '../statsPaths';
+import { moduleFileNames, normalizeStatsName, stripConcatenatedModuleSuffix } from '../statsPaths';
 import { isPreviewConfig } from '../storybookConfigFiles';
 import { TurboSnapV1Input } from '../types';
 
@@ -30,8 +25,7 @@ export async function isPreviewConfigInStats(
   const { rootPath } = ctx.git;
   if (!rootPath) return undefined;
 
-  const projectRoot = getStatsProjectRoot(ctx);
-  const configDirectory = ctx.storybook.configDir;
+  const { projectRoot, configDir: configDirectory } = ctx.storybook;
   const previewConfig = await findStorybookConfigFile(
     configDirectory,
     PREVIEW_CONFIG_PATTERN

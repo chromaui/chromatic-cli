@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { Module, Reason, Stats } from '../../../types';
+import { Reason, Stats } from '../../../types';
 import { createFixture, syntheticAbsent } from './__fixtures__/manifestFixtures';
 import { buildManifest } from './manifest';
 
@@ -119,13 +119,12 @@ describe('buildManifest through a barrel webpack dropped', () => {
   });
 
   it('follows every edge as before when the barrel has no id field at all', async () => {
-    // rspack omits `id` on a barrel it drops, which `Module`'s type doesn't allow for; only webpack's
-    // explicit `null` counts as dropped.
+    // rspack omits `id` on a barrel it drops; only webpack's explicit `null` counts as dropped.
     const stats = droppedBarrelStats();
     stats.modules = stats.modules.map((stat) => {
       if (stat.name !== barrel) return stat;
       const { id: _id, ...withoutId } = stat;
-      return withoutId as Module;
+      return withoutId;
     });
     expect(await changedStories(stats, { [button]: 'B2' })).toEqual({
       stories: ['./src/Button.stories.tsx', './src/Card.stories.tsx'],

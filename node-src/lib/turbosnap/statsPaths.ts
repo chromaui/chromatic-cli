@@ -1,6 +1,6 @@
 import path from 'path';
 
-import { AbsolutePath, Context, Module } from '../../types';
+import { AbsolutePath, Module } from '../../types';
 import { posix } from '../posix';
 
 // Helpers that read module paths from a Storybook's stats file, shared by TurboSnap v1 and v2.
@@ -54,13 +54,6 @@ export function normalizeStatsName(
     ? newPath.replaceAll(URL_PARAM_REGEX, '')
     : newPath;
 }
-
-/**
- * The Storybook project root that relative stats paths are relative to, or the working directory
- * when the Storybook metadata has none.
- */
-export const getStatsProjectRoot = (ctx: Pick<Context, 'storybook'>): AbsolutePath =>
-  ctx.storybook?.projectRoot ?? process.cwd();
 
 /**
  * The source file names a stats module stands for, root first. Webpack/rspack concatenate modules

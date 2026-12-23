@@ -38,12 +38,11 @@ const getContext: any = (
     log,
     options,
     turboSnap: {},
+    // The paths getStorybookInfo resolves when the build script names no config or static dirs.
     storybook: {
       projectRoot,
-      ...(configDir && { configDir: path.resolve(projectRoot, configDir) }),
-      ...(staticDirs && {
-        staticDirs: staticDirs.map((directory) => path.resolve(projectRoot, directory)),
-      }),
+      configDir: path.resolve(projectRoot, configDir ?? '.storybook'),
+      staticDirs: (staticDirs ?? []).map((directory) => path.resolve(projectRoot, directory)),
     },
     git: { rootPath },
   };

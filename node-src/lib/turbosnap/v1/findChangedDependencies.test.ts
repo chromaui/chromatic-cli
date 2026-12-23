@@ -103,6 +103,8 @@ const getContext = (
     options: {},
     env: getEnvironment(),
     repository: openRepository({ log: new TestLogger(), timeout: GitTimeout.default() }),
+    // A Storybook at the repository root that getRepositoryRoot's mock returns.
+    storybook: { projectRoot: '/root' },
     ...input,
   }) as Context;
 

@@ -15,7 +15,6 @@ import {
 } from '../../../git';
 import { Stats } from '../../../types';
 import { matchesFile, SUPPORTED_LOCK_FILES } from '../../utilities';
-import { getStatsProjectRoot } from '../statsPaths';
 import { TurboSnapV1Input } from '../types';
 import { compareBaseline } from './compareBaseline';
 import { LockFileMissingError, LockFileUnresolvedError } from './errors';
@@ -46,12 +45,11 @@ export const findChangedDependencies = async (ctx: TurboSnapV1Input, stats: Stat
 
   // List every manifest and lockfile, at the root and in nested packages (monorepos), with one
   // call, since each call reads the whole git index. Paths use forward slashes, even on Windows.
-  const metadataFiles =
-    (await findFilesFromRepositoryRoot(
-      ctx.repository,
-      rootPath,
-      ...[PACKAGE_JSON, ...SUPPORTED_LOCK_FILES].flatMap((file) => [file, `**/${file}`])
-    )) || [];
+  const metadataFiles = await findFilesFromRepositoryRoot(
+    ctx.repository,
+    rootPath,
+    ...[PACKAGE_JSON, ...SUPPORTED_LOCK_FILES].flatMap((file) => [file, `**/${file}`])
+  );
   let rootManifestPath: string | undefined;
   const nestedManifestPaths: string[] = [];
   const lockfilesByDirectory = new Map<string, string>();
@@ -249,7 +247,7 @@ async function keepChangesInScope(
   const { untraced = [] } = ctx.options;
   const scope = getStatsScope(stats, {
     rootPath,
-    projectRoot: getStatsProjectRoot(ctx),
+    projectRoot: ctx.storybook.projectRoot,
     manifestPaths,
   });
   // An untraced manifest's own changes aren't reported, so its declarations cover nothing.
