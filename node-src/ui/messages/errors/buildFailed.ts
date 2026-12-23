@@ -20,9 +20,13 @@ export const buildFailed = (
   const lines = buildLog?.split(EOL).filter((line) => line && !line.startsWith('<s>')) || [];
 
   const commandToBuild = buildScriptName || buildCommandOption;
-  const suggestedRunCommands = buildScriptName
-    ? chalk`{bold npm run ${commandToBuild}} or {bold yarn ${commandToBuild}}`
-    : chalk`{bold ${commandToBuild}}`;
+  const packageManager = runtimeMetadata?.packageManager;
+  let suggestedRunCommands = chalk`{bold ${commandToBuild}}`;
+  if (buildScriptName) {
+    suggestedRunCommands = packageManager
+      ? chalk`{bold ${packageManager} run ${commandToBuild}}`
+      : chalk`{bold npm run ${commandToBuild}} or {bold yarn ${commandToBuild}}`;
+  }
 
   return [
     dedent(chalk`
