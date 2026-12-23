@@ -27,8 +27,9 @@ function getTerminalWidth(): number {
 }
 
 /**
- * @returns Whether to write OSC 8 hyperlinks: false only for macOS Terminal.app and iTerm before
- * 3.1. Every other terminal is assumed to support them.
+ * @returns Whether to write OSC 8 hyperlinks: false for macOS Terminal.app, for iTerm when a set
+ * `TERM_PROGRAM_VERSION` doesn't read as 3.1 or later (`3` and `unknown` don't), and if reading the
+ * environment throws. Every other terminal is assumed to support them.
  */
 function supportsHyperlinks(): boolean {
   try {
