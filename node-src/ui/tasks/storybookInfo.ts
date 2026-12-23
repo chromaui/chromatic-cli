@@ -2,7 +2,6 @@ import { Context } from '../../types';
 import { buildType } from './utilities';
 
 export const initial = (ctx: Context) => ({
-  status: 'initial',
   title: `Collect ${buildType(ctx)} metadata`,
 });
 

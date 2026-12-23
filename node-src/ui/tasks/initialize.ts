@@ -1,7 +1,6 @@
 import { Context } from '../../types';
 
 export const initial = {
-  status: 'initial',
   title: 'Initialize build',
 };
 

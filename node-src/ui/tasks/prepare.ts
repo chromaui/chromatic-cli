@@ -7,7 +7,6 @@ import { hashBasedBailReason } from '../messages/warnings/hashBasedBailed';
 import { buildType, capitalize, testType } from './utilities';
 
 export const initial = (ctx: Context) => ({
-  status: 'initial',
   title: `Prepare your built ${buildType(ctx)}`,
 });
 

@@ -21,7 +21,6 @@ const infoMessage = (
 };
 
 export const initial = {
-  status: 'initial',
   title: 'Retrieve git information',
 };
 

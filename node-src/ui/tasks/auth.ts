@@ -9,7 +9,6 @@ const environment = (indexUrl: string) => {
 };
 
 export const initial = {
-  status: 'initial',
   title: 'Authenticate',
 };
 
