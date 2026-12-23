@@ -58,26 +58,40 @@ const otherPrograms = new Set(['7', '124', '128', '130', '134', '143']);
 // backticks or quotes, as in `"code":"1"` or `code` `"0"`, and a key may follow the last one, as in
 // "exits `1` (`BUILD_HAS_CHANGES`)". Write a new phrasing so that it starts with one of these words.
 const namedCodes =
-  /(?:(?:\b[Ee]xit(?:s|ed|_code|Code)?|__VERIFY_EXIT)\b|\bcode\b|\bresolves\s+with)[`"]*(?:\s+(?:codes?|status|is|of|with)\b)*[\s:=]*([`"]*\d+[`"]*(?:,\s*[`"]+\d+[`"]*|,?\s+(?:or|and)\s+[`"]*\d+[`"]*)*)(?:,?\s*\(?`([A-Z][\dA-Z_]*)`)?/g;
+  /(?:(?:\b[Ee]xit(?:s|ed|_code|Code)?|__VERIFY_EXIT)\b|\bcode\b|\bresolves\s+with)[`"]*(?:\s+(?:codes?|status|is|of|with)\b)*[\s:=]*([`"]*\d+[`"]*(?:,\s*[`"]*\d+\b[`"]*|,?\s+(?:or|and)\s+[`"]*\d+[`"]*)*)(?:,?\s*\(?`([A-Z][\dA-Z_]*)`)?/g;
 // A key read from the diagnostics file, as in "`jq -r .exitCodeKey …` is `UNKNOWN_ERROR`".
 const namedKey = /exitCodeKey\b(?:(?!\. ).)*?[`"]([A-Z][\dA-Z_]*)[`"]/g;
 
-it('names only exit codes that exitCodes has in the verify recipes', () => {
-  const keyOf = new Map(Object.entries(exitCodes).map(([key, code]) => [String(code), key]));
-  const wrong = recipes.flatMap((recipe) => {
-    const text = readFileSync(new URL(recipe, skill), 'utf8');
-    const codes = [...text.matchAll(namedCodes)].flatMap(([match, list, key]) => {
-      const numbers = list.match(/\d+/g) ?? [];
-      const unknown = numbers.some((code) => !keyOf.has(code) && !otherPrograms.has(code));
-      return unknown || (key && keyOf.get(numbers.at(-1) ?? '') !== key)
-        ? [`${recipe}: ${match}`]
-        : [];
-    });
-    const keys = [...text.matchAll(namedKey)].flatMap(([match, key]) =>
-      key in exitCodes ? [] : [`${recipe}: ${match}`]
-    );
-    return [...codes, ...keys];
+const keyOf = new Map(Object.entries(exitCodes).map(([key, code]) => [String(code), key]));
+
+// What a recipe's text names wrongly: an unknown exit code or key, or a key on another code.
+function wrongCodes(text: string) {
+  const codes = [...text.matchAll(namedCodes)].flatMap(([match, list, key]) => {
+    const numbers = list.match(/\d+/g) ?? [];
+    const unknown = numbers.some((code) => !keyOf.has(code) && !otherPrograms.has(code));
+    return unknown || (key && keyOf.get(numbers.at(-1) ?? '') !== key) ? [match] : [];
   });
+  const keys = [...text.matchAll(namedKey)].flatMap(([match, key]) =>
+    key in exitCodes ? [] : [match]
+  );
+  return [...codes, ...keys];
+}
+
+it.each([
+  ['Exit codes 0, 999', ['Exit codes 0, 999']],
+  ['exits `1`, or `999` when', ['exits `1`, or `999`']],
+  ['`code` `"252"`', ['code` `"252"`']],
+  ['exits `2` (`BUILD_HAS_CHANGES`)', ['exits `2` (`BUILD_HAS_CHANGES`']],
+  ['`exitCodeKey` is `NOT_A_KEY`', ['exitCodeKey` is `NOT_A_KEY`']],
+  ['Exit codes 0, 51, `1` or 255, and git exits 128', []],
+])('reads the exit codes in %j', (text, wrong) => {
+  expect(wrongCodes(text)).toEqual(wrong);
+});
+
+it('names only exit codes that exitCodes has in the verify recipes', () => {
+  const wrong = recipes.flatMap((recipe) =>
+    wrongCodes(readFileSync(new URL(recipe, skill), 'utf8')).map((match) => `${recipe}: ${match}`)
+  );
   expect(
     wrong,
     "These recipes name an exit code or key that node-src/failure/exitCodes.ts lacks, or pair a code with another code's key. Fix the recipe, or, for another program's exit code, add it to otherPrograms with the program that sets it."
