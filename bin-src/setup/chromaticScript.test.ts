@@ -144,6 +144,10 @@ describe('chromaticArguments with the package scripts', () => {
       expect(chromaticArguments(`${runner} chromatic --only-changed`, { lint: 'eslint .' })).toBe(
         '--only-changed'
       );
+    // A script with that name runs instead, in doctor and init.
+    const shadowed = { visuals: 'bun run chromatic --only-changed', chromatic: 'echo no-publish' };
+    expect(chromaticArguments(shadowed.visuals, shadowed)).toBeUndefined();
+    expect(chromaticScript(shadowed)).toBeUndefined();
     // pnpm exec runs the package even when a script has that name.
     expect(
       chromaticArguments('pnpm exec chromatic --only-changed', { exec: 'echo not a build' })

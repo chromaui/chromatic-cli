@@ -15,11 +15,10 @@ const PREFIX = String.raw`(?:\w+=\S*\s+)*(?:(?:dotenv|cross-env|env-cmd)(?:\s+(?
 
 // A command that runs the CLI, with its arguments: `chromatic --exit-zero-on-changes`, after the
 // prefix or a package runner (`npx -y`, `pnpm exec`, `yarn dlx`, `npm exec --`, `bunx`, `bun x`), or
-// as `./node_modules/.bin/chromatic`. Not `echo chromatic`. `yarn run` and `bun run` run the binary
-// when no script has its name; a script that does is followed first.
+// as `./node_modules/.bin/chromatic`. Not `echo chromatic`.
 // eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates PREFIX above
 const RUNS_CLI = new RegExp(
-  String.raw`^${PREFIX}(?:(?:npx|bunx|bun\s+(?:x|run)|pnpm(?:\s+(?:dlx|exec))?|yarn(?:\s+(?:dlx|exec|run))?|npm\s+exec)\s+(?:-\S+\s+)*)?(?:\.\/)?(?:node_modules\/\.bin\/)?chromatic(?:@\S*)?(?=\s|$)(.*)$`
+  String.raw`^${PREFIX}(?:(?:npx|bunx|bun\s+x|pnpm(?:\s+(?:dlx|exec))?|yarn(?:\s+(?:dlx|exec))?|npm\s+exec)\s+(?:-\S+\s+)*)?(?:\.\/)?(?:node_modules\/\.bin\/)?chromatic(?:@\S*)?(?=\s|$)(.*)$`
 );
 
 // A command that runs a package script, with the runner, the script's name and what follows it:
@@ -53,7 +52,8 @@ function passedArguments(runner: string, rest: string) {
 
 /**
  * The package script a command runs, with what the runner adds to its end. `yarn exec`,
- * `pnpm exec` and their `dlx` run a package, even when a script has that name.
+ * `pnpm exec` and their `dlx` run a package, even when a script has that name. `yarn run` and
+ * `bun run` run the package's binary when no script has its name; `npm run` and `pnpm run` fail.
  *
  * @param command One command of a script.
  * @param scripts The package's scripts.
@@ -62,10 +62,16 @@ function passedArguments(runner: string, rest: string) {
  */
 function scriptRun(command: string, scripts: Record<string, string>) {
   const match = RUNS_SCRIPT.exec(command);
-  if (!match || !Object.hasOwn(scripts, match[2])) return undefined;
+  if (!match) return undefined;
   const [, runner, name, rest] = match;
+  const passed = passedArguments(runner, rest).trim();
+  if (!Object.hasOwn(scripts, name)) {
+    return /^(?:yarn|bun)\s+run$/.test(runner)
+      ? { name, ran: `${name} ${passed}`.trim() }
+      : undefined;
+  }
   if (!runner.endsWith('run') && (name === 'exec' || name === 'dlx')) return undefined;
-  return { name, ran: `${scripts[name]} ${passedArguments(runner, rest).trim()}`.trim() };
+  return { name, ran: `${scripts[name]} ${passed}`.trim() };
 }
 
 /**
