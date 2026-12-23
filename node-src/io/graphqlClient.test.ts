@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { AddressInfo } from 'node:net';
 
 import { FetchError } from 'node-fetch';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { shouldReport } from '../failure';
 import { createLogger } from '../lib/log';
@@ -60,6 +60,30 @@ describe('runQuery', () => {
 
     expect(cutOff).toMatchObject({ code: 'ECONNRESET' });
     expect(shouldReport(cutOff)).toBe(true);
+  });
+
+  it.each([
+    ['the fetch', (error: Error) => Promise.reject(error)],
+    ['reading the body', (error: Error) => Promise.resolve({ json: () => Promise.reject(error) })],
+  ])('sends a query no more after %s fails and rejects it', async (_, fail) => {
+    vi.useFakeTimers();
+    try {
+      const ctx = { env: { CHROMATIC_DNS_SERVERS: [] }, log: createLogger() } as any;
+      const client = new GraphQLClient(ctx, 'http://index', {});
+      const error = systemError('ECONNREFUSED');
+      const fetch = vi.fn(() => fail(error) as any);
+      client.client.fetch = fetch;
+
+      const rejected = client
+        .runQuery('mutation { x }', {}, { retries: 2 })
+        .catch((error_) => error_);
+      expect(await rejected).toBe(error);
+      // Well past async-retry's backoff for every retry left
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps HTTP error responses and other fetch failures reportable', async () => {

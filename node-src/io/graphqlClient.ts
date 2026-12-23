@@ -68,6 +68,16 @@ const indexUnavailableError = () =>
   });
 
 /**
+ * Whether an answer without errors has nothing for the caller. The CLI's operations always select
+ * fields, so no data, empty data and a null app all mean the index couldn't answer.
+ *
+ * @param data The answer's `data`.
+ *
+ * @returns True when the query should fail with `indexUnavailableError`.
+ */
+const hasNoData = (data: any) => !data || Object.keys(data).length === 0 || data.app === null;
+
+/**
  * Interact with a GraphQL server using fetch and retries.
  */
 export default class GraphQLClient {
@@ -97,8 +107,9 @@ export default class GraphQLClient {
   ): Promise<T> {
     return retry(
       async (bail) => {
-        const { data, errors } = await this.client
-          .fetch(
+        let result;
+        try {
+          const response = await this.client.fetch(
             endpoint,
             {
               body: JSON.stringify({ query, variables }),
@@ -106,17 +117,16 @@ export default class GraphQLClient {
               method: 'post',
             },
             { retries }
-          )
-          .then((result) => result.json() as any)
-          .catch((err) => bail(isConnectionFailure(err) ? markEnvironmentFault(err) : err));
-
-        if (!errors) {
-          // The CLI's operations always select fields, so empty data has nothing for the caller
-          if (!data || Object.keys(data).length === 0 || data.app === null) {
-            return bail(indexUnavailableError());
-          }
-          return data;
+          );
+          result = await response.json();
+        } catch (err) {
+          // bail() rejects the query but returns nothing, so return before anything reads its
+          // result: a throw here would make async-retry send the query again after the caller failed
+          return bail(isConnectionFailure(err) ? markEnvironmentFault(err) : err);
         }
+        const { data, errors } = result;
+
+        if (!errors) return hasNoData(data) ? bail(indexUnavailableError()) : data;
         if (!Array.isArray(errors)) return bail(errors);
 
         // GraphQL typically returns a list of errors
