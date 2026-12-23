@@ -1,11 +1,33 @@
 import { existsSync, readFileSync } from 'fs';
 import JSON5 from 'json5';
+import path from 'path';
 import { ZodError } from 'zod';
 
 import { type Configuration, configurationSchema } from '../options';
 import { invalidConfigurationFile } from '../ui/messages/errors/invalidConfigurationFile';
 import { missingConfigurationFile } from '../ui/messages/errors/missingConfigurationFile';
 import { unparseableConfigurationFile } from '../ui/messages/errors/unparseableConfigurationFile';
+
+const CONFIG_FILE_NAMES = [
+  'chromatic.config.json',
+  'chromatic.config.jsonc',
+  'chromatic.config.json5',
+];
+
+/**
+ * The config file a build in a folder reads when nothing names one: the first default name that
+ * anything is at, so a folder there is read, and fails, as the config.
+ *
+ * @param directory The folder the build runs from. Defaults to the working directory.
+ *
+ * @returns The file's path, or undefined when the folder has none.
+ */
+export function findConfigFile(directory = '.') {
+  return CONFIG_FILE_NAMES.map((name) => path.join(directory, name)).find(
+    // eslint-disable-next-line no-restricted-syntax -- Anything at a default name is the config, so a folder there fails the build instead of being skipped.
+    (file) => existsSync(file)
+  );
+}
 
 /**
  * An explicit path always wins, even if it doesn't exist; otherwise the first
@@ -18,12 +40,7 @@ import { unparseableConfigurationFile } from '../ui/messages/errors/unparseableC
  * exists
  */
 function resolveConfigFileName(configFile?: string): string | undefined {
-  return (
-    configFile ||
-    ['chromatic.config.json', 'chromatic.config.jsonc', 'chromatic.config.json5'].find((f) =>
-      existsSync(f)
-    )
-  );
+  return configFile || findConfigFile();
 }
 
 /**

@@ -1,7 +1,8 @@
 import { existsSync, PathLike, readFileSync } from 'fs';
+import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getConfiguration } from './getConfiguration';
+import { findConfigFile, getConfiguration } from './getConfiguration';
 
 vi.mock('fs');
 const mockedReadFile = vi.mocked(readFileSync);
@@ -211,6 +212,20 @@ it('returns keys in the order the schema has always listed them', async () => {
     'debug',
     'buildScriptName',
   ]);
+});
+
+describe('findConfigFile', () => {
+  it("finds the first default name in another folder, as init and doctor read a package's config", () => {
+    const ui = path.join('packages', 'ui');
+    const present = new Set([
+      path.join(ui, 'chromatic.config.jsonc'),
+      path.join(ui, 'chromatic.config.json5'),
+    ]);
+    mockedExistsSync.mockImplementation((file: PathLike) => present.has(String(file)));
+
+    expect(findConfigFile(ui)).toBe(path.join(ui, 'chromatic.config.jsonc'));
+    expect(findConfigFile('packages/app')).toBeUndefined();
+  });
 });
 
 describe('resolveConfigFileName', () => {

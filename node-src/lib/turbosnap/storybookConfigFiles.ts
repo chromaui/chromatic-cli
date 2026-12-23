@@ -1,6 +1,6 @@
 import path from 'path';
 
-import { MAIN_CONFIG_PATTERN, PREVIEW_CONFIG_PATTERN } from '../getStorybookMetadata';
+import { MAIN_CONFIG_PATTERN, PREVIEW_CONFIG_PATTERN } from '../../storybook';
 
 // The Storybook config files whose changes can affect every story, shared by TurboSnap 1.0 and 2.0
 // so the two agree on which files those are. Each check takes a file path and the config directory

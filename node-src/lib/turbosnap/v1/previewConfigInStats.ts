@@ -1,5 +1,6 @@
+import { PREVIEW_CONFIG_PATTERN } from '../../../storybook';
 import { Stats } from '../../../types';
-import { findStorybookConfigFile, PREVIEW_CONFIG_PATTERN } from '../../getStorybookMetadata';
+import { findStorybookConfigFile } from '../../getStorybookMetadata';
 import { relativeTo } from '../../getStorybookProjectRoot';
 import {
   getStatsProjectRoot,
