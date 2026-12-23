@@ -75,6 +75,7 @@ $S run <label> --action [--cwd DIR] [--cli BUNDLE] -- projectToken=chpt_00000000
 
 # run() from the chromatic/node bundle built beside the CLI bundle (dist/node.cjs), as the Visual Tests addon calls it.
 # Arguments are flags=<json>, options=<json>, argv=<json> and globs=<json>, or context=<json> to call runAll() instead;
+# wait=<ms> keeps the caller alive that long after run() settles, as Storybook does, to catch what the CLI does after it;
 # what it returned, every experimental_onTaskError call, and the runtime and git.matchesBranch answers each start and
 # complete callback saw land in node-api.json; token values in the JSON are REDACTED in command.txt. Recipe: features/node-api.md.
 $S run <label> --node [--cwd DIR] [--cli BUNDLE] -- 'flags={"interactive":false,"skipUpdateCheck":true}'

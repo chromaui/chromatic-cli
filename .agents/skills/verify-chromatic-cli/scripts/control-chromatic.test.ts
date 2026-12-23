@@ -551,6 +551,66 @@ it('drives run() from the node.cjs beside the bundle with --node and keeps token
   );
 });
 
+it('keeps the run() caller alive for wait= after run() settles, so status-index logs what it sends later', async () => {
+  const build = helperRun(['build-ref', 'node', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  const requests = join(root, 'requests.log');
+  const index = spawn('node', [
+    fileURLToPath(new URL('status-index.mjs', import.meta.url)),
+    '0',
+    requests,
+  ]);
+  try {
+    const port = await new Promise<string>((resolve, reject) => {
+      index.stdout.on('data', (chunk) => {
+        const match = /listening on 127\.0\.0\.1:(\d+)/.exec(String(chunk));
+        if (match) resolve(match[1]);
+      });
+      index.on('exit', (code) => reject(new Error(`status-index exited with ${code}`)));
+    });
+    // Stands in for dist/node.cjs: returns, then sends a query 300 ms later, as a retry still pending would.
+    writeFileSync(
+      join(bundle, '../node.cjs'),
+      `exports.run = async () => {
+        setTimeout(() => fetch('http://127.0.0.1:${port}/503', { method: 'POST', body: JSON.stringify({ query: 'mutation LateMutation { x }' }) }), 300);
+        return { code: 201 };
+      };`
+    );
+    const drive = (label: string, ...inputs: string[]) =>
+      helperRun([
+        'run',
+        label,
+        '--cli',
+        bundle,
+        '--node',
+        '--cwd',
+        root,
+        '--',
+        'flags={}',
+        ...inputs,
+      ]);
+
+    // Without wait=, the drive exits as run() settles, before the late query.
+    const quick = drive('no-wait');
+    expect(quick.status, quick.stderr).toBe(0);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(readFileSync(requests, 'utf8')).toBe('');
+
+    const waited = drive('wait', 'wait=2000');
+    expect(waited.status, waited.stderr).toBe(0);
+    const record = JSON.parse(
+      readFileSync(join(root, 'runs/test/evidence/wait/node-api.json'), 'utf8')
+    );
+    expect(record).toMatchObject({ returned: true, code: 201 });
+    const [at, status, operation] = readFileSync(requests, 'utf8').trim().split(' ');
+    expect([status, operation]).toEqual(['503', 'LateMutation']);
+    expect(Number(at)).toBeGreaterThan(record.settledAt);
+  } finally {
+    index.kill();
+  }
+});
+
 it('drives runAll() with context= on top of the initial context run() builds', () => {
   const build = helperRun(['build-ref', 'node', 'WORKTREE']);
   expect(build.status, build.stderr).toBe(0);
