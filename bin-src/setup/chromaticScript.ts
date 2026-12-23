@@ -120,6 +120,20 @@ export function scriptRunningChromatic(scripts: Record<string, string> = {}, pat
 }
 
 /**
+ * The flags of every Chromatic build a script runs, before each one's `--`, such as
+ * `--only-changed=release/*` behind `npm run visuals`.
+ *
+ * @param script The script's command.
+ * @param scripts The package's scripts.
+ *
+ * @returns The flags as written, each build's separated by ` ; `.
+ */
+export const chromaticFlags = (script = '', scripts?: Record<string, string>) =>
+  chromaticCommands(script, scripts)
+    .map((args) => args.split(END_OF_FLAGS)[0])
+    .join(' ; ');
+
+/**
  * Whether a package script runs Chromatic on a prebuilt Storybook, which may have no stats file.
  *
  * @param scripts The package's scripts.

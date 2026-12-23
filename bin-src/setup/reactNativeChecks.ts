@@ -6,6 +6,7 @@ import { MINIMUM_STORYBOOK_REACT_NATIVE_VERSION } from '../../node-src/lib/react
 import { decideBranchOptions } from '../../node-src/options';
 import { findMainConfig } from '../../node-src/storybook';
 import type { Check, Fix } from './checks';
+import { chromaticFlags } from './chromaticScript';
 import { configFix, DoctorInput } from './doctorInput';
 import { onlyChangedScript } from './scriptTurboSnap';
 import { relativeOrDot } from './shared';
@@ -94,7 +95,11 @@ export function reactNativeOnlyChangedChecks(input: DoctorInput): Check[] {
 const turboSnapSetting = (input: DoctorInput) => {
   const script = input.flagKeys.has('onlyChanged') ? undefined : onlyChangedScript(input);
   if (!script) return { script, onlyChanged: input.options.onlyChanged };
-  return { script, onlyChanged: scriptBranches(input.packageJson?.scripts[script]) ?? true };
+  const scripts = input.packageJson?.scripts;
+  return {
+    script,
+    onlyChanged: scriptBranches(chromaticFlags(scripts?.[script], scripts)) ?? true,
+  };
 };
 
 // The branch name or glob a script passes to --only-changed, such as release/* in

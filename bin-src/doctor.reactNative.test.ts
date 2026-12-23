@@ -150,6 +150,10 @@ describe('doctor on a React Native Storybook', () => {
     ['the config', { config: { onlyChanged: 'release/*' } }],
     ['a script', { scripts: { chromatic: 'chromatic --only-changed=release/*' } }],
     ['a script, after a space', { scripts: { chromatic: "chromatic --only-changed 'release/*'" } }],
+    [
+      'a script another runs',
+      { scripts: { ci: 'npm run visuals', visuals: 'chromatic --only-changed=release/*' } },
+    ],
   ])('only warns for a branch glob in %s that this branch is outside of', async (_name, layout) => {
     reactNativeApp(layout);
 
