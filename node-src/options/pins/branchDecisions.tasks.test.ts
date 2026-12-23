@@ -198,34 +198,46 @@ describe('later steps', () => {
       expect(code).toBe(on ? exitCodes.OK : exitCodes.BUILD_HAS_CHANGES);
     }
   );
-
-  it('snapshot exits 0 on changes for --exit-zero-on-changes=true', async () => {
-    const code = await decideExitCode({ argv: ['--exit-zero-on-changes=true'] });
-    expect(code).toBe(exitCodes.OK);
-  });
 });
 
-// Flipped by option registry 5i (CAP-6284), which reads "=true" as true for all four.
-describe('known quirk (5i, CAP-6284): "=true" turns none of these on', () => {
-  it('gitInfo builds on --skip=true', async () => {
-    const { result } = await runGitInfo({ argv: ['--skip=true'] });
-    expect(result.kind).toBe('continue');
+// "=true" turns each option on for main and "=false" turns it off; neither is a branch glob.
+describe('"=true" and "=false" from the flags', () => {
+  const BOTH = [true, false];
+
+  it.each(BOTH)('gitInfo skips the build on --skip=%s', async (on) => {
+    const { result } = await runGitInfo({ argv: [`--skip=${on}`] });
+    expect(result.kind === 'partial' && result.output.phase).toBe(on ? 'skip-commit' : false);
   });
 
-  it('gitInfo skips a rerun on --force-rebuild=true', async () => {
+  it.each(BOTH)('gitInfo reruns a passed build on --force-rebuild=%s', async (on) => {
     vi.mocked(getParentCommits).mockResolvedValue({
       ancestorCommits: [COMMIT],
       visitedCommits: [],
     });
-    const { result } = await runGitInfo({ argv: ['--force-rebuild=true'] });
-    expect(result.kind).toBe('partial');
+    const { result } = await runGitInfo({ argv: [`--force-rebuild=${on}`] });
+    expect(result.kind).toBe(on ? 'continue' : 'partial');
   });
 
-  it('announceBuild does not auto-accept on --auto-accept-changes=true', async () => {
-    expect(await decideAutoAccept({ argv: ['--auto-accept-changes=true'] })).toBe(false);
+  it.each(BOTH)('announceBuild asks to auto-accept on --auto-accept-changes=%s', async (on) => {
+    expect(await decideAutoAccept({ argv: [`--auto-accept-changes=${on}`] })).toBe(on);
   });
 
-  it('verifyBuild waits for snapshots on --exit-once-uploaded=true', async () => {
-    expect(await decideSkipSnapshots({ argv: ['--exit-once-uploaded=true'] })).toBe(false);
+  it.each(BOTH)('verifyBuild skips snapshots on --exit-once-uploaded=%s', async (on) => {
+    expect(await decideSkipSnapshots({ argv: [`--exit-once-uploaded=${on}`] })).toBe(on);
+  });
+
+  it.each(BOTH)('snapshot exits 0 on changes on --exit-zero-on-changes=%s', async (on) => {
+    const code = await decideExitCode({ argv: [`--exit-zero-on-changes=${on}`] });
+    expect(code).toBe(on ? exitCodes.OK : exitCodes.BUILD_HAS_CHANGES);
+  });
+});
+
+// resolveOptions reads the Node API's text through each row's fromOverride, before the decision.
+describe('"true" and "false" text from run({ options })', () => {
+  it.each([
+    ['true', exitCodes.OK],
+    ['false', exitCodes.BUILD_HAS_CHANGES],
+  ])('snapshot exit code on changes for exitZeroOnChanges: %j', async (text, code) => {
+    expect(await decideExitCode({ options: { exitZeroOnChanges: text } })).toBe(code);
   });
 });

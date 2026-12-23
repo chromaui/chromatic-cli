@@ -30,9 +30,6 @@ const decisionsByRun = new WeakMap<object, BranchDecisions>();
  * against an option's glob: gitInfo calls it once it knows the branch, and `run()`'s `--skip` check
  * before auth and doctor call it with the branch they found.
  *
- * Text such as `"true"` is a glob here, as `KNOWN_QUIRKS.branchFlagsKeepText` describes, except for
- * `exitZeroOnChanges`, which has read `"true"` as true since 11.12.5.
- *
  * @param options The options. Pass `onlyChanged` as the build uses it, from `resolveOnlyChanged`,
  * because an unset `onlyChanged` turns TurboSnap on for some builds and is off here.
  * @param branch The branch the build runs on.
@@ -47,7 +44,7 @@ export function decideBranchOptions(options: BranchOptions, branch: string): Bra
       matches(options.onlyChanged) && !(options.noOnlyChanged && matches(options.noOnlyChanged)),
     skip: matches(options.skip),
     autoAcceptChanges: matches(options.autoAcceptChanges),
-    exitZeroOnChanges: options.exitZeroOnChanges === 'true' || matches(options.exitZeroOnChanges),
+    exitZeroOnChanges: matches(options.exitZeroOnChanges),
     exitOnceUploaded: matches(options.exitOnceUploaded),
     forceRebuild: matches(options.forceRebuild),
     ignoreLastBuildOnBranch: matches(options.ignoreLastBuildOnBranch),

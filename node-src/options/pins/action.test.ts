@@ -316,6 +316,7 @@ describe('the merge queue warning', () => {
   it.each<[string, Record<string, string>, Record<string, unknown> | undefined, string[]]>([
     ['the input sets it', { exitZeroOnChanges: 'true' }, undefined, [WARNING]],
     ['the config file sets it', {}, { exitZeroOnChanges: true }, [WARNING]],
+    ['the config file sets it as text', {}, { exitZeroOnChanges: 'true' }, [WARNING]],
     [
       'the input beats the config file',
       { exitZeroOnChanges: 'false' },

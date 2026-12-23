@@ -86,6 +86,12 @@ describe('config file keys', () => {
     [{ autoAcceptChanges: 'ma*' }, { autoAcceptChanges: 'ma*' }],
     [{ exitZeroOnChanges: true }, { exitZeroOnChanges: true }],
     [{ exitOnceUploaded: 'ma*' }, { exitOnceUploaded: 'ma*' }],
+    // "true" and "false" are booleans, not branch globs.
+    [{ onlyChanged: 'false' }, { onlyChanged: false }],
+    [{ autoAcceptChanges: 'true' }, { autoAcceptChanges: true }],
+    [{ exitZeroOnChanges: 'false' }, { exitZeroOnChanges: false }],
+    [{ exitOnceUploaded: 'true' }, { exitOnceUploaded: true }],
+    [{ skip: 'true' }, { skip: true }],
     [{ ignoreLastBuildOnBranch: 'feat' }, { ignoreLastBuildOnBranch: 'feat' }],
     // Seconds in the file, milliseconds in the options.
     [{ gitTimeout: 30 }, { gitTimeout: 30_000 }],

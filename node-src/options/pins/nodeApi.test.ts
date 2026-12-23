@@ -89,6 +89,17 @@ describe('run({ options })', () => {
     expect(resolved).toEqual(DEFAULTS);
   });
 
+  // As a flag or the config file reads them, so validation and every reader see the boolean.
+  it.each<[Partial<Options>, Partial<Options>]>([
+    [{ exitOnceUploaded: 'false', junitReport: 'report.xml' }, { exitOnceUploaded: false }],
+    [{ onlyChanged: 'false', onlyStoryFiles: ['Button.stories.tsx'] }, { onlyChanged: false }],
+    [{ exitZeroOnChanges: 'true' }, { exitZeroOnChanges: true }],
+  ])('reads true and false text in %j as booleans', async (options, expected) => {
+    const { options: resolved, errors } = await resolveThroughRun({ options, variables });
+    expect(errors).toEqual([]);
+    expect(resolved).toMatchObject(expected);
+  });
+
   it('keeps a user token and project ID in place of a project token', async () => {
     const options = { userToken: 'user', projectId: 'Project:1' };
     const { options: resolved, exitCode } = await resolveThroughRun({ options });

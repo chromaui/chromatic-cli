@@ -81,6 +81,11 @@ export interface UserOption {
   config: ZodTypeAny | NotOn;
   /** Converts the config file's value to the unit `Options` uses. */
   fromConfig?: (value: never) => unknown;
+  /**
+   * Reads `run({ options })`'s value, which skips the flag and config readers, such as `true` and
+   * `false` text as booleans. Without it, the value is taken as it is.
+   */
+  fromOverride?: (value: never) => unknown;
   /** The GitHub Action input, named as the row is. */
   action: ActionInput | NotOn;
   /**

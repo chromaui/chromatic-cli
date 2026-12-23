@@ -31,8 +31,8 @@ export function listOf(value?: unknown) {
 export const lastOf = (value?: unknown) => (Array.isArray(value) ? value.at(-1) : value);
 
 /**
- * A flag whose value is optional, such as `--skip [branch]`: given bare, it's on, and any text,
- * `true` and `false` included, stays text.
+ * A flag whose value is optional, such as `--trace-changed [mode]`: given bare, it's on, and any
+ * text, `true` and `false` included, stays text.
  *
  * @param value The flag's value.
  *
@@ -41,10 +41,10 @@ export const lastOf = (value?: unknown) => (Array.isArray(value) ? value.at(-1) 
 export const trueIfEmpty = (value?: unknown) => (value === '' ? true : value);
 
 /**
- * Text the parser read from a flag whose value is optional, with `true` and `false` read as
- * booleans, so `--only-changed=false` isn't a branch glob.
+ * Text from a flag or the config file for an option that takes `true`, `false` or a branch glob,
+ * with `true` and `false` read as booleans, so `"skip": "true"` isn't a branch glob.
  *
- * @param value The flag's value.
+ * @param value The value.
  *
  * @returns The boolean, or the value.
  */
@@ -53,6 +53,16 @@ export function booleanIfText(value?: unknown) {
   if (value === 'false') return false;
   return value;
 }
+
+/**
+ * A flag that takes `true`, `false` or a branch glob, such as `--skip [branch]`: given bare, it's
+ * on, and `--skip=true` and `--skip=false` are booleans, not the globs `"true"` and `"false"`.
+ *
+ * @param value The flag's value.
+ *
+ * @returns The boolean, or the branch glob.
+ */
+export const booleanOrGlob = (value?: unknown) => booleanIfText(trueIfEmpty(value));
 
 /**
  * A file flag such as `--log-file [filepath]`: given bare, it writes the default file.

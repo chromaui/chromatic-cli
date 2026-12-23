@@ -89,7 +89,6 @@ describe.each<[string, [string[], Record<string, unknown>][]]>([
       [['--auto-accept-changes', 'ma*'], { autoAcceptChanges: 'ma*' }],
       [['--exit-zero-on-changes'], { exitZeroOnChanges: true }],
       [['--exit-zero-on-changes', 'ma*'], { exitZeroOnChanges: 'ma*' }],
-      [['--exit-zero-on-changes=true'], { exitZeroOnChanges: 'true' }],
       [['--exit-once-uploaded'], { exitOnceUploaded: true }],
       [['--exit-once-uploaded', 'ma*'], { exitOnceUploaded: 'ma*' }],
       [['--skip'], { skip: true }],
@@ -209,16 +208,19 @@ describe('spellings', () => {
   );
 });
 
-// Flipped by option registry 5i (CAP-6284), which reads this text as true. The readers take it as
-// a glob, which matches only a branch named "true"; the tasks' and the pre-auth check's pins show
-// it doesn't match main.
-describe('known quirk (5i, CAP-6284): "=true" stays the text "true"', () => {
+// "=true" and "=false" are booleans, not branch globs that match only a branch named "true" or
+// "false"; the tasks' and the pre-auth check's pins show what each turns on for main.
+describe('"=true" and "=false" on a flag that takes a branch glob', () => {
   it.each([
-    ['--skip=true', 'skip'],
-    ['--auto-accept-changes=true', 'autoAcceptChanges'],
-    ['--exit-once-uploaded=true', 'exitOnceUploaded'],
-    ['--force-rebuild=true', 'forceRebuild'],
+    ['--skip', 'skip'],
+    ['--auto-accept-changes', 'autoAcceptChanges'],
+    ['--exit-zero-on-changes', 'exitZeroOnChanges'],
+    ['--exit-once-uploaded', 'exitOnceUploaded'],
+    ['--force-rebuild', 'forceRebuild'],
   ])('%s', async (flag, key) => {
-    expect(await options([flag])).toEqual({ ...CLI_DEFAULTS, [key]: 'true', originalArgv: [flag] });
+    for (const value of [true, false]) {
+      const argv = [`${flag}=${value}`];
+      expect(await options(argv)).toEqual({ ...CLI_DEFAULTS, [key]: value, originalArgv: argv });
+    }
   });
 });
