@@ -403,9 +403,9 @@ const applyGitInfoOutput = (ctx: Context, output: GitInfoOutput) => {
   keepDecisions(ctx, output.branchDecisions, output.setForceRebuild);
   ctx.isOnboarding = output.isOnboarding;
   if (output.turboSnap) ctx.turboSnap = output.turboSnap;
-  // The baseline build has too few of a build's fields to cast directly. Could be worth a refactor
-  // to split out these types.
-  // eslint-disable-next-line cast/no-double-cast -- A placeholder from the baseline build: a skipped or --dry-run build keeps it, and verify merges the started build over it.
+  // The most recent baseline build stands in for the build until verify merges the started build
+  // over it, and a --dry-run or bypassed build keeps it. It has too few fields for Context['build'].
+  // eslint-disable-next-line cast/no-double-cast -- Context['build'] is public in chromatic/node, so it can't widen to the placeholder, and dropping the placeholder changes what dry runs report (CAP-6400).
   if (output.build) ctx.build = output.build as unknown as Context['build'];
   if (output.rebuildForBuildId) ctx.rebuildForBuildId = output.rebuildForBuildId;
 };
