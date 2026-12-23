@@ -21,13 +21,15 @@ vi.mock('fs');
 vi.mock('../lib/compress');
 
 vi.mock('../lib/fileReaderBlob', () => ({
-  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
-  FileReaderBlob: class {
-    constructor(_path: string, length: number, onProgress: (delta: number) => void) {
-      onProgress(length / 2);
-      onProgress(length / 2);
-    }
-  },
+  // The upload code calls it with `new`, so it needs a function, which an arrow function isn't.
+  FileReaderBlob: vi.fn(function (
+    _path: string,
+    length: number,
+    onProgress: (delta: number) => void
+  ) {
+    onProgress(length / 2);
+    onProgress(length / 2);
+  }),
 }));
 
 const makeZipFileMock = vi.mocked(makeZipFile);
