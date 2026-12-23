@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { isDirectory, isFile } from '../../node-src/lib/pathKind';
-import { findBuildScriptName } from '../../node-src/storybook';
+import { findBuildScriptName, findMainConfig } from '../../node-src/storybook';
 import pkg from '../../package.json';
 import { cliVersionChecks } from './cliVersion';
 import { E2E_CONFIG, Framework, FRAMEWORK_NAMES } from './detect';
@@ -18,8 +18,6 @@ import { relativeOrDot } from './shared';
 import type { StorybookBuildTarget } from './storybookBuild';
 import { testConfigChecks } from './testConfigChecks';
 import { valueChecks } from './valueChecks';
-
-const MAIN_FILE = /^main\.[cm]?[jt]sx?$/;
 
 // An info line reports something without judging it, and isn't counted.
 type Status = 'pass' | 'warn' | 'fail' | 'info';
@@ -221,7 +219,7 @@ function storybookChecks(input: DoctorInput, deps: Record<string, string>): Chec
   }
 
   const configDirectory = input.storybookConfigDirectory;
-  const main = findMainFile(configDirectory);
+  const main = findMainConfig(configDirectory);
   if (main) {
     checks.push({
       group: 'Loading',
@@ -283,19 +281,6 @@ function prebuiltCheck(input: DoctorInput, folder: string): Check {
       ? 'Build the app into it with chromatic react-native-build before Chromatic runs, as CI must.'
       : 'Build Storybook into it before Chromatic runs, as CI must.',
   };
-}
-
-/**
- * Finds Storybook's main config in a config directory.
- *
- * @param configDirectory The Storybook config directory, such as .storybook.
- *
- * @returns The file name, or undefined when there's none.
- */
-export function findMainFile(configDirectory: string) {
-  return isDirectory(configDirectory)
-    ? readdirSync(configDirectory).find((f) => MAIN_FILE.test(f))
-    : undefined;
 }
 
 function noStorybookCheck(input: DoctorInput): Check {

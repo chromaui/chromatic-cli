@@ -22,7 +22,11 @@ import { getDependentStoryFiles as getDependentStoryFilesDep } from './getDepend
 vi.mock('@sentry/node', () => ({
   captureException: vi.fn(() => 'sentry-event-id'),
 }));
-vi.mock('fs');
+// Only access is stubbed: previewConfigInStats lists a real config folder.
+vi.mock('fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('fs')>()),
+  access: vi.fn(),
+}));
 vi.mock('./findChangedDependencies', async (importOriginal) => {
   const originalModule = await importOriginal<typeof import('./findChangedDependencies')>();
   return {

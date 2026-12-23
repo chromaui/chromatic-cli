@@ -5,9 +5,8 @@ import * as clack from '@clack/prompts';
 import { findConfigFlags } from '../../node-src/lib/getStorybookMetadata';
 import { isDirectory, isFile } from '../../node-src/lib/pathKind';
 import { CLI_COLORS as color } from '../../node-src/renderer/engine/clack/colors';
-import { findBuildScriptName } from '../../node-src/storybook';
+import { findBuildScriptName, findMainConfig } from '../../node-src/storybook';
 import { SubcommandFailure } from '../subcommandFailure';
-import { findMainFile } from './checks';
 import {
   describeProject,
   findTestConfig,
@@ -124,7 +123,7 @@ function hasStorybook(directory: string) {
   else if (scripts[script])
     folders = [configDirectory(script) ?? '.storybook', RN_STORYBOOK_DIRECTORY];
   return folders.some(
-    (folder) => folder !== undefined && !!findMainFile(path.resolve(directory, folder))
+    (folder) => folder !== undefined && !!findMainConfig(path.resolve(directory, folder))
   );
 }
 

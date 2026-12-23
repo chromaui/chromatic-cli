@@ -306,8 +306,10 @@ vi.mock('fs', async (importOriginal) => {
   const originalModule = (await importOriginal()) as any;
   // TurboSnap 2.0's manifest lists the repository's own Storybook config directory, which git tracks,
   // so statSync and readdirSync read that directory from disk. Upload files keep synthetic stats.
+  const { default: nodePath } = await import('path');
   const configDirectory = `${process.cwd()}/.storybook`;
-  const isConfigPath = (path) => String(path).startsWith(configDirectory);
+  // The build also reads it relative to the working directory, for the main config.
+  const isConfigPath = (path) => nodePath.resolve(String(path)).startsWith(configDirectory);
   return {
     pathExists: async () => true,
     mkdirSync: vi.fn(),

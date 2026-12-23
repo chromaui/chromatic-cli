@@ -1,12 +1,12 @@
 import { parseArgs } from 'node:util';
 
-import { readdir } from 'fs/promises';
 import { pathExists } from 'fs-extra';
 import path from 'path';
 import semver from 'semver';
 import { printConfig, readConfig } from 'storybook/internal/csf-tools';
 import { parseArgsStringToArgv } from 'string-argv';
 
+import { findStorybookFile, MAIN_CONFIG_PATTERN } from '../storybook';
 import { AbsolutePath, Storybook } from '../types';
 import packageDoesNotExist from '../ui/messages/errors/noViewLayerPackage';
 import { builders } from './builders';
@@ -224,29 +224,21 @@ function readConfigStaticDirectories(
     .map((directory) => path.resolve(configDirectory, directory));
 }
 
-// The main config files we parse into an AST when `require()` of the config fails. Widening this
-// widens what lands on `ctx.storybook`.
-export const MAIN_CONFIG_PATTERN = /^main\.[cm]?[jt]sx?$/;
-
-// The preview config filename: `preview` with any JS/TS module extension, same shape as
-// MAIN_CONFIG_PATTERN.
-export const PREVIEW_CONFIG_PATTERN = /^preview\.[cm]?[jt]sx?$/;
-
 /**
  * Finds the first file in the Storybook config directory that matches the given pattern.
  *
  * @param storybookConfigDirectory The Storybook config directory, absolute or relative to the cwd.
  * @param pattern The pattern to match against the files in the config directory.
  *
- * @returns The path to the first matching file, or `undefined` when none match.
+ * @returns The path to the first matching file, or `undefined` when none match. Rejects when the
+ * directory can't be listed, so callers keep handling that as a failed lookup.
  */
 export async function findStorybookConfigFile(
   storybookConfigDirectory: string | undefined,
   pattern: RegExp
 ) {
   const configDirectory = storybookConfigDirectory ?? '.storybook';
-  const files = await readdir(configDirectory);
-  const configFile = files.find((file) => pattern.test(file));
+  const configFile = findStorybookFile(configDirectory, pattern);
   return configFile && path.join(configDirectory, configFile);
 }
 

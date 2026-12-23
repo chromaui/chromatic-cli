@@ -4,8 +4,8 @@ import semver from 'semver';
 
 import { MINIMUM_STORYBOOK_REACT_NATIVE_VERSION } from '../../node-src/lib/react-native/constants';
 import { decideBranchOptions } from '../../node-src/options';
+import { findMainConfig } from '../../node-src/storybook';
 import type { Check, Fix } from './checks';
-import { findMainFile } from './checks';
 import { configFix, DoctorInput } from './doctorInput';
 import { onlyChangedScript } from './scriptTurboSnap';
 import { relativeOrDot } from './shared';
@@ -164,7 +164,7 @@ export function reactNativeNoStorybookCheck(input: DoctorInput): Check {
     return { ...missing, detail: 'Point storybookConfigDir at the folder with main.ts.' };
   }
   const detail = 'React Native builds read .rnstorybook unless storybookConfigDir names another.';
-  if (!findMainFile(path.join(input.cwd, '.storybook'))) return { ...missing, detail };
+  if (!findMainConfig(path.join(input.cwd, '.storybook'))) return { ...missing, detail };
   return {
     ...missing,
     detail: `${detail} This project's is in .storybook.`,

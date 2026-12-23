@@ -199,10 +199,5 @@
     "no-restricted-syntax": {
       "count": 1
     }
-  },
-  "node-src/lib/getConfiguration.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
   }
 }

@@ -4,14 +4,11 @@ import path from 'path';
 import { dir, DirectoryResult, withFile } from 'tmp-promise';
 
 import { HTTPClientError } from '../io/httpClient';
+import { MAIN_CONFIG_PATTERN, PREVIEW_CONFIG_PATTERN } from '../storybook';
 import { Context, FileDesc } from '../types';
 import metadataHtml from '../ui/html/metadata.html';
 import uploadingMetadata from '../ui/messages/info/uploadingMetadata';
-import {
-  findStorybookConfigFile,
-  MAIN_CONFIG_PATTERN,
-  PREVIEW_CONFIG_PATTERN,
-} from './getStorybookMetadata';
+import { findStorybookConfigFile } from './getStorybookMetadata';
 import { trimStatsFile } from './turbosnap/stats/trimStatsFile';
 import { getManifestPath } from './turbosnap/v2/manifest';
 import { uploadMetadata } from './upload';

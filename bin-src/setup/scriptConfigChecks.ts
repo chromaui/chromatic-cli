@@ -3,9 +3,8 @@ import path from 'node:path';
 import { isE2EBuild } from '../../node-src/lib/e2eUtils';
 import { findConfigFlags } from '../../node-src/lib/getStorybookMetadata';
 import { getStorybookProjectRoot } from '../../node-src/lib/getStorybookProjectRoot';
-import { findBuildScriptName } from '../../node-src/storybook';
+import { findBuildScriptName, findMainConfig } from '../../node-src/storybook';
 import type { Check } from './checks';
-import { findMainFile } from './checks';
 import { configFix, DoctorInput } from './doctorInput';
 import { relativeOrDot } from './shared';
 import { withQuestion } from './valueChecks';
@@ -52,9 +51,9 @@ export function scriptConfigChecks(input: DoctorInput): Check[] {
   });
   const scriptFolder = path.resolve(projectRoot, configDir);
   const read = input.uploadConfigDirectory ?? input.storybookConfigDirectory;
-  if (scriptFolder === path.resolve(read) || !findMainFile(scriptFolder)) return [];
+  if (scriptFolder === path.resolve(read) || !findMainConfig(scriptFolder)) return [];
   const shown = relativeOrDot(input.cwd, read);
-  const outcome = findMainFile(read)
+  const outcome = findMainConfig(read)
     ? `it reads the Storybook config in ${shown} instead`
     : "TurboSnap 2.0 can't find your Storybook config and skips the build";
   return [
