@@ -93,10 +93,7 @@ const publishAction = async ({ major, version, repo }) => {
   await $`yarn clean-package restore`;
 
   const $$ = (strings, ...args) => {
-    console.info(
-      // eslint-disable-next-line unicorn/no-array-reduce
-      strings.reduce((accumulator, s, index) => `${accumulator}${s}${args[index] || ''}`, '🏃 ')
-    );
+    console.info(`🏃 ${strings.map((s, index) => `${s}${args[index] || ''}`).join('')}`);
     return $({ cwd: path })(strings, ...args);
   };
 
@@ -195,6 +192,5 @@ if (process.argv[1] === import.meta.filename) {
     process.exit(1);
   }
 
-  // eslint-disable-next-line unicorn/prefer-top-level-await
-  main(process.argv[2]);
+  await main(process.argv[2]);
 }
