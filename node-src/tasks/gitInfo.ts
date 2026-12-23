@@ -157,7 +157,8 @@ const LastBuildQuery = `
 interface LastBuildQueryResult {
   app: {
     isOnboarding: boolean;
-    lastBuild: LastBuild;
+    // The index has no build at the commit on the branch.
+    lastBuild: LastBuild | null;
   };
 }
 
@@ -300,7 +301,7 @@ async function gatherGitInfo(
   // There's no need for a SkipBuildMutation because we don't have to tag the commit again.
   let rebuildForBuildId: string | undefined;
   if (parentCommits.length === 1 && parentCommits[0] === commit) {
-    const mostRecentAncestor = result?.app?.lastBuild;
+    const mostRecentAncestor = result.app.lastBuild;
     if (mostRecentAncestor) {
       rebuildForBuildId = mostRecentAncestor.id;
       if (
@@ -317,8 +318,8 @@ async function gatherGitInfo(
             branchDecisions,
             isOnboarding,
             rebuildForBuildId,
-            rebuildForBuild: result.app.lastBuild,
-            storybookUrl: result.app.lastBuild.storybookUrl,
+            rebuildForBuild: mostRecentAncestor,
+            storybookUrl: mostRecentAncestor.storybookUrl,
             setForceRebuild: isOnboarding,
           },
           reason: 'rebuild-noop',

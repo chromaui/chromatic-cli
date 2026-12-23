@@ -130,11 +130,6 @@
       "count": 1
     }
   },
-  "node-src/tasks/gitInfo.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 3
-    }
-  },
   "node-src/tasks/report.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
