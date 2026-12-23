@@ -40,6 +40,36 @@ const namedIn = (directory: string) =>
   (readJson(path.join(directory, 'package.json'))?.packageManager as string | undefined) ??
   LOCKFILES.find(([file]) => isFile(path.join(directory, file)))?.[1];
 
+// The closest packageManager field or lockfile's package manager, from cwd up to the repository
+// root, and the folder that named it, or the root when none does.
+function closestNamed(cwd: string, gitRoot: string) {
+  const root = path.resolve(gitRoot);
+  let directory = path.resolve(cwd);
+  let name = namedIn(directory);
+  while (!name && directory !== root && directory !== path.dirname(directory)) {
+    directory = path.dirname(directory);
+    name = namedIn(directory);
+  }
+  return { name, directory };
+}
+
+function toPackageManager(name: string, directory: string): PackageManager {
+  if (name.startsWith('pnpm')) return 'pnpm';
+  if (name.startsWith('yarn')) return yarnFlavor(name, directory);
+  return 'npm';
+}
+
+/**
+ * The package manager the closest packageManager field or lockfile names, from the project up to
+ * the repository root, without asking the package manager itself.
+ *
+ * @returns The package manager, or undefined when no folder up to the root names one.
+ */
+export function namedPackageManager(cwd: string, gitRoot: string) {
+  const { name, directory } = closestNamed(cwd, gitRoot);
+  return name ? toPackageManager(name, directory) : undefined;
+}
+
 /**
  * Reads the package manager from the closest packageManager field or lockfile, from the project
  * up to the repository root, so a project in a subfolder with its own lockfile keeps its own.
@@ -48,17 +78,9 @@ const namedIn = (directory: string) =>
  * getPackageManagerName detects from the current directory if it's pnpm or Yarn, else npm.
  */
 export async function detectPackageManager(cwd: string, gitRoot: string): Promise<PackageManager> {
-  const root = path.resolve(gitRoot);
-  let directory = path.resolve(cwd);
-  let name = namedIn(directory);
-  while (!name && directory !== root && directory !== path.dirname(directory)) {
-    directory = path.dirname(directory);
-    name = namedIn(directory);
-  }
-  name ??= (await getPackageManagerName().catch(() => undefined)) ?? 'npm';
-  if (name.startsWith('pnpm')) return 'pnpm';
-  if (name.startsWith('yarn')) return yarnFlavor(name, directory);
-  return 'npm';
+  const { name, directory } = closestNamed(cwd, gitRoot);
+  const detected = name ?? (await getPackageManagerName().catch(() => undefined)) ?? 'npm';
+  return toPackageManager(detected, directory);
 }
 
 // CI defaults pnpm and Yarn Berry to a frozen lockfile, which rejects a dependency just added.

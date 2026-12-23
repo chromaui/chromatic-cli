@@ -98,7 +98,7 @@ const turboSnapSetting = (input: DoctorInput) => {
   const script = input.flagKeys.has('onlyChanged') ? undefined : onlyChangedScript(input);
   if (!script) return { script, onlyChanged: input.options.onlyChanged };
   const scripts = input.packageJson?.scripts;
-  const globs = chromaticFlags(scripts?.[script], scripts)
+  const globs = chromaticFlags(scripts?.[script], scripts, input.packageManager)
     .filter((flags) => /--only-changed(?!=false)(?=[\s=]|$)/.test(flags))
     .map((flags) => scriptBranches(flags));
   const branch = input.options.branchName || input.branch;
@@ -106,7 +106,7 @@ const turboSnapSetting = (input: DoctorInput) => {
     script,
     onlyChanged: globs.includes(undefined)
       ? true
-      : (globs.find((glob) => !offBranch(branch, glob)) ?? globs[0] ?? true),
+      : (globs.find((glob) => !offBranch(branch, glob)) ?? globs[0]),
   };
 };
 

@@ -5,6 +5,7 @@ import { parseArgsStringToArgv } from 'string-argv';
 
 import { addMainOptions, type Flags, parseMainCommand } from '../../node-src/options';
 import { extraWords, extraWordsMessage } from '../unknownInput';
+import type { PackageManager } from './install';
 
 const SUBCOMMANDS =
   /^(init|doctor|trace|turbosnap-manifest|trim-stats-file|generate-manifest|react-native-build)\b/;
@@ -33,22 +34,25 @@ const RUNS_SCRIPT = new RegExp(
 const END_OF_FLAGS = /(?:^|\s)--(?=\s|$)/;
 
 /**
- * What a runner adds to the end of the script it runs, as npm 10 and 12, Yarn 4, pnpm 12 and Bun
- * do: npm passes the words before `--` that aren't its own flags, and everything after `--`; Bun
- * drops a leading `--`; Yarn and pnpm pass everything, `--` included.
+ * What a runner adds to the end of the script it runs, as npm 10 and 12, Yarn 1 and 4, pnpm 12
+ * and Bun do: npm passes the words before `--` that aren't its own flags, and everything after
+ * `--`; Bun and Yarn 1 drop a leading `--`; Yarn 4 and pnpm pass everything, `--` included.
  *
  * @param runner The runner, such as `npm run`.
  * @param rest What follows the script's name.
+ * @param packageManager The project's package manager, which tells Yarn 1 from Yarn 4.
  *
  * @returns The arguments.
  */
-function passedArguments(runner: string, rest: string) {
+function passedArguments(runner: string, rest: string, packageManager?: PackageManager) {
   if (runner.startsWith('npm')) {
     const [before, ...after] = rest.split(END_OF_FLAGS);
     const words = before.split(/\s+/).filter((word) => word && !word.startsWith('-'));
     return [...words, after.join(' -- ')].join(' ');
   }
-  return runner.startsWith('bun') ? rest.replace(/^\s*--(?=\s|$)/, '') : rest;
+  const dropsSeparator =
+    runner.startsWith('bun') || (runner.startsWith('yarn') && packageManager === 'yarn-classic');
+  return dropsSeparator ? rest.replace(/^\s*--(?=\s|$)/, '') : rest;
 }
 
 /**
@@ -58,14 +62,19 @@ function passedArguments(runner: string, rest: string) {
  *
  * @param command One command of a script.
  * @param scripts The package's scripts.
+ * @param packageManager The project's package manager.
  *
  * @returns The script's name and the command it runs, or undefined when it runs none of them.
  */
-function scriptRun(command: string, scripts: Record<string, string>) {
+function scriptRun(
+  command: string,
+  scripts: Record<string, string>,
+  packageManager?: PackageManager
+) {
   const match = RUNS_SCRIPT.exec(command);
   if (!match) return undefined;
   const [, runner, name, rest] = match;
-  const passed = passedArguments(runner, rest).trim();
+  const passed = passedArguments(runner, rest, packageManager).trim();
   if (!Object.hasOwn(scripts, name)) {
     return /^(?:yarn|bun)\s+run$/.test(runner)
       ? { name, ran: `${name} ${passed}`.trim() }
@@ -86,13 +95,14 @@ function scriptRun(command: string, scripts: Record<string, string>) {
 function chromaticCommands(
   script: string,
   scripts?: Record<string, string>,
+  packageManager?: PackageManager,
   followed: ReadonlySet<string> = new Set()
 ): string[] {
   return script.split(/&&|\|\||[;|]/).flatMap((command) => {
-    const run = scripts && scriptRun(command.trim(), scripts);
+    const run = scripts && scriptRun(command.trim(), scripts, packageManager);
     if (run) {
       if (followed.has(run.name)) return [];
-      return chromaticCommands(run.ran, scripts, new Set(followed).add(run.name));
+      return chromaticCommands(run.ran, scripts, packageManager, new Set(followed).add(run.name));
     }
     const match = RUNS_CLI.exec(command.trim());
     return match !== null && !SUBCOMMANDS.test(match[1].trim()) ? [match[1].trim()] : [];
@@ -116,12 +126,17 @@ export const chromaticArguments = (script = '', scripts?: Record<string, string>
  *
  * @param scripts The package's scripts.
  * @param pattern What a build's arguments must match; any build counts without it.
+ * @param packageManager The project's package manager, which decides what a runner passes on.
  *
  * @returns The script's name, or undefined.
  */
-export function scriptRunningChromatic(scripts: Record<string, string> = {}, pattern?: RegExp) {
+export function scriptRunningChromatic(
+  scripts: Record<string, string> = {},
+  pattern?: RegExp,
+  packageManager?: PackageManager
+) {
   return Object.keys(scripts).find((name) =>
-    chromaticCommands(scripts[name], scripts).some(
+    chromaticCommands(scripts[name], scripts, packageManager).some(
       (args) => !pattern || pattern.test(args.split(END_OF_FLAGS)[0])
     )
   );
@@ -133,21 +148,33 @@ export function scriptRunningChromatic(scripts: Record<string, string> = {}, pat
  *
  * @param script The script's command.
  * @param scripts The package's scripts.
+ * @param packageManager The project's package manager.
  *
  * @returns Each build's flags as written.
  */
-export const chromaticFlags = (script = '', scripts?: Record<string, string>) =>
-  chromaticCommands(script, scripts).map((args) => args.split(END_OF_FLAGS)[0]);
+export const chromaticFlags = (
+  script = '',
+  scripts?: Record<string, string>,
+  packageManager?: PackageManager
+) => chromaticCommands(script, scripts, packageManager).map((args) => args.split(END_OF_FLAGS)[0]);
 
 /**
  * Whether a package script runs Chromatic on a prebuilt Storybook, which may have no stats file.
  *
  * @param scripts The package's scripts.
+ * @param packageManager The project's package manager.
  *
  * @returns True when a chromatic command passes -d or --storybook-build-dir.
  */
-export const scriptUploadsPrebuilt = (scripts?: Record<string, string>) =>
-  !!scriptRunningChromatic(scripts, /(?:^|\s)(?:-d|--storybook-build-dir)(?=[\s=]|$)/);
+export const scriptUploadsPrebuilt = (
+  scripts?: Record<string, string>,
+  packageManager?: PackageManager
+) =>
+  !!scriptRunningChromatic(
+    scripts,
+    /(?:^|\s)(?:-d|--storybook-build-dir)(?=[\s=]|$)/,
+    packageManager
+  );
 
 const runsBuild = (script?: string) => chromaticArguments(script) !== undefined;
 

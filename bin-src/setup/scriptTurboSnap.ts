@@ -111,7 +111,11 @@ export function scriptTurnsOnTurboSnap(input: DoctorInput) {
  * @returns The script's name, or undefined.
  */
 export function onlyChangedScript(input: DoctorInput) {
-  return scriptRunningChromatic(input.packageJson?.scripts, /--only-changed(?!=false)(?=[\s=]|$)/);
+  return scriptRunningChromatic(
+    input.packageJson?.scripts,
+    /--only-changed(?!=false)(?=[\s=]|$)/,
+    input.packageManager
+  );
 }
 
 /**
@@ -123,6 +127,7 @@ export function onlyChangedOffScript(input: DoctorInput) {
   return scriptRunningChromatic(
     input.packageJson?.scripts,
     // `--no-only-changed <branch>` only turns it off on that branch.
-    /--(?:no-only-changed(?:=|(?!\s+[^\s&|;-]))|only-changed=false)(?=[\s&|;]|$)/
+    /--(?:no-only-changed(?:=|(?!\s+[^\s&|;-]))|only-changed=false)(?=[\s&|;]|$)/,
+    input.packageManager
   );
 }

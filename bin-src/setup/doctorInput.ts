@@ -19,7 +19,7 @@ import { packageScriptFlags, scriptUploadsPrebuilt } from './chromaticScript';
 import type { CliVersions } from './cliVersion';
 import { findGitRoot, repositoryAt, silentLog, unlessTimedOut } from './git';
 import { countGlobMatches } from './globMatches';
-import { installableVersion } from './install';
+import { installableVersion, namedPackageManager, type PackageManager } from './install';
 import type { TokenLookup } from './projectId';
 import { decideReactNative, reactNativeDetails, validationError } from './reactNativeInput';
 import { isEditableJson, readJson, rewriteJson } from './shared';
@@ -55,6 +55,8 @@ export interface DoctorInput {
   chromaticScript?: string;
   packageJsonPath?: string;
   packageJson?: Record<string, any>;
+  /** The package manager the project's packageManager field or lockfile names, if any. */
+  packageManager?: PackageManager;
   /**
    * The chromatic version the fix that adds it writes: this CLI's own, or the newest release the
    * package manager's minimum release age lets it install.
@@ -261,6 +263,7 @@ export async function loadDoctorInput(input: {
   const { gitRoot, branch } = await readCheckout(cwd, unscripted.options);
   const packageJsonPath = nearestPackageJson(cwd, gitRoot);
   const packageJson = packageJsonPath ? readJson(packageJsonPath) : undefined;
+  const packageManager = packageManagerOf(packageJsonPath, gitRoot);
   const { options, sources, chromaticScript, optionsError } = withScriptFlags(
     unscripted,
     read,
@@ -288,9 +291,11 @@ export async function loadDoctorInput(input: {
       chromaticScript,
       packageJsonPath,
       packageJson,
+      packageManager,
       chromaticVersion: await chromaticVersion(packageJsonPath, packageJson, options),
       environment,
-      prebuilt: !!options.storybookBuildDir || scriptUploadsPrebuilt(packageJson?.scripts),
+      prebuilt:
+        !!options.storybookBuildDir || scriptUploadsPrebuilt(packageJson?.scripts, packageManager),
       projectLookup,
       ...(await resolveStorybook({
         cwd,
@@ -303,6 +308,13 @@ export async function loadDoctorInput(input: {
       })),
     },
   };
+}
+
+// The package manager the project's packageManager field or lockfile names, up to the repository.
+function packageManagerOf(packageJsonPath?: string, gitRoot?: string) {
+  if (!packageJsonPath) return undefined;
+  const directory = path.dirname(packageJsonPath);
+  return namedPackageManager(directory, gitRoot ?? directory);
 }
 
 /**
