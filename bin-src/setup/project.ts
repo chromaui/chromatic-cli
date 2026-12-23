@@ -29,9 +29,6 @@ import type { Session } from './token';
  * @param session The init session.
  * @param session.flags Its flags, for --project and --framework.
  * @param session.gitRoot The repository root.
- * @param projects Every project detection found.
- *
- * @returns The candidates to pick from.
  */
 function matchFlags({ flags, gitRoot }: Session, projects: Project[]): Project[] {
   const wanted = flags.project ? path.resolve(process.cwd(), flags.project) : undefined;
@@ -62,7 +59,6 @@ function matchFlags({ flags, gitRoot }: Session, projects: Project[]): Project[]
  * @param session The init session.
  * @param session.flags Its flags, for --project and --framework.
  * @param session.gitRoot The repository root.
- * @param projects Every project detection found.
  */
 function pointAbove({ flags, gitRoot }: Session, projects: Project[]) {
   const cwd = process.cwd();
@@ -101,10 +97,6 @@ const SETUP_DOCS: Record<Exclude<Framework, 'storybook'>, string> = {
  * does: the config's storybookConfigDir, else the build script's -c folder, .storybook or
  * .rnstorybook. Without that build script, doctor offers to point buildScriptName at another, so
  * any script's -c counts.
- *
- * @param directory The project's folder.
- *
- * @returns True when Storybook's main config is there.
  */
 function hasStorybook(directory: string) {
   const packageJson = readJson(path.join(directory, 'package.json')) ?? {};
@@ -131,10 +123,6 @@ function hasStorybook(directory: string) {
  * Stops init before it writes anything when the project can't be set up where it is: its Storybook
  * or test framework has no config here or above, the config is in a folder above (so Chromatic has
  * to run there), or the folder has no package.json for chromatic and its script.
- *
- * @param session The init session.
- * @param session.gitRoot The repository root.
- * @param project The project init picked.
  */
 function checkSetUpHere({ gitRoot }: Session, project: Project) {
   const place = (folder: string) =>
@@ -182,11 +170,6 @@ function checkSetUpHere({ gitRoot }: Session, project: Project) {
 
 /**
  * Picks the project to set up: the only one, the one init ran in, or the user's choice.
- *
- * @param session The init session.
- * @param projects Every project detection found.
- *
- * @returns The project.
  */
 export async function pickProject(session: Session, projects: Project[]): Promise<Project> {
   const { flags, interactive } = session;
@@ -260,9 +243,11 @@ export async function pickProject(session: Session, projects: Project[]): Promis
  * @param gitRoot The repository root.
  * @param parsed The config file as it is, if it parses.
  *
- * @returns The E2E framework flag, and for a project in a package, storybookBaseDir: the package,
- * or for Vitest the folder Vitest runs from. It points TurboSnap at the package even when CI runs
- * Chromatic from the root, and is harmless when CI runs it from the package. A storybookBaseDir the config already has is the user's.
+ * @returns The E2E framework flag, undefined for each other framework flag the config sets, which
+ * init removes, and for a project in a package, storybookBaseDir: the package, or for Vitest the
+ * folder Vitest runs from. It points TurboSnap at the package even when CI runs Chromatic from the
+ * root, and is harmless when CI runs it from the package. A storybookBaseDir the config already has
+ * is the user's.
  */
 export function configValues(
   project: Project,

@@ -53,11 +53,6 @@ export const ARCHIVE_DIRECTORIES: Record<TestFramework, string> = {
 /**
  * Folders from a directory up to the repository root, nearest first. Outside a repository, only the
  * directory, so doctor never reads above a project it can't place.
- *
- * @param directory Where to start.
- * @param gitRoot The repository root.
- *
- * @returns The folders.
  */
 export function foldersUp(directory: string, gitRoot?: string) {
   const folders = [directory];
@@ -84,10 +79,6 @@ function isTestConfig(framework: TestFramework, folder: string, file: string) {
  * Finds the config of the test framework a project runs, in its folder or one above it up to the
  * repository root. The framework runs from that config's folder and writes its archives there.
  *
- * @param framework The test framework.
- * @param directory The project's folder.
- * @param gitRoot The repository root.
- *
  * @returns The config's absolute path, or undefined.
  */
 export function findTestConfig(framework: TestFramework, directory: string, gitRoot?: string) {
@@ -102,12 +93,6 @@ export function findTestConfig(framework: TestFramework, directory: string, gitR
  * The nearest folder above a project where its tests or Storybook run, such as a repo-root
  * Playwright config or .storybook that covers every package. With a test framework's flag, only
  * that framework counts; with Storybook, only a .storybook or .rnstorybook.
- *
- * @param directory The folder doctor would check.
- * @param gitRoot The repository root.
- * @param flagged The framework the options name, if any.
- *
- * @returns The folder and what runs there, or undefined.
  */
 export function runsAbove(directory: string, gitRoot: string | undefined, flagged?: Framework) {
   for (const folder of foldersUp(directory, gitRoot).slice(1)) {
@@ -190,8 +175,6 @@ const BUILDS_STORYBOOK = /\b(storybook build|build-storybook)\b/;
 /**
  * The config folder each package script that builds Storybook passes to -c.
  *
- * @param scripts The package.json's scripts.
- *
  * @returns Each script's folder as written, or undefined for a script that passes none.
  */
 function scriptConfigFlags(scripts: Record<string, string> = {}) {
@@ -209,11 +192,6 @@ function scriptConfigFlags(scripts: Record<string, string> = {}) {
  * alone, doesn't make a web Storybook React Native, and neither does anything but its framework
  * in a config a package script builds with `storybook build`. Without a config there, a
  * .rnstorybook config does, whatever its framework, unless a script builds a web Storybook.
- *
- * @param directory The package's folder.
- * @param configDirectory The Storybook config folder a build would read.
- *
- * @returns True for a React Native Storybook.
  */
 export function isReactNativeStorybook(directory: string, configDirectory: string): boolean {
   const main = readMain(configDirectory);
@@ -240,9 +218,8 @@ export function isReactNativeStorybook(directory: string, configDirectory: strin
 /**
  * The config file init edits: the one the main command reads, or a new chromatic.config.json.
  *
- * @param directory The project's directory.
- *
- * @returns The file, its text, and its parsed JSON, which is undefined when init mustn't rewrite it.
+ * @returns The file, its text, what it parses to, and `json`, the value init may rewrite, which is
+ * undefined when the file doesn't parse or uses JSON5 syntax init can't edit.
  */
 export function existingConfig(directory: string) {
   const file = findConfigFile(directory);
@@ -259,19 +236,10 @@ export function existingConfig(directory: string) {
   return { file, previous, parsed, json: editable ? parsed : undefined };
 }
 
-/**
- * Whether a folder has a Chromatic config file.
- *
- * @param directory The folder.
- *
- * @returns True when it has one.
- */
 export const hasConfigFile = (directory: string) => findConfigFile(directory) !== undefined;
 
 /**
  * The Storybook config folder a folder's build script names with -c, as the build resolves it.
- *
- * @param directory The folder with the package.json.
  *
  * @returns The absolute path, which may be a file or missing, or undefined when the script names
  * none.
@@ -287,8 +255,6 @@ export function scriptConfigDirectory(directory: string) {
 
 /**
  * The folder's Chromatic config file, as the main command finds it without --config-file.
- *
- * @param directory The folder Chromatic runs from.
  *
  * @returns The config, or an empty object when it has none or it doesn't parse.
  */
@@ -380,9 +346,6 @@ function storybookProject(gitRoot: string, relative: string, file: string): Proj
  * The repository files that can make a project: package.json files, Storybook main configs and E2E
  * test configs. Only these are kept, so a large repository's file list isn't.
  *
- * @param gitRoot Absolute repository root.
- * @param gitOptions Options with the `gitTimeout` to use.
- *
  * @returns The files, relative to the root.
  */
 export async function listProjectFiles(gitRoot: string, gitOptions?: GitOptions) {
@@ -406,7 +369,8 @@ export async function listProjectFiles(gitRoot: string, gitOptions?: GitOptions)
  * @param gitRoot Absolute repository root.
  * @param files Repository files relative to the root.
  *
- * @returns One project per Storybook config directory or E2E config file.
+ * @returns One project per package with a Storybook, and one per E2E config file, except a
+ * vitest.config in a Storybook's package.
  */
 export function findProjects(gitRoot: string, files: string[]): Project[] {
   const projects: Project[] = [];
@@ -438,10 +402,6 @@ export function findProjects(gitRoot: string, files: string[]): Project[] {
 
 /**
  * Describes a project for prompts and headings, such as "Storybook 10.6 (react-vite)".
- *
- * @param project The detected project.
- *
- * @returns The description.
  */
 export function describeProject(project: Project) {
   if (project.framework !== 'storybook') return `${FRAMEWORK_NAMES[project.framework]} tests`;

@@ -28,8 +28,6 @@ const LOCKFILES: [string, string][] = [
  *
  * @param name The packageManager field or lockfile's package manager, such as "yarn@4.5.0".
  * @param directory The folder that named it.
- *
- * @returns Which Yarn it is.
  */
 function yarnFlavor(name: string, directory: string): PackageManager {
   const major = /^yarn@(\d+)/.exec(name)?.[1];
@@ -46,10 +44,8 @@ const namedIn = (directory: string) =>
  * Reads the package manager from the closest packageManager field or lockfile, from the project
  * up to the repository root, so a project in a subfolder with its own lockfile keeps its own.
  *
- * @param cwd The project's directory.
- * @param gitRoot The repository root.
- *
- * @returns The package manager, npm when nothing says otherwise.
+ * @returns The package manager. When no folder up to the root names one, the one
+ * getPackageManagerName detects from the current directory if it's pnpm or Yarn, else npm.
  */
 export async function detectPackageManager(cwd: string, gitRoot: string): Promise<PackageManager> {
   const root = path.resolve(gitRoot);
@@ -74,8 +70,6 @@ const INSTALL_MUTABLE: Partial<Record<PackageManager, string[]>> = {
 /**
  * The project's install, which updates the lockfile after a change to package.json.
  *
- * @param cwd Directory the install runs in.
- *
  * @returns The command, its arguments, and the two as shown to the user.
  */
 export async function projectInstall(cwd: string) {
@@ -86,10 +80,6 @@ export async function projectInstall(cwd: string) {
 
 /**
  * The install that updates the lockfile after a change to package.json, even in CI.
- *
- * @param packageManager The project's package manager.
- *
- * @returns The command and its arguments.
  */
 export function installCommand(packageManager: PackageManager) {
   const command = packageManager === 'yarn-classic' ? 'yarn' : packageManager;
@@ -112,7 +102,6 @@ const DURATION_UNITS: Record<string, number> = {
  *
  * @param command The package manager.
  * @param args The arguments that print the setting.
- * @param cwd The project's directory.
  *
  * @returns What it printed, or an empty string when it failed.
  */
@@ -130,7 +119,6 @@ async function setting(command: string, args: string[], cwd: string) {
  *
  * @param list The setting printed as JSON: names and globs, such as "@chromatic-com/*", each
  * optionally with a version, such as chromatic@18.15.1.
- * @param name The package.
  *
  * @returns One range per matching pattern: "*" for a pattern without a version, which exempts
  * every release, else its version, which exempts only the releases it matches.
@@ -269,8 +257,6 @@ const REGISTRY_SETTINGS: Record<PackageManager, [string, string[]]> = {
 /**
  * The registry the project installs from, so a version doctor picks is one its install can find.
  *
- * @param cwd The project's directory.
- *
  * @returns The registry's URL, ending in a slash; npm's own when the setting can't be read.
  */
 function registryUrl(cwd: string) {
@@ -289,8 +275,6 @@ function registryUrl(cwd: string) {
  * @param cwd The project's directory.
  * @param name The package.
  * @param path What to read below the package, such as "latest".
- *
- * @returns The JSON, or undefined.
  */
 async function registry(
   cwd: string,
@@ -376,7 +360,8 @@ export async function installableVersion(
  * @param gate The minimum release age and the versions exempt from it.
  * @param wanted The version to add. The latest release when omitted.
  *
- * @returns The version, or the wanted one when the registry can't say.
+ * @returns The version, or the ceiling when the registry gives no publish time for it or no release
+ * is old enough.
  */
 async function oldEnoughVersion(cwd: string, name: string, gate: ReleaseAge, wanted?: string) {
   const packument = await registry(cwd, name);
@@ -441,13 +426,12 @@ export function releaseAgeFailure(output: string, shown: string) {
  * Runs the project's install once after fixes change its dependencies, so a CI that installs
  * with a frozen lockfile doesn't fail on them.
  *
- * @param cwd The project's directory.
- *
  * @returns A failing check when the install fails, else undefined.
  */
 export async function installDependencies(cwd: string): Promise<Check | undefined> {
   const { command, args, shown } = await projectInstall(cwd);
-  // Without a terminal, such as in CI, a spinner prints a line per frame, so log the start instead.
+  // Without a terminal, Clack's spinner writes every frame, joined by cursor codes, unless CI is
+  // "true", so log the start instead.
   const spinner = process.stdout.isTTY ? clack.spinner() : undefined;
   if (spinner) spinner.start(`Installing with ${command}`);
   else clack.log.step(`Running ${shown}…`);

@@ -48,10 +48,6 @@ export const shellQuote = (argument: string) =>
 
 /**
  * Stops the command when the user cancels a prompt (Ctrl+C or Escape).
- *
- * @param value The prompt's answer.
- *
- * @returns The answer, when the prompt was not cancelled.
  */
 export function answered<T>(value: T): Exclude<T, symbol> {
   if (clack.isCancel(value)) {
@@ -70,8 +66,6 @@ const readText = (file: string) => (existsSync(file) ? readFileSync(file, 'utf8'
  *
  * @param gitRoot Absolute repository root.
  * @param directory Absolute directory the .env goes in, where Chromatic runs.
- * @param token The project token.
- * @param options The project's options, for their `gitTimeout`.
  *
  * @returns The edits, or the reason not to write the token.
  */
@@ -121,24 +115,13 @@ export async function tokenEnvironmentEdits(
   return { edits: [...edits, { file: gitignore, content: withSection(ignoreText, [pattern]) }] };
 }
 
-/**
- * A relative path, or "." when the two are the same.
- *
- * @param from The base path.
- * @param to The target path.
- *
- * @returns The relative path.
- */
+/** The relative path from one path to another, with / separators, or "." when they're the same. */
 export function relativeOrDot(from: string, to: string) {
   return path.relative(from, to).split(path.sep).join('/') || '.';
 }
 
 /**
  * Reads a JSON file, or returns undefined when it's missing or invalid.
- *
- * @param filePath The file to read.
- *
- * @returns The parsed JSON.
  */
 export function readJson(filePath: string): Record<string, any> | undefined {
   try {
@@ -154,8 +137,6 @@ export function readJson(filePath: string): Record<string, any> | undefined {
  *
  * @param value The value to write.
  * @param indent One level of indentation.
- *
- * @returns The text.
  */
 function formatJson(value: unknown, indent = '  ') {
   const text = JSON.stringify(value, undefined, indent).replaceAll(
@@ -174,8 +155,6 @@ const JSONC_OPTIONS = { allowTrailingComma: true, disallowComments: false };
  * Whether a config file's text can be edited in place: JSON, or JSON with comments and trailing
  * commas. JSON5's other syntax, such as unquoted keys, can't.
  *
- * @param text The file's text.
- *
  * @returns True when rewriteJson can edit it.
  */
 export function isEditableJson(text: string) {
@@ -191,8 +170,6 @@ export function isEditableJson(text: string) {
  *
  * @param value The file's new value.
  * @param previousText The file's current text, if it exists; isEditableJson must accept it.
- *
- * @returns The file's new text.
  */
 export function rewriteJson(value: Record<string, any>, previousText?: string) {
   if (previousText === undefined) return formatJson(value);
@@ -313,9 +290,6 @@ class JsonEdit {
  * @param text The file's text.
  * @param key The top-level key.
  * @param value The key's new value, or undefined to remove it.
- * @param indent The file's indentation.
- *
- * @returns The new text.
  */
 function editJsonc(text: string, key: string, value: unknown, indent: string) {
   // Parsers keep a repeated key's last value, so its earlier copies go before the edit.
@@ -364,8 +338,6 @@ export class FileWriter {
    *
    * @param done What happened, such as "Wrote".
    * @param wouldDo The same in a dry run, such as "write".
-   *
-   * @returns The wording to log.
    */
   say(done: string, wouldDo: string) {
     return this.dryRun ? `Would ${wouldDo}` : done;
@@ -373,10 +345,8 @@ export class FileWriter {
 }
 
 /**
- * Adds lines to the repository's .gitignore that aren't already in it.
- *
- * @param gitRoot Absolute repository root.
- * @param wanted The lines to add.
+ * The lines the repository's .gitignore lacks, and its text with them added under a "# Chromatic"
+ * heading. It writes nothing.
  *
  * @returns The .gitignore's path, the lines it lacked, and its new text.
  */
@@ -399,11 +369,6 @@ export function gitignoreAdditions(gitRoot: string, wanted: string[]) {
 /**
  * Appends lines to a .gitignore under a "# Chromatic" heading, or after the heading init added
  * earlier when it's the file's last section.
- *
- * @param text The file's text.
- * @param lines The lines to add.
- *
- * @returns The new text.
  */
 function withSection(text: string, lines: string[]) {
   const ended = text && !text.endsWith('\n') ? `${text}\n` : text;

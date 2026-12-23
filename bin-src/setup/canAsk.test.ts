@@ -10,7 +10,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-// Init asks only without --yes, with both streams a terminal and no CI.
 describe('canAsk', () => {
   // Each row: flags, whether stdin and stdout are terminals, the CI variable, and the answer.
   it.each([

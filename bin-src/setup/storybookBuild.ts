@@ -46,8 +46,6 @@ const quoteIfNeeded = (value: string) => (/\s/.test(value) ? JSON.stringify(valu
  * or `cross-env STORYBOOK_FULL=1 storybook build`, also with assignments on both sides of
  * `cross-env`.
  *
- * @param script The build script.
- *
  * @returns The variables, in the order the script sets them.
  */
 function scriptEnvironment(script: string | undefined) {
@@ -87,8 +85,6 @@ function pnpHooks(cwd: string, nodeOptions: string | undefined) {
  * Storybook's CLI entry, resolved from where doctor builds, which in a monorepo may differ from
  * where the config folder is.
  *
- * @param cwd Where the build runs.
- *
  * @returns The entry and version, or undefined when Storybook 7 or later doesn't resolve.
  */
 function storybookEntry(cwd: string) {
@@ -127,8 +123,6 @@ function buildsFromSource(input: DoctorInput) {
  * npm hooks: none of them can then write to the user's own output folder. Only for a project that
  * builds Storybook from source with `storybook build`, from Storybook 7 on.
  *
- * @param input What loadDoctorInput read.
- *
  * @returns The target, or undefined when doctor shouldn't build this project.
  */
 export function storybookBuildTarget(input: DoctorInput): StorybookBuildTarget | undefined {
@@ -162,7 +156,6 @@ export function storybookBuildTarget(input: DoctorInput): StorybookBuildTarget |
   };
 }
 
-/** The result of a build: the stats file, or why there's none. */
 type StorybookBuild =
   | { statsFile: string; seconds: string }
   | { error: string; logFile: string; outOfMemory: boolean; seconds: string };
@@ -173,7 +166,6 @@ type StorybookBuild =
  * @param target What storybookBuildTarget found.
  * @param folder The folder to build into.
  * @param logFile The log file, which both output streams append to.
- * @param signal Stops the build.
  *
  * @returns Why the build failed, or undefined when it exited 0.
  */
@@ -271,8 +263,10 @@ async function buildStorybookStats(
   };
 }
 
-// The TurboSnap check marks onlyChanged.enable in place whenever TurboSnap is on, including when it
-// only warns, as on by default for a script that uploads with -d and no stats file there yet.
+// The TurboSnap check marks onlyChanged.enable in place when onlyChanged or the default turns
+// TurboSnap on, including when it only warns, as on by default for a script that uploads with -d
+// and no stats file there yet. A chromatic script's --only-changed over "onlyChanged": false
+// doesn't mark it, so doctor doesn't offer the build then.
 const turboSnapOn = (checks: Check[]) =>
   checks.some((c) => c.inPlace?.includes('onlyChanged.enable'));
 
@@ -293,10 +287,6 @@ function failedCheck(build: Extract<StorybookBuild, { error: string }>): Check {
  * spinner prints a line per frame. Clack's spinner puts the terminal in raw mode, so Ctrl-C comes
  * in as a key, and Clack exits 0 on it. A listener ahead of Clack's stops the build, which cancels
  * the spinner and with it Clack's listener, so doctor removes the folder and exits 130.
- *
- * @param target What storybookBuildTarget found.
- *
- * @returns The build's result.
  */
 async function buildWithProgress(target: StorybookBuildTarget) {
   const message = 'Building Storybook into a temporary folder to show what preview imports';
@@ -343,8 +333,6 @@ async function buildWithProgress(target: StorybookBuildTarget) {
  * @param how.build Build without asking, as --build-storybook does.
  * @param how.ask Ask first, when someone can answer.
  * @param how.rerun The command that builds, for the missing-stats line when doctor doesn't.
- *
- * @returns The wrapped check.
  */
 export function withStorybookBuild(
   check: (statsFile?: string) => Promise<Check[]>,

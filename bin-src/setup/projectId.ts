@@ -106,10 +106,6 @@ const lookups = new Map<string, Promise<TokenLookup>>();
  * Checks a project token with Chromatic and asks which project it's for and whether it builds it as
  * React Native. When the index doesn't let a project token read its project's ID, the token is
  * still checked. A run asks once per token.
- *
- * @param token The project token.
- *
- * @returns Whether Chromatic knows the token, and its project when Chromatic tells.
  */
 export function lookUpToken(token: string) {
   const url = process.env.CHROMATIC_INDEX_URL || 'https://index.chromatic.com';
@@ -278,8 +274,6 @@ function comparedCheck(input: DoctorInput, projectId: string): Check {
  * none, a fix that adds it.
  *
  * @param input What loadDoctorInput read, with the token's lookup when doctor made one.
- *
- * @returns One result.
  */
 export function projectIdCheck(input: DoctorInput): Check {
   const { projectId } = input.options;

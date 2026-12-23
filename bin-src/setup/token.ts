@@ -35,7 +35,7 @@ async function askForToken(offered: string | undefined, where: string) {
   // Still ask when a token is set: in a repo with several Storybooks it may be another
   // project's token. Show only its last characters, so people can tell which one it is.
   const ending = offered?.slice(-4);
-  // Clack returns undefined, not an empty string, when Enter is pressed on an empty box.
+  // On Enter in an untouched empty box, Clack validates undefined, then returns ''.
   const answer: string | undefined = answered(
     await clack.password({
       message: offered
@@ -56,11 +56,6 @@ async function askForToken(offered: string | undefined, where: string) {
 /**
  * Checks a token with Chromatic, showing the result in a spinner, and keeps the project Chromatic
  * says it's for.
- *
- * @param session The init run.
- * @param token The project token.
- *
- * @returns Whether Chromatic rejected it.
  */
 async function rejected(session: Session, token: string) {
   const spinner = clack.spinner();
@@ -79,11 +74,8 @@ async function rejected(session: Session, token: string) {
 
 /**
  * Gets the project token, checks it with Chromatic, and in a terminal offers to save a typed one,
- * or one from --project-token, in .env.
- * In a terminal, a token Chromatic rejects is asked for again; otherwise it stops the run.
- *
- * @param session The init run.
- * @param project The project being set up.
+ * or one from --project-token, in .env. When Chromatic rejects a token picked at the prompt, init
+ * asks again; when it rejects any other token, the run stops.
  */
 // eslint-disable-next-line complexity, max-statements -- prototype; split into smaller steps if this ships
 export async function tokenStep(session: Session, project: Project) {

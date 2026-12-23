@@ -18,8 +18,6 @@ const sameFolder = (a: string, b: string) =>
  * CHROMATIC_ARCHIVE_LOCATION points at the archives. Vitest also names files from its own folder,
  * which storybookBaseDir must match for TurboSnap.
  *
- * @param input What loadDoctorInput read.
- *
  * @returns The check, or none for a Storybook project.
  */
 export function testConfigChecks(input: DoctorInput): Check[] {

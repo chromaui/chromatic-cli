@@ -30,8 +30,6 @@ const MARKS: Record<Check['status'], string> = {
  *
  * @param text The text to wrap.
  * @param width The widest a line may be.
- *
- * @returns The wrapped lines.
  */
 function wrap(text: string, width: number) {
   return text.split('\n').flatMap((line) => {
@@ -53,8 +51,6 @@ function wrap(text: string, width: number) {
  * Length as shown in the terminal, without color codes.
  *
  * @param text Text that may hold color codes.
- *
- * @returns The number of visible characters.
  */
 const visible = (text: string) => stripVTControlCharacters(text).length;
 
@@ -63,8 +59,6 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /**
  * Prints each section as its own titled box, with one line per check and its details indented
  * below, so it's clear which section a check belongs to.
- *
- * @param checks Results from runChecks.
  */
 export function printChecks(checks: Check[]) {
   // Room for the frame, the box borders and the indent.
@@ -109,8 +103,6 @@ export function printChecks(checks: Check[]) {
 
 /**
  * One line of counts, such as "4 passed · 2 warnings", leaving out zeros.
- *
- * @param checks The checks to count.
  *
  * @returns The colored summary.
  */
@@ -223,9 +215,6 @@ const choiceWarning = (fix: Fix) => {
  *
  * @param fix The fix.
  * @param apply The IDs named with --apply.
- * @param options How to apply, as for applyFixes.
- *
- * @returns The fix to apply.
  */
 function pickNamed(fix: Fix, apply: Set<string>, options: ApplyOptions) {
   const chosen = fix.choices?.find((choice) => apply.has(choice.fix.id))?.fix ?? fix;
@@ -294,7 +283,8 @@ export async function applyFixes(recheck: () => Promise<Check[]>, options: Apply
   try {
     checks = await offerFixes(recheck, options, applied);
   } catch (err) {
-    // Cancelled after a fix that changed dependencies, so say how to install them.
+    // Stopped, such as at a cancelled prompt, after a fix that changed dependencies, so say how to
+    // install them.
     if (applied.some((fix) => fix.install)) {
       const { shown } = await projectInstall(options.cwd);
       const where = relativeOrDot(process.cwd(), options.cwd);
@@ -313,8 +303,6 @@ export async function applyFixes(recheck: () => Promise<Check[]>, options: Apply
 /**
  * The closing pointer to Chromatic's agent skills, for a run with nothing failed. Left out in CI,
  * where the output is read for failures, and on failing runs, where it would crowd out the fix.
- *
- * @param failed Whether a check failed.
  *
  * @returns The line, or undefined when it shouldn't show.
  */

@@ -22,10 +22,6 @@ import { configFix, DoctorInput } from './doctorInput';
 /**
  * The options doctor got as flags, which win over the chromatic script's, as later flags do in a
  * build. --only-changed and --no-only-changed decide TurboSnap together, so either replaces both.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns The options.
  */
 function doctorOptions(input: DoctorInput): Partial<Options> {
   const { options, flagKeys } = input;
@@ -39,8 +35,6 @@ function doctorOptions(input: DoctorInput): Partial<Options> {
 /**
  * The options of the build the chromatic script runs: its own flags read by the CLI's parser over
  * the config file, as in a build, with the flags doctor got on top.
- *
- * @param input What loadDoctorInput read.
  *
  * @returns The options, the script's own flags, its name, and whether doctor could read its
  * arguments; or the error the build would stop with.
@@ -85,10 +79,6 @@ export function buildOptions(input: DoctorInput) {
  * What limits the fixes: options that need TurboSnap, a script that turns it on, and a command
  * that's in the script.
  *
- * @param options The build's options.
- * @param scriptFlags The chromatic script's own flags.
- * @param scriptName The chromatic script.
- *
  * @returns Whether externals, untraced or traceChanged need TurboSnap, so turning it off would
  * break the options; whether the script turns it on, which the config file can't undo; and the
  * script, when the command is there, which doctor doesn't rewrite.
@@ -103,12 +93,6 @@ function fixContext(options: Partial<Options>, scriptFlags: Partial<Flags>, scri
 
 /**
  * Why doctor can't check the build the script runs, if it can't.
- *
- * @param input What loadDoctorInput read.
- * @param args The script's arguments.
- * @param scriptFlags Those arguments, parsed.
- *
- * @returns The reason, or undefined.
  */
 function unreadableReason(input: DoctorInput, args: string, scriptFlags: Partial<Flags>) {
   // A script that turns TurboSnap off itself, everywhere, adds no stats flag to any command.
@@ -132,9 +116,6 @@ function unreadableReason(input: DoctorInput, args: string, scriptFlags: Partial
 /**
  * The check for a script whose options doctor can't use: they don't work together, or doctor
  * can't read them.
- *
- * @param input What loadDoctorInput read.
- * @param build What buildOptions found.
  *
  * @returns The check, or undefined when doctor can check the build or it runs no build command.
  */
@@ -169,10 +150,6 @@ function scriptProblem(
 /**
  * Whether the build may run a build command: from the config file or doctor's flags, the
  * script's --build-command, or a config file the script names that mentions one or can't be read.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns True when it may.
  */
 function mayRunCommand(input: DoctorInput) {
   if (input.options.buildCommand) return true;
@@ -192,12 +169,6 @@ function mayRunCommand(input: DoctorInput) {
 /**
  * Whether doctor leaves the command alone: this build uploads a prebuilt Storybook, its Storybook is
  * before 6.2, so it adds no flag, TurboSnap is off, or the command already passes a stats flag.
- *
- * @param input What loadDoctorInput read.
- * @param options The build's options.
- * @param command The build command.
- *
- * @returns True when there's nothing to check.
  */
 function getsNoStatsFlag(input: DoctorInput, options: Partial<Options>, command: string) {
   if (options.storybookBuildDir) return true;
@@ -208,11 +179,6 @@ function getsNoStatsFlag(input: DoctorInput, options: Partial<Options>, command:
 /**
  * Whether TurboSnap is off for this build, so it adds no stats flag: off in its options or for its
  * kind of build, or off on the branch it builds.
- *
- * @param input What loadDoctorInput read.
- * @param options The build's options.
- *
- * @returns True when it's off.
  */
 function turboSnapOff(input: DoctorInput, options: Partial<Options>) {
   const value = resolveOnlyChanged(options);
@@ -266,10 +232,9 @@ function reason(kind: Exclude<Kind, 'forwards'>, requested: boolean) {
 }
 
 /**
- * Warns when a custom build command won't take the stats flag Chromatic adds to it whenever
- * TurboSnap is on, as it is by default, as setBuildCommand picks it. Reads the command's text only.
- *
- * @param input What loadDoctorInput read.
+ * Checks whether a custom build command takes the stats flag Chromatic adds to it whenever
+ * TurboSnap is on, as it is by default, as setBuildCommand picks it. Reads the text of the command
+ * and of the package scripts it runs, and runs nothing.
  *
  * @returns One check, or none when there's no build command or it gets no stats flag.
  */
@@ -306,8 +271,6 @@ export function buildCommandChecks(input: DoctorInput): Check[] {
 
 /**
  * The options of the chromatic script's build when its build command gets a stats flag.
- *
- * @param input What loadDoctorInput read.
  *
  * @returns The options, or undefined when the check has nothing to check.
  */
@@ -351,8 +314,6 @@ function adviceLocation(scripts: Record<string, string>, script?: string, where?
  * @param fromScript Whether the chromatic script passes --only-changed, which the config can't undo.
  * @param keepsOn Whether externals, untraced or traceChanged need TurboSnap, so it can't be off.
  * @param location Where to add --, when it isn't the build command in the config file.
- *
- * @returns The sentence.
  */
 function advice(
   kind: Exclude<Kind, 'forwards'>,
