@@ -30,6 +30,7 @@ const index = checker.getSymbolAtLocation(
 const publicSources = new Set(
   checker
     .getExportsOfModule(index)
+    .filter((symbol) => !symbol.declarations?.some(ts.isTypeOnlyImportOrExportDeclaration))
     .map((symbol) =>
       symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
     )
