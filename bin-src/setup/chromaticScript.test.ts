@@ -67,6 +67,7 @@ describe('chromaticArguments with the package scripts', () => {
     ['npm run chromatic -- --only-changed', { setUp: true, turboSnap: 'on' }],
     ['npm run -s chromatic -- --only-changed', { setUp: true, turboSnap: 'on' }],
     ['npm --silent run chromatic -- --no-only-changed', { setUp: true, turboSnap: 'off' }],
+    ['npm --workspace=packages/ui run chromatic -- --only-changed', { setUp: false }],
     ['pnpx chromatic --only-changed', { setUp: true, turboSnap: 'on' }],
     // eslint-disable-next-line no-restricted-syntax -- Script text doctor reads, not a command the test spawns.
     ['yarn run chromatic --only-changed', { setUp: true, turboSnap: 'on' }],

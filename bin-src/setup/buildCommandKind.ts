@@ -22,7 +22,8 @@ const SEPARATOR = /(?:^|\s)--(?=\s|$)/;
 export const STATS_FLAG = /--(?:webpack-)?stats-json\b/;
 // The package script a runner starts, with no options that pick another workspace first.
 // Options that run the script from another package, wherever they appear.
-const OTHER_PACKAGE = /(?:^|\s)(?:-w|--workspace|--prefix|-C|--cwd|--dir|-F|--filter)(?=[\s=]|$)/;
+export const OTHER_PACKAGE =
+  /(?:^|\s)(?:-w|--workspace|--prefix|-C|--cwd|--dir|-F|--filter)(?=[\s=]|$)/;
 const PACKAGE_SCRIPT =
   /^(?:npm\s+(?:run|run-script)|(?:yarn|pnpm)(?:\s+run)?|bun\s+run)\s+(?!(?:exec|dlx)\s)([^\s-]\S*)/;
 // What a package script, which runs in a shell, sets before its command: variables

@@ -5,6 +5,7 @@ import { parseArgsStringToArgv } from 'string-argv';
 
 import { addMainOptions, type Flags, parseMainCommand } from '../../node-src/options';
 import { extraWords, extraWordsMessage } from '../unknownInput';
+import { OTHER_PACKAGE } from './buildCommandKind';
 import type { PackageManager } from './install';
 
 const SUBCOMMANDS =
@@ -27,7 +28,7 @@ const RUNS_CLI = new RegExp(
 // runner's own flags before `run` or the name, as in `npm --silent run X` and `npm run -s X`.
 // eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates PREFIX above
 const RUNS_SCRIPT = new RegExp(
-  String.raw`^${PREFIX}(npm(?:\s+-\S+)*\s+run|yarn(?:(?:\s+-\S+)*\s+run)?|pnpm(?:(?:\s+-\S+)*\s+run)?|bun(?:\s+-\S+)*\s+run)\s+(?:-\S+\s+)*(\S+)(.*)$`
+  String.raw`^${PREFIX}(npm(?:\s+-\S+)*\s+run|yarn(?:(?:\s+-\S+)*\s+run)?|pnpm(?:(?:\s+-\S+)*\s+run)?|bun(?:\s+-\S+)*\s+run)\s+((?:-\S+\s+)*)(\S+)(.*)$`
 );
 
 // A standalone `--`, after which the CLI reads no flags.
@@ -73,7 +74,9 @@ function scriptRun(
 ) {
   const match = RUNS_SCRIPT.exec(command);
   if (!match) return undefined;
-  const [, runner, name, rest] = match;
+  const [, runner, options, name, rest] = match;
+  // A script in another workspace, such as `npm --workspace=packages/ui run X`, isn't this one.
+  if (OTHER_PACKAGE.test(`${runner} ${options}`)) return undefined;
   const passed = passedArguments(runner, rest, packageManager).trim();
   if (!Object.hasOwn(scripts, name)) {
     return /^(?:yarn|bun)\s.*\brun$/.test(runner)
