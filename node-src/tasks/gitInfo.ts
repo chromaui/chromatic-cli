@@ -438,15 +438,14 @@ async function gatherGitInfo(
       );
 
       // Track replacement build info to pass along when we create the new build later on.
-      git.replacementBuildIds = changedFilesWithInfo
-        .filter((r) => !!r.replacementBuild)
-        .map(({ build, replacementBuild }) => {
+      git.replacementBuildIds = changedFilesWithInfo.flatMap(
+        ({ build, replacementBuild }): [string, string][] => {
+          if (!replacementBuild) return [];
           log.info('');
           log.info(replacedBuild({ replacedBuild: build, replacementBuild }));
-          // `replacementBuild` is filtered above
-          // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-          return [build.id, replacementBuild!.id];
-        });
+          return [[build.id, replacementBuild.id]];
+        }
+      );
 
       if (!interactive) {
         const list =
