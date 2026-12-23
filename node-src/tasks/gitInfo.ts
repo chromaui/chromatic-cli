@@ -525,8 +525,9 @@ const applyGitInfoOutput = (ctx: Context, output: GitInfoOutput) => {
   keepDecisions(ctx, output.branchDecisions, output.setForceRebuild);
   ctx.isOnboarding = output.isOnboarding;
   if (output.turboSnap) ctx.turboSnap = output.turboSnap;
-  // Have to cast as unknown first here, as there's not enough overlap to direct cast. This value gets overwritten
-  // by the full build later in the pipeline. Could be worth a refactor to split out these types.
+  // The baseline build has too few of a build's fields to cast directly. Could be worth a refactor
+  // to split out these types.
+  // eslint-disable-next-line cast/no-double-cast -- A placeholder from the baseline build: a skipped or --dry-run build keeps it, and verify merges the started build over it.
   if (output.build) ctx.build = output.build as unknown as Context['build'];
   if (output.rebuildForBuildId) ctx.rebuildForBuildId = output.rebuildForBuildId;
 };

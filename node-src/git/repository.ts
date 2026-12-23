@@ -56,6 +56,7 @@ export function openRepository(settings: {
   cwd?: string;
 }): Repository {
   const { log, timeout, cwd } = settings;
+  // eslint-disable-next-line cast/no-double-cast -- Repository is an opaque handle, so only this module can read its settings.
   return Object.freeze({ log, timeout, cwd } satisfies GitSettings) as unknown as Repository;
 }
 
@@ -67,6 +68,7 @@ export function openRepository(settings: {
  * @returns Its logger, timeout and working directory.
  */
 export function settingsOf(repository: Repository) {
+  // eslint-disable-next-line cast/no-double-cast -- Unwraps the opaque handle openRepository made from GitSettings.
   return repository as unknown as GitSettings;
 }
 
