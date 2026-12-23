@@ -522,7 +522,11 @@ describe('TurboSnap on by default', () => {
     // Read as a build reads the chromatic script: only it, and only a build, with its flags parsed.
     [{ chromatic: 'chromatic', check: 'chromatic doctor --only-changed' }, 'TurboSnap is off'],
     [{ chromatic: 'echo chromatic --only-changed' }, 'TurboSnap is off'],
-    [{ chromatic: 'chromatic --only-changed="false"' }, 'TurboSnap is off'],
+    // The build takes false from the script's flag, so the finding names the script.
+    [
+      { chromatic: 'chromatic --only-changed="false"' },
+      'The "chromatic" script turns TurboSnap off',
+    ],
     // A build refuses both flags at once; the build command check names the error.
     [{ chromatic: 'chromatic --only-changed --no-only-changed' }, 'TurboSnap is off'],
     // Doctor can't read these as the shell passes them, so it can't say the config file is enough.
@@ -580,12 +584,9 @@ describe('TurboSnap on by default', () => {
     expect(await turboSnapCheck()).toMatchObject({ title });
   });
 
-  it.each([
-    ['{}', 'TurboSnap is on by default'],
-    ['{ "onlyChanged": "false," }', 'onlyChanged is the text "false,", not false'],
-  ])(
-    'with config %s, leaves a script that turns it on to the other checks',
-    async (config, title) => {
+  it.each(['{}', '{ "onlyChanged": "false," }'])(
+    "with config %s, checks the value the script's --only-changed sets instead",
+    async (config) => {
       writeFileSync(
         path.join(root, 'package.json'),
         JSON.stringify({ name: 'root', scripts: { chromatic: 'chromatic --only-changed' } })
@@ -594,10 +595,56 @@ describe('TurboSnap on by default', () => {
       commit();
       const checks = await collectChecks(root);
       const titles = checks.map((check) => check.title);
-      expect(titles).toContain(title);
-      expect(titles.join('\n')).not.toContain('script turns TurboSnap on');
+      expect(titles).toContain('TurboSnap is set in the "chromatic" script');
+      expect(titles.join('\n')).not.toMatch(/script turns TurboSnap on|onlyChanged is the text/);
     }
   );
+
+  it('reads TurboSnap as the build the chromatic script runs does', async () => {
+    const setUp = (chromatic: string, config: object) => {
+      writeFileSync(
+        path.join(root, 'package.json'),
+        JSON.stringify({ name: 'root', scripts: { chromatic } })
+      );
+      writeFileSync(path.join(root, 'chromatic.config.json'), JSON.stringify(config));
+    };
+    setUp('chromatic --only-changed', { onlyChanged: false, externals: ['src/**/*.css'] });
+    commit();
+    // The script's --only-changed lets externals through, as in its build.
+    const checks = await collectChecks(root);
+    const titles = checks.map((check) => check.title);
+    expect(titles).not.toContain("These options don't work together");
+    expect(titles).toContain('The "chromatic" script turns TurboSnap on');
+
+    // Its --branch-name is the branch its --only-changed is matched against.
+    setUp('chromatic --only-changed release --branch-name release', {});
+    expect(await turboSnapCheck()).toMatchObject({
+      title: 'TurboSnap is set in the "chromatic" script',
+    });
+    setUp('chromatic --only-changed main --branch-name release', {});
+    expect(await turboSnapCheck()).toMatchObject({
+      title: 'TurboSnap is off on this branch',
+      detail: expect.stringContaining('the branch "release"'),
+    });
+
+    setUp('chromatic --no-only-changed', { onlyChanged: true });
+    expect(await turboSnapCheck()).toMatchObject({
+      title: 'The "chromatic" script turns TurboSnap off',
+      detail: 'Its flags turn it off, so every build captures every story.',
+    });
+
+    setUp('chromatic --only-changed=false,', {});
+    expect(await findCheck('is the text')).toMatchObject({
+      title: 'The "chromatic" script\'s --only-changed is the text "false,", not false',
+      fix: undefined,
+    });
+
+    // Doctor's own --only-changed replaces both of the script's TurboSnap flags.
+    setUp('chromatic --only-changed --no-only-changed main', {});
+    expect(await turboSnapCheck(['--only-changed', '--branch-name', 'main'])).toMatchObject({
+      title: 'TurboSnap is on',
+    });
+  });
 
   it('names a package script that turns it on over "onlyChanged": false', async () => {
     writeFileSync(
@@ -658,6 +705,77 @@ describe('fixes doctor holds back', () => {
     );
     const withEmpty = await findCheck('onlyChanged is the text');
     expect(withEmpty?.fix).toBeUndefined();
+  });
+
+  it('checks the values the chromatic script passes, naming it, with no config fix for them', async () => {
+    mkdirSync(path.join(root, '.storybook'));
+    writeFileSync(path.join(root, '.storybook', 'main.ts'), 'export default {}\n');
+    mkdirSync(path.join(root, 'src', 'x'), { recursive: true });
+    writeFileSync(path.join(root, 'src', 'x', 'a.css'), '');
+    const chromatic =
+      'chromatic --build-script-name build-storybook --untraced "x/*.css" --project-token $TOKEN --storybook-config-dir ~/sb';
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ name: 'root', scripts: { 'build-storybook': 'storybook build', chromatic } })
+    );
+    writeFileSync(
+      path.join(root, 'chromatic.config.json'),
+      '{ "buildScriptName": "nope", "untraced": ["src/*.css"] }\n'
+    );
+    commit();
+    vi.stubEnv('CHROMATIC_PROJECT_TOKEN', undefined);
+
+    const checks = await collectChecks(root);
+    const titles = checks.map((check) => check.title);
+    expect(titles).toContain('Builds Storybook with the "build-storybook" script');
+    expect(titles.join('\n')).not.toMatch(/"nope" script|untraced src/);
+    // Editing the config file wouldn't change the script's glob, so there's no retarget fix.
+    expect(await findCheck('--untraced x/*.css')).toMatchObject({
+      status: 'warn',
+      title: 'The "chromatic" script\'s --untraced x/*.css matches no files',
+      detail: expect.stringContaining('src/x/*.css matches 1'),
+      fix: undefined,
+    });
+    // Doctor reads nothing the shell expands, so $TOKEN isn't taken as the token, and ~/sb isn't
+    // looked for in the project.
+    expect(titles).toContain('No project token in this environment');
+    expect(titles.join('\n')).not.toMatch(/~\/sb/);
+    // Nor a script that changes folders first, whose paths are relative to that folder.
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        name: 'root',
+        scripts: { chromatic: 'cd app && chromatic --storybook-config-dir sb' },
+      })
+    );
+    const moved = await collectChecks(root);
+    expect(moved.map((check) => check.title).join('\n')).not.toMatch(/storybook-config-dir/);
+    // Doctor's own flags stand for CI's and win over the script's.
+    const flagged = await collectChecks(root, ['--untraced', 'other/*.css']);
+    expect(flagged.map((check) => check.title)).toContain('untraced other/*.css matches no files');
+  });
+
+  it("builds from the build script's -c when the chromatic script uploads with -d", async () => {
+    mkdirSync(path.join(root, 'config', 'sb'), { recursive: true });
+    writeFileSync(path.join(root, 'config', 'sb', 'main.ts'), 'export default {}\n');
+    const storybook = path.join(root, 'node_modules', 'storybook');
+    mkdirSync(storybook, { recursive: true });
+    writeFileSync(
+      path.join(storybook, 'package.json'),
+      JSON.stringify({ name: 'storybook', version: '9.1.0', bin: { storybook: './index.cjs' } })
+    );
+    writeFileSync(path.join(storybook, 'index.cjs'), '');
+    const scripts = {
+      'build-storybook': 'storybook build -c config/sb',
+      chromatic: 'chromatic -d storybook-static',
+    };
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'root', scripts }));
+    commit();
+
+    // CI builds Storybook with the build script before the chromatic script uploads it, so doctor
+    // can build from the same config folder.
+    const stats = await findCheck('preview-stats.json');
+    expect(stats).toMatchObject({ storybookBuild: expect.objectContaining({ cwd: root }) });
   });
 
   it("doesn't move the config's token when the environment has another one", async () => {
@@ -875,6 +993,18 @@ describe("a prebuilt Storybook and the build script's -c", () => {
     });
     // Without a prebuilt Storybook, the build runs the script and reads its -c.
     expect(await warning(['--project', '.', '--skip-update-check'])).toBeUndefined();
+    // The chromatic script's -d uploads the same way as doctor's own.
+    const scripts = {
+      'build-storybook': 'storybook build -c ./packages/ui/.storybook',
+      chromatic: 'chromatic -d sb',
+    };
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'root', scripts }));
+    expect(await warning(['--project', '.', '--skip-update-check'])).toMatchObject({
+      title:
+        'The build reads .storybook, but the "build-storybook" script uses -c ./packages/ui/.storybook',
+      fix: { id: 'storybookConfigDir.fromScript' },
+    });
+    script('storybook build -c ./packages/ui/.storybook');
 
     await main([...prebuilt, '--apply', 'storybookConfigDir.fromScript']);
     expect(JSON.parse(readFileSync(path.join(root, 'chromatic.config.json'), 'utf8'))).toEqual({

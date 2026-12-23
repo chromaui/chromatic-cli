@@ -2,8 +2,8 @@ import { parseArgsStringToArgv } from 'string-argv';
 
 import { looseName } from '../../node-src/lib/parseCommand';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
-import { buildOptions, openQuote } from './buildCommandChecks';
-import { chromaticArguments } from './chromaticScript';
+import { buildOptions } from './buildCommandChecks';
+import { chromaticArguments, openQuote } from './chromaticScript';
 import type { DoctorInput } from './doctorInput';
 
 /**
@@ -116,4 +116,39 @@ export function scriptTurnsOnTurboSnap(input: DoctorInput) {
     return { scriptName, unknown: true };
   }
   return { scriptName, ...globs };
+}
+
+/**
+ * Finds a package script that turns TurboSnap on outside the config file.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns The script's name, or undefined.
+ */
+export function onlyChangedScript(input: DoctorInput) {
+  const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
+  return Object.keys(scripts).find(
+    (name) =>
+      /\bchromatic\b/.test(scripts[name]) &&
+      /--only-changed(?!=false)(?=[\s=]|$)/.test(scripts[name])
+  );
+}
+
+/**
+ * Finds a package script that turns TurboSnap off outside the config file.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns The script's name, or undefined.
+ */
+export function onlyChangedOffScript(input: DoctorInput) {
+  const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
+  return Object.keys(scripts).find(
+    (name) =>
+      /\bchromatic\b/.test(scripts[name]) &&
+      // `--no-only-changed <branch>` only turns it off on that branch.
+      /--(?:no-only-changed(?:=|(?!\s+[^\s&|;-]))|only-changed=false)(?=[\s&|;]|$)/.test(
+        scripts[name]
+      )
+  );
 }

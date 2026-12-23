@@ -1,19 +1,22 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { Command } from 'commander';
 import { parseArgsStringToArgv } from 'string-argv';
 
 import getEnvironment from '../../node-src/lib/getEnvironment';
-import parseArguments from '../../node-src/lib/parseArguments';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
-import { addMainOptions, decideBranchOptions, resolveOptions } from '../../node-src/options';
+import { decideBranchOptions, resolveOptions } from '../../node-src/options';
 import { getStatsFlag, isStatsFlagSupported } from '../../node-src/tasks/build/setBuildCommand';
 import type { Flags, Options } from '../../node-src/types';
-import { extraWords, extraWordsMessage } from '../unknownInput';
 import { classify, type Kind, STATS_FLAG } from './buildCommandKind';
 import type { Check, Fix } from './checks';
-import { chromaticArguments, chromaticScript } from './chromaticScript';
+import {
+  chromaticArguments,
+  chromaticScript,
+  openQuote,
+  readScriptFlags,
+  readsOtherConfigFile,
+} from './chromaticScript';
 import { configFix, DoctorInput } from './doctorInput';
 
 /**
@@ -31,26 +34,6 @@ function doctorOptions(input: DoctorInput): Partial<Options> {
   );
   if (!flagKeys.has('onlyChanged') && !flagKeys.has('noOnlyChanged')) return own;
   return { ...own, onlyChanged: options.onlyChanged, noOnlyChanged: options.noOnlyChanged };
-}
-
-/**
- * Reads the chromatic script's flags as a build does.
- *
- * @param argv The script's arguments.
- *
- * @returns The flags, or why the build would refuse them, such as an unknown flag.
- */
-function readScriptFlags(argv: string[]): { flags: Partial<Flags>; refused?: string } {
-  try {
-    const { flags } = parseArguments(argv);
-    // The CLI refuses words after the flags, such as --ci extra; `chromatic main` runs a build.
-    const command = addMainOptions(new Command('chromatic'));
-    const words = extraWords(command, argv[0] === 'main' ? argv.slice(1) : argv).length;
-    if (words > 0) return { flags: {}, refused: extraWordsMessage(words, 'chromatic') };
-    return { flags };
-  } catch (err) {
-    return { flags: {}, refused: err instanceof Error ? err.message : String(err) };
-  }
 }
 
 /**
@@ -119,22 +102,6 @@ function fixContext(options: Partial<Options>, scriptFlags: Partial<Flags>, scri
 }
 
 /**
- * The quote a text leaves open, counting a quote inside the other kind as text, as a shell does.
- *
- * @param text The text.
- *
- * @returns The open quote, or undefined when every quote closes.
- */
-export function openQuote(text: string) {
-  let open: string | undefined;
-  for (const character of text) {
-    if (open === undefined && (character === '"' || character === "'")) open = character;
-    else if (character === open) open = undefined;
-  }
-  return open;
-}
-
-/**
  * Why doctor can't check the build the script runs, if it can't.
  *
  * @param input What loadDoctorInput read.
@@ -157,7 +124,7 @@ function unreadableReason(input: DoctorInput, args: string, scriptFlags: Partial
   }
   // Doctor read another config file than the one the script names.
   const file = scriptFlags.configFile;
-  return file && path.resolve(input.cwd, file) !== input.configFile
+  return readsOtherConfigFile(scriptFlags, input.cwd, input.configFile)
     ? `it reads ${file}. Run doctor with --config-file ${file} to check that build`
     : undefined;
 }

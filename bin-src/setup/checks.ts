@@ -6,7 +6,7 @@ import { findBuildScriptName } from '../../node-src/storybook';
 import pkg from '../../package.json';
 import { cliVersionChecks } from './cliVersion';
 import { E2E_CONFIG, Framework, FRAMEWORK_NAMES } from './detect';
-import { configFix, DoctorInput } from './doctorInput';
+import { configFix, DoctorInput, optionName } from './doctorInput';
 import { packageJsonEdit } from './fixes';
 import { projectIdCheck } from './projectId';
 import {
@@ -269,7 +269,7 @@ function prebuiltCheck(input: DoctorInput, folder: string): Check {
     return {
       group: 'Loading',
       status: 'fail',
-      title: `storybookBuildDir ${folder} isn't ${isFolder ? `${input.reactNative ? 'an' : 'a'} ${what} build` : 'a folder'}`,
+      title: `${optionName(input, 'storybookBuildDir')} ${folder} isn't ${isFolder ? `${input.reactNative ? 'an' : 'a'} ${what} build` : 'a folder'}`,
       detail: isFolder
         ? input.buildDirectoryError
         : `Point it at ${input.reactNative ? 'the app' : 'Storybook'}'s build folder.`,
@@ -278,7 +278,7 @@ function prebuiltCheck(input: DoctorInput, folder: string): Check {
   return {
     group: 'Loading',
     status: 'warn',
-    title: `storybookBuildDir ${folder} hasn't been built here`,
+    title: `${optionName(input, 'storybookBuildDir')} ${folder} hasn't been built here`,
     detail: input.reactNative
       ? 'Build the app into it with chromatic react-native-build before Chromatic runs, as CI must.'
       : 'Build Storybook into it before Chromatic runs, as CI must.',
@@ -367,10 +367,12 @@ function buildScriptCheck(
     status: 'fail' as const,
     title: `No "${scriptName}" script in ${relativeOrDot(input.cwd, packageJsonPath)}`,
   };
+  const fromScript = input.sources.buildScriptName === 'packageScript';
+  const namedBy = fromScript ? `${optionName(input, 'buildScriptName')} names it. ` : '';
   if (other) {
     return {
       ...missing,
-      detail: `The "${other}" script builds Storybook. Point buildScriptName at it.`,
+      detail: `${namedBy}The "${other}" script builds Storybook. Point ${fromScript ? '--build-script-name' : 'buildScriptName'} at it.`,
       fix: configFix(
         input,
         'buildScriptName',
@@ -385,7 +387,7 @@ function buildScriptCheck(
   }
   return {
     ...missing,
-    detail: 'Chromatic runs this script to build Storybook.',
+    detail: `${namedBy}Chromatic runs this script to build Storybook.`,
     // storybook init adds the same script.
     fix: hasStorybook
       ? {

@@ -7,48 +7,13 @@ import { decideBranchOptions } from '../../node-src/options';
 import { findBuildScriptName } from '../../node-src/storybook';
 import { buildCommandChecks } from './buildCommandChecks';
 import type { Check, Fix } from './checks';
-import { configFix, DoctorInput } from './doctorInput';
+import { configFix, DoctorInput, optionName } from './doctorInput';
 import { globChecks } from './globChecks';
 import { reactNativeOnlyChangedChecks } from './reactNativeChecks';
 import { scriptConfigChecks } from './scriptConfigChecks';
-import { scriptTurnsOnTurboSnap } from './scriptTurboSnap';
+import { onlyChangedOffScript, scriptTurnsOnTurboSnap } from './scriptTurboSnap';
 import { relativeOrDot, tokenEnvironmentEdits } from './shared';
 import { vitestOffCheck, vitestPluginNote } from './vitestChecks';
-
-/**
- * Finds a package script that turns TurboSnap on outside the config file.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns The script's name, or undefined.
- */
-export function onlyChangedScript(input: DoctorInput) {
-  const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
-  return Object.keys(scripts).find(
-    (name) =>
-      /\bchromatic\b/.test(scripts[name]) &&
-      /--only-changed(?!=false)(?=[\s=]|$)/.test(scripts[name])
-  );
-}
-
-/**
- * Finds a package script that turns TurboSnap off outside the config file.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns The script's name, or undefined.
- */
-export function onlyChangedOffScript(input: DoctorInput) {
-  const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
-  return Object.keys(scripts).find(
-    (name) =>
-      /\bchromatic\b/.test(scripts[name]) &&
-      // `--no-only-changed <branch>` only turns it off on that branch.
-      /--(?:no-only-changed(?:=|(?!\s+[^\s&|;-]))|only-changed=false)(?=[\s&|;]|$)/.test(
-        scripts[name]
-      )
-  );
-}
 
 /**
  * The question for fixes that are only right when CI runs Chromatic from this project, which
@@ -86,17 +51,18 @@ export const needsOnlyChanged = ({ options }: DoctorInput) =>
   !!(options.externals || options.untraced || options.traceChanged);
 
 /**
- * The check for a chromatic script whose --only-changed wins over "onlyChanged": false, so
- * TurboSnap stays on, on the branches it names. Doctor's own flags win over the script.
+ * The check for a chromatic script whose --only-changed wins over "onlyChanged": false in the
+ * config file, so TurboSnap stays on, on the branches it names. Doctor's own flags win over the
+ * script.
  *
  * @param input What loadDoctorInput read.
  *
  * @returns The check, or undefined when the script doesn't turn TurboSnap back on.
  */
 function onScriptCheck(input: DoctorInput): Check | undefined {
-  const { options, flagKeys } = input;
+  const { configJson, flagKeys } = input;
   if (
-    options.onlyChanged !== false ||
+    configJson?.onlyChanged !== false ||
     flagKeys.has('onlyChanged') ||
     flagKeys.has('noOnlyChanged')
   ) {
@@ -131,8 +97,34 @@ function onScriptCheck(input: DoctorInput): Check | undefined {
 }
 
 /**
- * The check for TurboSnap that "onlyChanged": false turns off, or that a package script's
- * --no-only-changed turns off when the config file and flags don't say.
+ * The script that turns TurboSnap off, and the flag it passes: a package script's
+ * --no-only-changed when the config file and flags don't say, or the chromatic script's
+ * --no-only-changed or --only-changed=false when the build takes it from there.
+ *
+ * @param input What loadDoctorInput read.
+ *
+ * @returns The script and flag, or undefined when no script turns it off.
+ */
+function offScript(input: DoctorInput) {
+  const { onlyChanged } = input.options;
+  if (onlyChanged === undefined) {
+    const script = onlyChangedOffScript(input);
+    return script ? { script, flag: '--no-only-changed' } : undefined;
+  }
+  if (onlyChanged !== false || input.sources.onlyChanged !== 'packageScript') return undefined;
+  // --no-only-changed and --only-changed=false both set false, so the detail names neither.
+  return { script: input.chromaticScript, flag: undefined };
+}
+
+const offReason = (off: ReturnType<typeof offScript>) => {
+  if (!off) return '"onlyChanged" is false';
+  return off.flag ? `It passes ${off.flag}` : 'Its flags turn it off';
+};
+
+/**
+ * The check for TurboSnap that "onlyChanged": false or the chromatic script's flags
+ * turns off, or that a package script's --no-only-changed turns off when the config file and flags
+ * don't say.
  *
  * @param input What loadDoctorInput read.
  *
@@ -140,17 +132,17 @@ function onScriptCheck(input: DoctorInput): Check | undefined {
  */
 function offCheck(input: DoctorInput): Check | undefined {
   const { onlyChanged, vitest } = input.options;
-  const script = onlyChanged === undefined ? onlyChangedOffScript(input) : undefined;
-  if (onlyChanged !== false && !script) return undefined;
+  const off = offScript(input);
+  if (onlyChanged !== false && !off) return undefined;
   return {
     group: 'Values',
     status: 'warn',
-    title: script ? `The "${script}" script turns TurboSnap off` : 'TurboSnap is off',
+    title: off ? `The "${off.script}" script turns TurboSnap off` : 'TurboSnap is off',
     // Leave an explicit false alone; that's a choice, not a gap.
     ...(onlyChanged === false && {
       inPlace: ['onlyChanged.setBoolean', 'onlyChanged.disable'],
     }),
-    detail: `${script ? 'It passes --no-only-changed' : '"onlyChanged" is false'}, so every build captures every ${vitest ? 'test' : 'story'}.`,
+    detail: `${offReason(off)}, so every build captures every ${vitest ? 'test' : 'story'}.`,
   };
 }
 
@@ -203,7 +195,7 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
         {
           group: 'Values',
           status: 'fail',
-          title: `onlyChanged is the text "${onlyChanged}", not ${trimmed}`,
+          title: `${optionName(input, 'onlyChanged')} is the text "${onlyChanged}", not ${trimmed}`,
           detail: `Chromatic reads it as a branch name, so TurboSnap only runs on a branch called "${onlyChanged}".`,
           fix:
             trimmed === 'false' && needsOnlyChanged(input)
@@ -220,21 +212,20 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
         },
       ];
     }
-    if (input.branch && !decideBranchOptions({ onlyChanged }, input.branch).onlyChanged) {
+    const branch = buildBranch(input);
+    if (branch && !decideBranchOptions({ onlyChanged }, branch).onlyChanged) {
       return [
         {
           group: 'Values',
           status: 'warn',
           title: `TurboSnap is off on this branch`,
-          detail: `onlyChanged is "${onlyChanged}", which doesn't match the branch "${input.branch}".`,
+          detail: `${optionName(input, 'onlyChanged')} is "${onlyChanged}", which doesn't match the branch "${branch}".`,
         },
       ];
     }
   }
   const { noOnlyChanged } = input.options;
-  // As in a build, --branch-name names the branch over the checkout's, unless it's HEAD.
-  const { branchName } = input.options;
-  const branch = (branchName !== 'HEAD' && branchName) || input.branch;
+  const branch = buildBranch(input);
   if (
     noOnlyChanged &&
     branch &&
@@ -245,7 +236,7 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
         group: 'Values',
         status: 'warn',
         title: `TurboSnap is off on this branch`,
-        detail: `--no-only-changed is "${noOnlyChanged}", which matches the branch "${branch}".`,
+        detail: `${input.sources.noOnlyChanged === 'packageScript' ? optionName(input, 'noOnlyChanged') : '--no-only-changed'} is "${noOnlyChanged}", which matches the branch "${branch}".`,
       },
     ];
   }
@@ -279,12 +270,23 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
     {
       group: 'Values',
       status: 'pass',
-      title: byDefault ? 'TurboSnap is on by default' : 'TurboSnap is on',
+      title: byDefault ? 'TurboSnap is on by default' : turnedOn(input),
       // onlyChanged.enable stays a no-op, so a command that names it keeps working.
       inPlace: ['onlyChanged.enable', 'onlyChanged.setBoolean'],
     },
   ];
 }
+
+// As in a build, --branch-name, in the script or not, names the branch over the checkout's, unless
+// it's HEAD.
+const buildBranch = ({ options, branch }: DoctorInput) =>
+  (options.branchName !== 'HEAD' && options.branchName) || branch;
+
+// Where TurboSnap is turned on: the chromatic script's --only-changed, or onlyChanged elsewhere.
+const turnedOn = (input: DoctorInput) =>
+  input.sources.onlyChanged === 'packageScript'
+    ? `TurboSnap is set in the "${input.chromaticScript}" script`
+    : 'TurboSnap is on';
 
 function configDirectoryChecks(input: DoctorInput): Check[] {
   const { cwd, gitRoot, options } = input;
@@ -295,7 +297,7 @@ function configDirectoryChecks(input: DoctorInput): Check[] {
       {
         group: 'Values',
         status: 'pass',
-        title: `storybookConfigDir ${value} exists`,
+        title: `${optionName(input, 'storybookConfigDir')} ${value} exists`,
         inPlace: [
           'storybookConfigDir.rebase',
           'storybookConfigDir.set',
@@ -310,7 +312,7 @@ function configDirectoryChecks(input: DoctorInput): Check[] {
       {
         group: 'Values',
         status: 'fail',
-        title: `storybookConfigDir ${value} isn't a folder`,
+        title: `${optionName(input, 'storybookConfigDir')} ${value} isn't a folder`,
         detail: "Point it at the folder with Storybook's main config, such as .storybook.",
       },
     ];
@@ -330,7 +332,7 @@ function configDirectoryChecks(input: DoctorInput): Check[] {
     {
       group: 'Values',
       status: 'fail',
-      title: `storybookConfigDir ${value} doesn't exist`,
+      title: `${optionName(input, 'storybookConfigDir')} ${value} doesn't exist`,
       detail: rebasedExists
         ? `It's relative to the repository root, but Chromatic reads it from ${prefix}. Here it's ${rebased}. If CI runs Chromatic from the root with --config-file, it reads the path as written.`
         : `Chromatic looks for it at ${relativeOrDot(cwd, input.storybookConfigDirectory)}.`,
@@ -364,14 +366,20 @@ function baseDirectoryChecks(input: DoctorInput): Check[] {
         group: 'Values',
         status: 'fail',
         // eslint-disable-next-line no-restricted-syntax -- Anything here that isn't a folder is reported as one.
-        title: `storybookBaseDir ${value} ${existsSync(folder) ? "isn't a folder" : "doesn't exist"}`,
+        title: `${optionName(input, 'storybookBaseDir')} ${value} ${existsSync(folder) ? "isn't a folder" : "doesn't exist"}`,
         detail: 'It is relative to the repository root.',
       },
     ];
   }
   // Naming this project's own package is correct: redundant when CI runs Chromatic from here,
   // and the only thing that points TurboSnap at the package when CI runs it from the root.
-  return [{ group: 'Values', status: 'pass', title: `storybookBaseDir ${value} exists` }];
+  return [
+    {
+      group: 'Values',
+      status: 'pass',
+      title: `${optionName(input, 'storybookBaseDir')} ${value} exists`,
+    },
+  ];
 }
 
 function buildDirectoryChecks(input: DoctorInput): Check[] {
@@ -388,8 +396,8 @@ function buildDirectoryChecks(input: DoctorInput): Check[] {
     {
       group: 'Values',
       status: 'warn',
-      title: 'storybookBuildDir stops Chromatic building Storybook',
-      detail: `With TurboSnap on, a stale or stats-less build can hide changes. If the "${scriptName}" script builds this Storybook, remove storybookBuildDir.`,
+      title: `${optionName(input, 'storybookBuildDir')} stops Chromatic building Storybook`,
+      detail: `With TurboSnap on, a stale or stats-less build can hide changes. If the "${scriptName}" script builds this Storybook, remove ${input.sources.storybookBuildDir === 'packageScript' ? `--storybook-build-dir from the "${input.chromaticScript}" script` : 'storybookBuildDir'}.`,
     },
   ];
 }

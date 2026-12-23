@@ -7,8 +7,9 @@ import { decideBranchOptions } from '../../node-src/options';
 import type { Check, Fix } from './checks';
 import { findMainFile } from './checks';
 import { configFix, DoctorInput } from './doctorInput';
+import { onlyChangedScript } from './scriptTurboSnap';
 import { relativeOrDot } from './shared';
-import { needsOnlyChanged, onlyChangedScript, withQuestion } from './valueChecks';
+import { needsOnlyChanged, withQuestion } from './valueChecks';
 
 /**
  * The installed `@storybook/react-native` against the oldest version a build accepts, read the way
