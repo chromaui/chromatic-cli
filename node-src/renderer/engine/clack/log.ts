@@ -5,8 +5,8 @@ import * as clack from '@clack/prompts';
 import { wrapTextForClack } from './wrap';
 
 /**
- * Render the opening Clack frame. Any subsequent log/spinner/note calls render inside the frame
- * until `outro` closes it.
+ * Render the opening Clack frame. Any subsequent log/spinner/note calls render inside the frame.
+ * Nothing here closes it: publish leaves the frame open for the rest of the run.
  *
  * @param message Title for the frame; rendered next to the open glyph.
  * @param output Stream Clack writes to. Defaults to `process.stdout`; the Storybook capture
