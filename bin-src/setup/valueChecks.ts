@@ -38,19 +38,19 @@ const scriptWritesStats = (input: DoctorInput) => {
   return /--(?:webpack-)?stats-json\b/.test(script);
 };
 
-// Whether a build with TurboSnap turned on stops for lack of a stats file. Only one that uploads a
-// prebuilt Storybook can: it reads any file under the folder that ends in preview-stats.json, as
-// validateFiles finds it, and the build script writes one when it passes --stats-json.
+// Whether a build with TurboSnap turned on stops for lack of a stats file: one that uploads a
+// prebuilt folder where, as validateFiles looks, no file ends in preview-stats.json.
 function stopsWithoutStats(input: DoctorInput) {
   const folder = input.options.storybookBuildDir;
-  if (!folder) return false;
+  if (!folder || scriptWritesStats(input)) return false;
   const directory = path.resolve(input.cwd, folder);
-  const hasStats =
-    isDirectory(directory) &&
-    readdirSync(directory, { recursive: true, encoding: 'utf8' }).some(
-      (file) => file.endsWith('preview-stats.json') && !file.startsWith('.chromatic')
-    );
-  return !hasStats && !scriptWritesStats(input);
+  if (!isDirectory(directory)) return true;
+  try {
+    const files = readdirSync(directory, { recursive: true, encoding: 'utf8' });
+    return !files.some((f) => f.endsWith('preview-stats.json') && !f.startsWith('.chromatic'));
+  } catch {
+    return false; // The folder check reports a folder the build can't read.
+  }
 }
 
 // externals, untraced and traceChanged need onlyChanged, so a fix that turns it off would break
