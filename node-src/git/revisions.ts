@@ -4,8 +4,6 @@ import { GitError } from './gitError';
  * Reject a value from outside the CLI, such as a branch name, that git would read as an option
  * (`--output=<file>`) rather than a revision. `--end-of-options` would do the same, but needs git
  * 2.24.
- *
- * @param revision The revision to check.
  */
 export function assertNotOption(revision: string) {
   if (revision.startsWith('-')) {
@@ -17,10 +15,6 @@ export function assertNotOption(revision: string) {
 export class MissingReferenceError extends GitError {
   readonly ref: string;
 
-  /**
-   * @param reference The ref git couldn't find.
-   * @param failure The failure git reported it in.
-   */
   constructor(reference: string, failure: GitError) {
     super('missing-reference', failure.command, `Git can't find '${reference}'`, {
       cause: failure,
@@ -35,10 +29,6 @@ export class MissingReferenceError extends GitError {
 /**
  * Whether a value is a commit SHA, full or abbreviated. Commits read back from the index are only
  * passed to git when they are.
- *
- * @param commit The value to check.
- *
- * @returns True if the value is a hexadecimal SHA.
  */
 export function isCommitSha(commit: string) {
   return /^[\da-f]+$/i.test(commit);
@@ -50,8 +40,6 @@ export type Sha = string & { readonly __brand: 'Sha' };
 export const Sha = {
   /**
    * Accept a commit from outside git, such as one the index sent, only if it is a SHA.
-   *
-   * @param value The value to check.
    *
    * @returns The value, unchanged, or undefined if it isn't hexadecimal.
    */
@@ -65,8 +53,6 @@ export const Reference = {
   /**
    * Accept a ref, such as a branch name from the user or a revision expression like `<sha>^@`.
    *
-   * @param value The ref.
-   *
    * @returns The value, unchanged. Throws "Invalid revision" if it starts with `-`.
    */
   from: (value: string): Reference => {
@@ -75,5 +61,4 @@ export const Reference = {
   },
 };
 
-/** A commit or a ref: anything git resolves to a commit. */
 export type Revision = Sha | Reference;

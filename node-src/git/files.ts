@@ -43,16 +43,14 @@ export function listTrackedFiles(
   const settings = settingsOf(repository);
   const prefixes = new Set(globs.filter(Boolean).map((glob) => literalGlobPrefix(glob)));
   const pathspecs = [...prefixes];
-  // Keep the original listing if any pattern needs the whole tree or the argument list would be too
-  // long on some platforms.
+  // List the whole index when a pattern has no literal prefix, or when the prefixes would make the
+  // command line too long on some platforms.
   if (pathspecs.length > 0 && !prefixes.has('') && pathspecs.join(' ').length <= 4096) {
     return runGitEntries(settings, ['git', 'ls-files', '--full-name', '-z', '--', ...pathspecs], {
       cwd: root,
     });
   }
 
-  // Run from the root because git lists only the current directory's subtree, and the CLI may run
-  // from a subdirectory.
   return runGitEntries(settings, ['git', 'ls-files', '--full-name', '-z'], { cwd: root });
 }
 
@@ -79,9 +77,9 @@ export function listUnignoredFiles(repository: Repository, root: string): AsyncI
  * to many megabytes, so it is read one commit at a time.
  *
  * @param repository The repository to read. Open it at the root: paths are relative to it.
- * @param days How far back to go.
  *
- * @yields {string[]} Each commit's changed paths, unquoted.
+ * @yields {string[]} Each commit's changed paths. Git still quotes a name with a quote, a backslash
+ * or a control character in it.
  */
 export async function* listFilesChangedByCommit(
   repository: Repository,
@@ -122,14 +120,13 @@ export async function isTracked(repository: Repository, file: string) {
 
 /**
  * Whether git ignores a file, by every ignore rule it reads, optionally with one more pattern in
- * an excludes file. An excludes file ranks below every .gitignore, so a rule there that un-ignores
- * the file still wins over the extra pattern.
+ * an excludes file. That file replaces the user's own `core.excludesFile` for the check. An
+ * excludes file ranks below every .gitignore and `.git/info/exclude`, so a rule there that
+ * un-ignores the file still wins over the extra pattern.
  *
  * @param repository The repository the file is in.
  * @param file The file's absolute path.
  * @param extraPattern A pattern to add, relative to the repository root.
- *
- * @returns True when git ignores the file.
  */
 export async function isIgnored(repository: Repository, file: string, extraPattern?: string) {
   if (extraPattern === undefined) return checkIgnore(repository, [], file);
@@ -177,15 +174,10 @@ export async function findFilesFromRepositoryRoot(
   root: string,
   ...patterns: string[]
 ): Promise<string[]> {
-  // Ensure patterns are referenced from the repository root so that running
-  // from within a subdirectory does not skip the directories above
-  // e.g. /root/package.json, /root/**/package.json
-  // Note that this does not use `path.join` to concatenate the file paths because
-  // git uses forward slashes, even on windows
+  // Prefixed with the root, so a run from a subdirectory still searches the folders above it. Not
+  // `path.join`: git's paths use forward slashes, even on Windows.
   const patternsFromRoot = patterns.map((pattern) => `${root}/${pattern}`);
 
-  // Uses `--full-name` to ensure that all files found are relative to the repository root,
-  // not the directory in which this is executed from
   const files = await runGit(settingsOf(repository), [
     'git',
     'ls-files',
@@ -208,8 +200,6 @@ const showLanes = new WeakMap<Repository, LimitFunction>();
  * @param repository The repository to read.
  * @param revision The commit or ref.
  * @param fileName The file's path from the repository root.
- *
- * @returns The file's contents.
  */
 export function readFileAt(repository: Repository, revision: Revision, fileName: string) {
   let limitShows = showLanes.get(repository);
@@ -266,9 +256,6 @@ async function resolveSymlinkAt(repository: Repository, revision: string, fileNa
 
 const limitCopies = pLimit(10);
 
-/**
- * Error thrown when checking out a baseline file via `git show` fails.
- */
 export class BaselineCheckoutFailedError extends Error {
   /** Whether git reported that the file isn't at the baseline, as for a file added since. */
   public readonly fileMissing: boolean;
@@ -290,7 +277,6 @@ export class BaselineCheckoutFailedError extends Error {
  * @param repository The repository to read.
  * @param revision The commit, usually a baseline's, as the index sent it.
  * @param fileName The file's path from the repository root.
- * @param directory The directory to write it under.
  *
  * @returns Once the file is written. Rejects with `BaselineCheckoutFailedError` when git fails,
  * including for a revision that starts with `-`, and sets its `fileMissing` when the revision
