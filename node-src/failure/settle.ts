@@ -5,7 +5,7 @@ import fatalError from '../ui/messages/errors/fatalError';
 import noPackageJson from '../ui/messages/errors/noPackageJson';
 import { decideFailure } from './decide';
 import { type ExitCodeKey, exitCodes } from './exitCodes';
-import { TaskFailure } from './failures';
+import { exitCodeKeyOf, faultOf } from './failures';
 
 /**
  * How a published build ended, as Chromatic reports it: the build passed, has changes or errors,
@@ -65,9 +65,8 @@ export function recordBuildOutcome(ctx: Partial<Context>, outcome: BuildOutcome)
  * @param thrown What the step threw.
  */
 export function settleTaskFailure(ctx: Context, thrown: unknown) {
-  if (thrown instanceof TaskFailure) {
-    record(ctx, thrown.exitCodeKey, thrown.fault === 'user');
-  }
+  const exitCodeKey = exitCodeKeyOf(thrown);
+  if (exitCodeKey) record(ctx, exitCodeKey, faultOf(thrown) === 'user');
 }
 
 /**
@@ -96,7 +95,7 @@ export function presentBuildFailure(ctx: Context, error: Error) {
   // Before formatting, so the debug box shows the code the run exits with. A failure thrown
   // outside a step brings its own code, and, as setExitCode did, never counts as the user's.
   if (!ctx.exitCode) {
-    record(ctx, error instanceof TaskFailure ? error.exitCodeKey : 'UNKNOWN_ERROR', false);
+    record(ctx, exitCodeKeyOf(error) ?? 'UNKNOWN_ERROR', false);
   }
   const formattedError = fatalError(ctx, error);
 

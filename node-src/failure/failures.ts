@@ -23,17 +23,15 @@ interface FailureOptions {
 
 /**
  * A failure the CLI names: its exit code and who caused it. Build one with `userFailure`,
- * `environmentFailure` or `ourFailure`; `failure/index.ts` doesn't export the class, so only this
- * file creates one. It keeps the name `TaskFailure`, because Sentry titles issues by an error's
+ * `environmentFailure` or `ourFailure`; this file doesn't export the class, so nothing else creates
+ * one. It keeps the name `TaskFailure`, because Sentry titles issues by an error's
  * name and the debug box prints it as `errorType`. It has fields and no methods, because knip can't
- * report unused class members. `exitCode` and `userError` repeat `exitCodeKey` and `fault` in the
- * fields it had before them, which `chromatic/node` callers can read on `originalError` in
- * `experimental_onTaskError` and on what `run()` rejects with. `fault` and `exitCodeKey` aren't
- * enumerable, so a caller that prints, spreads or serializes the error sees only those old fields.
+ * report unused class members. Its fields are the ones it had before it gained a fault, which
+ * `chromatic/node` callers can read on `originalError` in `experimental_onTaskError` and on what
+ * `run()` rejects with. Its fault and exit code name live in `named`, which only this file reads,
+ * so those callers see the same error as before; read them with `faultOf` and `exitCodeKeyOf`.
  */
-export class TaskFailure extends Error {
-  declare readonly fault: Fault;
-  declare readonly exitCodeKey: FailureCode;
+class TaskFailure extends Error {
   readonly exitCode: number;
   readonly userError: boolean;
 
@@ -42,9 +40,11 @@ export class TaskFailure extends Error {
     this.name = 'TaskFailure';
     this.exitCode = exitCodes[exitCodeKey];
     this.userError = fault === 'user';
-    Object.defineProperties(this, { fault: { value: fault }, exitCodeKey: { value: exitCodeKey } });
+    named.set(this, { fault, exitCodeKey });
   }
 }
+
+const named = new WeakMap<TaskFailure, { fault: Fault; exitCodeKey: FailureCode }>();
 
 const environmentFaults = new WeakSet<object>();
 
@@ -126,5 +126,17 @@ export function ourFailure(exitCodeKey: FailureCode, message: string, options?: 
  * @returns The failure's fault, or `undefined` for any other error.
  */
 export function faultOf(error: unknown): Fault | undefined {
-  return error instanceof TaskFailure ? error.fault : undefined;
+  return error instanceof TaskFailure ? named.get(error)?.fault : undefined;
+}
+
+/**
+ * The code a failure the CLI named with `userFailure`, `environmentFailure` or `ourFailure` exits
+ * with.
+ *
+ * @param error Anything thrown.
+ *
+ * @returns The failure's exit code name, or `undefined` for any other error.
+ */
+export function exitCodeKeyOf(error: unknown): FailureCode | undefined {
+  return error instanceof TaskFailure ? named.get(error)?.exitCodeKey : undefined;
 }
