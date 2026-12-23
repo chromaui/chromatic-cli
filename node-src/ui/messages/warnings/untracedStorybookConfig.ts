@@ -16,8 +16,6 @@ const describeMatch = ({ filepath, glob }: UntracedFile) =>
  *
  * @param input The config files an `--untraced` glob matches.
  * @param input.matches Each matched config file, repository-relative, with the glob that matched it.
- *
- * @returns The message.
  */
 export default ({ matches }: { matches: UntracedFile[] }) => {
   const matched =

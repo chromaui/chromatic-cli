@@ -87,14 +87,6 @@ interface ReportOutput {
   reportPath: string;
 }
 
-/**
- * Generate a JUnit report XML file for a build.
- *
- * @param deps Narrow set of cross-cutting dependencies the task needs.
- * @param input The report file option and the build to report on.
- *
- * @returns A TaskResult carrying the report's path.
- */
 async function runReport(
   deps: Pick<Deps, 'client' | 'log'>,
   input: ReportInput
@@ -107,7 +99,7 @@ async function runReport(
     typeof junitReport === 'boolean' && junitReport
       ? 'chromatic-build-{buildNumber}.xml'
       : junitReport;
-  // `runBuild` runs this task only with `--junit-report`, so this only narrows the type.
+  // `reportStep`'s `when` runs this task only with `--junit-report`, so this only narrows the type.
   if (!file) return { kind: 'skip-self' };
 
   const reportPath = path.resolve(file.replaceAll('{buildNumber}', String(buildNumber)));
@@ -144,14 +136,6 @@ const applyReportOutput = (ctx: Context, output: ReportOutput) => {
   ctx.reportPath = output.reportPath;
 };
 
-/**
- * Query the build for the report and return the build with all the paginated tests.
- *
- * @param deps The GraphQL client to query with.
- * @param reportBuild The build to query.
- *
- * @returns The build with all the tests.
- */
 const queryBuildForReport = async (
   deps: Pick<Deps, 'client'>,
   reportBuild: ReportInput['build']
@@ -171,7 +155,6 @@ const queryBuildForReport = async (
 
     allTests.push(...build.tests);
 
-    // We've reached the end of the tests, return the build with all the tests.
     if (build.tests.length < limit) {
       return { ...build, tests: allTests };
     }
@@ -180,12 +163,6 @@ const queryBuildForReport = async (
   }
 };
 
-/**
- * Generate a single `<testcase>` within a JUnit report and test run with Chromatic.
- *
- * @param suite The test suite we're currently processing.
- * @param test The visual test we're currently processing, contained in `suite`.
- */
 const generateReportTestCase = (suite: TestSuite, test: VisualTest) => {
   const { status, result, spec, parameters, mode } = test;
   const testSuffixName = mode.name || `[${parameters.viewport}px]`;

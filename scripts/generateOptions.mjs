@@ -123,7 +123,6 @@ function optionsField({ checker, print, column }, key, row) {
   return `${comment}${key}${optional ? '?' : ''}: ${print(column(value, 'type'))};`;
 }
 
-// Reads the rows and the Action-only inputs through the compiler.
 function loadRows() {
   const { config } = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile);
   const { options } = ts.parseJsonConfigFileContent(config, ts.sys, root);
@@ -183,8 +182,6 @@ const yamlString = (text) => `'${text.replaceAll("'", "''")}'`;
  * the Action-only inputs, sorted by name. Everything outside the marker comments stays as it is.
  *
  * @param committed The committed `action.yml`, with LF or CRLF line endings.
- *
- * @returns The file's contents.
  */
 export function printActionYml(committed = readActionYml()) {
   // Git for Windows checks files out with CRLF by default, so read in LF and write the file's own.
@@ -215,18 +212,8 @@ export function printActionYml(committed = readActionYml()) {
   return `${yml.slice(0, begin + BEGIN.length)}${block}${yml.slice(end)}`.replaceAll('\n', eol);
 }
 
-/**
- * The committed `action.yml`, to compare with what the rows print.
- *
- * @returns The contents of `action.yml`.
- */
 export const readActionYml = () => readFileSync(ACTION_YML, 'utf8');
 
-/**
- * The committed file, to compare with what the rows print.
- *
- * @returns The contents of `types.generated.ts`.
- */
 export const readOptionTypes = () => readFileSync(OUTPUT, 'utf8');
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

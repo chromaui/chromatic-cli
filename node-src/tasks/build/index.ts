@@ -56,7 +56,6 @@ async function buildReactNativeProject(
   );
 
   let reactNativeBuildLogFile: string | undefined;
-  // If the user has not provided build artifacts, we need to build them ourselves.
   if (!storybookBuildDir) {
     const artifacts = await buildArtifacts(
       { options: deps.options, log: deps.log, report: deps.report },
@@ -85,7 +84,6 @@ async function buildReactNativeProject(
 async function buildWebProject(deps: Deps, input: BuildInput): Promise<TaskResult<BuildOutput>> {
   const { storybookBuildDir } = deps.options;
 
-  // The user has already built their Storybook and provided the output directory.
   if (storybookBuildDir) {
     return {
       kind: 'continue',
@@ -136,11 +134,6 @@ async function buildWebProject(deps: Deps, input: BuildInput): Promise<TaskResul
 /**
  * Build the user's Storybook, E2E, or React Native project, or skip when prebuilt artifacts were
  * provided.
- *
- * @param deps Narrow set of cross-cutting dependencies the task needs.
- * @param input Per-pipeline-run input extracted from Context at the seam.
- *
- * @returns A TaskResult conveying the build artifacts (or the prebuilt skip).
  */
 async function buildProject(deps: Deps, input: BuildInput): Promise<TaskResult<BuildOutput>> {
   return input.isReactNativeApp

@@ -50,7 +50,7 @@ const pushToMain = ($$, version) =>
   );
 
 // Other runs force-push the same floating tags (`v<major>`, `latest`), so this push can lose the ref
-// lock too. Force-pushing again needs no preparation, because each push reads the current tag values.
+// lock too. A forced push doesn't depend on the remote's tag values, so a retry needs no fetch.
 const pushTags = ($$, version, major) =>
   pushRetryingLostRace(
     'tags',

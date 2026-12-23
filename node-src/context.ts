@@ -4,14 +4,8 @@ import HTTPClient from './io/httpClient';
 import { getConfiguration } from './lib/getConfiguration';
 
 /**
- * Wire up an initial context with the HTTP/GraphQL clients and resolved configuration. Callers are
- * responsible for setting `options` and `runtime` on the returned context.
- *
- * @param ctx The initial context being prepared.
- * @param configFile Optional path to the Chromatic config file.
- *
- * @returns The same context cast to a `Context`. Note that `options` and `runtime` are not set here
- * and must be assigned by the caller before the context is fully valid.
+ * Add the HTTP and GraphQL clients and the config file's configuration to `ctx`, and return it. The
+ * caller sets `options` and `runtime` before the context is a full `Context`.
  */
 export async function setupContext(
   ctx: InitialContext,

@@ -76,9 +76,8 @@ export const SuccessNoFiles = () =>
 // --dry-run self-skips; runTask drives the skipped state through `renderer.succeed`.
 export const DryRun = () => make(dryRun(ctx), pending);
 
-// The backend marked the build fully TurboSnapped (kind:'partial'). The TurboSnap success messages
-// render as separate Info messages (see `messages/info/buildFullyTurboSnapped.stories.ts`), logged
-// from the task and flushed below.
+// The backend marked the build fully TurboSnapped (kind:'partial'). The task logs the TurboSnap
+// messages separately (see `messages/info/buildFullyTurboSnapped.stories.ts`).
 export const TurboSkipped = () => make(turboSnapped(), pending);
 
 // upload's `failure` transition forks on `ctx.isReactNativeApp`, passing an RN-specific or generic

@@ -66,10 +66,6 @@ export const configurationSchema = z
 /**
  * The config file's values in the units `Options` uses, such as `gitTimeout` in milliseconds where
  * the file has seconds.
- *
- * @param configuration What the config file holds.
- *
- * @returns The same values, each converted by its row's `fromConfig`.
  */
 export function configurationInOptionUnits(configuration: Configuration): Configuration {
   const converted: Record<string, unknown> = { ...configuration };

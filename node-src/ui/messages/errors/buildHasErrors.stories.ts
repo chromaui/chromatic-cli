@@ -42,7 +42,7 @@ export const BuildHasOnlyInteractionTestFailures = story({
   interactionFailureTests: buildTests('InputText', 2),
 });
 
-// The index returns at most 50 tests per section; the CLI counts the rest.
+// The CLI fetches at most 50 tests per section and counts the rest.
 export const BuildHasErrorsWithMoreThanFiftyFailingTests = story({
   errorCount: 57,
   renderFailureCount: 57,

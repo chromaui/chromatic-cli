@@ -125,7 +125,6 @@ export const bailed = (ctx: Pick<Context, 'turboSnap'>) => {
     ctx.turboSnap?.bailReason || {};
   const changedFiles = changedPackageFiles || changedStorybookFiles || changedStaticFiles;
 
-  // if all changed files are package.json, message this as a dependency change.
   const allChangedFilesArePackageJson = changedFiles?.every((changedFile) =>
     isPackageManifestFile(changedFile)
   );

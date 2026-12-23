@@ -44,16 +44,14 @@ import {
 
 const steps = (...steps) => steps.map((step) => task(step())).join('\n');
 
-// Build the auth states from the raw task source: auth.stories now returns rendered ANSI strings
-// (Clack capture), which the old task() path can't consume.
+// The task stories export Clack-rendered ANSI strings, which task() can't render, so this file
+// builds each task's states from the task module itself.
 const auth = {
   Initial: () => initial,
   Authenticating: () => authenticating({ env: environment } as any),
   Authenticated: () => authenticated({ env: environment, options } as any),
 };
 
-// gitInfo.stories now returns rendered ANSI strings (Clack capture), which the old task() path
-// can't consume, so rebuild the states the workflow needs from the raw task source.
 const git = { commit: 'a32af7e265aa08e4a16d', branch: 'feat/new-ui', parentCommits: ['a', 'b'] };
 const gitInfo = {
   Initial: () => gitInfoInitial,
@@ -61,8 +59,6 @@ const gitInfo = {
   Success: () => gitInfoSuccess({ git, options } as any),
 };
 
-// storybookInfo.stories now returns rendered ANSI strings (Clack capture), which the old task()
-// path can't consume, so rebuild the states the workflow needs from the raw task source.
 const storybookInfoContext = { options: {} } as any;
 const storybookInfo = {
   Initial: () => storybookInfoInitial(storybookInfoContext),
@@ -70,8 +66,6 @@ const storybookInfo = {
   Success: () => storybookInfoSuccess(storybookInfoContext),
 };
 
-// build.stories now returns rendered ANSI strings (Clack capture), which the old task() path can't
-// consume, so rebuild the states the workflow needs from the raw task source.
 const buildContext = { options: {} } as any;
 const buildCommand = 'yarn run build-storybook -o storybook-static';
 const build = {
@@ -86,8 +80,6 @@ const build = {
     }),
 };
 
-// initialize.stories now returns rendered ANSI strings (Clack capture), which the old task() path
-// can't consume, so rebuild the states the workflow needs from the raw task source.
 const announcedBuild = { number: 42 };
 const initialize = {
   Initial: () => initializeInitial,
@@ -95,8 +87,6 @@ const initialize = {
   Success: () => initializeSuccess({ announcedBuild } as any),
 };
 
-// upload.stories now returns rendered ANSI strings (Clack capture), which the old task() path can't
-// consume, so rebuild the states the workflow needs from the raw task source.
 const upload = {
   Initial: () => uploadInitial(buildContext),
   Uploading: () => uploadUploading(buildContext, { percentage: 42 }),
@@ -111,8 +101,6 @@ const upload = {
     }),
 };
 
-// verify.stories now returns rendered ANSI strings (Clack capture), which the old task() path can't
-// consume, so rebuild the states the workflow needs from the raw task source.
 const verifiedBuild = {
   number: 42,
   webUrl: 'https://www.chromatic.com/build?appId=59c59bd0183bd100364e1d57&number=42',
@@ -124,8 +112,6 @@ const verify = {
   Published: () => verifySuccess({ ...buildContext, isPublishOnly: true, build: verifiedBuild }),
 };
 
-// snapshot.stories now returns rendered ANSI strings (Clack capture), which the old task() path
-// can't consume, so rebuild the states the workflow needs from the raw task source.
 const snapshotBuild = {
   number: 42,
   errorCount: 1,

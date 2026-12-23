@@ -65,11 +65,9 @@ describe('uploadShareFiles', () => {
 
     expect(uploadFilesMock).toHaveBeenCalledTimes(2);
 
-    // First call: non-index files
     const firstCallTargets = uploadFilesMock.mock.calls[0][1];
     expect(firstCallTargets.map((t) => t.filePath)).not.toContain('index.html');
 
-    // Second call: index.html only
     const secondCallTargets = uploadFilesMock.mock.calls[1][1];
     expect(secondCallTargets).toHaveLength(1);
     expect(secondCallTargets[0].filePath).toBe('index.html');

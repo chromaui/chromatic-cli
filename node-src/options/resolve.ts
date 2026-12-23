@@ -146,9 +146,11 @@ function flagValues(flags: Flags) {
 }
 
 /**
- * Every option's value and the layer it came from: the only place that decides which of the
- * fallbacks, the environment, the config file, the flags and `run({ options })` wins. It reads no
- * files; the caller loads the config file and reads `package.json`.
+ * Every option's value and the layer it came from. It decides which of the fallbacks, the
+ * environment, the config file, the flags and `run({ options })` wins for every option but three:
+ * `createLogger` picks `logLevel` and `logPrefix` before this runs, and `runAll` picks the config
+ * file's path before it loads the file. It reads no files; the caller loads the config file and
+ * reads `package.json`.
  *
  * @param input What the run was given.
  * @param input.argv The arguments the run started with.
@@ -161,8 +163,6 @@ function flagValues(flags: Flags) {
  * derived layer still sets `interactive`, `persistLogFile` and `persistDiagnosticsFile` after it.
  * @param input.log The run's logger, set to debug before validating when `debug` is on, so an
  * option error prints the way the rest of a debug run does.
- *
- * @returns The options and their sources.
  *
  * @throws {Error} When options don't go together, with the message the CLI prints.
  */
@@ -200,7 +200,6 @@ interface Resolving {
   sources: Record<string, OptionSource>;
 }
 
-// Sets what the run was given, one layer at a time, each beating the layers before it.
 function layerInputs(
   input: Parameters<typeof resolveOptions>[0],
   { options, sources }: Resolving,
@@ -236,10 +235,6 @@ function layerFlags({ packageScript, flags }: Parameters<typeof resolveOptions>[
  * Whether the run may ask questions and redraw its output: in a terminal, outside CI and tests,
  * and without --ci, --debug or --no-interactive. `resolveOptions` derives `interactive` from it,
  * and doctor asks by it too, before it resolves any project's options.
- *
- * @param flags The main command's flags.
- *
- * @returns true when the run is interactive.
  */
 export const isInteractive = (flags: Flags) =>
   !process.env.CI &&
@@ -273,8 +268,6 @@ function layerDerived(flags: Flags, options: Record<string, any>, layer: Layer) 
 /**
  * Stops a run that has no project token and no user token, which `resolveOptions` leaves to the
  * caller: a run that `--skip` skips needs no token.
- *
- * @param options The resolved options.
  *
  * @throws {Error} When the options have neither token.
  */

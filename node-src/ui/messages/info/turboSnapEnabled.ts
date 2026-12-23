@@ -13,8 +13,6 @@ const turboSnapName = ({ turboSnapOutcome }: Pick<Context, 'turboSnapOutcome'>) 
  * The message for a build the Index bypassed because TurboSnap found no affected stories.
  *
  * @param ctx The ancestor build whose snapshots carry over, and which TurboSnap decided the build.
- *
- * @returns The message.
  */
 export const turboSnapBypassed = (ctx: Pick<Context, 'ancestorBuild' | 'turboSnapOutcome'>) => {
   const skipped = ctx.ancestorBuild

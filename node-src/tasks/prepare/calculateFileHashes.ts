@@ -14,14 +14,8 @@ export interface CalculateFileHashesOutput {
 }
 
 /**
- * Calculates file hashes for all files to be uploaded.
- * File hashes are used for deduplication and integrity checking during upload.
- * Skips calculation if file hashing is disabled.
- *
- * @param deps - Logger, options, environment and the mid-task reporter.
- * @param input - The validated file info and source directory.
- *
- * @returns The calculated hashes, or none when hashing is disabled or fails.
+ * Hash the files to upload, so the index can skip files it already has. Returns no hashes with
+ * `--no-file-hashing`, or when hashing fails, which only warns.
  */
 export async function calculateFileHashes(
   deps: CalculateFileHashesDeps,

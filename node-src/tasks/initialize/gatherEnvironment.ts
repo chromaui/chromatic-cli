@@ -5,9 +5,8 @@ type GatherEnvironmentDeps = Pick<Deps, 'env' | 'log'>;
 export const gatherEnvironment = (deps: GatherEnvironmentDeps): Record<string, string> => {
   const environment = {};
 
-  // We send up all environment variables provided by these complicated systems.
-  // We don't want to send up *all* environment vars as they could include sensitive information
-  // about the user's build environment
+  // Send only the CI variables ENVIRONMENT_WHITELIST matches: the rest can hold secrets from the
+  // user's build environment.
   for (const [key, value] of Object.entries(process.env)) {
     if (!value) continue;
 

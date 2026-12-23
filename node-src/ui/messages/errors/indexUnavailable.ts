@@ -5,8 +5,6 @@ import link from '../../components/link';
 /**
  * Explain that the Chromatic API returned no data for the project, which happens during an outage.
  * The task's failure message puts it under "Failed to <task>".
- *
- * @returns A message saying Chromatic may be having trouble.
  */
 export default function indexUnavailable() {
   return dedent`

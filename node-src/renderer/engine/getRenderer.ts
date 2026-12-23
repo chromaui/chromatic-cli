@@ -12,11 +12,6 @@ import { logRenderer } from './logRenderer/renderer';
  *
  * The result is always wrapped in `broadcastRenderer` so a renderer hook throwing is logged to the
  * log file rather than crashing the task.
- *
- * @param ctx The CLI context, narrowed to options and log.
- * @param makeInteractiveRenderer Factory for the task's interactive renderer.
- *
- * @returns A single composed `TaskRenderer`.
  */
 export function getRenderer(
   ctx: Pick<Context, 'options' | 'log'>,

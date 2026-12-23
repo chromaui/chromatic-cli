@@ -5,8 +5,6 @@ import { logRenderer } from './renderer';
 /**
  * Collects the lines passed to the injected `logFunction` so tests can assert on the exact
  * log output the renderer would produce.
- *
- * @returns A `logFunction` sink plus the `lines` array it records into.
  */
 function recordingLogFunction() {
   const lines: string[] = [];

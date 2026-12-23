@@ -15,9 +15,9 @@ const changesLine = (build: Context['build']) => {
   return summary ? `${summary}.` : 'No changes were found in this build.';
 };
 
-// Only clean, auto-accepted, accepted, and --exit-zero-on-changes builds reach this message, so
-// a build that did not pass is here because of the flag. Accepted changes count as passing:
-// they were reviewed, and the build exits 0 for them.
+// Only clean, auto-accepted and --exit-zero-on-changes builds reach this message, so a build that
+// did not pass is here because of the flag. Under the flag, an ACCEPTED build counts as passing:
+// its changes were reviewed.
 const hasPassed = (build: Context['build']) =>
   build.status === 'PASSED' || build.status === 'ACCEPTED' || build.autoAcceptChanges;
 

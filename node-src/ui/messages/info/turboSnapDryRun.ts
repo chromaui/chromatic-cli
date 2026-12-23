@@ -14,8 +14,6 @@ import { buildType, testType } from '../../tasks/utilities';
  * @param ctx.options The CLI options, to name stories or tests.
  * @param ctx.onlyStoryFiles The story files TurboSnap 1.0 traced.
  * @param ctx.hashBased True when Chromatic applies TurboSnap 2.0 to the build.
- *
- * @returns The message to log.
  */
 export default ({
   options,

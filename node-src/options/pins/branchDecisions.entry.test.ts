@@ -1,8 +1,7 @@
 /**
  * What the readers of branch-glob options outside the build steps decide: `run()`'s check that
  * skips a build with no project token before auth, and doctor's TurboSnap check. Both read the
- * branch from a real git checkout. Option registry 5f decides these options once, so it changes
- * how these readers get their answer, not the table or the expectations.
+ * branch from a real git checkout.
  */
 import { execFileSync } from 'child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';

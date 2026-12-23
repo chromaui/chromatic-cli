@@ -21,18 +21,6 @@ const describeCause = (statusCode?: number) => {
   return `The request to the Chromatic API failed with the HTTP status below.${proxyHint}`;
 };
 
-/**
- * Generate a failure message for a fetch error.
- *
- * @param context The context of the error message (which task were we running when the error occurred)
- * @param context.title Name of the task when the error occurred.
- * @param error The fetch error received.
- * @param error.error The full error received from the fetch request.
- * @param error.response The response from the fetch request.
- * @param error.statusCode The status code from the fetch request.
- *
- * @returns A message about a fetch error.
- */
 export default function fetchError(
   { title }: { title: string },
   {

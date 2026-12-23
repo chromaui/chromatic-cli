@@ -7,15 +7,6 @@ import link from '../../components/link';
 
 const lcfirst = (str: string) => `${str.charAt(0).toLowerCase()}${str.slice(1)}`;
 
-/**
- * Generate a failure message for a GraphQL error.
- *
- * @param context The context of the error message (which task were we running when the error occurred)
- * @param context.title Name of the task when the error occurred.
- * @param error The GraphQL error received, with every error from the response in `errors`.
- *
- * @returns A message about the GraphQL errors.
- */
 export default function graphqlError({ title }: { title: string }, error: GraphQLError) {
   const messages = (error.errors ?? [error])
     .filter(({ message }) => message)

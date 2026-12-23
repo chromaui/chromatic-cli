@@ -6,10 +6,6 @@ import { TaskRenderer } from './index';
 
 /**
  * A `TaskRenderer` that records every hook call, and can be configured to throw on a chosen hook.
- *
- * @param throwOn An optional hook name that should throw when called.
- *
- * @returns A `TaskRenderer` plus the `calls` array it records into.
  */
 function recordingRenderer(throwOn?: keyof TaskRenderer) {
   const calls: { hook: keyof TaskRenderer; state: Task }[] = [];
@@ -28,8 +24,6 @@ function recordingRenderer(throwOn?: keyof TaskRenderer) {
 
 /**
  * Collects the `(error, hook)` pairs passed to the injected `onError` callback.
- *
- * @returns An `onError` sink plus the `errors` array it records into.
  */
 function recordingOnError() {
   const errors: { error: unknown; hook: keyof TaskRenderer }[] = [];

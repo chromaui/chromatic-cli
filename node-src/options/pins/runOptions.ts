@@ -122,8 +122,6 @@ function writeProject(project: Project) {
  * so `runSteps` is a `vi.fn()`, and `lib/checkForUpdates`. No build step runs then, but `runAll`'s
  * own work after the steps does, such as writing diagnostics and removing the log file.
  *
- * @param project The project and variables.
- *
  * @returns The directory, the freshly loaded `run`, what the steps would have started with, what
  * the run printed, and a cleanup that removes the directory and restores the process.
  */
@@ -165,13 +163,6 @@ export async function makeProject(project: Project = {}) {
 /**
  * Runs `run()` from `chromatic/node` in a fresh project and returns the options it resolved before
  * its first step, as the CLI (argv), the Action (flags) or a Node API caller (options) starts it.
- *
- * @param input What the user set: the run's arguments, plus the project.
- * @param input.argv What the CLI passes `run()`.
- * @param input.flags What the Action passes `run()` in place of argv.
- * @param input.options What a Node API caller, such as the Visual Tests addon, passes `run()`.
- *
- * @returns The options and context, or the exit code and errors when option handling stopped it.
  */
 export async function resolveThroughRun(
   input: Project & { argv?: string[]; flags?: Flags; options?: Partial<Options> } = {}

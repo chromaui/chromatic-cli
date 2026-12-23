@@ -8,11 +8,6 @@ import { TaskRenderer } from './index';
  * its siblings nor propagate into `runTask`. A caught throw is surfaced via `onError`, which is
  * itself wrapped in a try/catch so that a throwing reporter is silently swallowed rather than
  * propagated.
- *
- * @param renderers The renderers to broadcast to.
- * @param onError Surfaces a renderer-internal throw. If it throws, the throw is swallowed.
- *
- * @returns A `TaskRenderer` that forwards each hook to every renderer.
  */
 export function broadcastRenderer(
   renderers: TaskRenderer[],

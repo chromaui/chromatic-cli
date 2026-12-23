@@ -42,7 +42,6 @@ export const stats = ({
   };
 };
 
-// TODO: refactor this function
 /* eslint-disable complexity */
 export const pending = (
   ctx: Pick<Context, 'build' | 'options' | 'turboSnapOutcome'>,
@@ -69,9 +68,8 @@ export const pending = (
   }
 
   const { errors, e2eErrors, tests, skips } = stats(ctx);
-  // The output string already contains `tests` so E2E would say `Running N tests for tests...`
-  // which is a redundant. Instead, we only add the unit if it's a Storybook build so it says
-  // `Running N tests...`.
+  // E2E builds leave the unit out, so they read `Running N tests` rather than
+  // `Running N tests for tests`.
   const unit = isE2EBuild(options) ? '' : ` for ${pluralize(testType(ctx))}`;
   const matching = options.onlyStoryNames
     ? `${unit} matching ${options.onlyStoryNames.map((v) => `'${v}'`).join(', ')}`
