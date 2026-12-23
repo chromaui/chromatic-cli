@@ -1,3 +1,5 @@
+import { parseCommandString } from 'execa';
+
 import { getRedactedSecrets } from '../log';
 import { scrubSecrets } from '../utilities';
 
@@ -6,14 +8,14 @@ const MAX_TEXT_LENGTH = 8000;
 function preservePathTail(match: string): string {
   const lineCol = match.match(/:\d+(?::\d+)?$/)?.[0] ?? '';
   const pathPart = lineCol ? match.slice(0, -lineCol.length) : match;
-  const filename = pathPart.match(/(?:\\ |[^/\\])+$/)?.[0] ?? '';
+  const filename = pathPart.match(/[^/\\]+$/)?.[0] ?? '';
   return filename ? `<path>/${filename}${lineCol}` : `<path>${lineCol}`;
 }
 
 /**
- * Remove the run's own secrets, double-quoted or backticked text, emails and paths from text sent
- * as telemetry, such as a stack trace or a build command. It can't tell other secrets from ordinary
- * text, so never pass it a command's output.
+ * Remove the run's own secrets, double-quoted or backticked text, emails and absolute paths from
+ * text sent as telemetry, such as a stack trace. It can't tell other secrets from ordinary text, so
+ * never pass it a command's output. Pass a command to `sanitizeCommandForTelemetry` instead.
  *
  * @param text The text to sanitize.
  *
@@ -31,17 +33,33 @@ export function sanitizeForTelemetry(text: string | undefined): string {
       // Email addresses (local-part@domain.tld).
       .replaceAll(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, '<email>')
       // File paths:
-      //   dir/... or dir\... — relative and home paths: a whole word with a slash or backslash in
-      //                        it, whatever its characters, except a package scope such as
-      //                        `@scope/name`. The word starts after whitespace or `(='"`,:`, so
-      //                        `--flag=`, `node:` and a stack frame's `(` stay.
+      //   ~/... or ~user/... — home-relative paths
       //   /...               — unix absolute paths (also matches URL authority `//host`)
       //   C:\...             — windows paths
-      // `[^\s)]` stops at whitespace (incl. newlines) and closing paren from stack frames. A space
-      // escaped with a backslash, as the CLI writes one in a build command's paths, doesn't stop it.
-      .replaceAll(
-        /(?<=^|[\s(='"`,:])(?![@(])(?:\\ |[^\s/\\='"`,:])+(?:\/|\\(?! ))(?:\\ |[^\s)])+|\/(?:\\ |[^\s)])+|[A-Za-z]:\\(?:\\ |[^\s)])+/g,
-        preservePathTail
-      )
+      // `[^\s)]` stops at whitespace (incl. newlines) and closing paren from stack frames.
+      .replaceAll(/~\w*\/[^\s)]+|\/[^\s)]+|[A-Za-z]:\\[^\s)]+/g, preservePathTail)
   );
+}
+
+/**
+ * Sanitize a command for telemetry. Each argument the CLI runs it with (execa's
+ * `parseCommandString`) that holds a slash or backslash becomes `<path>/` and its last segment,
+ * after any `--flag=`, so no folder name gets through whatever characters it uses.
+ *
+ * @param command The command to sanitize.
+ *
+ * @returns Sanitized command, or empty string if none provided.
+ */
+export function sanitizeCommandForTelemetry(command: string | undefined): string {
+  if (!command) return '';
+  // Redact first, as `sanitizeForTelemetry` does: a secret split into path segments would no longer match.
+  const scrubbed = scrubSecrets(command, getRedactedSecrets());
+  return parseCommandString(scrubbed)
+    .map((argument) => {
+      const [, flag = '', value = ''] = /^(-[^=]*=)?(.*)$/s.exec(argument) ?? [];
+      if (!/[/\\]/.test(value)) return sanitizeForTelemetry(argument);
+      const name = value.split(/[/\\]/).at(-1) ?? '';
+      return `${sanitizeForTelemetry(flag)}<path>/${sanitizeForTelemetry(name).replaceAll(' ', String.raw`\ `)}`;
+    })
+    .join(' ');
 }

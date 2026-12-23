@@ -4,7 +4,10 @@ import { readFileSync } from 'fs';
 import path from 'path';
 
 import { reportToSentry, userFailure } from '../../failure';
-import { sanitizeForTelemetry } from '../../lib/analytics/sanitization';
+import {
+  sanitizeCommandForTelemetry,
+  sanitizeForTelemetry,
+} from '../../lib/analytics/sanitization';
 import { buildBinName as e2eBuildBinName } from '../../lib/e2e';
 import { isE2EBuild, resolveE2EFramework } from '../../lib/e2eUtils';
 import { emailHash } from '../../lib/emailHash';
@@ -169,7 +172,7 @@ function trackBuildFailure(
     deps.analytics?.trackEvent(AnalyticsEvent.CLI_STORYBOOK_BUILD_FAILED, {
       errorCategory,
       stackTrace: sanitizeForTelemetry(stackWithoutOutput(err)),
-      buildCommand: sanitizeForTelemetry(input.buildCommand),
+      buildCommand: sanitizeCommandForTelemetry(input.buildCommand),
       source: 'cli',
       cliVersion: deps.pkg?.version,
       storybookVersion: input.storybook?.version,

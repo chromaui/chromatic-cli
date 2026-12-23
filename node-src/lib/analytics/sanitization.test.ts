@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { createLogger } from '../log';
-import { sanitizeForTelemetry } from './sanitization';
+import { sanitizeCommandForTelemetry, sanitizeForTelemetry } from './sanitization';
 
 describe('sanitizeForTelemetry', () => {
   const cases: { name: string; input: string | undefined; expected: string }[] = [
@@ -78,29 +78,6 @@ describe('sanitizeForTelemetry', () => {
       expected: 'at x (<path>/first.js:1:1)\n    at y (<path>/second.js:2:2)',
     },
     {
-      name: 'redacts a path with an escaped space, as in a build command',
-      input: String.raw`--output-dir=/home/Alice\ Smith/my\ app`,
-      expected: String.raw`--output-dir=<path>/my\ app`,
-    },
-    {
-      name: 'redacts relative paths but keeps a package scope',
-      input: 'node ./my-app/build.js --config-dir config/storybook && npx @storybook/cli',
-      expected: 'node <path>/build.js --config-dir <path>/storybook && npx @storybook<path>/cli',
-    },
-    {
-      name: 'redacts relative paths whatever characters their folders use',
-      // A precomposed é, and an e followed by a combining accent.
-      input:
-        'node 開発チーム/a.cjs \u00E9quipe/b.cjs e\u0301quipe/c.cjs r&d+ui/d.cjs ~me/e.cjs (src/f.js:1:1) my(team)/g.cjs',
-      expected:
-        'node <path>/a.cjs <path>/b.cjs <path>/c.cjs <path>/d.cjs <path>/e.cjs (<path>/f.js:1:1) <path>/g.cjs',
-    },
-    {
-      name: 'redacts relative windows paths',
-      input: String.raw`node my-team\build\run.cjs --out my\ app\sb`,
-      expected: String.raw`node <path>/run.cjs --out <path>/sb`,
-    },
-    {
       name: 'caps input at 8000 chars before sanitization',
       input: 'a'.repeat(10_000),
       expected: 'a'.repeat(8000),
@@ -119,5 +96,38 @@ describe('sanitizeForTelemetry', () => {
     const input = `${'x'.repeat(7990)}cut-credential${'y'.repeat(100)}`;
 
     expect(sanitizeForTelemetry(input)).toBe(`${'x'.repeat(7990)}<redacted>`);
+  });
+});
+
+describe('sanitizeCommandForTelemetry', () => {
+  it.each([
+    ['', ''],
+    [
+      String.raw`npm run build-storybook -- --output-dir=/home/Alice\ Smith/my\ app`,
+      String.raw`npm run build-storybook -- --output-dir=<path>/my\ app`,
+    ],
+    ['yarn build-storybook -o storybook-static', 'yarn build-storybook -o storybook-static'],
+    // Folder names in other alphabets, with a decomposed accent, with punctuation the stack trace
+    // matcher stops at, in the middle of a path, and with Windows separators.
+    [
+      "node 開発チーム/a.cjs e\u0301quipe/b.cjs build/team(v2)/c.cjs a=b,c:d's/d.cjs",
+      'node <path>/a.cjs <path>/b.cjs <path>/c.cjs <path>/d.cjs',
+    ],
+    [
+      String.raw`node my-team\build\run.cjs --config=C:\Users\Me\c.json`,
+      'node <path>/run.cjs --config=<path>/c.json',
+    ],
+  ])('%j', (input, expected) => {
+    expect(sanitizeCommandForTelemetry(input)).toBe(expected);
+  });
+
+  it('redacts a run secret before it splits the command into paths', () => {
+    const logger = createLogger();
+    logger.setSecrets(['secret/value']);
+    onTestFinished(() => logger.setSecrets([]));
+
+    expect(sanitizeCommandForTelemetry('build --token=secret/value')).toBe(
+      'build --token=<redacted>'
+    );
   });
 });
