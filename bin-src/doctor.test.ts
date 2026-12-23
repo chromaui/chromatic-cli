@@ -582,7 +582,7 @@ describe('TurboSnap on by default', () => {
 
   it.each([
     ['{}', 'TurboSnap is on by default'],
-    ['{ "onlyChanged": "false" }', 'onlyChanged is the text "false", not false'],
+    ['{ "onlyChanged": "false," }', 'onlyChanged is the text "false,", not false'],
   ])(
     'with config %s, leaves a script that turns it on to the other checks',
     async (config, title) => {
@@ -639,14 +639,14 @@ async function findCheck(title: string) {
 
 describe('fixes doctor holds back', () => {
   it("doesn't turn onlyChanged off while options that need it are set", async () => {
-    writeFileSync(path.join(root, 'chromatic.config.json'), '{ "onlyChanged": "false" }\n');
+    writeFileSync(path.join(root, 'chromatic.config.json'), '{ "onlyChanged": "false," }\n');
     commit();
     const plain = await findCheck('onlyChanged is the text');
     expect(plain?.fix).toBeDefined();
 
     writeFileSync(
       path.join(root, 'chromatic.config.json'),
-      '{ "onlyChanged": "false", "externals": ["assets/**"] }\n'
+      '{ "onlyChanged": "false,", "externals": ["assets/**"] }\n'
     );
     const withExternals = await findCheck('onlyChanged is the text');
     expect(withExternals?.fix).toBeUndefined();
@@ -654,7 +654,7 @@ describe('fixes doctor holds back', () => {
     // A build rejects an empty list without onlyChanged too.
     writeFileSync(
       path.join(root, 'chromatic.config.json'),
-      '{ "onlyChanged": "false", "untraced": [] }\n'
+      '{ "onlyChanged": "false,", "untraced": [] }\n'
     );
     const withEmpty = await findCheck('onlyChanged is the text');
     expect(withEmpty?.fix).toBeUndefined();
@@ -751,7 +751,7 @@ describe('doctor at a monorepo root', () => {
       // One line, so a diff would show the neighbouring value with the line it changes.
       writeFileSync(
         path.join(ui, 'chromatic.config.json'),
-        '{"onlyChanged":"true","storybookLogFile":"neighbour1234.log"}'
+        '{"onlyChanged":"true,","storybookLogFile":"neighbour1234.log"}'
       );
       commit();
       process.chdir(root);
@@ -790,7 +790,7 @@ describe('doctor at a monorepo root', () => {
     writeFileSync(path.join(ui, '.env'), 'CHROMATIC_PROJECT_TOKEN=legacytoken5678\n');
     writeFileSync(
       path.join(ui, 'chromatic.config.json'),
-      '{"onlyChanged":"true","storybookLogFile":"legacytoken5678.log"}'
+      '{"onlyChanged":"true,","storybookLogFile":"legacytoken5678.log"}'
     );
     commit();
     process.chdir(root);
@@ -954,7 +954,7 @@ describe('fixes already in place', () => {
     config({ playwright: true, onlyChanged: true });
     expect(await inPlace()).not.toContain('onlyChanged.remove');
     // Each in-place ID is one the project no longer needs: the token isn't moved while it's there.
-    config({ projectToken: 'chpt_x', onlyChanged: 'true' });
+    config({ projectToken: 'chpt_x', onlyChanged: 'true,' });
     const left = await inPlace();
     expect(left).not.toContain('projectToken.moveToEnv');
     expect(left).not.toContain('onlyChanged.setBoolean');
@@ -1062,7 +1062,7 @@ describe('doctor --apply', () => {
 
     // *.css is a shorter path of packages/ui/src/*.css, but doctor would have suggested **/*.css,
     // which matches in two folders, so that retarget isn't in place and nothing else applies.
-    config({ onlyChanged: 'true', untraced: ['packages/ui/src/*.css'] });
+    config({ onlyChanged: 'true,', untraced: ['packages/ui/src/*.css'] });
     commit();
     await expect(
       applyToUi('onlyChanged.setBoolean', 'untraced.retarget:*.css')
@@ -1070,7 +1070,7 @@ describe('doctor --apply', () => {
       exitCode: 2,
       message: expect.stringContaining("doesn't offer untraced.retarget:*.css"),
     });
-    expect(JSON.parse(readFileSync(uiConfig(), 'utf8')).onlyChanged).toBe('true');
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8')).onlyChanged).toBe('true,');
 
     // Once src/*.css matches files of its own, doctor wouldn't have retargeted it, so it isn't in
     // place either.
@@ -1080,7 +1080,7 @@ describe('doctor --apply', () => {
     await expect(
       applyToUi('onlyChanged.setBoolean', 'untraced.retarget:src/*.css')
     ).rejects.toMatchObject({ exitCode: 2 });
-    expect(JSON.parse(readFileSync(uiConfig(), 'utf8')).onlyChanged).toBe('true');
+    expect(JSON.parse(readFileSync(uiConfig(), 'utf8')).onlyChanged).toBe('true,');
     rmSync(path.join(root, 'src'), { recursive: true });
 
     // Another untraced glob that matches nothing makes the old one unknown again.

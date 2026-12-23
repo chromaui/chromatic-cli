@@ -57,10 +57,15 @@ describe('the skip check before auth', () => {
   });
 });
 
-// Flipped by option registry 5i (CAP-6284), which reads this text as true.
-describe('known quirk (5i, CAP-6284): --skip=true is a glob that does not match main', () => {
-  it('stops at the token when --skip=true', async () => {
-    expect(await skipsWithoutToken({ argv: ['--skip=true'] })).toBe(false);
+// "true" and "false" are booleans from the flags and the config file, not branch globs.
+describe('"true" and "false" as text', () => {
+  it.each([
+    ['--skip=true', { argv: ['--skip=true'] }, true],
+    ['--skip=false', { argv: ['--skip=false'] }, false],
+    ['"skip": "true" in the config file', { config: { skip: 'true' } }, true],
+    ['"skip": "false" in the config file', { config: { skip: 'false' } }, false],
+  ])('%s', async (_, surfaces, on) => {
+    expect(await skipsWithoutToken(surfaces)).toBe(on);
   });
 });
 

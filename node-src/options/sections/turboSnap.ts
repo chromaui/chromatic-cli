@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { booleanIfText, trueIfEmpty } from '../readers';
+import { booleanIfText, booleanOrGlob, trueIfEmpty } from '../readers';
 import { defineSection, notOn, optional, required } from '../rows';
 
 export const TURBOSNAP = defineSection('TurboSnap:', {
@@ -8,9 +8,11 @@ export const TURBOSNAP = defineSection('TurboSnap:', {
     flag: '--only-changed [branch]',
     // An empty `--no-only-changed=` turns TurboSnap off, like the bare flag.
     fromFlag: (value: string | undefined, flags) =>
-      flags.noOnlyChanged === '' ? false : booleanIfText(trueIfEmpty(value)),
+      flags.noOnlyChanged === '' ? false : booleanOrGlob(value),
     help: 'TurboSnap, on by default: Only run stories potentially affected by files changed since the baseline build. Only for [branch], if specified. Globs are supported via picomatch. For all other snapshots, TurboSnap will copy the baselines from the previous commit. Turn it off with --no-only-changed, or only for [branch] with --no-only-changed <branch>. Off by default with --vitest, --playwright, --cypress, --only-story-files or --only-story-names, and when CHROMATIC_TURBOSNAP_DISABLE_HASHES is true.',
     config: z.union([z.string(), z.boolean()]),
+    fromConfig: booleanIfText,
+    fromOverride: booleanIfText,
     action: {
       description:
         'TurboSnap, on by default: Only run stories potentially affected by files changed since the baseline build. Set to false to turn it off, or to a branch glob to run it only on matching branches. Off by default for Vitest, Playwright and Cypress, with onlyStoryFiles or onlyStoryNames, and when CHROMATIC_TURBOSNAP_DISABLE_HASHES is true',

@@ -30,10 +30,10 @@ config-invalid      fixture  -- -c bad.json --skip-update-check
 config-unparseable  fixture  -- -c broken.json --skip-update-check
 config-missing      fixture  -- -c missing.json --skip-update-check
 # The --skip check before auth, which needs no token: '*' matches the fixture's one branch, release/* doesn't, and
-# --skip=true is the branch glob "true" until option registry 5i.
+# --skip=true means true, as the bare flag does.
 skip-glob-match     fixture  -- --skip '*' --skip-update-check
 skip-glob-other     fixture  -- --skip 'release/*' --skip-update-check
-skip-true-text      fixture  -- --skip=true --skip-update-check
+skip-true           fixture  -- --skip=true --skip-update-check
 
 # Failures past preflight, without the network. A garbled answer from the index reaches Sentry. A closed port, a
 # connection failure, and a user error don't.

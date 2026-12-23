@@ -2,14 +2,12 @@ import type { Environment } from '../lib/getEnvironment';
 import type { Logger } from '../lib/log';
 import missingProjectToken from '../ui/messages/errors/missingProjectToken';
 import { configurationInOptionUnits } from './configuration';
-import { KNOWN_QUIRKS } from './quirks';
 import {
   DEFAULT_DIAGNOSTICS_FILE,
   DEFAULT_E2E_LOG_FILE,
   DEFAULT_LOG_FILE,
   DEFAULT_STORYBOOK_LOG_FILE,
   listOf,
-  trueIfEmpty,
 } from './readers';
 import { hasFlag, type Row } from './rows';
 import { SECTIONS } from './sections';
@@ -100,11 +98,24 @@ const definedOnly = (values: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
 
 // How resolveOptions reads a row's flag, or undefined when the row has none it reads.
-function flagReader(key: string, row: Row): ((value: never, flags: Flags) => unknown) | undefined {
+function flagReader(row: Row): ((value: never, flags: Flags) => unknown) | undefined {
   if (!('flag' in row) || 'notOn' in row.value || (!hasFlag(row) && !row.flagType)) return;
   if (row.fromFlag) return 'notOn' in row.fromFlag ? undefined : row.fromFlag;
-  if (KNOWN_QUIRKS.branchFlagsKeepText.has(key as keyof Flags)) return trueIfEmpty;
   return row.repeatable ? listOf : (value) => value;
+}
+
+// run({ options }), each value read through its row's fromOverride, so validation and every reader
+// see what a flag or the config file would have set, such as `false` for the text `"false"`.
+function overridesRead(overrides: Partial<Options>) {
+  const values: Record<string, unknown> = { ...overrides };
+  for (const { rows } of SECTIONS) {
+    for (const [key, row] of Object.entries<Row>(rows)) {
+      if ('fromOverride' in row && row.fromOverride && values[key] !== undefined) {
+        values[key] = row.fromOverride(values[key] as never);
+      }
+    }
+  }
+  return values;
 }
 
 // What the flags set, each read through its row, plus the flags that set other options.
@@ -112,7 +123,7 @@ function flagValues(flags: Flags) {
   const values: Record<string, unknown> = {};
   for (const { rows } of SECTIONS) {
     for (const [key, row] of Object.entries<Row>(rows)) {
-      const read = flagReader(key, row);
+      const read = flagReader(row);
       if (read) values[key] = read(flags[key as keyof Flags] as never, flags);
     }
   }
@@ -203,7 +214,7 @@ function layerInputs(
     const e2e = flags.playwright || flags.cypress || flags.vitest;
     options.storybookLogFile = e2e ? DEFAULT_E2E_LOG_FILE : DEFAULT_STORYBOOK_LOG_FILE;
   }
-  layer('override', overrides);
+  layer('override', overrides && overridesRead(overrides));
 }
 
 // Whether the run may ask questions and redraw its output: in a terminal, outside CI and tests,
