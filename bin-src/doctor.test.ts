@@ -439,9 +439,67 @@ describe('TurboSnap on by default', () => {
 
     scripts('storybook build --stats-json');
     expect(await turboSnapCheck()).toMatchObject({ title: 'TurboSnap is on by default' });
-    // Turned on on purpose, a missing stats file fails the build, as it did before.
-    scripts('storybook build');
-    expect(await turboSnapCheck(['--only-changed'])).toMatchObject({ title: 'TurboSnap is on' });
+  });
+
+  it('fails TurboSnap turned on when the prebuilt Storybook it uploads has no stats file', async () => {
+    const files = (config: object, scripts: Record<string, string>) => {
+      writeFileSync(path.join(root, 'chromatic.config.json'), JSON.stringify(config));
+      writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'root', scripts }));
+    };
+    const prebuilt = { storybookBuildDir: 'storybook-static', onlyChanged: true };
+    files(prebuilt, { 'build-storybook': 'storybook build' });
+    commit();
+
+    // Turned on on purpose, a missing stats file stops the build, so doctor fails it too.
+    const check = await turboSnapCheck();
+    expect(check).toMatchObject({
+      status: 'fail',
+      title: 'TurboSnap is on, but may have no stats file to read',
+    });
+    expect(check?.detail).toContain('each build stops');
+
+    // The same folder named by doctor's flags, or by the chromatic script's -d.
+    files({}, { 'build-storybook': 'storybook build' });
+    expect(
+      await turboSnapCheck(['--storybook-build-dir', 'storybook-static', '--only-changed'])
+    ).toMatchObject({ status: 'fail' });
+    files(
+      {},
+      {
+        'build-storybook': 'storybook build',
+        chromatic: 'chromatic -d storybook-static --only-changed',
+      }
+    );
+    expect(await turboSnapCheck()).toMatchObject({
+      status: 'fail',
+      title: 'TurboSnap is set in the "chromatic" script, but may have no stats file to read',
+    });
+
+    files(prebuilt, { 'build-storybook': 'storybook build --stats-json' });
+    expect(await turboSnapCheck()).toMatchObject({ status: 'pass', title: 'TurboSnap is on' });
+
+    // The build skips .chromatic, so a stats file only there doesn't count.
+    files(prebuilt, { 'build-storybook': 'storybook build' });
+    mkdirSync(path.join(root, 'storybook-static', '.chromatic'), { recursive: true });
+    writeFileSync(path.join(root, 'storybook-static', '.chromatic', 'preview-stats.json'), '{}');
+    expect(await turboSnapCheck()).toMatchObject({ status: 'fail' });
+
+    // A stats file already in the folder, even a subfolder, is what the build reads.
+    mkdirSync(path.join(root, 'storybook-static', 'stats'), { recursive: true });
+    writeFileSync(path.join(root, 'storybook-static', 'stats', 'preview-stats.json'), '{}');
+    expect(await turboSnapCheck()).toMatchObject({ status: 'pass' });
+
+    // Building from source, Chromatic adds --stats-json itself, whatever another script uploads.
+    rmSync(path.join(root, 'storybook-static'), { recursive: true });
+    files(
+      { onlyChanged: true },
+      {
+        'build-storybook': 'storybook build',
+        chromatic: 'chromatic',
+        'chromatic:prebuilt': 'chromatic -d storybook-static',
+      }
+    );
+    expect(await turboSnapCheck()).toMatchObject({ status: 'pass', title: 'TurboSnap is on' });
   });
 
   it('keeps onlyChanged.enable working as a no-op', async () => {

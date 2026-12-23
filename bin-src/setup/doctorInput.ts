@@ -21,7 +21,7 @@ import { findGitRoot, repositoryAt, silentLog, unlessTimedOut } from './git';
 import { countGlobMatches } from './globMatches';
 import { installableVersion, namedPackageManager, type PackageManager } from './install';
 import type { TokenLookup } from './projectId';
-import { decideReactNative, reactNativeDetails, validationError } from './reactNativeInput';
+import { decideReactNative, prebuiltDetails, reactNativeDetails } from './reactNativeInput';
 import { isEditableJson, readJson, rewriteJson } from './shared';
 
 /** The options doctor checks, merged by the main command's own option handling. */
@@ -90,6 +90,8 @@ export interface DoctorInput {
   storybookVersion?: string;
   /** Why storybookBuildDir isn't a usable Storybook build, from the build's own validation. */
   buildDirectoryError?: string;
+  /** The stats file a build finds in storybookBuildDir, looked up as the build looks for it. */
+  buildStatsFile?: string;
   /**
    * Whether a build uploads a prebuilt Storybook, set here or in the chromatic script. CI may pass
    * it too, which doctor can't see.
@@ -399,10 +401,7 @@ async function resolveStorybook({
     storybookConfigDirectory: webConfigDirectory,
     ...(buildDirectory && {
       uploadConfigDirectory: await configDirectory(options.buildScriptName),
-      buildDirectoryError: await validationError(deps, {
-        isReactNativeApp: false,
-        sourceDir: buildDirectory,
-      }),
+      ...(await prebuiltDetails(deps, buildDirectory)),
     }),
   };
 }

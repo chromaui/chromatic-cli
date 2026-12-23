@@ -30,19 +30,18 @@ function runsHereQuestion(input: DoctorInput) {
     : `Does CI run Chromatic from ${here}?`;
 }
 
-/**
- * Whether the Storybook a build reads will have the stats file TurboSnap reads.
- *
- * @param input What loadDoctorInput read.
- *
- * @returns True when Chromatic builds Storybook itself, or the build script passes --stats-json.
- */
-function hasStatsFile(input: DoctorInput) {
-  if (!input.prebuilt) return true;
+// Whether the build script passes --stats-json, so the Storybook it builds has the stats file
+// TurboSnap reads.
+const scriptWritesStats = (input: DoctorInput) => {
   const scripts: Record<string, string> = input.packageJson?.scripts ?? {};
   const script = scripts[findBuildScriptName(scripts, input.options.buildScriptName)] ?? '';
   return /--(?:webpack-)?stats-json\b/.test(script);
-}
+};
+
+// Whether a build with TurboSnap turned on stops for lack of a stats file: one that uploads a
+// prebuilt folder where the build finds none, built by a script that doesn't write one.
+const stopsWithoutStats = (input: DoctorInput) =>
+  !!input.options.storybookBuildDir && !input.buildStatsFile && !scriptWritesStats(input);
 
 // externals, untraced and traceChanged need onlyChanged, so a fix that turns it off would break
 // the options.
@@ -253,15 +252,17 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
       },
     ];
   }
-  // On by default, a prebuilt Storybook without the stats file warns and captures every story.
-  if (byDefault && !hasStatsFile(input)) {
+  const on = byDefault ? 'TurboSnap is on by default' : turnedOn(input);
+  // Without the stats file, a prebuilt Storybook warns and captures every story when TurboSnap is
+  // on by default, and stops the build when TurboSnap is turned on. The warning also counts any
+  // package script that uploads a prebuilt Storybook, since CI may run it instead.
+  if (byDefault ? input.prebuilt && !scriptWritesStats(input) : stopsWithoutStats(input)) {
     return [
       {
         group: 'Values',
-        status: 'warn',
-        title: 'TurboSnap is on by default, but may have no stats file to read',
-        detail:
-          'Builds upload a prebuilt Storybook (--storybook-build-dir). Build it with --stats-json, or each build warns and captures every story.',
+        status: byDefault ? 'warn' : 'fail',
+        title: `${on}, but may have no stats file to read`,
+        detail: `Builds upload a prebuilt Storybook (--storybook-build-dir). Build it with --stats-json, or each build ${byDefault ? 'warns and captures every story' : 'stops, because TurboSnap requires a stats file'}.`,
         inPlace: ['onlyChanged.enable', 'onlyChanged.setBoolean'],
       },
     ];
@@ -270,7 +271,7 @@ function onlyChangedChecks(input: DoctorInput): Check[] {
     {
       group: 'Values',
       status: 'pass',
-      title: byDefault ? 'TurboSnap is on by default' : turnedOn(input),
+      title: on,
       // onlyChanged.enable stays a no-op, so a command that names it keeps working.
       inPlace: ['onlyChanged.enable', 'onlyChanged.setBoolean'],
     },
