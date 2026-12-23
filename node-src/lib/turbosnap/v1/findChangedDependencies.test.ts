@@ -162,6 +162,15 @@ describe('findChangedDependencies', () => {
     expect(inspect).not.toHaveBeenCalled();
   });
 
+  it('throws when the repository has no manifest with a lockfile', async () => {
+    mockTrackedFiles(['src/index.js']);
+    const context = getContext({ git: { packageMetadataChanges: AMetadataChanges } });
+
+    await expect(findChangedDependencies(context, noStats)).rejects.toThrow(
+      'Could not find any pairs of package.json + yarn.lock / pnpm-lock.yaml / package-lock.json'
+    );
+  });
+
   it('returns nothing given no changes to found package metadata', async () => {
     const context = getContext({
       // The only metadata change is to a manifest git doesn't track.
