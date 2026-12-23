@@ -17,6 +17,9 @@ export interface CaptureStep {
   state: Task;
   startingState?: Task;
   makeRenderer?: (sink: Writable) => TaskRenderer;
+  // The task finished, so `runTask` renders it through `succeed` even when its status is `error`,
+  // such as a build Chromatic reports as failed. Otherwise the status picks the hook.
+  finished?: boolean;
 }
 
 /**
@@ -63,8 +66,8 @@ export function captureSteps(steps: CaptureStep[]): string {
     // Fire animated renderers' interval once inside the same sync window, so a single bar/spinner
     // frame is captured deterministically (no real timer ever fires in this await-free drive).
     withOneTick(() => {
-      for (const { state, startingState, makeRenderer = clackTaskLogRenderer } of steps) {
-        drive(makeRenderer(sink), state, startingState);
+      for (const { state, startingState, makeRenderer = clackTaskLogRenderer, finished } of steps) {
+        drive(makeRenderer(sink), state, startingState, finished);
       }
     });
   } finally {
@@ -86,7 +89,12 @@ export function captureSteps(steps: CaptureStep[]): string {
   return settle(read());
 }
 
-function drive(renderer: TaskRenderer, state: Task, startingState?: Task): void {
+function drive(
+  renderer: TaskRenderer,
+  state: Task,
+  startingState?: Task,
+  finished?: boolean
+): void {
   if (!startingState) {
     startingState = {
       status: 'pending',
@@ -96,6 +104,11 @@ function drive(renderer: TaskRenderer, state: Task, startingState?: Task): void 
   }
   // clack's taskLog requires starting before rendering success/error hooks, so we call `start`
   // first on success/error hooks
+  if (finished) {
+    renderer.start(startingState);
+    renderer.succeed(state);
+    return;
+  }
   switch (state.status) {
     case 'pending': {
       renderer.start(state);

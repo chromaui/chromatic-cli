@@ -56,7 +56,11 @@ export function clackProgressBarRenderer(output?: Writable): TaskRenderer {
     // collapses its header and renders the final line.
     succeed: (state: Task) => {
       bar.clear();
-      taskLog.success(taskMessageFormatter(state));
+      if (state.status === 'error') {
+        taskLog.error(taskMessageFormatter(state), { showLog: false });
+      } else {
+        taskLog.success(taskMessageFormatter(state));
+      }
     },
     fail: (state: Task) => {
       bar.clear();
