@@ -1,4 +1,5 @@
 // node-api.cjs <node.cjs> <record.json> [flags=<json>] [options=<json>] [argv=<json>] [context=<json>] [globs=<json>] [wait=<ms>]
+//   [abort=<ms>]
 // Run by `control-chromatic run --node`. Calls run() from a built chromatic/node bundle the way the Visual
 // Tests addon does, with the flags, options and argv given as JSON, and writes what a caller receives to
 // <record.json>: the code run() returns, its whole output, every experimental_onTaskError call, and for each
@@ -9,16 +10,18 @@
 // With wait=<ms>, it keeps the process running that long after run() settles, as the Storybook process holding the
 // addon does, so whatever the CLI still does in the background, such as a request it sends, happens before it exits.
 // The record's settledAt is when run() settled, in epoch milliseconds, to compare with a request log's times.
+// With abort=<ms>, it aborts experimental_abortSignal that many milliseconds after the upload step starts, as the
+// addon's stop button does, and records when in abortedAt, in epoch milliseconds (null when run() settled first).
 const { writeFileSync } = require('node:fs');
 
 const [bundle, recordPath, ...inputs] = process.argv.slice(2);
 const input = {};
 for (const arg of inputs) {
-  const [, name, json] = /^(flags|options|argv|context|globs|wait)=(.*)$/s.exec(arg) ?? [];
+  const [, name, json] = /^(flags|options|argv|context|globs|wait|abort)=(.*)$/s.exec(arg) ?? [];
   // These messages leave the value out: a drive's arguments can hold a token.
   if (!name) {
     console.error(
-      'node-api: expected flags=<json>, options=<json>, argv=<json>, context=<json>, globs=<json> or wait=<ms>'
+      'node-api: expected flags=<json>, options=<json>, argv=<json>, context=<json>, globs=<json>, wait=<ms> or abort=<ms>'
     );
     process.exit(2);
   }
@@ -40,10 +43,17 @@ if (input.context && input.argv) {
   process.exit(2);
 }
 
+if (input.abort !== undefined && !(Number.isInteger(input.abort) && input.abort >= 0)) {
+  console.error('node-api: abort= takes a whole number of milliseconds');
+  process.exit(2);
+}
+const controller = input.abort === undefined ? undefined : new AbortController();
+
 const record = {
   entry: input.context ? 'runAll' : 'run',
   returned: false,
   settledAt: undefined,
+  abortedAt: controller ? null : undefined,
   threw: undefined,
   code: undefined,
   output: undefined,
@@ -66,6 +76,12 @@ const describe = (error) => ({
 
 // The context a callback gets is the one the addon reads, so record what it holds for the branch.
 const onTask = (callback) => (ctx) => {
+  if (controller && callback === 'start' && ctx.task === 'upload') {
+    setTimeout(() => {
+      record.abortedAt = Date.now();
+      controller.abort(new Error('node-api: aborted by the caller'));
+    }, input.abort);
+  }
   const { matchesBranch } = ctx.git ?? {};
   record.onTask.push({
     callback,
@@ -80,6 +96,7 @@ const onTask = (callback) => (ctx) => {
 
 const options = {
   ...input.options,
+  ...(controller && { experimental_abortSignal: controller.signal }),
   experimental_onTaskStart: onTask('start'),
   experimental_onTaskComplete: onTask('complete'),
   experimental_onTaskError: (ctx, { formattedError, originalError }) => {

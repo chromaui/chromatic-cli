@@ -74,7 +74,8 @@ $S tty <label> [--cwd DIR] [--cli BUNDLE] [--timeout SECS] -- <chromatic args...
 $S run <label> --action [--cwd DIR] [--cli BUNDLE] -- projectToken=chpt_0000000000000000 skipUpdateCheck=true
 
 # run() from the chromatic/node bundle built beside the CLI bundle (dist/node.cjs), as the Visual Tests addon calls it.
-# Arguments are flags=<json>, options=<json>, argv=<json> and globs=<json>, or context=<json> to call runAll() instead;
+# Arguments are flags=<json>, options=<json>, argv=<json>, globs=<json> and abort=<ms> (abort experimental_abortSignal that
+# long after the upload step starts), or context=<json> to call runAll() instead;
 # wait=<ms> keeps the caller alive that long after run() settles, as Storybook does, to catch what the CLI does after it;
 # what it returned, every experimental_onTaskError call, and the runtime and git.matchesBranch answers each start and
 # complete callback saw land in node-api.json; token values in the JSON are REDACTED in command.txt. Recipe: features/node-api.md.
