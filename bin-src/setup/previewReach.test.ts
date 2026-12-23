@@ -146,6 +146,19 @@ Imports`
     expect(check.detail).toContain(
       `run chromatic trace -s storybook-static/preview-stats.json -b ${ui} <file>.`
     );
+
+    // Without storybookBaseDir, doctor's project root is the folder it runs from, which still isn't
+    // trace's default.
+    const previous = process.cwd();
+    process.chdir(cwd);
+    try {
+      const [fromFolder] = await previewReachChecks({ ...inputFor(cwd), gitRoot: root });
+      expect(fromFolder.detail).toContain(
+        `run chromatic trace -s storybook-static/preview-stats.json -b ${ui} <file>.`
+      );
+    } finally {
+      process.chdir(previous);
+    }
   });
 
   // Doctor's own build sits in the temporary folder, whose path may have characters a shell reads.
