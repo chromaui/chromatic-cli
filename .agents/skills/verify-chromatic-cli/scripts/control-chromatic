@@ -715,7 +715,7 @@ cmd_run() {
   local label="${1:-}"; shift || true
   [[ -n "$label" ]] || die "run needs a label"
   require_safe_name label "$label"
-  local cwd="$REPO" CLI="$CLI" action=0 EMPTY_PUSH="" MERGE_QUEUE="" EVENT_NAME="" EVENT_FILE="" event_set=0 node_api=0 git_info=0 configuration=0 share_api=0 close_stdout=0 record_git=0 record_lost=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
+  local cwd="$REPO" CLI="$CLI" action=0 EMPTY_PUSH="" MERGE_QUEUE="" EVENT_NAME="" EVENT_FILE="" EVENT_JSON="" event_set=0 node_api=0 git_info=0 configuration=0 share_api=0 close_stdout=0 record_git=0 record_lost=0 SENTRY_DEFAULT=""   # local CLI: --cli swaps the bundle for this drive only
   local fail_git="" fail_git_set=0 fail_git_exit=128 fail_git_exit_set=0 fail_git_stderr="" fail_git_stderr_set=0
   while [[ $# -gt 0 && "$1" != "--" ]]; do
     case "$1" in
@@ -763,6 +763,8 @@ cmd_run() {
     # The Action JSON.parses the whole file, so it must hold exactly one value, and that value an object.
     jq -se 'length == 1 and (.[0] | type == "object")' "$EVENT_FILE" > /dev/null 2>&1 \
       || die "--event needs a file holding one JSON object (got '$EVENT_FILE')"
+    # Read it now: the file may sit in this label's evidence, which the drive clears below.
+    EVENT_JSON="$(jq -c . "$EVENT_FILE")"
   fi
   if (( action )); then CLI="$(cli_path "$(dirname "$CLI")/../action/register.cjs")"; fi
   if (( node_api || git_info || configuration || share_api )); then CLI="$(cli_path "$(dirname "$CLI")/node.cjs")"; fi

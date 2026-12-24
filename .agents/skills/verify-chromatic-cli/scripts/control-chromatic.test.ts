@@ -450,6 +450,13 @@ fs.writeFileSync('event.json', JSON.stringify({ name: process.env.GITHUB_EVENT_N
     sha: git('rev-parse', 'HEAD').trim(),
     ref: `refs/heads/${branch}`,
   });
+  // A payload from this label's own evidence, which the drive clears before it starts, still arrives.
+  const ownEvidence = join(root, 'runs/test/evidence/event/github-event.json');
+  expect(existsSync(ownEvidence)).toBe(true);
+  rmSync(join(root, 'event.json'));
+  const rerun = run('--action', '--event', 'release', ownEvidence);
+  expect(rerun.status, rerun.stdout + rerun.stderr).toBe(0);
+  expect(JSON.parse(readFileSync(join(root, 'event.json'), 'utf8')).event).toEqual(payload);
 
   const refusals: [string[], string][] = [
     [['--event', 'release', join(root, 'payload.json')], '--event needs --action'],
