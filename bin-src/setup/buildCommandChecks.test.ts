@@ -14,8 +14,10 @@ import {
   titles,
   write,
 } from './__fixtures__/buildCommandProject';
+import { classify } from './buildCommandKind';
 
 describe('build command check', () => {
+  // The command's text decides what it does with the argument, so classify reads each row.
   it.each([
     'npx storybook build -o out',
     'storybook build',
@@ -27,12 +29,19 @@ describe('build command check', () => {
     'yarn build-storybook',
     'pnpm --filter ui build-storybook',
     'npx turbo run sb --filter=@myorg/ui --force --',
-    'npm run build-storybook --stats-json=out',
     'pnpm --filter ui exec turbo run sb --',
-  ])('says nothing for %s', async (buildCommand) => {
-    project({ buildCommand, outputDir: 'out' });
-    expect(await buildCommandCheck()).toBeUndefined();
+  ])('reads %s as passing the argument on', (buildCommand) => {
+    expect(classify(buildCommand, true, {}, 0)).toEqual({ kind: 'forwards' });
   });
+
+  // A command that already passes its own stats flag gets none, whatever its text.
+  it.each(['npx storybook build -o out', 'npm run build-storybook --stats-json=out'])(
+    'says nothing for %s',
+    async (buildCommand) => {
+      project({ buildCommand, outputDir: 'out' });
+      expect(await buildCommandCheck()).toBeUndefined();
+    }
+  );
 
   it('passes a command that takes the argument, but not one that already passes its own', async () => {
     project({ buildCommand: 'npm run build-storybook --', outputDir: 'out' });
@@ -47,15 +56,22 @@ describe('build command check', () => {
 
   // npm 12 and later reject the argument without --, and turbo always does.
   it.each([
+    ['npm run build-storybook', 'npm'],
+    ['npm run-script build-storybook -w ui', 'npm'],
+    ['npm exec storybook build', 'npm'],
+    ['npx turbo@2 run sb', 'turbo'],
+    ['node_modules/.bin/turbo run sb', 'turbo'],
+    ['npx turbo run sb --filter=@myorg/ui', 'turbo'],
+    ['yarn turbo run sb', 'turbo'],
+    ['yarn run turbo run sb', 'turbo'],
+    ['pnpm --filter ui exec turbo run sb', 'turbo'],
+  ])('reads %s as %s, which needs -- to pass the argument on', (buildCommand, kind) => {
+    expect(classify(buildCommand, true, {}, 0)).toEqual({ kind });
+  });
+
+  it.each([
     ['npm run build-storybook', 'fail', 'npm 12 and later reject it'],
-    ['npm run-script build-storybook -w ui', 'fail', 'npm 12 and later reject it'],
-    ['npm exec storybook build', 'fail', 'npm 12 and later reject it'],
-    ['npx turbo@2 run sb', 'fail', 'turbo rejects'],
-    ['node_modules/.bin/turbo run sb', 'fail', 'turbo rejects'],
     ['npx turbo run sb --filter=@myorg/ui', 'fail', 'turbo rejects'],
-    ['yarn turbo run sb', 'fail', 'turbo rejects'],
-    ['yarn run turbo run sb', 'fail', 'turbo rejects'],
-    ['pnpm --filter ui exec turbo run sb', 'fail', 'turbo rejects'],
   ])('flags %s, with both fixes', async (buildCommand, status, reason) => {
     project({ buildCommand, outputDir: 'out' });
     const check = await buildCommandCheck();
@@ -143,25 +159,25 @@ describe('build command check', () => {
 
   // A runner passes the argument on to the script, so the script's own text decides.
   it.each([
+    ['npm run build-storybook --', 'turbo run sb', 'turbo'],
+    ['yarn build-storybook', 'turbo run sb', 'turbo'],
+    ['yarn build-storybook', 'cross-env NODE_ENV=production turbo run sb', 'turbo'],
+    ['pnpm run build-storybook', 'npm run real', 'npm'],
+    ['bun run build-storybook', 'node build.js', 'unknown'],
+    ['yarn build-storybook', 'yarn build-storybook', 'unknown'],
+    ['npm run build-storybook', 'turbo run sb', 'turbo'],
+    ['yarn build-storybook', 'dotenv -e .env storybook build', 'unknown'],
+  ])('follows %s into a script that runs %s, which reads as %s', (buildCommand, script, kind) => {
+    expect(classify(buildCommand, true, { 'build-storybook': script }, 0)).toEqual({
+      kind,
+      script: 'build-storybook',
+    });
+  });
+
+  it.each([
     ['npm run build-storybook --', 'turbo run sb', 'fail', "The build command doesn't take"],
-    ['yarn build-storybook', 'turbo run sb', 'fail', "The build command doesn't take"],
-    [
-      'yarn build-storybook',
-      'cross-env NODE_ENV=production turbo run sb',
-      'fail',
-      "The build command doesn't take",
-    ],
-    ['pnpm run build-storybook', 'npm run real', 'fail', "The build command doesn't take"],
     ['bun run build-storybook', 'node build.js', 'warn', 'The build command may not take'],
-    ['yarn build-storybook', 'yarn build-storybook', 'warn', 'The build command may not take'],
-    ['npm run build-storybook', 'turbo run sb', 'fail', "The build command doesn't take"],
-    [
-      'yarn build-storybook',
-      'dotenv -e .env storybook build',
-      'warn',
-      'The build command may not take',
-    ],
-  ])('follows %s into a script that runs %s', async (buildCommand, script, status, title) => {
+  ])('names the script %s runs, %s, in the check', async (buildCommand, script, status, title) => {
     project({ buildCommand, outputDir: 'out' }, { 'build-storybook': script });
     const check = await buildCommandCheck();
     expect(check).toMatchObject({ status, title: expect.stringContaining(title) });
@@ -175,10 +191,17 @@ describe('build command check', () => {
     'NODE_OPTIONS=--max-old-space-size=4096 storybook build',
     'cross-env NODE_ENV=production storybook build',
     'dotenv -e .env -- storybook build',
-  ])('passes a runner whose script runs %s', async (script) => {
+  ])('passes a runner whose script runs %s', (script) => {
+    expect(classify('npm run build-storybook --', true, { 'build-storybook': script }, 0)).toEqual({
+      kind: 'forwards',
+      script: 'build-storybook',
+    });
+  });
+
+  it('says nothing for a runner whose script passes the argument on', async () => {
     project(
       { buildCommand: 'npm run build-storybook --', outputDir: 'out' },
-      { 'build-storybook': script }
+      { 'build-storybook': 'cross-env NODE_ENV=production storybook build' }
     );
     expect(await buildCommandCheck()).toBeUndefined();
   });
@@ -201,14 +224,21 @@ describe('build command check', () => {
     'pnpm --filter turbo build-storybook',
     'node build.js turbo target',
     'npx nx run-many -t build-storybook',
-  ])("can't tell for %s, and offers only onlyChanged", async (buildCommand) => {
-    project({ buildCommand, outputDir: 'out' });
-    expect(await buildCommandCheck()).toMatchObject({
-      status: 'warn',
-      title: 'The build command may not take --stats-json',
-      fix: { id: 'onlyChanged.disable', question: expect.any(String) },
-    });
+  ])("can't tell for %s", (buildCommand) => {
+    expect(classify(buildCommand, true, {}, 0)).toEqual({ kind: 'unknown' });
   });
+
+  it.each(['node strict.js', 'npm run a && npm run b'])(
+    "can't tell for %s, and offers only onlyChanged",
+    async (buildCommand) => {
+      project({ buildCommand, outputDir: 'out' });
+      expect(await buildCommandCheck()).toMatchObject({
+        status: 'warn',
+        title: 'The build command may not take --stats-json',
+        fix: { id: 'onlyChanged.disable', question: expect.any(String) },
+      });
+    }
+  );
 
   it('skips when TurboSnap is off: onlyChanged false, a script that turns it off, or Vitest', async () => {
     project({ buildCommand: 'npm run build-storybook', outputDir: 'out', onlyChanged: false });
