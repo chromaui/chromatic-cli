@@ -257,7 +257,11 @@ describe('share()', () => {
     it('uses the log file path provided by the caller', async () => {
       await share({ userToken: 'user-token', logFile: 'custom.log' });
 
-      expect(createWriteStream).toHaveBeenCalledWith('custom.log', { flags: 'a' });
+      // The logger opens the file after it removes any old file at that path, which share() doesn't await.
+      await vi.waitFor(
+        () => expect(createWriteStream).toHaveBeenCalledWith('custom.log', { flags: 'a' }),
+        { interval: 1 }
+      );
     });
   });
 });
