@@ -8,7 +8,6 @@ import {
   sanitizeCommandForTelemetry,
   sanitizeForTelemetry,
 } from '../../lib/analytics/sanitization';
-import { buildBinName as e2eBuildBinName } from '../../lib/e2e';
 import { isE2EBuild, resolveE2EFramework } from '../../lib/e2eUtils';
 import { emailHash } from '../../lib/emailHash';
 import { openLogFileStream } from '../../lib/logFile';
@@ -33,23 +32,24 @@ interface BuildStorybookOutput {
   buildLogFile?: string;
 }
 
+// It's hard to know if this is the case as each package manager has a different type of error for
+// this, but we'll try to figure it out. `build-archive-storybook` is the E2E package's bin, which
+// `getE2EBuildCommand` runs.
+const E2E_BUILD_COMMAND_NOT_FOUND_PATTERNS = [
+  // `Command not found: build-archive-storybook`
+  /command not found/i,
+  // `Command "build-archive-storybook" not found`
+  /\W?build-archive-storybook\W? not found/i,
+  // npm not found error can include this code
+  /code E404/i,
+  // Exit code 127 is a generic not found exit code
+  /exit code 127/i,
+  // A single line error from execa like `Command failed: yarn build-archive-storybook ...`
+  /command failed.*build-archive-storybook.*$/i,
+];
+
 function isE2EBuildCommandNotFoundError(errorMessage: string) {
-  // It's hard to know if this is the case as each package manager has a different type of
-  // error for this, but we'll try to figure it out.
-  const ERROR_PATTERNS = [
-    // `Command not found: build-archive-storybook`
-    'command not found',
-    // `Command "build-archive-storybook" not found`
-    `[\\W]?${e2eBuildBinName}[\\W]? not found`,
-    // npm not found error can include this code
-    'code E404',
-    // Exit code 127 is a generic not found exit code
-    'exit code 127',
-    // A single line error from execa like `Command failed: yarn build-archive-storybook ...`
-    `command failed.*${e2eBuildBinName}.*$`,
-  ];
-  // eslint-disable-next-line security/detect-non-literal-regexp
-  return ERROR_PATTERNS.some((PATTERN) => new RegExp(PATTERN, 'gi').test(errorMessage));
+  return E2E_BUILD_COMMAND_NOT_FOUND_PATTERNS.some((pattern) => pattern.test(errorMessage));
 }
 
 function e2eBuildErrorMessage(
