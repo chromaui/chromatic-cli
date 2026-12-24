@@ -188,7 +188,10 @@ function filterBundleFilesByBrowser(files: FileDesc[], browsers: string[] = []):
 /**
  * Pair each upload target returned by the server with the local file it was requested for.
  */
-function withLocalFiles(targets: TargetInfo[], files: FileDesc[]): (FileDesc & TargetInfo)[] {
+export function withLocalFiles(
+  targets: TargetInfo[],
+  files: FileDesc[]
+): (FileDesc & TargetInfo)[] {
   // Metadata files can share a target path; reverse so the first file wins, as `find` did.
   const filesByTargetPath = new Map(files.toReversed().map((file) => [file.targetPath, file]));
   return targets.map(
@@ -399,67 +402,4 @@ export async function uploadBuild(
   }
 
   return { sentinelUrls, uploadedBytes, uploadedFiles };
-}
-
-const UploadMetadataMutation = `
-  mutation UploadMetadataMutation($buildId: ObjID!, $files: [FileUploadInput!]!) {
-    uploadMetadata(buildId: $buildId, files: $files) {
-      info {
-        targets {
-          contentType
-          fileKey
-          filePath
-          formAction
-          formFields
-        }
-      }
-      userErrors {
-        ... on UserError {
-          message
-        }
-      }
-    }
-  }
-`;
-
-interface UploadMetadataMutationResult {
-  uploadMetadata: {
-    info?: {
-      targets: TargetInfo[];
-    };
-    userErrors: {
-      message: string;
-    }[];
-  };
-}
-
-/**
- * Upload metadata files to Chromatic for debugging issues with Chromatic support.
- *
- * @returns The files that failed to upload, each with its error. One failure doesn't stop the rest.
- */
-export async function uploadMetadata(ctx: Context, files: FileDesc[]) {
-  const { uploadMetadata } = await ctx.client.runQuery<UploadMetadataMutationResult>(
-    UploadMetadataMutation,
-    {
-      buildId: ctx.announcedBuild.id,
-      files: files.map(({ contentHash, contentLength, targetPath }) => ({
-        contentHash,
-        contentLength,
-        filePath: targetPath,
-      })),
-    }
-  );
-
-  const targets = withLocalFiles(uploadMetadata.info?.targets ?? [], files);
-  // Upload each file on its own, so one failure doesn't hide the others.
-  const results = await Promise.allSettled(targets.map((target) => uploadFiles(ctx, [target])));
-
-  if (uploadMetadata.userErrors.length > 0) {
-    uploadMetadata.userErrors.map((err) => ctx.log.warn(err.message));
-  }
-
-  return results.flatMap((result, index) =>
-    result.status === 'rejected' ? [{ target: targets[index], error: result.reason }] : []
-  );
 }
