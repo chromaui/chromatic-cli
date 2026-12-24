@@ -3,13 +3,13 @@
  * timeout and working directory, and the same translation of failures into a `GitError`.
  * The only git the CLI runs without it is env-ci's; a lint check keeps it that way.
  */
-import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 import type { Options } from 'execa';
 
 import { markEnvironmentFault } from '../failure';
 import type { Logger } from '../lib/log';
+import { isDirectory } from '../lib/pathKind';
 import { runCommand } from '../lib/shell/shell';
 import { NULL_BYTE } from '../lib/utilities';
 import gitNoCommits from '../ui/messages/errors/gitNoCommits';
@@ -139,8 +139,9 @@ export async function* runGitEntries(
   }
 
   // Noting the exit here also marks a rejection as handled, so a consumer that stops early and never
-  // awaits the process doesn't surface its exit as an unhandled rejection.
-  let running = true;
+  // awaits the process doesn't surface its exit as an unhandled rejection. Typed as boolean because
+  // TypeScript can't see that onExit sets it false.
+  let running = true as boolean;
   const onExit = () => {
     running = false;
   };
@@ -274,7 +275,7 @@ function translateGitError(log: Logger, command: GitCommand, error: any): GitErr
     // Only the user can install git. A missing `cwd` fails the spawn the same way, but that may be
     // our bug, so it stays reported.
     const notInstalled = failure('not-installed', gitNotInstalled({ command: description }));
-    return existsSync(error.cwd) ? markEnvironmentFault(notInstalled) : notInstalled;
+    return isDirectory(error.cwd) ? markEnvironmentFault(notInstalled) : notInstalled;
   }
 
   if (message.includes('does not have any commits yet')) {

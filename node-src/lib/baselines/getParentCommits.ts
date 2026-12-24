@@ -27,15 +27,16 @@ const FirstCommittedAtQuery = gql`
     }
   }
 `;
+// The index sends null for an app without builds, and for a branch without one.
 interface FirstCommittedAtQueryResult {
   app: {
     firstBuild: {
       committedAt: number;
-    };
+    } | null;
     lastBuild: {
       commit: string;
       committedAt: number;
-    };
+    } | null;
   };
 }
 
@@ -64,14 +65,15 @@ const MergeCommitsQuery = gql`
     }
   }
 `;
+// The index sends null for a pull request without a head build, or without a merge commit.
 export interface MergeCommitsQueryResult {
   app: {
     mergedPullRequests: [
       {
-        mergeCommitSha: string;
+        mergeCommitSha: string | null;
         lastHeadBuild: {
           commit: string;
-        };
+        } | null;
       },
     ];
   };

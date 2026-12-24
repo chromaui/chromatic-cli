@@ -20,8 +20,10 @@ async function generateCommit(
 ) {
   const parentCommits = [parentNames]
     .flat()
-    .filter((parentName) => parentName && commitMap[parentName])
-    .map((parentName) => parentName && commitMap[parentName].hash);
+    .filter(
+      (parentName): parentName is Hash => !!parentName && Object.hasOwn(commitMap, parentName)
+    )
+    .map((parentName) => commitMap[parentName].hash);
 
   const randomBranchName = `temp-${Math.random().toString().slice(2)}`;
   const commitEnvironment = `GIT_COMMITTER_DATE='${nextDate()}'`;

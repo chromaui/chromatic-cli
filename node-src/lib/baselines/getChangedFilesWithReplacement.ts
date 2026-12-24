@@ -43,7 +43,7 @@ export async function getChangedFilesWithReplacement(
       throw new BaselineDirtyError(build.commit);
     }
 
-    const changedFiles = (await getChangedFilesSinceBuild(deps.repository, build.commit)) || [];
+    const changedFiles = await getChangedFilesSinceBuild(deps.repository, build.commit);
     return { changedFiles };
   } catch (err) {
     deps.log.debug(
@@ -57,8 +57,10 @@ export async function getChangedFilesWithReplacement(
         deps.log.debug(
           `Found replacement build for #${build.number}(${build.commit}): #${replacementBuild.number}(${replacementBuild.commit})`
         );
-        const changedFiles =
-          (await getChangedFilesSinceBuild(deps.repository, replacementBuild.commit)) || [];
+        const changedFiles = await getChangedFilesSinceBuild(
+          deps.repository,
+          replacementBuild.commit
+        );
         return { changedFiles, replacementBuild };
       }
       deps.log.debug(`Couldn't find replacement for #${build.number}(${build.commit})`);
