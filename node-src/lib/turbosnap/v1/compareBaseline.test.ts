@@ -26,7 +26,8 @@ async function getMockedDependencies(headName: string, baseName: string) {
   };
 }
 
-describe('compareBaseline', () => {
+// Each test parses two lock files of 500 to 770 KB, which can take over 20 s on a busy runner.
+describe('compareBaseline', { timeout: 60_000 }, () => {
   it('finds changed dependency names', async () => {
     const { head, base } = await getMockedDependencies('react-async-10', 'react-async-9');
     const baselineChanges = await compareBaseline(head, base);

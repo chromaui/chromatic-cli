@@ -231,7 +231,7 @@ Imports`
     expect(check.detail).toContain(
       '1 commit in the last 90 days changed one of the project files.'
     );
-  });
+  }, 60_000); // Writing and reading 1,500 commits takes over 10 s on a busy runner.
 
   it("says so, without passing, when a shallow clone can't tell how often they change", async () => {
     writeProject({
