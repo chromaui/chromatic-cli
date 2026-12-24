@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GitTimeout, openRepository } from '../git';
 import * as checkout from '../git/checkout';
 import * as history from '../git/history';
+import gitOneCommit from '../ui/messages/errors/gitOneCommit';
+import customGitHubAction from '../ui/messages/info/customGitHubAction';
+import noCommitDetails from '../ui/messages/warnings/noCommitDetails';
+import travisInternalBuild from '../ui/messages/warnings/travisInternalBuild';
 import getCommitAndBranch from './getCommitAndBranch';
 import TestLogger from './testLogger';
 
@@ -312,4 +316,166 @@ describe('getCommitAndBranch', () => {
       expect(info).toMatchObject({ branch: mergeQueueBranch });
     });
   });
+});
+
+// Every log call, in order, as [level, ...arguments].
+const recordedRun = async (options?: Parameters<typeof getCommitAndBranch>[1]) => {
+  const recorder = new TestLogger();
+  const lines: unknown[][] = [];
+  for (const level of ['debug', 'info', 'warn', 'error'] as const) {
+    recorder[level].mockImplementation((...arguments_) => lines.push([level, ...arguments_]));
+  }
+  const result = await getCommitAndBranch({ log: recorder, repository }, options);
+  return { result, lines };
+};
+const gitInfoLine = (info: Record<string, unknown>) => [
+  'debug',
+  `git info: ${JSON.stringify(info)}`,
+];
+
+// What each source of commit and branch returns and logs, in order, when git can't read the commit
+// it names. The commit then falls back to the SHA from the environment, dated now.
+describe('getCommitAndBranch fallbacks', () => {
+  const now = 1_700_000_000_000;
+  const headCommit = { commit: '48e0c83fadbf504c191bc868040b7a969a4f1feb', ...commitInfo };
+  const notFound = new Error('fatal: bad object');
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+    vi.stubEnv('CHROMATIC_ACTION', '');
+    // git reads HEAD, and nothing else.
+    getCommit.mockImplementation(async (_, reference) => {
+      if (reference) throw notFound;
+      return headCommit;
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('takes CHROMATIC_* over pull request variables, keeping its branch whole', async () => {
+    for (const [name, value] of Object.entries({
+      CHROMATIC_SHA: 'f78db92d',
+      CHROMATIC_BRANCH: 'origin/feature',
+      CHROMATIC_SLUG: 'org/app',
+      CHROMATIC_PULL_REQUEST_SHA: 'aaaa1111',
+      TRAVIS_EVENT_TYPE: 'pull_request',
+      GITHUB_EVENT_NAME: 'pull_request',
+    })) {
+      vi.stubEnv(name, value);
+    }
+    envCi.mockReturnValue({ service: 'github', slug: 'ci/slug' });
+
+    const { result, lines } = await recordedRun();
+
+    const commit = { commit: 'f78db92d', committedAt: now, mergeCommit: 'aaaa1111' };
+    const rest = { branch: 'origin/feature', slug: 'org/app', fromCI: true, ciService: 'github' };
+    expect(result).toEqual({ ...commit, ...rest });
+    expect(lines).toEqual([
+      ['warn', noCommitDetails({ sha: 'f78db92d', env: 'CHROMATIC_SHA' })],
+      ['debug', notFound],
+      gitInfoLine({ commit, ...rest }),
+    ]);
+  });
+
+  it('takes a Travis pull request over a GitHub one, warning about an internal build', async () => {
+    for (const [name, value] of Object.entries({
+      TRAVIS_EVENT_TYPE: 'pull_request',
+      TRAVIS_PULL_REQUEST_SLUG: 'org/app',
+      TRAVIS_REPO_SLUG: 'org/app',
+      TRAVIS_PULL_REQUEST_SHA: 'ef765ac7',
+      TRAVIS_PULL_REQUEST_BRANCH: 'origin/travis',
+      TRAVIS_COMMIT: 'bbbb2222',
+      GITHUB_EVENT_NAME: 'pull_request',
+    })) {
+      vi.stubEnv(name, value);
+    }
+    envCi.mockReturnValue({ service: 'travis' });
+
+    const { result, lines } = await recordedRun();
+
+    const commit = { commit: 'ef765ac7', committedAt: now, mergeCommit: 'bbbb2222' };
+    const rest = { branch: 'travis', slug: 'org/app', fromCI: true, ciService: 'travis' };
+    expect(result).toEqual({ ...commit, ...rest });
+    expect(lines).toEqual([
+      ['warn', travisInternalBuild()],
+      ['warn', noCommitDetails({ sha: 'ef765ac7', env: 'TRAVIS_PULL_REQUEST_SHA' })],
+      ['debug', notFound],
+      ['warn', `Ignoring 'origin/' prefix in branch name.`],
+      gitInfoLine({ commit, ...rest }),
+    ]);
+  });
+
+  it('takes a GitHub pull request, falling back to GITHUB_SHA, as our Action', async () => {
+    for (const [name, value] of Object.entries({
+      GITHUB_EVENT_NAME: 'pull_request',
+      GITHUB_HEAD_REF: 'feature',
+      GITHUB_BASE_REF: 'main',
+      GITHUB_SHA: '3276c796',
+      GITHUB_REPOSITORY: 'org/app',
+      CHROMATIC_ACTION: 'true',
+    })) {
+      vi.stubEnv(name, value);
+    }
+
+    const { result, lines } = await recordedRun();
+
+    const commit = { commit: '3276c796', committedAt: now, mergeCommit: '3276c796' };
+    const rest = { branch: 'feature', slug: 'org/app', fromCI: true, ciService: 'chromaui/action' };
+    expect(result).toEqual({ ...commit, ...rest });
+    expect(lines).toEqual([
+      ['info', customGitHubAction()],
+      ['warn', noCommitDetails({ ref: 'feature', sha: '3276c796', env: 'GITHUB_HEAD_REF' })],
+      ['debug', notFound],
+      gitInfoLine({ commit, ...rest }),
+    ]);
+  });
+
+  it("takes a detached HEAD's commit and branch from the CI, after warning about one commit", async () => {
+    vi.stubEnv('GERRIT_BRANCH', 'origin/gerrit');
+    vi.stubEnv('GITHUB_REF', 'refs/heads/other');
+    vi.stubEnv('HEAD', 'HEAD');
+    envCi.mockReturnValue({ commit: 'cccc3333', prBranch: 'HEAD', slug: 'ci/slug' });
+    getBranch.mockResolvedValue('HEAD');
+    hasPreviousCommit.mockResolvedValue(false);
+
+    const { result, lines } = await recordedRun();
+
+    const commit = { commit: 'cccc3333', committedAt: now };
+    const rest = { branch: 'gerrit', slug: 'ci/slug', fromCI: false };
+    expect(result).toEqual({ ...commit, ...rest, ciService: undefined });
+    expect(lines).toEqual([
+      ['warn', gitOneCommit(false)],
+      ['warn', noCommitDetails({ sha: 'cccc3333' })],
+      ['debug', notFound],
+      ['warn', `Ignoring 'origin/' prefix in branch name.`],
+      gitInfoLine({ commit, ...rest }),
+    ]);
+  });
+
+  // Each source of a detached HEAD's branch wins over the ones after it.
+  const branchSources = [
+    ['prBranch', 'pr-branch'],
+    ['ciBranch', 'ci-branch'],
+    ['HEAD', 'netlify-branch'],
+    ['GERRIT_BRANCH', 'gerrit-branch'],
+    ['GITHUB_REF', 'github-ref'],
+    ['CI_BRANCH', 'ci-branch-variable'],
+  ];
+  it.each([...branchSources, ['nothing', 'HEAD']])(
+    "takes a detached HEAD's branch from %s",
+    async (source, branch) => {
+      const first = branchSources.findIndex(([name]) => name === source);
+      const present = Object.fromEntries(first === -1 ? [] : branchSources.slice(first));
+      for (const name of ['HEAD', 'GERRIT_BRANCH', 'GITHUB_REF', 'CI_BRANCH']) {
+        vi.stubEnv(name, present[name] ?? '');
+      }
+      envCi.mockReturnValue({ prBranch: present.prBranch, branch: present.ciBranch });
+      getBranch.mockResolvedValue('HEAD');
+
+      const { result } = await recordedRun();
+
+      expect(result.branch).toBe(branch);
+    }
+  );
 });
