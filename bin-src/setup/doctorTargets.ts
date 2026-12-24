@@ -246,16 +246,25 @@ export function projectRequired(
   if (targets.length > 0) {
     clack.log.info(`Set up with Chromatic:\n${targets.map((target) => target.label).join('\n')}`);
   }
-  if (notSetUp.length > 0) {
-    clack.log.info(
-      `Not set up with Chromatic:\n${notSetUp
-        .map((p) => `${relativeOrDot(cwd, p.directory)} ${color.muted(`· ${describeProject(p)}`)}`)
-        .join('\n')}\nRun ${color.cta('npx chromatic init --project <dir>')} to add one.`
-    );
-  }
+  logNotSetUp(cwd, notSetUp);
   const count = targets.length === 0 ? 'no projects' : `${targets.length} projects`;
   return new SubcommandFailure(
     `Found ${count} with Chromatic set up. Pass --project <directory> to check one.`,
     { exitCode: 2 }
+  );
+}
+
+/**
+ * Lists the projects found without Chromatic, and how to set one up.
+ *
+ * @param cwd The directory doctor runs from.
+ * @param notSetUp The projects init could set up.
+ */
+export function logNotSetUp(cwd: string, notSetUp: Project[]) {
+  if (notSetUp.length === 0) return;
+  clack.log.info(
+    `Not set up with Chromatic:\n${notSetUp
+      .map((p) => `${relativeOrDot(cwd, p.directory)} ${color.muted(`· ${describeProject(p)}`)}`)
+      .join('\n')}\nRun ${color.cta('npx chromatic init --project <dir>')} to add one.`
   );
 }
