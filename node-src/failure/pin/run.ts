@@ -145,7 +145,17 @@ export async function fakeIndex(importOriginal: <T>() => Promise<T>) {
 
 // A declaration, so `fakeIndex` can use it while this file is still loading: the code under test
 // can import `node-fetch` while this file's own imports load.
-async function fakeFetch(url: string, init: { body?: unknown } = {}) {
+async function fakeFetch(
+  url: string,
+  init: { body?: string | { values(): Iterable<string | Blob> } } = {}
+) {
+  // node-fetch reads an upload's files as it sends them. Read them too, or the code under test
+  // can delete a file once its upload ends, before the file's read stream opens it.
+  if (typeof init.body === 'object') {
+    for (const value of init.body.values()) {
+      if (typeof value !== 'string') await value.arrayBuffer();
+    }
+  }
   return answerRequest(url, init.body);
 }
 
