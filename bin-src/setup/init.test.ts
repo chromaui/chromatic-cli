@@ -86,6 +86,21 @@ afterEach(() => {
 });
 
 describe('init stops before writing anything', () => {
+  it('when the folder is not in a git repository', async () => {
+    write('packages/app/.storybook/main.ts', 'export default {}\n');
+    process.chdir(root);
+
+    await expect(main(['--yes', '--skip-install'])).rejects.toMatchObject({
+      exitCode: 1,
+      message: 'Not a git repository',
+    });
+    expect(clack.log.error).toHaveBeenCalledWith(
+      'This folder is not in a git repository. Chromatic uses git history to pick baselines.'
+    );
+    expect(existsSync(path.join(root, 'chromatic.config.json'))).toBe(false);
+    expect(existsSync(path.join(root, '.gitignore'))).toBe(false);
+  });
+
   it('when the project folder has no package.json', async () => {
     write('packages/app/tests/vitest.config.ts', 'export default {}\n');
     commit();
@@ -287,12 +302,12 @@ describe('init without a terminal', () => {
   );
 });
 
-async function initInTerminal(argv: string[]) {
+async function initInTerminal(argv: string[], buildScript = 'build-storybook') {
   write('.gitignore', '.env\nnode_modules\n');
   write('packages/app/.storybook/main.ts', 'export default {}\n');
   write(
     'packages/app/package.json',
-    JSON.stringify({ name: 'app', scripts: { 'build-storybook': 'storybook build' } })
+    JSON.stringify({ name: 'app', scripts: { [buildScript]: 'storybook build' } })
   );
   commit();
   process.chdir(root);
@@ -321,6 +336,20 @@ describe('init in a terminal', () => {
       expect.objectContaining({ message: "Add Chromatic's log files to .gitignore?" })
     );
     expect(changedFiles()).not.toContain('.gitignore');
+  });
+
+  it('applies a doctor fix the answer accepts, then checks again', async () => {
+    vi.mocked(clack.confirm).mockResolvedValue(true);
+    const step = vi.spyOn(clack.log, 'step');
+    await initInTerminal(['--project-token', 'chpt_test'], 'build:storybook');
+
+    expect(clack.log.success).toHaveBeenCalledWith(
+      'Applied: Set buildScriptName to "build:storybook"'
+    );
+    const steps = step.mock.calls.map(([text]) => stripVTControlCharacters(String(text)));
+    expect(steps.at(-1)).toMatch(/^Checked again: \d+ passed/);
+    const config = readFileSync(path.join(root, 'packages/app/chromatic.config.json'), 'utf8');
+    expect(JSON.parse(config).buildScriptName).toBe('build:storybook');
   });
 
   // .env is gitignored, so git status can't show a dry run writing it.
