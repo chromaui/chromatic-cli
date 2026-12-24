@@ -28,6 +28,9 @@ function scriptRunsChromatic(directory: string) {
   return !!scriptRunningChromatic(scripts);
 }
 
+// A folder is set up with Chromatic when it has a config file or a script that runs chromatic.
+const isSetUp = (directory: string) => hasConfigFile(directory) || scriptRunsChromatic(directory);
+
 // Flags that point doctor at a project's files, so the folder doctor runs in is the project.
 const hasPathFlags = (mainFlags: Flags) =>
   !!(
@@ -109,6 +112,18 @@ function packageDirectory(directory: string, gitRoot: string) {
   return gitRoot;
 }
 
+// One folder to check, labelled from the repository root.
+const oneTarget = (directory: string, gitRoot: string | undefined) => ({
+  targets: [
+    {
+      directory,
+      label: gitRoot ? relativeOrDot(gitRoot, directory) : '.',
+      framework: undefined as Project['framework'] | undefined,
+    },
+  ],
+  notSetUp: [] as Project[],
+});
+
 /**
  * Decides what to check. With --project, check that folder. From a project (a config file,
  * .storybook or .rnstorybook here, or path flags) or outside a git repository, check this folder.
@@ -121,7 +136,6 @@ function packageDirectory(directory: string, gitRoot: string) {
  *
  * @returns The projects to check, and the ones found without Chromatic.
  */
-// eslint-disable-next-line complexity -- target selection has one branch per way to run doctor
 export async function chooseTargets(cwd: string, flags: Record<string, any>, mainFlags: Flags) {
   // Before doctor picks a project, git gets the timeout from the config file where doctor runs.
   const gitOptions = await configGitOptions(mainFlags.configFile);
@@ -132,43 +146,47 @@ export async function chooseTargets(cwd: string, flags: Record<string, any>, mai
         (p, index, all) => all.findIndex((other) => other.directory === p.directory) === index
       )
     : [];
-  const packageDirectories = files
-    .filter((file) => path.basename(file) === 'package.json')
-    .map((file) => path.join(gitRoot ?? '', path.dirname(file)));
-  const here = (directory: string) => ({
-    targets: [
-      {
-        directory,
-        label: gitRoot ? relativeOrDot(gitRoot, directory) : '.',
-        framework: undefined as Project['framework'] | undefined,
-      },
-    ],
-    notSetUp: [] as Project[],
-  });
 
   if (flags.project) {
     const directory = path.resolve(cwd, flags.project);
     if (!isDirectory(directory))
       throw new SubcommandFailure(`No directory at ${flags.project}`, { exitCode: 1 });
-    return here(directory);
+    return oneTarget(directory, gitRoot);
   }
+  if (!gitRoot || runsInOwnProject(cwd, mainFlags)) return oneTarget(cwd, gitRoot);
+  return targetsInRepository(cwd, gitRoot, files, projects);
+}
+
+/**
+ * Whether doctor runs in a project's own folder: one with path flags, a config file, .storybook
+ * or .rnstorybook, or a .storybook file the build script names, which doctor reports here.
+ */
+function runsInOwnProject(cwd: string, mainFlags: Flags) {
   const dotStorybook = path.join(cwd, '.storybook');
-  if (
-    !gitRoot ||
+  return (
     hasPathFlags(mainFlags) ||
     hasConfigFile(cwd) ||
     hasStorybookFolder(cwd) ||
-    // A .storybook file the build script names is this project's, so doctor reports it here.
     // eslint-disable-next-line no-restricted-syntax -- Anything at a script's -c counts, as in hasProject.
     (existsSync(dotStorybook) && scriptConfigDirectory(cwd) === dotStorybook)
-  ) {
-    return here(cwd);
-  }
+  );
+}
 
+/**
+ * What to check from a folder of a repository that isn't a project's own: the project or set-up
+ * package around it, or else every project in the repository with Chromatic set up.
+ *
+ * @param cwd Where doctor runs.
+ * @param gitRoot The repository root.
+ * @param files The repository's files, relative to its root.
+ * @param projects The projects found in the repository.
+ *
+ * @returns The projects to check, and the ones found without Chromatic.
+ */
+function targetsInRepository(cwd: string, gitRoot: string, files: string[], projects: Project[]) {
   // Inside a project's subfolder, such as packages/ui/src: check that project. When the package
   // doctor runs in is set up itself, it owns the run, so doctor never checks or fixes the Storybook
   // of a folder above it.
-  const isSetUp = (directory: string) => hasConfigFile(directory) || scriptRunsChromatic(directory);
   const ownPackage = packageDirectory(cwd, gitRoot);
   const nearest = (inside: string) =>
     projects
@@ -176,18 +194,20 @@ export async function chooseTargets(cwd: string, flags: Record<string, any>, mai
       .sort((a, b) => b.directory.length - a.directory.length)
       .at(0);
   const ownProject = nearest(ownPackage);
-  if (ownProject) return here(ownProject.directory);
-  if (ownPackage !== gitRoot && isSetUp(ownPackage)) return here(ownPackage);
+  if (ownProject) return oneTarget(ownProject.directory, gitRoot);
+  if (ownPackage !== gitRoot && isSetUp(ownPackage)) return oneTarget(ownPackage, gitRoot);
   const containing = nearest(gitRoot);
-  if (containing) return here(containing.directory);
+  if (containing) return oneTarget(containing.directory, gitRoot);
 
   // A package set up with a config file or a chromatic script, but no Storybook or E2E config
   // doctor can find, is checked too, so it fails instead of going unmentioned. The root's config or
   // script, such as `turbo run chromatic`, may be for every package, so it doesn't count.
-  const configured = packageDirectories
+  const configured = files
+    .filter((file) => path.basename(file) === 'package.json')
+    .map((file) => path.join(gitRoot, path.dirname(file)))
     .filter((directory) => directory !== gitRoot && isSetUp(directory))
     .filter((directory) => !projects.some((p) => p.directory === directory));
-  if (projects.length === 0 && configured.length === 0) return here(cwd);
+  if (projects.length === 0 && configured.length === 0) return oneTarget(cwd, gitRoot);
   return {
     targets: [
       ...projects
