@@ -243,6 +243,7 @@ afterEach(() => {
 
 export const getContext = (argv: string[]): Context & { testLogger: TestLogger } => {
   const testLogger = new TestLogger();
+  const parsed = parseArguments(argv);
   return {
     env: getEnvironment(),
     log: testLogger,
@@ -260,6 +261,9 @@ export const getContext = (argv: string[]): Context & { testLogger: TestLogger }
     packagePath: '',
     statsPath: 'preview-stats.json',
     options: {},
-    ...parseArguments(argv),
+    ...parsed,
+    // parseArguments returns the one package.json object every test shares, so a test that sets
+    // `ctx.pkg.version` would leak that version into later tests in its file.
+    pkg: { ...parsed.pkg },
   } as any;
 };
