@@ -137,6 +137,7 @@
     "@types/ws": "^8",
     "@types/yazl": "^3.3.0",
     "@vitest/coverage-v8": "^5.1.0",
+    "@vitest/eslint-plugin": "1.6.27",
     "adm-zip": "^0.6.1",
     "ansi-html": "0.0.9",
     "any-observable": "^0.5.1",
