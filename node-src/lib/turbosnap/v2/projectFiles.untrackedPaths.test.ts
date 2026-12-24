@@ -183,16 +183,34 @@ describe('realProjectFiles untrackedPaths', () => {
     expect(scoped.has(candidate)).toBe(broad.has(candidate));
   });
 
-  it('retains the full Git listing when the caller configures pathspec matching', async () => {
+  it('scans the whole repository when the top-level directories exceed the command-line byte limit', async () => {
     const root = ignoringRepository();
-    vi.stubEnv('GIT_GLOB_PATHSPECS', '1');
-    const first = write(root, 'first/file');
-    const other = write(root, 'other/file');
-    const listing = await realProjectFiles(deps()).untrackedPaths([first]);
+    // 33 directories, far below the 128-scope limit, whose 248-byte names and a separator each come
+    // to 8,217 bytes: over the 8,192-byte limit, which they would fit without the separators.
+    const assets = Array.from({ length: 33 }, (_, index) =>
+      write(root, `${String(index).padStart(248, 'd')}/new.log`)
+    );
+    const outside = write(root, 'other/new.log');
+    const listing = await realProjectFiles(deps()).untrackedPaths(assets);
 
-    expect(listing.has(first)).toBe(true);
-    expect(listing.has(other)).toBe(true);
+    expect(assets.every((asset) => listing.has(asset))).toBe(true);
+    expect(listing.has(outside)).toBe(true);
   });
+
+  // GIT_LITERAL_PATHSPECS reads the whole-repository `:/` as a folder, so its own test follows.
+  it.each(['GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS', 'GIT_ICASE_PATHSPECS'])(
+    'retains the full Git listing when the caller sets %s',
+    async (variable) => {
+      const root = ignoringRepository();
+      vi.stubEnv(variable, '1');
+      const first = write(root, 'first/file');
+      const other = write(root, 'other/file');
+      const listing = await realProjectFiles(deps()).untrackedPaths([first]);
+
+      expect(listing.has(first)).toBe(true);
+      expect(listing.has(other)).toBe(true);
+    }
+  );
 
   it.skipIf(process.platform === 'win32')(
     'preserves a literal pathspec relative to the CLI directory',
