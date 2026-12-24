@@ -421,7 +421,69 @@ fs.writeFileSync('event.json', JSON.stringify({ name: process.env.GITHUB_EVENT_N
   expect(run('--merge-queue').stderr).toContain('--merge-queue needs --action');
   const both = run('--action', '--merge-queue', '--empty-push');
   expect(both.status).toBe(2);
-  expect(both.stderr).toContain('run takes one of --empty-push and --merge-queue');
+  expect(both.stderr).toContain('run takes one of --empty-push, --merge-queue and --event');
+});
+
+it('runs the Action for any event with --action --event and a payload file', () => {
+  const build = helperRun(['build-ref', 'event', 'WORKTREE']);
+  expect(build.status, build.stderr).toBe(0);
+  const bundle = build.stdout.trim();
+  // Stands in for action/register.cjs: records the event it was given.
+  mkdirSync(join(bundle, '../../action'));
+  writeFileSync(
+    join(bundle, '../../action/register.cjs'),
+    `const fs = require('fs');
+fs.writeFileSync('event.json', JSON.stringify({ name: process.env.GITHUB_EVENT_NAME, event: JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')), sha: process.env.GITHUB_SHA, ref: process.env.GITHUB_REF }));`
+  );
+  const payload = { release: { target_commitish: 'my-release' } };
+  writeFileSync(join(root, 'payload.json'), JSON.stringify(payload));
+  writeFileSync(join(root, 'array.json'), '[]');
+  writeFileSync(join(root, 'two.json'), '{}\n{}\n');
+  const run = (...options: string[]) =>
+    helperRun(['run', 'event', '--cli', bundle, ...options, '--cwd', root, '--', 'skip=true']);
+  const branch = git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+
+  expect(run('--action', '--event', 'release', join(root, 'payload.json')).status).toBe(0);
+  expect(JSON.parse(readFileSync(join(root, 'event.json'), 'utf8'))).toEqual({
+    name: 'release',
+    event: payload,
+    sha: git('rev-parse', 'HEAD').trim(),
+    ref: `refs/heads/${branch}`,
+  });
+  // A payload from this label's own evidence, which the drive clears before it starts, still arrives.
+  const ownEvidence = join(root, 'runs/test/evidence/event/github-event.json');
+  expect(existsSync(ownEvidence)).toBe(true);
+  rmSync(join(root, 'event.json'));
+  const rerun = run('--action', '--event', 'release', ownEvidence);
+  expect(rerun.status, rerun.stdout + rerun.stderr).toBe(0);
+  expect(JSON.parse(readFileSync(join(root, 'event.json'), 'utf8')).event).toEqual(payload);
+
+  const refusals: [string[], string][] = [
+    [['--event', 'release', join(root, 'payload.json')], '--event needs --action'],
+    [['--action', '--event', '', join(root, 'payload.json')], 'takes a GitHub event name'],
+    [
+      ['--action', '--event', 'release', join(root, 'two.json')],
+      'needs a file holding one JSON object',
+    ],
+    [
+      ['--action', '--event', 'release', join(root, 'array.json')],
+      'needs a file holding one JSON object',
+    ],
+    [
+      ['--action', '--event', 'release', join(root, 'missing.json')],
+      'needs a file holding one JSON object',
+    ],
+    [['--action', '--event', 'Release!', join(root, 'payload.json')], 'takes a GitHub event name'],
+    [
+      ['--action', '--merge-queue', '--event', 'release', join(root, 'payload.json')],
+      'run takes one of --empty-push, --merge-queue and --event',
+    ],
+  ];
+  for (const [options, message] of refusals) {
+    const refused = run(...options);
+    expect(refused.status, options.join(' ')).toBe(2);
+    expect(refused.stderr).toContain(message);
+  }
 });
 
 it('drives run() from the node.cjs beside the bundle with --node and keeps tokens out of its evidence', () => {

@@ -89,8 +89,8 @@ report_sink() {
 }
 
 # action_env <out dir> <cwd> <inputs...>: add the GitHub Actions environment for a push of <cwd>'s HEAD
-# to DRIVE_ENV, or for a merge queue run of it with MERGE_QUEUE set. Each input is name=value and becomes
-# INPUT_<NAME>, as action.yml inputs do on a runner.
+# to DRIVE_ENV, for a merge queue run of it with MERGE_QUEUE set, or for an EVENT_NAME event with the
+# payload in EVENT_JSON. Each input is name=value and becomes INPUT_<NAME>, as action.yml inputs do on a runner.
 action_env() {
   local out="$1" cwd="$2" sha branch input event_name=push; shift 2
   # Check the inputs before writing anything, so a refused drive leaves no event or output file behind.
@@ -107,6 +107,7 @@ action_env() {
     jq -n --arg sha "$sha" --arg ref "refs/heads/$branch" \
       '{merge_group: {head_sha: $sha, head_ref: $ref}, repository: {full_name: "my-org/my-app"}}' > "$out/github-event.json"
   fi
+  if [[ -n "${EVENT_NAME:-}" ]]; then event_name="$EVENT_NAME"; jq . <<< "$EVENT_JSON" > "$out/github-event.json"; fi
   : > "$out/github_output"
   # Clear the shell's inputs, and the variables that would replace HEAD or turn the push into a pull request.
   for input in $(compgen -e | grep -E '^(INPUT_|CHROMATIC_SHA$|CHROMATIC_PULL_REQUEST_SHA$|GITHUB_(HEAD|BASE)_REF$)' || true); do DRIVE_ENV=(-u "$input" "${DRIVE_ENV[@]}"); done
