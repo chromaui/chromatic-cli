@@ -2,6 +2,7 @@
  * Runs the `chromatic` command's and the GitHub Action's mains in a fresh project, as `run.ts`
  * runs `run()`, and records how they ended.
  */
+import { stripVTControlCharacters } from 'util';
 import { vi } from 'vitest';
 
 import { type BuildRow, inProject, type Outcome, setVariables } from './run';
@@ -54,8 +55,11 @@ export async function runCli(
  */
 function printedByMain(lines: string[], print: Outcome['print'], rejection: unknown) {
   if (print !== 'nothing' || !(rejection instanceof Error)) return print;
-  if (lines.includes(`Error: ${rejection.message}`)) return 'error-prefixed';
-  return lines.includes(rejection.message) ? 'message' : 'nothing';
+  // The captured lines have their colors stripped, and a message can carry them: a JSON error's
+  // code frame is colored when the worker's first file loaded the color library with `CI` set.
+  const message = stripVTControlCharacters(rejection.message);
+  if (lines.includes(`Error: ${message}`)) return 'error-prefixed';
+  return lines.includes(message) ? 'message' : 'nothing';
 }
 
 /**
