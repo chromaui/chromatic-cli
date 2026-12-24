@@ -101,10 +101,10 @@ describe('slugOfRemoteUrl', () => {
     expect(slugOfRemoteUrl(url)).toBe(slug);
   });
 
-  // GitHub owner and repository names, which a dot can't start and `.git` can't end.
+  // GitHub owner and repository names, which a dot can't start and `.git`, in any case, can't end.
   const name = fc
     .stringMatching(/^[A-Za-z0-9][A-Za-z0-9._-]{0,15}$/)
-    .filter((n) => !n.endsWith('.git'));
+    .filter((n) => !n.toLowerCase().endsWith('.git'));
   const remote = fc.record({
     host: fc.constantFrom('github.com', 'gitlab.com', 'bitbucket.org', 'git.example.com'),
     owner: name,
