@@ -296,3 +296,123 @@ describe('verifyBuild', () => {
     `);
   });
 });
+
+// A client whose every query answers with this build, as one that has already started.
+const clientFor = (build: Record<string, unknown>) => ({
+  runQuery: vi.fn().mockReturnValue({ app: { build } }),
+});
+
+describe('verifyBuild notices', () => {
+  const noticesInput = { ...defaultInput, storybookUrl: 'https://storybook.example.com/' };
+  const startedBuild = {
+    number: 1,
+    status: 'IN_PROGRESS',
+    features: { uiTests: true, uiReview: false },
+    app: { manageUrl: 'https://www.chromatic.com/manage' },
+    startedAt: Date.now(),
+    componentCount: 1,
+    specCount: 2,
+    actualCaptureCount: 2,
+    inheritedCaptureCount: 3,
+    turboSnapEnabled: true,
+    tests: [
+      { spec: { name: 'Primary', component: { name: 'Button', displayName: 'Button' } } },
+      { spec: { name: 'Secondary', component: { name: 'Button', displayName: 'Button' } } },
+    ],
+  };
+  it('reports a partial build for --only-story-names and --only-story-files, not for TurboSnap 2.0 files', async () => {
+    const deps = buildDeps(clientFor(startedBuild));
+    await verifyBuild(deps, {
+      ...noticesInput,
+      options: { onlyStoryNames: ['Button/*'] },
+      onlyStoryFiles: ['Button.stories.tsx'],
+      turboSnapOutcome: { mechanism: 'v2' },
+    });
+    expect(deps.report.mock.calls).toEqual([
+      [
+        {
+          status: 'pending',
+          title: 'Starting partial build',
+          output: "Snapshots will be limited to stories matching 'Button/*'",
+        },
+      ],
+    ]);
+
+    const filesDeps = buildDeps(clientFor(startedBuild));
+    await verifyBuild(filesDeps, { ...noticesInput, options: { onlyStoryFiles: ['Button.*'] } });
+    expect(filesDeps.report.mock.calls).toEqual([
+      [
+        {
+          status: 'pending',
+          title: 'Starting partial build',
+          output: "Snapshots will be limited to story files matching 'Button.*'",
+        },
+      ],
+    ]);
+  });
+
+  it('logs the story list, TurboSnap and the published Storybook in that order for --list', async () => {
+    const result = await verifyBuild(buildDeps(clientFor(startedBuild)), {
+      ...noticesInput,
+      options: { list: true },
+      turboSnap: {},
+    });
+
+    expect(result.skipSnapshots).toBe(true);
+    expect(log.warn).not.toHaveBeenCalled();
+    expect(log.info.mock.calls.map(([message]) => message)).toMatchInlineSnapshot(`
+      [
+        "Listing available stories:
+      → Button/Primary
+      → Button/Secondary
+
+      ℹ Use --only-story-names to run a build for a specific component or story.
+      Globs are supported, for example: --only-story-names "Button/**"",
+        "✔ TurboSnap enabled
+      Capturing 2 snapshots; copying 3 snapshots with TurboSnap.",
+        "✔ Storybook published
+      We found 1 component with 2 stories.
+      ℹ View your Storybook at https://storybook.example.com/",
+      ]
+    `);
+  });
+
+  it('warns that TurboSnap is unavailable instead of crediting it', async () => {
+    await verifyBuild(buildDeps(clientFor(startedBuild)), {
+      ...noticesInput,
+      turboSnap: { unavailable: true },
+    });
+
+    expect(log.warn.mock.calls.map(([message]) => message)).toMatchInlineSnapshot(`
+      [
+        "⚠ TurboSnap not available for your account
+      To ensure your project is fully setup and baselines are properly established,
+      TurboSnap is not available until at least 10 builds are created from CI.
+
+      ℹ Review your TurboSnap availability on the Manage screen:
+      https://www.chromatic.com/manage",
+      ]
+    `);
+    expect(log.info.mock.calls.map(([message]) => message)).toMatchInlineSnapshot(`
+      [
+        "✔ Storybook published
+      We found 1 component with 2 stories.
+      ℹ View your Storybook at https://storybook.example.com/",
+      ]
+    `);
+  });
+
+  it('logs nothing about TurboSnap when the build did not use it', async () => {
+    await verifyBuild(buildDeps(clientFor(startedBuild)), {
+      ...noticesInput,
+      turboSnap: undefined,
+    });
+    await verifyBuild(buildDeps(clientFor({ ...startedBuild, turboSnapEnabled: false })), {
+      ...noticesInput,
+      turboSnap: {},
+    });
+
+    expect(log.warn).not.toHaveBeenCalled();
+    expect(log.info.mock.calls.flat().join('\n')).not.toContain('TurboSnap');
+  });
+});

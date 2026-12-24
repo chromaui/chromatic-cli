@@ -214,6 +214,7 @@ describe('reports on the way to a passing build', () => {
     allowPnpRuntime();
     const outcome = await runBuild({
       steps: ['storybookInfo'],
+      prepare: (ctx) => afterGitInfo(ctx),
       files: { '.pnp.cjs': 'module.exports = { setup() { throw new Error("Broken PnP") } };' },
     });
     expect(outcome).toEqual(passed(['Error [pnp-runtime, Error]']));

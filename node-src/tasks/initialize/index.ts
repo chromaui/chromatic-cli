@@ -62,7 +62,6 @@ const extractInitializeInput = (ctx: Context): InitializeInput => {
   return { partialAnnounceBuildInput };
 };
 
-// eslint-disable-next-line complexity
 const applyInitializeOutput = async (ctx: Context, output: InitializeOutput) => {
   ctx.runtimeMetadata = output.runtimeMetadata;
   ctx.announcedBuild = output.announcedBuild;
@@ -71,18 +70,10 @@ const applyInitializeOutput = async (ctx: Context, output: InitializeOutput) => 
 
   ctx.isReactNativeApp = output.announcedBuild.features?.isReactNativeApp ?? false;
 
-  // TurboSnap that is on by default turns off quietly where it can't run, rather than warning or
-  // failing a build that didn't ask for it.
-  if (
-    ctx.turboSnap?.byDefault &&
-    (ctx.isReactNativeApp || output.announcedBuild.app.turboSnapAvailability === 'UNAVAILABLE')
-  ) {
-    ctx.log.debug('TurboSnap is unavailable for this build, so it is off');
-    ctx.turboSnap = undefined;
-  }
-  if (ctx.turboSnap && output.announcedBuild.app.turboSnapAvailability === 'UNAVAILABLE') {
-    ctx.turboSnap.unavailable = true;
-  }
+  applyTurboSnapAvailability(
+    ctx,
+    output.announcedBuild.app.turboSnapAvailability === 'UNAVAILABLE'
+  );
   ctx.analytics = createAnalyticsClient(ctx);
 
   if (ctx.isReactNativeApp) {
@@ -92,21 +83,39 @@ const applyInitializeOutput = async (ctx: Context, output: InitializeOutput) => 
       if (faultOf(err) === 'user') ctx.log.error(err.message);
       throw err;
     });
-  }
 
-  if (ctx.turboSnap && ctx.isReactNativeApp) {
-    const message = turboSnapNotAvailableForReactNative();
-    // A user error prints no fatal-error block, and the interactive renderer shows only the failed
-    // step's title, so log the fix at error level, which every log level but silent shows. The
-    // failed step leaves it out (see initializeStep below), and the error keeps it for Node API callers.
-    ctx.log.error(message);
-    throw userFailure('UNKNOWN_ERROR', message);
+    if (ctx.turboSnap) {
+      const message = turboSnapNotAvailableForReactNative();
+      // A user error prints no fatal-error block, and the interactive renderer shows only the failed
+      // step's title, so log the fix at error level, which every log level but silent shows. The
+      // failed step leaves it out (see initializeStep below), and the error keeps it for Node API callers.
+      ctx.log.error(message);
+      throw userFailure('UNKNOWN_ERROR', message);
+    }
   }
 
   if (!ctx.isOnboarding && (!ctx.git.parentCommits || ctx.git.parentCommits.length === 0)) {
     ctx.log.warn(noAncestorBuild(ctx));
   }
 };
+
+/**
+ * TurboSnap that is on by default turns off quietly where it can't run, rather than warning or
+ * failing a build that didn't ask for it. TurboSnap the user asked for stays on, marked unavailable
+ * when the account can't use it yet.
+ *
+ * @param ctx The context, with `isReactNativeApp` from the announced build.
+ * @param unavailable Whether the index says the account can't use TurboSnap yet.
+ */
+function applyTurboSnapAvailability(ctx: Context, unavailable: boolean) {
+  if (ctx.turboSnap?.byDefault && (ctx.isReactNativeApp || unavailable)) {
+    ctx.log.debug('TurboSnap is unavailable for this build, so it is off');
+    ctx.turboSnap = undefined;
+  }
+  if (ctx.turboSnap && unavailable) {
+    ctx.turboSnap.unavailable = true;
+  }
+}
 
 export const initializeStep = step({
   name: 'initialize',

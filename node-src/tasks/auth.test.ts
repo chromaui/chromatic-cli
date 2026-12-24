@@ -95,6 +95,36 @@ describe('runAuth', () => {
     expect(deps.log.error).toHaveBeenCalledWith(error.message);
   });
 
+  // Pins today's output, which names an empty project ID for a project token (CAP-6403).
+  it('throws invalidProjectId with an empty ID on "No Access" for a project token', async () => {
+    const client = { runQuery: vi.fn(), setAuthorization: vi.fn() };
+    client.runQuery.mockRejectedValue({ message: 'No Access' });
+    const deps = buildDeps({ client: client as any });
+
+    const input: AuthInput = { mode: 'app', projectToken: 'test' };
+    const error = await runAuth(deps, input).catch((error_) => error_);
+
+    expect(error).toMatchObject({ exitCode: 202, userError: true });
+    expect(error.message).toMatch(/Invalid project ID: \n/);
+    expect(deps.log.error).toHaveBeenCalledWith(error.message);
+  });
+
+  it('defaults isReactNativeApp to false when the app has no features', async () => {
+    const client = { runQuery: vi.fn(), setAuthorization: vi.fn() };
+    client.runQuery
+      .mockResolvedValueOnce({ appToken: 'app-token' })
+      .mockResolvedValueOnce({ app: { features: null } })
+      .mockResolvedValueOnce({ appToken: 'app-token' })
+      .mockResolvedValueOnce({ app: { features: { isReactNativeApp: null } } });
+    const deps = buildDeps({ client: client as any });
+
+    const input: AuthInput = { mode: 'app', projectToken: 'test' };
+    const output = { kind: 'continue', output: { isReactNativeApp: false } };
+    expect(await runAuth(deps, input)).toEqual(output);
+    expect(await runAuth(deps, input)).toEqual(output);
+    expect(deps.log.warn).not.toHaveBeenCalled();
+  });
+
   it('throws invalidProjectToken on "No app with code"', async () => {
     const client = { runQuery: vi.fn(), setAuthorization: vi.fn() };
     client.runQuery.mockRejectedValue({ message: "No app with code 'bad-token' found" });

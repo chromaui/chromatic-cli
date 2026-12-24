@@ -46,7 +46,9 @@ class LineBuffer {
 
 // CSI sequence final byte → the buffer op it performs. `m` (SGR) writes itself back as content so
 // colors survive; absent entries (e.g. `J`, `?25l`) are dropped as no-ops.
-const CSI_DISPATCH: Record<string, (buffer: LineBuffer, parameter: number, raw: string) => void> = {
+const CSI_DISPATCH: Partial<
+  Record<string, (buffer: LineBuffer, parameter: number, raw: string) => void>
+> = {
   m: (buffer, _parameter, raw) => buffer.write(raw),
   K: (buffer) => buffer.eraseLine(),
   A: (buffer, parameter) => buffer.cursorUp(parameter || 1),

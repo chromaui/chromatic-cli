@@ -255,6 +255,26 @@ describe('protectUrls', () => {
     expect(protectUrls(text)).toBe(text);
   });
 
+  it('links a URL after an existing hyperlink ends', () => {
+    const existing = link('https://example.com', 'click here');
+    expect(protectUrls(`See ${existing} or https://test.org`)).toBe(
+      `See ${existing} or ${link('https://test.org')}`
+    );
+  });
+
+  it('links URLs after a hyperlink start that never ends', () => {
+    const text = `${ESC}]8;;https://example.com${BEL} or https://test.org`;
+    expect(protectUrls(text)).toBe(
+      `${ESC}]8;;${link('https://example.com')}${BEL} or ${link('https://test.org')}`
+    );
+  });
+
+  it('ends a URL at a control character or whitespace, but not at a C1 control character', () => {
+    expect(protectUrls(`https://a.example/x${ESC}[0m https://b.example/y\u0085z\tw`)).toBe(
+      `${link('https://a.example/x')}${ESC}[0m ${link('https://b.example/y\u0085z')}\tw`
+    );
+  });
+
   it('handles URLs with query parameters and fragments', () => {
     const url = 'https://example.com/path?param=value&other=test#section';
     expect(protectUrls(`Visit ${url} for details`)).toBe(`Visit ${link(url)} for details`);

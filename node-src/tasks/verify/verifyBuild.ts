@@ -132,24 +132,15 @@ export interface VerifyBuildResult {
   >;
 }
 
-/* eslint-disable complexity, max-statements */
 export const verifyBuild = async (
   deps: Deps,
   input: VerifyBuildInput
 ): Promise<VerifyBuildResult> => {
   const { client, env, log, report } = deps;
-  const { announcedBuild, storybookUrl, turboSnap, turboSnapOutcome, exitOnceUploaded } = input;
-  const { list, onlyStoryNames, onlyStoryFiles = input.onlyStoryFiles } = input.options;
+  const { announcedBuild, storybookUrl, exitOnceUploaded } = input;
+  const { list } = input.options;
 
-  // It's not possible to set both --only-changed and --only-story-files and/or --only-story-names
-  // onlyStoryFiles may be passed directly, or calculated via --only-changed. TurboSnap 2.0 ignores the
-  // calculated ones, so they don't limit what is captured.
-  if (onlyStoryFiles && turboSnapOutcome?.mechanism !== 'v2') {
-    report(runOnlyFiles(input));
-  }
-  if (onlyStoryNames) {
-    report(runOnlyNames(input));
-  }
+  reportPartialBuild(report, input);
 
   let build = input.build;
   let timeoutStart = Date.now();
@@ -205,33 +196,10 @@ export const verifyBuild = async (
     log.info(listingStories(build.tests));
   }
 
-  if (turboSnap) {
-    if (turboSnap.unavailable) {
-      log.warn(turboSnapUnavailable({ build }));
-    } else if (build.turboSnapEnabled) {
-      log.info(turboSnapEnabled({ build, options: input.options, turboSnapOutcome }));
-    }
-  }
+  logTurboSnapNotice(log, input, build);
+  const limitOutcome = warnWhenLimited(log, build);
 
-  let limitOutcome: VerifyBuildResult['limitOutcome'];
-  if (build.wasLimited) {
-    const { account } = build.app;
-    if (account?.exceededThreshold) {
-      log.warn(snapshotQuotaReached(account));
-      limitOutcome = 'ACCOUNT_QUOTA_REACHED';
-    } else if (account?.paymentRequired) {
-      log.warn(paymentRequired(account));
-      limitOutcome = 'ACCOUNT_PAYMENT_REQUIRED';
-    } else {
-      // The index limited the build for a reason other than quota or payment.
-      if (account) {
-        log.warn(buildLimited(account));
-      }
-      limitOutcome = 'BUILD_WAS_LIMITED';
-    }
-  }
-
-  if (build && storybookUrl) {
+  if (storybookUrl) {
     log.info(
       storybookPublished({
         storybookUrl,
@@ -246,4 +214,53 @@ export const verifyBuild = async (
 
   return { build, isPublishOnly, skipSnapshots, limitOutcome };
 };
-/* eslint-enable complexity, max-statements */
+
+// It's not possible to set both --only-changed and --only-story-files and/or --only-story-names
+// onlyStoryFiles may be passed directly, or calculated via --only-changed. TurboSnap 2.0 ignores the
+// calculated ones, so they don't limit what is captured.
+function reportPartialBuild(report: Deps['report'], input: VerifyBuildInput) {
+  const { onlyStoryNames, onlyStoryFiles = input.onlyStoryFiles } = input.options;
+  if (onlyStoryFiles && input.turboSnapOutcome?.mechanism !== 'v2') {
+    report(runOnlyFiles(input));
+  }
+  if (onlyStoryNames) {
+    report(runOnlyNames(input));
+  }
+}
+
+// Warns when TurboSnap is unavailable to the account, or credits it with what the build copied.
+function logTurboSnapNotice(log: Deps['log'], input: VerifyBuildInput, build: Context['build']) {
+  const { turboSnap, turboSnapOutcome } = input;
+  if (!turboSnap) return;
+  if (turboSnap.unavailable) {
+    log.warn(turboSnapUnavailable({ build }));
+  } else if (build.turboSnapEnabled) {
+    log.info(turboSnapEnabled({ build, options: input.options, turboSnapOutcome }));
+  }
+}
+
+/**
+ * Warn about a build the index limited, and say how it ends: quota, payment, or another limit.
+ *
+ * @returns The limit's outcome, or undefined for a build that wasn't limited.
+ */
+function warnWhenLimited(
+  log: Deps['log'],
+  build: Context['build']
+): VerifyBuildResult['limitOutcome'] {
+  if (!build.wasLimited) return;
+  const { account } = build.app;
+  if (account?.exceededThreshold) {
+    log.warn(snapshotQuotaReached(account));
+    return 'ACCOUNT_QUOTA_REACHED';
+  }
+  if (account?.paymentRequired) {
+    log.warn(paymentRequired(account));
+    return 'ACCOUNT_PAYMENT_REQUIRED';
+  }
+  // The index limited the build for a reason other than quota or payment.
+  if (account) {
+    log.warn(buildLimited(account));
+  }
+  return 'BUILD_WAS_LIMITED';
+}

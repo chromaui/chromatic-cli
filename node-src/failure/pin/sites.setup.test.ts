@@ -68,7 +68,7 @@ describe('failures the steps before the build throw', () => {
     ],
     [
       'storybookInfo: no build script in package.json',
-      { steps: ['storybookInfo'], scripts: {} },
+      { steps: ['storybookInfo'], scripts: {}, prepare: (ctx) => afterGitInfo(ctx) },
       {
         thrown: 'TaskFailure: Build script "build-storybook" not found in package.json',
         exitCode: 254,

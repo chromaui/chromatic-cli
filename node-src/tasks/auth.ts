@@ -84,44 +84,56 @@ const getToken = async (deps: AuthDeps, input: AuthInput): Promise<string> => {
   }
 };
 
-/* eslint-disable-next-line complexity */
 const runAuth: TaskFunction<AuthInput, AuthOutput, AuthDeps> = async (deps, input) => {
   try {
     const token = await getToken(deps, input);
     deps.client.setAuthorization(token);
   } catch (error) {
-    const message = error?.message;
-    if (message?.match('No Access')) {
-      // A user error, like an invalid token below, so it stays out of Sentry and logs its own message
-      const projectId = input.mode === 'cli' ? input.projectId : '';
-      const projectIdMessage = invalidProjectId({ projectId });
-      deps.log.error(projectIdMessage);
-      // Keeps the exit code these failures have always had
-      throw userFailure('GRAPHQL_ERROR', projectIdMessage);
-    }
-    if (message?.match('No app with code')) {
-      // A user error skips the fatal error block and Sentry, so log the message here. The thrown
-      // message leaves out the token, which may be a secret pasted into the wrong option.
-      deps.log.error(invalidProjectToken({ projectToken: input.projectToken }));
-      throw userFailure('GRAPHQL_ERROR', 'Invalid project token');
-    }
-    throw error;
+    throwAuthFailure(deps, input, error);
   }
 
-  // Pre-flight: fetch the app type so storybookInfo can skip the build-storybook script check for
-  // React Native projects. On any failure, assume a web Storybook.
-  let isReactNativeApp = false;
+  return { kind: 'continue', output: { isReactNativeApp: await readIsReactNativeApp(deps) } };
+};
+
+/**
+ * Turn the index's answer to a token request into the failure the auth step ends with. A token or
+ * project the index refuses is the user's failure, and anything else is rethrown unchanged.
+ */
+function throwAuthFailure(deps: AuthDeps, input: AuthInput, error: any): never {
+  const message = error?.message;
+  if (message?.match('No Access')) {
+    // A user error, like an invalid token below, so it stays out of Sentry and logs its own message
+    const projectId = input.mode === 'cli' ? input.projectId : '';
+    const projectIdMessage = invalidProjectId({ projectId });
+    deps.log.error(projectIdMessage);
+    // Keeps the exit code these failures have always had
+    throw userFailure('GRAPHQL_ERROR', projectIdMessage);
+  }
+  if (message?.match('No app with code')) {
+    // A user error skips the fatal error block and Sentry, so log the message here. The thrown
+    // message leaves out the token, which may be a secret pasted into the wrong option.
+    deps.log.error(invalidProjectToken({ projectToken: input.projectToken }));
+    throw userFailure('GRAPHQL_ERROR', 'Invalid project token');
+  }
+  throw error;
+}
+
+/**
+ * Pre-flight: fetch the app type so storybookInfo can skip the build-storybook script check for
+ * React Native projects. On any failure, assume a web Storybook. An app without features, or with a
+ * null `isReactNativeApp`, is a web Storybook too.
+ */
+async function readIsReactNativeApp(deps: AuthDeps): Promise<boolean> {
   try {
     const { app } = await deps.client.runQuery<{
-      app: { features: { isReactNativeApp: boolean } };
+      app: { features: { isReactNativeApp: boolean | null } | null };
     }>(AppInfoQuery, {});
-    isReactNativeApp = app?.features?.isReactNativeApp ?? false;
+    return app.features?.isReactNativeApp ?? false;
   } catch {
     deps.log.warn('Failed to fetch app info; assuming web storybook for build script check.');
+    return false;
   }
-
-  return { kind: 'continue', output: { isReactNativeApp } };
-};
+}
 
 const applyAuthOutput = (ctx: Context, output: AuthOutput) => {
   ctx.isReactNativeApp = output.isReactNativeApp;
