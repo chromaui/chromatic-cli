@@ -11,6 +11,7 @@
         "node-src/lib/parseArguments.test.ts",
         "node-src/options/pins/cli.test.ts",
         "node-src/lib/getConfiguration.test.ts",
+        "node-src/lib/__fixtures__/mockedConfigFile.ts",
         "node-src/options/pins/parity.test.ts",
         "AGENTS.md",
         ".agents/skills/verify-chromatic-cli/features/README.md",
@@ -39,7 +40,9 @@
         "node-src/lib/baselines/getParentCommits.ts",
         "node-src/git/history.test.ts",
         "node-src/git/runner.test.ts",
-        "node-src/lib/baselines/getParentCommits.test.ts"
+        "node-src/lib/baselines/getParentCommits.test.ts",
+        "node-src/lib/baselines/getParentCommits.unusualInput.test.ts",
+        "node-src/lib/baselines/__fixtures__/parentCommitsRepositories.ts"
       ]
     },
     "pipeline-step": {
@@ -56,6 +59,9 @@
         "node-src/ui/messages/info/buildSummary.ts",
         "node-src/ui/messages/errors/buildHasChanges.ts",
         "node-src/tasks/snapshot.test.ts",
+        "node-src/tasks/snapshot.rendering.test.ts",
+        "node-src/tasks/snapshot.notify.test.ts",
+        "node-src/tasks/__fixtures__/snapshotHarness.ts",
         "node-src/lib/waitForBuildToComplete.test.ts",
         ".agents/skills/verify-chromatic-cli/features/publish-build.md"
       ]
