@@ -147,7 +147,6 @@ type SnapshotDeps = Pick<Deps, 'client' | 'log' | 'env' | 'options' | 'report'>;
  * terminal build status to an exit code and the message the snapshot task should log. Skips itself
  * for `--dry-run` or when verify decided to skip snapshots.
  */
-// eslint-disable-next-line complexity
 async function snapshotProject(
   deps: SnapshotDeps,
   input: SnapshotInput
@@ -161,15 +160,10 @@ async function snapshotProject(
 
   // Reassigned each poll; the progress reporter and the terminal switch read the latest value.
   let build = input.build;
-  const { app, number, tests, testCount, actualTestCount, reportToken } = build;
+  const { number, actualTestCount, reportToken } = build;
 
-  // Local builds (e.g. from the Visual Tests addon) need to wait for results, so don't suggest skipping that.
-  if (app.repository && uploadedBytes && !options.junitReport && !options.isLocalBuild) {
-    log.info(speedUpCI(app.repository.provider, options.inAction));
-  }
-
-  const testLabels =
-    options.interactive && testCount === actualTestCount && tests?.map((test) => testLabel(test));
+  logSpeedUpCITip(log, options, build, uploadedBytes);
+  const testLabels = progressTestLabels(options, build);
 
   const updateProgress = throttle(
     ({ cursor, label }) => {
@@ -220,6 +214,29 @@ async function snapshotProject(
     output.build = { ...output.build, ...(await getResultTests(deps, number, reportToken)) };
   }
   return { kind: 'continue', output };
+}
+
+// Local builds (e.g. from the Visual Tests addon) need to wait for results, so don't suggest skipping that.
+function logSpeedUpCITip(
+  log: Deps['log'],
+  options: Deps['options'],
+  { app }: Context['build'],
+  uploadedBytes: number | undefined
+) {
+  if (app.repository && uploadedBytes && !options.junitReport && !options.isLocalBuild) {
+    log.info(speedUpCI(app.repository.provider, options.inAction));
+  }
+}
+
+// The test names the interactive progress bar shows, in capture order. Only when the build captures
+// every test, so the cursor indexes the list.
+function progressTestLabels(
+  options: Deps['options'],
+  { tests, testCount, actualTestCount }: Context['build']
+) {
+  return (
+    options.interactive && testCount === actualTestCount && tests?.map((test) => testLabel(test))
+  );
 }
 
 // Maps a completed build's status to its exit code and the message that reports it. A build with

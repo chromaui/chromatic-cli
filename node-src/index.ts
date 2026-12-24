@@ -146,50 +146,9 @@ export async function run({
  * `experimental_onTaskError` throws while an options failure is settled, which also follows a build
  * failure whose `experimental_onTaskError` threw.
  */
-// eslint-disable-next-line complexity, max-statements
 export async function runAll(initialContext: InitialContext) {
-  let ctx: Context;
-  try {
-    initialContext = await setupContext(
-      initialContext,
-      initialContext.extraOptions?.configFile || initialContext.flags.configFile
-    );
-
-    const { argv, flags, configuration, env: environment, log } = initialContext;
-    const overrides = initialContext.extraOptions;
-    const input = { argv, flags, configuration, env: environment, overrides, log };
-    const { options: partialOptions } = resolveOptions(input);
-    if (partialOptions.interactive) {
-      clackIntro(initialContext);
-      initialContext.log.file(intro(initialContext)); // noop if file logging not enabled
-    } else {
-      initialContext.log.info(intro(initialContext));
-    }
-
-    if (await shouldSkipWithoutProjectToken(initialContext, partialOptions)) {
-      initialContext.log.warn(skipNoProjectToken());
-      recordBuildOutcome(initialContext, 'OK');
-      return;
-    }
-
-    requireProjectToken(partialOptions);
-    ctx = initialContext as Context;
-    ctx.options = withBuildScriptName(ctx, partialOptions);
-    ctx.runtime = { forceRebuild: ctx.options.forceRebuild };
-    const gitTimeout = GitTimeout.fromOptions(ctx.options);
-    ctx.repository = openRepository({ log: ctx.log, timeout: gitTimeout });
-    if (gitTimeout !== GitTimeout.default()) {
-      ctx.log.debug(
-        `git timeout was set to ${gitTimeout / 1000}, which is different than the default ${DEFAULT_GIT_TIMEOUT_SECONDS} seconds`
-      );
-    }
-    ctx.log.setSecrets(getSecrets(ctx));
-    ctx.log.setLogFile(ctx.options.logFile);
-
-    recordBuildOutcome(ctx, 'OK');
-  } catch (err) {
-    return settleOptionsFailure(initialContext, err);
-  }
+  const ctx = await startRun(initialContext);
+  if (!ctx) return;
 
   // Run these in parallel. Only an experimental_onTaskError that throws rejects them, which then
   // settles as an options failure and calls it again (CAP-6324).
@@ -216,6 +175,64 @@ export async function runAll(initialContext: InitialContext) {
 
   if (!isE2EBuild(ctx.options) && [0, 1].includes(ctx.exitCode)) {
     await checkPackageJson(ctx);
+  }
+}
+
+/**
+ * Read the config file and options, print the intro, and open the repository the build runs in.
+ *
+ * @param initialContext The context set when executing the CLI. It becomes the run's `Context`.
+ *
+ * @returns The run's context, or undefined when the run ends here: it was skipped without a project
+ * token, or its options failed, which this settles.
+ */
+async function startRun(initialContext: InitialContext): Promise<Context | undefined> {
+  try {
+    initialContext = await setupContext(
+      initialContext,
+      initialContext.extraOptions?.configFile || initialContext.flags.configFile
+    );
+
+    const { argv, flags, configuration, env: environment, log } = initialContext;
+    const overrides = initialContext.extraOptions;
+    const input = { argv, flags, configuration, env: environment, overrides, log };
+    const { options: partialOptions } = resolveOptions(input);
+    printIntro(initialContext, partialOptions);
+
+    if (await shouldSkipWithoutProjectToken(initialContext, partialOptions)) {
+      initialContext.log.warn(skipNoProjectToken());
+      recordBuildOutcome(initialContext, 'OK');
+      return;
+    }
+
+    requireProjectToken(partialOptions);
+    const ctx = initialContext as Context;
+    ctx.options = withBuildScriptName(ctx, partialOptions);
+    ctx.runtime = { forceRebuild: ctx.options.forceRebuild };
+    const gitTimeout = GitTimeout.fromOptions(ctx.options);
+    ctx.repository = openRepository({ log: ctx.log, timeout: gitTimeout });
+    if (gitTimeout !== GitTimeout.default()) {
+      ctx.log.debug(
+        `git timeout was set to ${gitTimeout / 1000}, which is different than the default ${DEFAULT_GIT_TIMEOUT_SECONDS} seconds`
+      );
+    }
+    ctx.log.setSecrets(getSecrets(ctx));
+    ctx.log.setLogFile(ctx.options.logFile);
+
+    recordBuildOutcome(ctx, 'OK');
+    return ctx;
+  } catch (err) {
+    settleOptionsFailure(initialContext, err);
+    return;
+  }
+}
+
+function printIntro(ctx: InitialContext, partialOptions: Partial<Options>) {
+  if (partialOptions.interactive) {
+    clackIntro(ctx);
+    ctx.log.file(intro(ctx)); // noop if file logging not enabled
+  } else {
+    ctx.log.info(intro(ctx));
   }
 }
 

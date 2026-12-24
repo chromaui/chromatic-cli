@@ -157,7 +157,6 @@ function makeReporter(ctx: Context, renderer: TaskRenderer, initialTitle: string
  *
  * @param ctx The CLI context (mutated: skip). Also records the task's title for error messages.
  */
-// eslint-disable-next-line complexity
 async function applyResult<TInput, TOutput, TPartial>(
   ctx: Context,
   config: TaskConfig<TInput, TOutput, TPartial>,
@@ -174,11 +173,7 @@ async function applyResult<TInput, TOutput, TPartial>(
     }
     case 'partial': {
       await config.applyPartial?.(ctx, result.output);
-      // A `partial` result means "we did some work, but we're stopping the pipeline early" (e.g. a
-      // rebuild that found nothing to do). Fall back to the success copy if no `partial` transition
-      // is provided, since from the user's perspective the task didn't fail.
-      const partial =
-        config.transitions.partial?.(ctx, result.output) ?? config.transitions.success(ctx);
+      const partial = partialState(ctx, config, result.output);
       setTaskTitle(ctx, partial.title);
       renderer.succeed(partial);
       ctx.skip = true;
@@ -193,12 +188,8 @@ async function applyResult<TInput, TOutput, TPartial>(
       return;
     }
     case 'skip-self': {
-      // The task skipped itself but the pipeline continues, so we do NOT set ctx.skip. Prefer an
-      // explicit `skipped` transition; otherwise fall back to the pending state with the reason.
-      const skipped = config.transitions.skipped?.(ctx) ?? {
-        ...config.transitions.pending(ctx),
-        output: result.reason,
-      };
+      // The task skipped itself but the pipeline continues, so we do NOT set ctx.skip.
+      const skipped = skippedState(ctx, config, result.reason);
       setTaskTitle(ctx, skipped.title);
       renderer.succeed(skipped);
       return;
@@ -206,6 +197,33 @@ async function applyResult<TInput, TOutput, TPartial>(
     default:
       result satisfies never;
   }
+}
+
+/**
+ * Derive the `Task` state for a `partial` result, which means "we did some work, but we're stopping
+ * the pipeline early" (e.g. a rebuild that found nothing to do). Falls back to the success copy if
+ * no `partial` transition is provided, since from the user's perspective the task didn't fail.
+ */
+function partialState<TInput, TOutput, TPartial>(
+  ctx: Context,
+  config: TaskConfig<TInput, TOutput, TPartial>,
+  partial: TPartial
+): Task {
+  return config.transitions.partial?.(ctx, partial) ?? config.transitions.success(ctx);
+}
+
+/**
+ * Derive the `Task` state for a task that skipped itself. Prefers an explicit `skipped` transition;
+ * otherwise falls back to the pending state with the reason as output.
+ */
+function skippedState<TInput, TOutput, TPartial>(
+  ctx: Context,
+  config: TaskConfig<TInput, TOutput, TPartial>,
+  reason: string | undefined
+): Task {
+  return (
+    config.transitions.skipped?.(ctx) ?? { ...config.transitions.pending(ctx), output: reason }
+  );
 }
 
 /**
