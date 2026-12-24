@@ -451,10 +451,10 @@ cmd_build_ref() {
   fi
   if [[ -n "$install" ]]; then
     # A cold cache downloads every package; INSTALL_TIMEOUT (seconds) stops a hung install instead of waiting forever.
-    # An install that ignores SIGTERM gets SIGKILL 5 seconds later (exit 137 instead of 124).
-    local install_timeout="${INSTALL_TIMEOUT:-900}" install_status=0
+    # An install that ignores SIGTERM gets SIGKILL INSTALL_KILL_AFTER (seconds, default 5) later (exit 137 instead of 124).
+    local install_timeout="${INSTALL_TIMEOUT:-900}" kill_after="${INSTALL_KILL_AFTER:-5}" install_status=0
     echo "==> yarn install --immutable ($ref in $dir)" >&2
-    (cd "$dir" && YARN_CACHE_FOLDER="$REPO/.yarn/cache" timeout --kill-after=5 "$install_timeout" yarn install --immutable > "$WORK/install-$name.log" 2>&1) \
+    (cd "$dir" && YARN_CACHE_FOLDER="$REPO/.yarn/cache" timeout --kill-after="$kill_after" "$install_timeout" yarn install --immutable > "$WORK/install-$name.log" 2>&1) \
       || install_status=$?
     if (( install_status == 124 )); then
       tail -30 "$WORK/install-$name.log"; die "install of $ref timed out after ${install_timeout}s (log: $WORK/install-$name.log)"

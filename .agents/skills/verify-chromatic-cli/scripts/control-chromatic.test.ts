@@ -173,8 +173,8 @@ it('installs the ref its own dependencies with --install when manifests differ, 
 // One install stops on SIGTERM (exit 124); one ignores it, so only the KILL that follows stops it
 // (exit 137, which other killers such as the OOM killer also cause).
 it.each([
-  ['stops on SIGTERM', '', 'timed out after 1s (log:'],
-  ['ignores SIGTERM', "trap '' TERM\n", 'was killed, or timed out after 1s and ignored SIGTERM'],
+  ['stops on SIGTERM', '', 'timed out after 0.2s (log:'],
+  ['ignores SIGTERM', "trap '' TERM\n", 'was killed, or timed out after 0.2s and ignored SIGTERM'],
 ])(
   'stops an --install that outlasts INSTALL_TIMEOUT and %s, keeping its log',
   (_, trap, message) => {
@@ -184,7 +184,8 @@ it.each([
     });
     const started = Date.now();
     const result = helperRun(['build-ref', 'baseline', 'HEAD', '--install'], {
-      INSTALL_TIMEOUT: '1',
+      INSTALL_TIMEOUT: '0.2',
+      INSTALL_KILL_AFTER: '0.8',
     });
     expect(Date.now() - started).toBeLessThan(20_000);
     expect(result.status).toBe(2);
@@ -662,7 +663,7 @@ it('keeps the run() caller alive for wait= after run() settles, so status-index 
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(readFileSync(requests, 'utf8')).toBe('');
 
-    const waited = drive('wait', 'wait=2000');
+    const waited = drive('wait', 'wait=800');
     expect(waited.status, waited.stderr).toBe(0);
     const record = JSON.parse(
       readFileSync(join(root, 'runs/test/evidence/wait/node-api.json'), 'utf8')
@@ -1309,8 +1310,8 @@ it('refuses to drive a --sentry bundle rebuilt with the real DSN', () => {
   expect(existsSync(join(root, 'runs/test/evidence/rebuilt-drive/exit_code'))).toBe(false);
 });
 
-function ciFixture(shape: string) {
-  const result = helperRun(['fixture', '--ci', shape]);
+function ciFixture(shape: string, env: Record<string, string> = {}) {
+  const result = helperRun(['fixture', '--ci', shape], env);
   expect(result.status, result.stderr).toBe(0);
   const fixture = result.stdout.trim().split('\n').at(-1) ?? '';
   return (...args: string[]) => spawnSync('git', args, { cwd: fixture, encoding: 'utf8' });
@@ -1472,9 +1473,12 @@ it("builds fixture --ci in its own repos when the shell points GIT_DIR at the de
 
 it('builds the same commits for every fixture --ci', () => {
   const first = ciFixture('gha-pr')('rev-parse', 'HEAD').stdout;
-  // A commit git dates itself gets a new SHA only once the clock passes the next second.
-  spawnSync('sleep', ['1.1']);
-  expect(ciFixture('gha-pr')('rev-parse', 'HEAD').stdout).toBe(first);
+  // Git dates a commit from these variables, so any commit the helper doesn't date itself gets a new SHA.
+  const date = '@946684800 +0000';
+  expect(
+    ciFixture('gha-pr', { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date })('rev-parse', 'HEAD')
+      .stdout
+  ).toBe(first);
 }, 20_000);
 
 it('leaves a proxy URL with a username and no password as it is', () => {
