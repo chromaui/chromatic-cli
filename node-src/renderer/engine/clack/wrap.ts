@@ -7,12 +7,12 @@ const CLACK_PREFIX_RESERVE = 10;
 const MIN_CONTENT_WIDTH = 40;
 const MIN_URL_LENGTH = 20;
 
-// Matches CSI SGR sequences and OSC 8 hyperlink start/end markers. The control chars in the
-// pattern are the whole point of the regex.
-// eslint-disable-next-line no-control-regex
+// Matches CSI SGR sequences and OSC 8 hyperlink start/end markers.
+// eslint-disable-next-line no-control-regex -- ESC and BEL delimit these sequences, so the pattern has to name them.
 const ANSI_REGEX = /\u001B\[[0-9;]*m|\u001B\]8;;[^\u0007]*\u0007|\u001B\]8;;\u0007/g;
-// eslint-disable-next-line no-control-regex
-const URL_REGEX = /(https?:\/\/[^\s\u0000-\u001F\u007F]+)/g;
+// A URL ends at whitespace or a C0 control character or DEL, such as the ESC that starts a color
+// code. C1 control characters (U+0080 to U+009F) have always counted as part of a URL.
+const URL_REGEX = /(https?:\/\/(?:[^\s\p{Cc}]|[\u0080-\u009F])+)/gu;
 
 const OSC8_START = '\u001B]8;;';
 const OSC8_BELL = '\u0007';
