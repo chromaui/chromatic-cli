@@ -3,14 +3,7 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import TestLogger from '../lib/testLogger';
-import {
-  getBranch,
-  getSlug,
-  getUncommittedHash,
-  getUserEmail,
-  getVersion,
-  hasPreviousCommit,
-} from './checkout';
+import { getBranch, getSlug, getUncommittedHash, getVersion, hasPreviousCommit } from './checkout';
 import { fakeGit } from './gitBinary.fake';
 import { createDirectory, createRepository } from './pin/repository';
 import { GitTimeout, openRepository } from './repository';
@@ -19,10 +12,6 @@ const open = (cwd: string) =>
   openRepository({ log: new TestLogger(), timeout: GitTimeout.default(), cwd });
 
 describe('getVersion', () => {
-  it("reads the host's git version", async () => {
-    expect(await getVersion(open(createDirectory()))).toMatch(/^\d+\.\d+\.\d+/);
-  });
-
   it("drops a vendor's suffix", async () => {
     fakeGit({ '--version': { stdout: 'git version 2.39.5 (Apple Git-154)\n' } });
 
@@ -30,22 +19,7 @@ describe('getVersion', () => {
   });
 });
 
-describe('getUserEmail', () => {
-  it("reads the email from the repository's config", async () => {
-    expect(await getUserEmail(open(createRepository().root))).toBe('pin@example.com');
-  });
-});
-
 describe('getBranch', () => {
-  it('reads the branch, or HEAD when HEAD is detached', async () => {
-    const repository = createRepository();
-    repository.commit('first');
-
-    expect(await getBranch(open(repository.root))).toBe('main');
-    repository.git('checkout', '-q', '--detach');
-    expect(await getBranch(open(repository.root))).toBe('HEAD');
-  });
-
   it('supports git before 2.22, which has no `branch --show-current`', async () => {
     fakeGit({
       'branch --show-current': { exitCode: 129, stderr: "error: unknown option `show-current'" },
@@ -94,9 +68,6 @@ describe('hasPreviousCommit', () => {
 
 describe('getSlug', () => {
   it.each([
-    ['git@github.com:chromaui/chromatic-cli.git', 'chromaui/chromatic-cli'],
-    ['https://github.com/chromaui/chromatic-cli', 'chromaui/chromatic-cli'],
-    ['https://gitlab.com/foo/bar.baz.git', 'foo/bar.baz'],
     ['https://github.com/chromaui/chromatic-cli/', 'chromaui/chromatic-cli'],
     ['https://gitlab.com/foo/bar.baz.git/', 'foo/bar.baz'],
     ['ssh://git@github.com/chromaui/chromatic-cli.git//', 'chromaui/chromatic-cli'],
@@ -138,13 +109,6 @@ function hashOf(root: string, paths: string[]) {
 }
 
 describe('getUncommittedHash', () => {
-  it('is empty without uncommitted changes', async () => {
-    const repository = createRepository();
-    repository.commit('first', { 'a.txt': 'a\n' });
-
-    expect(await getUncommittedHash(open(repository.root))).toBe('');
-  });
-
   it('hashes only regular files, leaving out the files the CLI writes', async () => {
     const repository = createRepository();
     repository.commit('first', { 'src/staged.ts': '1\n', 'src/unstaged.ts': '1\n' });

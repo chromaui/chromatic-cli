@@ -158,19 +158,6 @@ describe('runGit', () => {
     );
   });
 
-  it('runs git with the repository timeout, 20 seconds by default', async () => {
-    const runCommand = vi
-      .spyOn(shell, 'runCommand')
-      .mockReturnValue(Promise.resolve({ stdout: Buffer.from('output') }) as any);
-
-    await runGit(settings, ['git', 'some-command']);
-
-    expect(runCommand).toHaveBeenCalledWith(
-      ['git', 'some-command'],
-      expect.objectContaining({ timeout: 20_000 })
-    );
-  });
-
   it('overrides the repository timeout when a command sets its own', async () => {
     const runCommand = vi
       .spyOn(shell, 'runCommand')

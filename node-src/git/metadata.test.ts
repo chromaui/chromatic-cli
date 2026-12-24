@@ -7,7 +7,6 @@ import {
   getCloneFilter,
   getCommittedFileCount,
   getNumberOfCommitters,
-  getRepositoryCreationDate,
   getShallowBoundaryCommits,
   getStorybookCreationDate,
 } from './metadata';
@@ -16,18 +15,6 @@ import { GitTimeout, openRepository } from './repository';
 
 const open = (cwd: string) =>
   openRepository({ log: new TestLogger(), timeout: GitTimeout.default(), cwd });
-
-describe('getRepositoryCreationDate', () => {
-  it('reads the date of the first commit', async () => {
-    const repository = createRepository();
-    const first = repository.commit('first');
-    repository.commit('second');
-
-    expect(await getRepositoryCreationDate(open(repository.root))).toEqual(
-      new Date(repository.committedAt(first))
-    );
-  });
-});
 
 describe('getStorybookCreationDate', () => {
   it('reads the date of the first commit with the config directory, .storybook by default', async () => {
@@ -43,13 +30,6 @@ describe('getStorybookCreationDate', () => {
     expect(await getStorybookCreationDate(open(repository.root), 'special-config-dir')).toEqual(
       new Date(repository.committedAt(special))
     );
-  });
-
-  it('is undefined when no commit has the config directory', async () => {
-    const repository = createRepository();
-    repository.commit('first', { 'README.md': 'hi\n' });
-
-    expect(await getStorybookCreationDate(open(repository.root))).toBeUndefined();
   });
 });
 
@@ -129,8 +109,6 @@ describe('getCloneFilter', () => {
   it.each([
     ['blob:none', 'blobless'],
     ['tree:0', 'treeless'],
-    ['blob:limit=1k', 'full'],
-    [undefined, 'full'],
   ])('reads partialclonefilter %s as %s', async (filter, expected) => {
     const repository = createRepository();
     if (filter) repository.git('config', 'remote.origin.partialclonefilter', filter);

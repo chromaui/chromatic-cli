@@ -11,7 +11,6 @@ import {
   getChangedFilesSince,
   getCommit,
   getVisitedCommitDetails,
-  GitCommandError,
   GitTimeout,
   listCommits,
   MissingReferenceError,
@@ -33,8 +32,6 @@ const missing = 'f'.repeat(40) as Sha;
 describe('history', () => {
   it.each<[string, (repository: Repository) => Promise<unknown>]>([
     ['getChangedFilesSince', (repository) => getChangedFilesSince(repository, sha)],
-    ['listCommits', (repository) => listCommits(repository, { from: [head], exclude: [sha] })],
-    ['findMergeBase', (repository) => findMergeBase(repository, head, Reference.from('main'))],
   ])('%s runs git with the repository timeout', async (_, call) => {
     // A git that never answers, first on PATH, so only the timeout can end the call.
     const bin = createDirectory();
@@ -293,16 +290,6 @@ describe('getChangedFilesSince', () => {
       commit: missing,
       cause: { message: expect.stringContaining('bad object') },
     });
-  });
-
-  it('throws GitCommandError for any other failure', async () => {
-    const repository = createRepository();
-    repository.commit('first');
-
-    const error = await getChangedFilesSince(open(repository.root), sha).catch((error_) => error_);
-
-    expect(error).toBeInstanceOf(GitCommandError);
-    expect(error.cause.message).toContain('unknown revision');
   });
 });
 

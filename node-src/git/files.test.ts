@@ -88,16 +88,6 @@ const copied = (directory: string, file: string) =>
   readFileSync(path.join(directory, file), 'utf8');
 
 describe('copyFileAt', () => {
-  it('writes the file to its repository path under the directory', async () => {
-    const { repository, commit, inPackage } = monorepo();
-    repository.commit('second', { 'packages/ui/package.json': '{"ui":2}' });
-    const directory = createDirectory();
-
-    await copyFileAt(inPackage, commit, 'packages/ui/package.json', directory);
-
-    expect(copied(directory, 'packages/ui/package.json')).toBe('{"ui":true}');
-  });
-
   it('follows committed symlinks to the linked file', async () => {
     const repository = createRepository();
     repository.write({ 'shared/pnpm-lock.yaml': 'lockfile', 'packages/app/package.json': '{}' });

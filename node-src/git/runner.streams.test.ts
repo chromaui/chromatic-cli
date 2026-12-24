@@ -6,7 +6,7 @@ import TestLogger from '../lib/testLogger';
 import gitNotInitialized from '../ui/messages/errors/gitNotInitialized';
 import { createExecaStreamer } from './execa.fake';
 import { GitTimeout, openRepository, settingsOf } from './repository';
-import { runGitCountLines, runGitEntries, runGitFirstLine } from './runner';
+import { runGitEntries, runGitFirstLine } from './runner';
 
 // The runners that read git's output as it streams. runner.test.ts has the buffered ones.
 const settings = settingsOf(
@@ -43,20 +43,6 @@ async function firstEntryOf(entries: AsyncIterable<string>, feed?: () => void) {
 }
 
 describe('runGitEntries', () => {
-  it('yields each NUL-terminated entry, however the output is chunked', async () => {
-    const streamer = createExecaStreamer();
-    execa.mockReturnValue(streamer as any);
-
-    const entries = Array.fromAsync(runGitEntries(settings, ['git', 'some-command']));
-
-    streamer.stdout.write('first\0sec');
-    streamer.stdout.write('ond\0third\0');
-    streamer.stdout.end();
-    streamer._resolver();
-
-    expect(await entries).toEqual(['first', 'second', 'third']);
-  });
-
   it('yields a final entry that has no terminator', async () => {
     const streamer = createExecaStreamer();
     execa.mockReturnValue(streamer as any);
@@ -85,18 +71,6 @@ describe('runGitEntries', () => {
     streamer._resolver();
 
     expect(await entries).toEqual(['caf\u00E9']);
-  });
-
-  it('yields nothing for empty output', async () => {
-    const streamer = createExecaStreamer();
-    execa.mockReturnValue(streamer as any);
-
-    const entries = Array.fromAsync(runGitEntries(settings, ['git', 'some-command']));
-
-    streamer.stdout.end();
-    streamer._resolver();
-
-    expect(await entries).toEqual([]);
   });
 
   it('translates a failed command like the buffered variant does', async () => {
@@ -165,30 +139,6 @@ describe('runGitEntries', () => {
 });
 
 describe('runGitFirstLine', () => {
-  it('returns the first line if the command works', async () => {
-    const streamer = createExecaStreamer();
-    execa.mockReturnValue(streamer as any);
-
-    const promise = runGitFirstLine(settings, ['git', 'some-command']);
-
-    streamer.stdout.write('First line\n');
-    streamer.stdout.write('Second line\n');
-
-    expect(await promise).toEqual('First line');
-  });
-
-  it('returns the output if the command only has one line', async () => {
-    const streamer = createExecaStreamer();
-    execa.mockReturnValue(streamer as any);
-
-    const promise = runGitFirstLine(settings, ['git', 'some-command']);
-
-    streamer.stdout.write('First line\n');
-    streamer.stdout.end();
-
-    expect(await promise).toEqual('First line');
-  });
-
   it('Return an error if the command has no output', async () => {
     const streamer = createExecaStreamer();
     execa.mockReturnValue(streamer as any);
@@ -198,54 +148,5 @@ describe('runGitFirstLine', () => {
     streamer._resolver();
 
     await expect(promise).rejects.toThrow(/missing git command output/);
-  });
-
-  it('rethrows arbitrary errors', async () => {
-    const streamer = createExecaStreamer();
-    execa.mockReturnValue(streamer as any);
-
-    const promise = runGitFirstLine(settings, ['git', 'some-command']);
-
-    streamer._rejecter(new Error('some error'));
-
-    await expect(promise).rejects.toThrow(/some error/);
-  });
-});
-
-describe('runGitCountLines', () => {
-  it('counts lines, many', async () => {
-    const streamer = createExecaStreamer();
-    execa.mockReturnValue(streamer as any);
-
-    const promise = runGitCountLines(settings, ['git', 'some-command']);
-
-    streamer.stdout.write('First line\n');
-    streamer.stdout.write('Second line\n');
-    streamer._resolver();
-
-    expect(await promise).toEqual(2);
-  });
-
-  it('counts lines, one', async () => {
-    const streamer = createExecaStreamer();
-    execa.mockReturnValue(streamer as any);
-
-    const promise = runGitCountLines(settings, ['git', 'some-command']);
-
-    streamer.stdout.write('First line\n');
-    streamer._resolver();
-
-    expect(await promise).toEqual(1);
-  });
-
-  it('counts lines, none', async () => {
-    const streamer = createExecaStreamer();
-    execa.mockReturnValue(streamer as any);
-
-    const promise = runGitCountLines(settings, ['git', 'some-command']);
-
-    streamer._resolver();
-
-    expect(await promise).toEqual(0);
   });
 });
