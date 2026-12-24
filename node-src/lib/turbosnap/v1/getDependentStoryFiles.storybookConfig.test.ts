@@ -231,6 +231,9 @@ describe('getDependentStoryFiles', () => {
 
   it.each([
     ['bails on changed static file', 'path/to/statics', 'path/to/statics/image.png'],
+    // A static asset nested under the Storybook config dir (e.g. an MSW
+    // auto-generated `mockServiceWorker.js`) must be categorized by its
+    // staticDir membership, not by its `.storybook/` prefix.
     [
       'bails on changed static file nested inside Storybook config dir',
       '.storybook/static',
@@ -259,9 +262,6 @@ describe('getDependentStoryFiles', () => {
     );
   });
 
-  // A static asset nested under the Storybook config dir (e.g. an MSW
-  // auto-generated `mockServiceWorker.js`) must be categorized by its
-  // staticDir membership, not by its `.storybook/` prefix.
   it('bails on a changed config dir file webpack concatenated with the preview config into the config entry', async () => {
     const changedFiles = ['.storybook/decorator.ts'];
     const modules = [
