@@ -17,17 +17,17 @@ The repo's own Storybook renders the CLI's terminal output, messages, task frame
 
 Preconditions:
 
-- `$S setup` has run for this `RUN_ID`, and `agent-browser` is on `PATH` (it is in an orb).
+- The checkout's dependencies are installed and `agent-browser` is on `PATH` (it is in an orb). `stories` builds its own Storybook, so it needs neither `$S setup` nor a CLI build.
 - A worktree of the base ref: `BASE=$(git merge-base HEAD origin/main)`, then `$S build-ref main "$BASE"`, which leaves it at `$WORK/cli-main` (it also builds the CLI there, which `stories` doesn't need).
 
 - **Base.** Run `$S stories stories-main --cwd "$WORK/cli-main"`. It prints `==> rendering every story of <dir>`, then `<n> stories, 0 failed to render: <path>`, and exits `0`. `$EVIDENCE/stories-main/stories.json` maps each story ID to its rendered HTML; `command.txt` names the directory and its commit. A full pass of about 370 stories takes under a minute after the Storybook build.
 - **Head.** Run `$S stories stories-branch` for this checkout as it is, uncommitted changes included. Same output shape.
 - **Unchanged.** `cmp "$EVIDENCE/stories-main/stories.json" "$EVIDENCE/stories-branch/stories.json"` exits `0`. When it doesn't, list the stories that differ with `jq -n --slurpfile a "$EVIDENCE/stories-main/stories.json" --slurpfile b "$EVIDENCE/stories-branch/stories.json" '[($a[0] + $b[0]) | keys[] as $k | select($a[0][$k] != $b[0][$k]) | $k]'`. Every ID it prints is a difference the change has to mean.
-- **Errors.** `jq '[to_entries[] | select(.value | test("^(ERRORED|THREW): |^timeout$")) | .key]' "$EVIDENCE/stories-branch/stories.json"` is `[]`. A story that throws keeps `THREW: <message>` as its value, so a change that breaks one shows up here and in the comparison. A story that doesn't finish rendering within 10 seconds, such as one whose loader never resolves, keeps `timeout`, and the run stops there: every later story keeps `SKIPPED: <id> timed out`, and the summary counts them all as failed.
+- **Errors.** `jq '[to_entries[] | select(.value | test("^(ERRORED|THREW|SKIPPED): |^timeout$")) | .key]' "$EVIDENCE/stories-branch/stories.json"` is `[]`. A story that throws keeps `THREW: <message>` as its value, so a change that breaks one shows up here and in the comparison. A story that doesn't finish rendering within 10 seconds, such as one whose loader never resolves, keeps `timeout`, and the run stops there: every later story keeps `SKIPPED: <id> timed out`, and the summary counts them all as failed.
 
 ## Gotchas
 
 - Compare two `stories` runs, never a run against a `yarn storybook` dev server: the dev server and a build can order or inline assets differently.
 - `stories` renders through the same `preview.ts` decorator and `.storybook/main.ts` stand-in `process` the Storybook build uses, so any change those two make to a story's output is in the HTML. Rendering story functions in Node instead skips both.
 - Story IDs come from the build's `index.json`. A renamed or added story appears on one side only, so the `jq` comparison lists it.
-- Each run builds its own Storybook into `$WORK/stories-<label>`; pick a new label, or run `cleanup`, to render the same label again. A rerun deletes the label's old `stories.json` first, so a rerun that fails leaves no file to compare by mistake.
+- Each run builds its own Storybook into `$WORK/stories-<label>`; pick a new label, or run `cleanup`, to render the same label again. A rerun deletes the label's old `stories.json` before anything else, even when it then refuses to run, and the new file appears only after the browser's results are read whole, so a run that fails leaves no file to compare by mistake.

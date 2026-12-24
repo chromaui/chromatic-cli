@@ -543,6 +543,8 @@ cmd_stories() {
   local label="${1:-}" dir="$REPO"
   [[ -n "$label" ]] || die "usage: stories <label> [--cwd DIR]"
   require_safe_name label "$label"
+  # Any rerun of a label, even one refused below, must not leave the last run's file behind as if it were this run's.
+  rm -f "$EVIDENCE/$label/stories.json"
   shift
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -557,8 +559,6 @@ cmd_stories() {
   STORIES_SESSION="vcc-$RUN_ID-stories-$label"
   [[ -e "$sb" ]] && die "$sb already exists; pick another label or run cleanup"
   mkdir -p "$out"
-  # A failed rerun of a label must not leave the last run's file behind as if it were this run's.
-  rm -f "$out/stories.json"
   printf 'stories %s\ncwd: %s\ncommit: %s\n' "$label" "$dir" "$(git -C "$dir" rev-parse HEAD 2> /dev/null || echo "not a git checkout")" > "$out/command.txt"
   build_storybook "$dir" "$sb"
 
@@ -592,8 +592,11 @@ server.serve_forever()
     (( SECONDS - start > timeout )) && die "rendering the stories took over ${timeout}s"
     sleep 2
   done
-  # eval prints the returned string as JSON, so fromjson turns it back into the object.
-  agent-browser --session "$STORIES_SESSION" eval 'JSON.stringify(window.__storiesOut)' | jq 'fromjson' > "$out/stories.json"
+  # eval prints the returned string as JSON, so fromjson turns it back into the object. The file appears only once
+  # that succeeds, so a failed read leaves no empty or partial file to compare.
+  agent-browser --session "$STORIES_SESSION" eval 'JSON.stringify(window.__storiesOut)' | jq 'fromjson' > "$out/stories.json.tmp" \
+    || { rm -f "$out/stories.json.tmp"; die "could not read the rendered stories from the browser"; }
+  mv "$out/stories.json.tmp" "$out/stories.json"
   local count failed
   count="$(jq 'length' "$out/stories.json")"
   failed="$(jq '[.[] | select(test("^(ERRORED|THREW|SKIPPED): |^timeout$"))] | length' "$out/stories.json")"

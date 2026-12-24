@@ -5,6 +5,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
   readFileSync,
   rmSync,
@@ -13,7 +14,7 @@ import {
 import { createServer as createHttpServer } from 'node:http';
 import { type AddressInfo, connect as connectSocket, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import WebSocket from 'ws';
@@ -1854,7 +1855,7 @@ it('keeps every secret input, CLI token flag, project token and proxy password o
   expect(written.status).toBe(1);
 });
 
-it('renders stories from its own server, counts timed-out and skipped stories as failed, and leaves no stale result when a rerun fails', () => {
+it('renders stories from its own server, counts every failed story, and leaves no stale or partial result when a run fails', () => {
   copyFileSync(
     new URL('./render-stories.js', import.meta.url),
     join(root, '.agents/skills/verify-chromatic-cli/scripts/render-stories.js')
@@ -1883,19 +1884,66 @@ esac
 `,
     { mode: 0o755 }
   );
-  const result = { a: '<p>a</p>', b: 'timeout', c: 'SKIPPED: b timed out' };
+  // Another listener on this machine, which takes any port a probe finds free and releases before the server binds
+  // it. The python3 shim plays that race: a one-shot free-port probe gets the rival's port.
+  const rival = join(root, 'rival');
+  mkdirSync(rival);
+  writeFileSync(join(rival, 'iframe.html'), 'rival listener\n');
+  const rivalServer = spawn('python3', [
+    '-c',
+    'import functools, http.server, sys\nserver = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1]))\nopen(sys.argv[2], "w").write(str(server.server_address[1]))\nserver.serve_forever()',
+    rival,
+    join(rival, 'port'),
+  ]);
+  onTestFinished(() => {
+    rivalServer.kill();
+  });
+  const waited = spawnSync('sh', [
+    '-c',
+    'for i in $(seq 50); do [ -s "$1" ] && exit 0; sleep 0.1; done; exit 1',
+    'sh',
+    join(rival, 'port'),
+  ]);
+  expect(waited.status).toBe(0);
+  const python = spawnSync('sh', ['-c', 'command -v python3'], { encoding: 'utf8' }).stdout.trim();
+  writeFileSync(
+    join(root, 'bin/python3'),
+    `#!/bin/sh\ncase "$*" in *serve_forever*) ;; *socket*) cat "${join(rival, 'port')}"; echo; exit 0 ;; esac\nexec "${python}" "$@"\n`,
+    { mode: 0o755 }
+  );
+  const result = {
+    a: '<p>a</p>',
+    b: 'ERRORED: {"title":"bad args"}',
+    c: 'THREW: boom',
+    d: 'timeout',
+    e: 'SKIPPED: d timed out',
+  };
   writeFileSync(join(root, 'browser-done'), 'true\n');
   writeFileSync(join(root, 'browser-out'), `${JSON.stringify(JSON.stringify(result))}\n`);
   const stories = join(root, 'runs/test/evidence/one/stories.json');
 
   const first = helperRun(['stories', 'one']);
   expect(first.status, first.stderr).toBe(0);
-  expect(first.stdout).toContain(`3 stories, 2 failed to render: ${stories}`);
+  expect(first.stdout).toContain(`5 stories, 4 failed to render: ${stories}`);
   expect(JSON.parse(readFileSync(stories, 'utf8'))).toEqual(result);
   // The page came from the helper's own server for this build.
   expect(readFileSync(join(root, 'browser-page'), 'utf8')).toBe(
     `storybook of ${realpathSync(root)}\n`
   );
+
+  // A rerun refused before it starts still removes the last run's file.
+  const refused = helperRun(['stories', 'one']);
+  expect(refused.status).toBe(2);
+  expect(refused.stderr).toContain('already exists');
+  expect(existsSync(stories)).toBe(false);
+
+  // A result the browser can't hand back whole leaves no file, empty or partial.
+  expect(helperRun(['cleanup']).status).toBe(0);
+  writeFileSync(join(root, 'browser-out'), '"{\\"a\\": \n');
+  const unreadable = helperRun(['stories', 'one']);
+  expect(unreadable.status).toBe(2);
+  expect(unreadable.stderr).toContain('could not read the rendered stories');
+  expect(readdirSync(dirname(stories))).toEqual(['command.txt']);
 
   expect(helperRun(['cleanup']).status).toBe(0);
   writeFileSync(join(root, 'browser-done'), 'false\n');
@@ -1907,36 +1955,51 @@ esac
 
 it.each([
   {
-    hung: 'b',
-    selected: ['a', 'b'],
-    out: { a: '<p>a</p>', b: 'timeout', c: 'SKIPPED: b timed out' },
+    hung: 'd',
+    selected: ['a', 'b', 'c', 'd'],
+    out: { e: 'SKIPPED: d timed out', d: 'timeout' },
   },
-  { hung: 'c', selected: ['a', 'b', 'c'], out: { a: '<p>a</p>', b: '<p>b</p>', c: 'timeout' } },
+  { hung: 'e', selected: ['a', 'b', 'c', 'd', 'e'], out: { d: '<p>d</p>', e: 'timeout' } },
 ])(
-  'render-stories stops selecting stories after story $hung times out',
+  'render-stories records each story once it settles and stops after story $hung times out',
   async ({ hung, selected, out }) => {
     vi.useFakeTimers();
     onTestFinished(() => {
       vi.useRealTimers();
     });
-    // A stand-in for Storybook's preview: every story renders as soon as it's selected, except the hung one.
+    // A stand-in for Storybook's preview. Each story settles 100ms after it's selected: b errors and c throws,
+    // leaving the last story's HTML on the page, the hung one never settles, and the rest render.
     const handlers = new Map<string, (payload?: unknown) => void>();
     const selections: string[] = [];
     const root = { innerHTML: '' };
+    const settle: Record<string, () => void> = {
+      b: () => handlers.get('storyErrored')?.({ title: 'bad args' }),
+      c: () => handlers.get('storyThrewException')?.({ message: 'boom' }),
+    };
     const window: Record<string, unknown> = {
       __STORYBOOK_ADDONS_CHANNEL__: {
         on: (event: string, handler: () => void) => handlers.set(event, handler),
         off: (event: string) => handlers.delete(event),
         emit: (_event: string, { storyId }: { storyId: string }) => {
           selections.push(storyId);
-          root.innerHTML = `<p>${storyId}</p>`;
-          if (storyId !== hung) handlers.get('storyRendered')?.();
+          if (storyId === hung) return;
+          setTimeout(
+            settle[storyId] ??
+              (() => {
+                root.innerHTML = `<p>${storyId}</p>`;
+                handlers.get('storyRendered')?.();
+              }),
+            100
+          );
         },
       },
     };
     const index = {
       entries: Object.fromEntries(
-        ['c', 'a', 'docs', 'b'].map((id) => [id, { id, type: id === 'docs' ? 'docs' : 'story' }])
+        ['e', 'c', 'a', 'docs', 'd', 'b'].map((id) => [
+          id,
+          { id, type: id === 'docs' ? 'docs' : 'story' },
+        ])
       ),
     };
     const fetch = async () => ({ json: async () => index });
@@ -1944,11 +2007,17 @@ it.each([
     const script = readFileSync(new URL('render-stories.js', import.meta.url), 'utf8');
     new Function('window', 'fetch', 'document', script)(window, fetch, document);
 
-    await vi.advanceTimersByTimeAsync(9999);
     expect(window.__storiesDone).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(window.__storiesDone).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(window.__storiesDone).toBe(true);
-    expect(window.__storiesOut).toEqual(out);
+    expect(window.__storiesOut).toEqual({
+      a: '<p>a</p>',
+      b: 'ERRORED: {"title":"bad args"}',
+      c: 'THREW: boom',
+      ...out,
+    });
     // Selecting another story while one still loads makes Storybook reload the page and lose every result.
     expect(selections).toEqual(selected);
   }
