@@ -12,8 +12,8 @@
 
 // create a mock set of responses to the queries we run as part of our git algorithm
 
+import { Repository } from '../__fixtures__/parentCommitsRepositories';
 import type { MergeCommitsQueryResult } from '../getParentCommits';
-import { Repository } from '../getParentCommits.test';
 
 interface Build {
   branch: string;
