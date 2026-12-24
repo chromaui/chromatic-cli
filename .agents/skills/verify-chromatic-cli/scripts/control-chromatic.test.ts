@@ -1612,6 +1612,71 @@ it('reports a completed snapshot build with the status its path names, changes n
   expect(log).not.toContain(token);
 });
 
+it('adds the merged pull request its path names when the walk visited its merge commit, and never logs the token', async () => {
+  // A stand-in index that knows one merged pull request of its own.
+  const own = { mergeCommitSha: 'aaaa', lastHeadBuild: { commit: 'bbbb' } };
+  const seen: { path?: string; authorization?: string }[] = [];
+  const index = createHttpServer((request, response) => {
+    request.resume();
+    request.on('end', () => {
+      seen.push({ path: request.url, authorization: request.headers.authorization });
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ data: { app: { mergedPullRequests: [own] } } }));
+    });
+  }).listen(0, '127.0.0.1');
+  await new Promise((resolve) => index.once('listening', resolve));
+  const port = await new Promise<number>((resolve) => {
+    const server = createServer().listen(0, '127.0.0.1', () => {
+      resolve((server.address() as AddressInfo).port);
+      server.close();
+    });
+  });
+  const token = 'fake-merged-pr-token';
+  const proxy = spawn(
+    'node',
+    [fileURLToPath(new URL('merged-pr-proxy.mjs', import.meta.url)), String(port)],
+    {
+      env: {
+        ...process.env,
+        MERGED_PR_PROXY_UPSTREAM: `http://127.0.0.1:${(index.address() as AddressInfo).port}`,
+      },
+    }
+  );
+  onTestFinished(() => {
+    proxy.kill();
+    index.close();
+  });
+  let log = '';
+  proxy.stdout.on('data', (chunk) => (log += chunk));
+  proxy.stderr.on('data', (chunk) => (log += chunk));
+  const ask = async (query: string, visitedCommits: string[]) => {
+    const response = await fetch(`http://127.0.0.1:${port}/c0ffee/0ddba11/graphql`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        query,
+        variables: { mergeInfoList: visitedCommits.map((commit) => ({ commit })) },
+      }),
+    });
+    const { data } = await response.json();
+    return data.app.mergedPullRequests;
+  };
+  while (!log.includes('listening')) {
+    if (proxy.exitCode !== null) throw new Error(`proxy exited with ${proxy.exitCode}: ${log}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const added = { mergeCommitSha: 'c0ffee', lastHeadBuild: { commit: '0ddba11' } };
+  const mergeQuery = 'query MergeCommitsQuery($mergeInfoList: [MergedInfoInput]!) { x }';
+  expect(await ask(mergeQuery, ['1234', 'c0ffee00'])).toEqual([own, added]);
+  expect(await ask(mergeQuery, ['1234'])).toEqual([own]);
+  expect(await ask('query OtherQuery { x }', ['c0ffee00'])).toEqual([own]);
+  expect(seen).toEqual(Array(3).fill({ path: '/graphql', authorization: `Bearer ${token}` }));
+  expect(log).toContain('{"mergeCommitSha":"c0ffee","headBuildCommit":"0ddba11","visited":true}');
+  expect(log).toContain('{"mergeCommitSha":"c0ffee","headBuildCommit":"0ddba11","visited":false}');
+  expect(log.match(/visited/g)).toHaveLength(2);
+  expect(log).not.toContain(token);
+});
+
 it('sends a bad message then late progress, or refuses the handshake and holds it, in fake-notify', async () => {
   const start = async (mode: string) => {
     const port = await new Promise<number>((resolve) => {

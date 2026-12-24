@@ -4,29 +4,6 @@
       "count": 1
     }
   },
-  "node-src/git/runner.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "node-src/lib/baselines/generateGitRepository.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/lib/baselines/getChangedFilesWithReplacement.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
-  "node-src/lib/baselines/getParentCommits.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 4
-    }
-  },
   "node-src/lib/getStorybookMetadata.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
