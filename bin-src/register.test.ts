@@ -35,7 +35,7 @@ async function runSubcommand(rejection: unknown, exitCode = 1) {
   traceMain.mockRejectedValue(rejection);
   process.argv = ['node', 'chromatic', 'trace'];
   await import('./register');
-  await vi.waitFor(() => expect(process.exitCode).toBe(exitCode));
+  await vi.waitFor(() => expect(process.exitCode).toBe(exitCode), { interval: 1 });
   return consoleError.mock.calls.flat().map(String).join('\n');
 }
 
@@ -95,7 +95,7 @@ describe('register', () => {
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     process.argv = ['node', 'chromatic', ...args];
     await import('./register');
-    await vi.waitFor(() => expect(write).toHaveBeenCalled());
+    await vi.waitFor(() => expect(write).toHaveBeenCalled(), { interval: 1 });
     expect(write.mock.calls.flat().join('')).toContain(usage);
     expect(mainMain).not.toHaveBeenCalled();
     expect(traceMain).not.toHaveBeenCalled();
@@ -121,7 +121,7 @@ describe('register', () => {
     process.argv = ['node', 'chromatic', 'trace', '--help'];
     try {
       await import('./register');
-      await vi.waitFor(() => expect(write).toHaveBeenCalled());
+      await vi.waitFor(() => expect(write).toHaveBeenCalled(), { interval: 1 });
       expect(write.mock.calls.flat().join('')).toContain('custom-stats.json');
     } finally {
       vi.unstubAllEnvs();
@@ -135,7 +135,7 @@ describe('register', () => {
       const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
       process.argv = ['node', 'chromatic', name, '--help'];
       await import('./register');
-      await vi.waitFor(() => expect(write).toHaveBeenCalled());
+      await vi.waitFor(() => expect(write).toHaveBeenCalled(), { interval: 1 });
       expect(write.mock.calls.flat().join('')).not.toMatch(/\(default:[^)]*\)\s*\(default:/);
     }
   );
@@ -144,7 +144,7 @@ describe('register', () => {
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     process.argv = ['node', 'chromatic', '--help'];
     await import('./register');
-    await vi.waitFor(() => expect(write).toHaveBeenCalled());
+    await vi.waitFor(() => expect(write).toHaveBeenCalled(), { interval: 1 });
     const help = write.mock.calls.flat().join('');
     expect(help.indexOf('Commands:')).toBeLessThan(help.indexOf('Options:'));
     expect(help).toContain('--only-changed [branch]');
@@ -160,7 +160,7 @@ describe('register', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       process.argv = ['node', 'chromatic', ...args];
       await import('./register');
-      await vi.waitFor(() => expect(write).toHaveBeenCalled());
+      await vi.waitFor(() => expect(write).toHaveBeenCalled(), { interval: 1 });
       const closed = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
       expect(() => process.stdout.emit('error', closed)).not.toThrow();
       const other = Object.assign(new Error('write EIO'), { code: 'EIO' });
@@ -175,7 +175,7 @@ describe('register', () => {
     mainMain.mockResolvedValue(undefined);
     process.argv = ['node', 'chromatic', '--dry-run'];
     await import('./register');
-    await vi.waitFor(() => expect(mainMain).toHaveBeenCalled());
+    await vi.waitFor(() => expect(mainMain).toHaveBeenCalled(), { interval: 1 });
     const closed = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
     expect(() => process.stdout.emit('error', closed)).toThrow('write EPIPE');
   });
@@ -188,7 +188,7 @@ describe('register', () => {
     command.mockResolvedValue(undefined);
     process.argv = ['node', 'chromatic', ...args];
     await import('./register');
-    await vi.waitFor(() => expect(command).toHaveBeenCalledWith(expected));
+    await vi.waitFor(() => expect(command).toHaveBeenCalledWith(expected), { interval: 1 });
   });
 
   // init and doctor take the token from the .env of the project they set up or check, which
@@ -211,7 +211,7 @@ describe('register', () => {
     process.argv = ['node', 'chromatic', name];
     try {
       await import('./register');
-      await vi.waitFor(() => expect(command).toHaveBeenCalled());
+      await vi.waitFor(() => expect(command).toHaveBeenCalled(), { interval: 1 });
       expect(seen).toBe('http://index.test');
     } finally {
       vi.unstubAllEnvs();
@@ -248,7 +248,7 @@ describe('register', () => {
     process.argv = ['node', 'chromatic', name];
     try {
       await import('./register');
-      await vi.waitFor(() => expect(command).toHaveBeenCalled());
+      await vi.waitFor(() => expect(command).toHaveBeenCalled(), { interval: 1 });
       expect(seen).toEqual({
         CHROMATIC_INDEX_URL: 'http://index.test',
         CHROMATIC_PROJECT_TOKEN: token,
@@ -296,7 +296,7 @@ describe('register', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     process.argv = ['node', 'chromatic', ...args];
     await import('./register');
-    await vi.waitFor(() => expect(process.exitCode).toBe(254));
+    await vi.waitFor(() => expect(process.exitCode).toBe(254), { interval: 1 });
     const output = error.mock.calls.flat().join('\n');
     expect(output).toContain(`Error: ${message}`);
     expect(output).not.toContain('chpt_secret');
@@ -327,7 +327,7 @@ describe('register', () => {
     command.mockResolvedValue(undefined);
     process.argv = ['node', 'chromatic', ...args];
     await import('./register');
-    await vi.waitFor(() => expect(command).toHaveBeenCalled());
+    await vi.waitFor(() => expect(command).toHaveBeenCalled(), { interval: 1 });
     expect(warn).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
     expect(process.exitCode).toBeUndefined();

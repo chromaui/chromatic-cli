@@ -107,7 +107,7 @@ async function resolveThroughAction(
   mocks.warnings = [];
   try {
     await import('../../../action-src/main');
-    await vi.waitFor(() => expect(exit).toHaveBeenCalled());
+    await vi.waitFor(() => expect(exit).toHaveBeenCalled(), { interval: 1 });
     const { ctx, variables } = seen;
     // The build's steps are stubbed, so call the callback for two steps as the engine does.
     for (const _ of [1, 2]) if (ctx) ctx.options.experimental_onTaskStart?.({ ...ctx });
