@@ -57,12 +57,21 @@ describe('collectStorybookFiles', () => {
     expect([...attribution.previewSubtree].sort()).toEqual([...previews].sort());
   });
 
-  it('does not treat a file merely named preview outside the config dir as a config', () => {
-    const files = makeFiles({ './src/preview.ts': [] });
+  it.each([
+    [
+      'does not treat a file merely named preview outside the config dir as a config',
+      './src/preview.ts',
+    ],
+    [
+      'rolls files reached by no story and no preview into globals',
+      './node_modules/react-dom/index.js',
+    ],
+  ])('%s', (_, file) => {
+    const files = makeFiles({ [file]: [] });
 
     const { storybookConfigHashes, attribution } = collectStorybookFiles(
       files,
-      makeHashes(['./src/preview.ts']),
+      makeHashes([file]),
       storiesIn(files),
       DEFAULT_CONFIG_DIR,
       NO_GLOBAL_ROOTS,
@@ -72,7 +81,7 @@ describe('collectStorybookFiles', () => {
     );
 
     expect([...storybookConfigHashes.keys()]).toEqual([STORYBOOK_GLOBALS_KEY]);
-    expect([...attribution.storybookGlobals]).toEqual(['./src/preview.ts']);
+    expect([...attribution.storybookGlobals]).toEqual([file]);
   });
 
   it('does not treat a preview config under node_modules as the project preview', () => {
@@ -173,24 +182,6 @@ describe('collectStorybookFiles', () => {
     // The identity hash makes the roll-up read as the paths that went into it: both themes are there.
     expect(storybookConfigHashes.get(STORYBOOK_PREVIEW_KEY)).toContain('themeA');
     expect(storybookConfigHashes.get(STORYBOOK_PREVIEW_KEY)).toContain('themeB');
-  });
-
-  it('rolls files reached by no story and no preview into globals', () => {
-    const files = makeFiles({ './node_modules/react-dom/index.js': [] });
-
-    const { storybookConfigHashes, attribution } = collectStorybookFiles(
-      files,
-      makeHashes(['./node_modules/react-dom/index.js']),
-      storiesIn(files),
-      DEFAULT_CONFIG_DIR,
-      NO_GLOBAL_ROOTS,
-      NO_UNTRACED,
-      identity,
-      identity
-    );
-
-    expect([...storybookConfigHashes.keys()]).toEqual([STORYBOOK_GLOBALS_KEY]);
-    expect([...attribution.storybookGlobals]).toEqual(['./node_modules/react-dom/index.js']);
   });
 
   it('omits the globals entry entirely when every file has a home', () => {

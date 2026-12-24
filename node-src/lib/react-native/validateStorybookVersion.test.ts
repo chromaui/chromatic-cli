@@ -35,20 +35,12 @@ beforeEach(() => {
 });
 
 describe('resolve cases', () => {
-  it('resolves when installed version is 9.0.0', async () => {
-    mockReadJson.mockResolvedValue({ version: '9.0.0' });
-    const result = await validateStorybookReactNativeVersion(ctx);
-    expect(result).toBeUndefined();
-  });
-
-  it('resolves when installed version is greater than 9.0.0', async () => {
-    mockReadJson.mockResolvedValue({ version: '9.2.3' });
-    const result = await validateStorybookReactNativeVersion(ctx);
-    expect(result).toBeUndefined();
-  });
-
-  it('resolves for pre-release patch of 9.0.1', async () => {
-    mockReadJson.mockResolvedValue({ version: '9.0.1-beta.1' });
+  it.each([
+    ['resolves when installed version is 9.0.0', '9.0.0'],
+    ['resolves when installed version is greater than 9.0.0', '9.2.3'],
+    ['resolves for pre-release patch of 9.0.1', '9.0.1-beta.1'],
+  ])('%s', async (_, version) => {
+    mockReadJson.mockResolvedValue({ version });
     const result = await validateStorybookReactNativeVersion(ctx);
     expect(result).toBeUndefined();
   });

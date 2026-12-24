@@ -27,41 +27,15 @@ describe('getRuntimeMetadata', () => {
     execa.mockReturnValue(Promise.resolve({ stdout: '1.2.3' }) as any);
   });
 
-  it('supports npm', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve({ command: 'npm', args: [] }));
+  it.each(['npm', 'yarn', 'pnpm'])('supports %s', async (packageManager) => {
+    getCliCommand.mockReturnValue(Promise.resolve({ command: packageManager, args: [] }));
 
     const result = await getRuntimeMetadata({ log });
 
     expect(result).toEqual({
       nodePlatform: expect.stringMatching(/darwin|linux|win32/),
       nodeVersion: process.versions.node,
-      packageManager: 'npm',
-      packageManagerVersion: '1.2.3',
-    });
-  });
-
-  it('supports yarn', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve({ command: 'yarn', args: [] }));
-
-    const result = await getRuntimeMetadata({ log });
-
-    expect(result).toEqual({
-      nodePlatform: expect.stringMatching(/darwin|linux|win32/),
-      nodeVersion: process.versions.node,
-      packageManager: 'yarn',
-      packageManagerVersion: '1.2.3',
-    });
-  });
-
-  it('supports pnpm', async () => {
-    getCliCommand.mockReturnValue(Promise.resolve({ command: 'pnpm', args: [] }));
-
-    const result = await getRuntimeMetadata({ log });
-
-    expect(result).toEqual({
-      nodePlatform: expect.stringMatching(/darwin|linux|win32/),
-      nodeVersion: process.versions.node,
-      packageManager: 'pnpm',
+      packageManager,
       packageManagerVersion: '1.2.3',
     });
   });

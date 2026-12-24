@@ -116,14 +116,12 @@ it('supports projectId + userToken', async () => {
   expect(ctx.exitCode).toBe(1);
 });
 
-it('returns 0 with exit-zero-on-changes', async () => {
-  const ctx = getContext(['--project-token=asdf1234', '--exit-zero-on-changes']);
-  await runAll(ctx);
-  expect(ctx.exitCode).toBe(0);
-});
-
-it('returns 0 with exit-once-uploaded', async () => {
-  const ctx = getContext(['--project-token=asdf1234', '--exit-once-uploaded']);
+it.each([
+  ['returns 0 with exit-zero-on-changes', '--exit-zero-on-changes'],
+  ['returns 0 with exit-once-uploaded', '--exit-once-uploaded'],
+  ['should exit with code 0 when the current branch is skipped', '--skip=branch'],
+])('%s', async (_, flag) => {
+  const ctx = getContext(['--project-token=asdf1234', flag]);
   await runAll(ctx);
   expect(ctx.exitCode).toBe(0);
 });
@@ -131,12 +129,6 @@ it('returns 0 with exit-once-uploaded', async () => {
 it('returns 0 when the build is publish only', async () => {
   mockBuildFeatures.features = { uiTests: false, uiReview: false };
   const ctx = getContext(['--project-token=asdf1234']);
-  await runAll(ctx);
-  expect(ctx.exitCode).toBe(0);
-});
-
-it('should exit with code 0 when the current branch is skipped', async () => {
-  const ctx = getContext(['--project-token=asdf1234', '--skip=branch']);
   await runAll(ctx);
   expect(ctx.exitCode).toBe(0);
 });
@@ -323,27 +315,15 @@ describe('parsing package.json', () => {
 });
 
 describe('Node version warning', () => {
-  it('logs a warning when the current Node version is unsupported', async () => {
-    vi.spyOn(process, 'versions', 'get').mockReturnValue({
-      ...process.versions,
-      node: '18.0.0',
-    });
+  it.each([
+    ['logs a warning when the current Node version is unsupported', '18.0.0', true],
+    ['does not log a warning when the current Node version is supported', '22.0.0', false],
+  ])('%s', async (_, node, warns) => {
+    vi.spyOn(process, 'versions', 'get').mockReturnValue({ ...process.versions, node });
     const log = new TestLogger();
 
     await run({ flags: { dryRun: true }, options: { log } });
 
-    expect(log.warnings.some((w) => w.includes('Unsupported Node.js version'))).toBe(true);
-  });
-
-  it('does not log a warning when the current Node version is supported', async () => {
-    vi.spyOn(process, 'versions', 'get').mockReturnValue({
-      ...process.versions,
-      node: '22.0.0',
-    });
-    const log = new TestLogger();
-
-    await run({ flags: { dryRun: true }, options: { log } });
-
-    expect(log.warnings.some((w) => w.includes('Unsupported Node.js version'))).toBe(false);
+    expect(log.warnings.some((w) => w.includes('Unsupported Node.js version'))).toBe(warns);
   });
 });

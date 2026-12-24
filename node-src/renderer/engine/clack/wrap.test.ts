@@ -74,22 +74,14 @@ describe('terminal width', () => {
 const linksUrls = () => wrapTextForClack('Visit https://example.com').includes(`${ESC}]8;;`);
 
 describe('hyperlink support', () => {
-  it('links URLs for iTerm.app >= 3.1', () => {
+  it.each([
+    ['links URLs for iTerm.app >= 3.1', '3.4.0', true],
+    ['does not link URLs for iTerm.app < 3.1', '3.0.0', false],
+    ['links URLs for iTerm.app without a version', '', true],
+  ])('%s', (_, version, links) => {
     vi.stubEnv('TERM_PROGRAM', 'iTerm.app');
-    vi.stubEnv('TERM_PROGRAM_VERSION', '3.4.0');
-    expect(linksUrls()).toBe(true);
-  });
-
-  it('does not link URLs for iTerm.app < 3.1', () => {
-    vi.stubEnv('TERM_PROGRAM', 'iTerm.app');
-    vi.stubEnv('TERM_PROGRAM_VERSION', '3.0.0');
-    expect(linksUrls()).toBe(false);
-  });
-
-  it('links URLs for iTerm.app without a version', () => {
-    vi.stubEnv('TERM_PROGRAM', 'iTerm.app');
-    vi.stubEnv('TERM_PROGRAM_VERSION', '');
-    expect(linksUrls()).toBe(true);
+    vi.stubEnv('TERM_PROGRAM_VERSION', version);
+    expect(linksUrls()).toBe(links);
   });
 
   it('does not link URLs for Apple_Terminal (macOS Terminal.app)', () => {

@@ -174,18 +174,14 @@ describe('getCommitAndBranch', () => {
   });
 
   describe('with branchName', () => {
-    it('uses provided branchName as branch', async () => {
+    it.each([
+      ['uses provided branchName as branch', 'foobar'],
+      ['does not remove origin/ prefix in branch name', 'origin/foobar'],
+    ])('%s', async (_, branchName) => {
       vi.stubEnv('GITHUB_EVENT_NAME', 'push');
 
-      const info = await getInfo({ branchName: 'foobar' });
-      expect(info).toMatchObject({ branch: 'foobar' });
-    });
-
-    it('does not remove origin/ prefix in branch name', async () => {
-      vi.stubEnv('GITHUB_EVENT_NAME', 'push');
-
-      const info = await getInfo({ branchName: 'origin/foobar' });
-      expect(info).toMatchObject({ branch: 'origin/foobar' });
+      const info = await getInfo({ branchName });
+      expect(info).toMatchObject({ branch: branchName });
     });
   });
 

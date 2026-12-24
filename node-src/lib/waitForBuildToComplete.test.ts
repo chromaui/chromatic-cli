@@ -324,35 +324,42 @@ describe('waitForBuildToComplete', () => {
     expect(receivedHeaders['x-custom-header']).toBe('custom-value');
   });
 
-  it('throws NotifyServiceAuthenticationError for 400 status code', async () => {
-    const httpServer = createServer();
+  it.each([
+    [400, 'Bad Request', 'Invalid build ID'],
+    [403, 'Forbidden', 'Access denied to build'],
+    [404, 'Not Found', 'Build not found'],
+  ])(
+    'throws NotifyServiceAuthenticationError for %i status code',
+    async (statusCode, statusText, message) => {
+      const httpServer = createServer();
 
-    httpServer.on('upgrade', (_request, socket, _head) => {
-      socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
-      socket.destroy();
-    });
+      httpServer.on('upgrade', (_request, socket, _head) => {
+        socket.write(`HTTP/1.1 ${statusCode} ${statusText}\r\n\r\n`);
+        socket.destroy();
+      });
 
-    await new Promise<void>((resolve) => {
-      httpServer.listen(0, () => resolve());
-    });
+      await new Promise<void>((resolve) => {
+        httpServer.listen(0, () => resolve());
+      });
 
-    const port = (httpServer.address() as any).port;
-    const errorUrl = `ws://localhost:${port}`;
+      const port = (httpServer.address() as any).port;
+      const errorUrl = `ws://localhost:${port}`;
 
-    try {
-      const error = await waitForBuildToComplete({
-        notifyServiceUrl: errorUrl,
-        buildId: 'test-build',
-        log,
-      }).catch((error_) => error_);
+      try {
+        const error = await waitForBuildToComplete({
+          notifyServiceUrl: errorUrl,
+          buildId: 'test-build',
+          log,
+        }).catch((error_) => error_);
 
-      expect(error).toBeInstanceOf(NotifyServiceAuthenticationError);
-      expect(error.message).toBe('Invalid build ID');
-      expect(error.statusCode).toBe(400);
-    } finally {
-      httpServer.close();
+        expect(error).toBeInstanceOf(NotifyServiceAuthenticationError);
+        expect(error.message).toBe(message);
+        expect(error.statusCode).toBe(statusCode);
+      } finally {
+        httpServer.close();
+      }
     }
-  });
+  );
 
   it('throws NotifyServiceAuthenticationError for 401 status code and hangs up', async () => {
     const httpServer = createServer();
@@ -391,66 +398,6 @@ describe('waitForBuildToComplete', () => {
       expect(outcome).toBe('hung up');
     } finally {
       serverSocket?.destroy();
-      httpServer.close();
-    }
-  });
-
-  it('throws NotifyServiceAuthenticationError for 403 status code', async () => {
-    const httpServer = createServer();
-
-    httpServer.on('upgrade', (_request, socket, _head) => {
-      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-      socket.destroy();
-    });
-
-    await new Promise<void>((resolve) => {
-      httpServer.listen(0, () => resolve());
-    });
-
-    const port = (httpServer.address() as any).port;
-    const errorUrl = `ws://localhost:${port}`;
-
-    try {
-      const error = await waitForBuildToComplete({
-        notifyServiceUrl: errorUrl,
-        buildId: 'test-build',
-        log,
-      }).catch((error_) => error_);
-
-      expect(error).toBeInstanceOf(NotifyServiceAuthenticationError);
-      expect(error.message).toBe('Access denied to build');
-      expect(error.statusCode).toBe(403);
-    } finally {
-      httpServer.close();
-    }
-  });
-
-  it('throws NotifyServiceAuthenticationError for 404 status code', async () => {
-    const httpServer = createServer();
-
-    httpServer.on('upgrade', (_request, socket, _head) => {
-      socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
-      socket.destroy();
-    });
-
-    await new Promise<void>((resolve) => {
-      httpServer.listen(0, () => resolve());
-    });
-
-    const port = (httpServer.address() as any).port;
-    const errorUrl = `ws://localhost:${port}`;
-
-    try {
-      const error = await waitForBuildToComplete({
-        notifyServiceUrl: errorUrl,
-        buildId: 'test-build',
-        log,
-      }).catch((error_) => error_);
-
-      expect(error).toBeInstanceOf(NotifyServiceAuthenticationError);
-      expect(error.message).toBe('Build not found');
-      expect(error.statusCode).toBe(404);
-    } finally {
       httpServer.close();
     }
   });
