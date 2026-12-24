@@ -75,6 +75,17 @@ beforeEach(() => {
   });
 });
 
+// An Android Expo project whose Gradle build fails.
+function execaForAndroidBuildFailingInGradle(command: any, args: any) {
+  if (command === 'npx' && args?.[0] === 'expo' && args?.[1] === 'config') {
+    return { stdout: JSON.stringify({ platforms: ['android'], name: 'MyApp' }) } as any;
+  }
+  if (command === './gradlew') {
+    return Promise.reject(new Error('gradle failed')) as any;
+  }
+  return Promise.resolve({}) as any;
+}
+
 describe('react-native-build', () => {
   it('reads expo config and builds android', async () => {
     mockedExeca.mockImplementation((command: any, args: any) => {
@@ -217,19 +228,7 @@ describe('react-native-build', () => {
   });
 
   it('cleans up temp directory on build failure when no --output-dir is specified', async () => {
-    // eslint-disable-next-line complexity
-    mockedExeca.mockImplementation((command: any, args: any) => {
-      if (command === 'npx' && args?.[0] === 'expo' && args?.[1] === 'config') {
-        return { stdout: JSON.stringify({ platforms: ['android'], name: 'MyApp' }) } as any;
-      }
-      if (command === 'npx' && args?.[0] === 'expo' && args?.[1] === 'prebuild') {
-        return Promise.resolve({}) as any;
-      }
-      if (command === './gradlew') {
-        return Promise.reject(new Error('gradle failed')) as any;
-      }
-      return Promise.resolve({}) as any;
-    });
+    mockedExeca.mockImplementation(execaForAndroidBuildFailingInGradle);
 
     await expect(main([])).rejects.toThrow('gradle failed');
     expect(mockedRmSync).toHaveBeenCalledWith('/tmp/chromatic-rn-build-test', {
@@ -239,19 +238,7 @@ describe('react-native-build', () => {
   });
 
   it('does not clean up output-dir on build failure when --output-dir is specified', async () => {
-    // eslint-disable-next-line complexity
-    mockedExeca.mockImplementation((command: any, args: any) => {
-      if (command === 'npx' && args?.[0] === 'expo' && args?.[1] === 'config') {
-        return { stdout: JSON.stringify({ platforms: ['android'], name: 'MyApp' }) } as any;
-      }
-      if (command === 'npx' && args?.[0] === 'expo' && args?.[1] === 'prebuild') {
-        return Promise.resolve({}) as any;
-      }
-      if (command === './gradlew') {
-        return Promise.reject(new Error('gradle failed')) as any;
-      }
-      return Promise.resolve({}) as any;
-    });
+    mockedExeca.mockImplementation(execaForAndroidBuildFailingInGradle);
 
     await expect(main(['--output-dir', '/output'])).rejects.toThrow('gradle failed');
     expect(mockedRmSync).not.toHaveBeenCalled();
@@ -296,19 +283,7 @@ describe('react-native-build', () => {
   });
 
   it('exits when android build fails', async () => {
-    // eslint-disable-next-line complexity
-    mockedExeca.mockImplementation((command: any, args: any) => {
-      if (command === 'npx' && args?.[0] === 'expo' && args?.[1] === 'config') {
-        return { stdout: JSON.stringify({ platforms: ['android'], name: 'MyApp' }) } as any;
-      }
-      if (command === 'npx' && args?.[0] === 'expo' && args?.[1] === 'prebuild') {
-        return Promise.resolve({}) as any;
-      }
-      if (command === './gradlew') {
-        return Promise.reject(new Error('gradle failed')) as any;
-      }
-      return Promise.resolve({}) as any;
-    });
+    mockedExeca.mockImplementation(execaForAndroidBuildFailingInGradle);
 
     await expect(main([])).rejects.toThrow('gradle failed');
   });

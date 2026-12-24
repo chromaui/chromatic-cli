@@ -562,7 +562,7 @@ describe('buildManifest out-of-graph inputs', () => {
     expect(serialized.staticFiles).toEqual({
       './.storybook/static/mockServiceWorker.js': 'A',
     });
-    // eslint-disable-next-line unicorn/prefer-structured-clone
+    // eslint-disable-next-line unicorn/prefer-structured-clone -- the point is a JSON round trip, as in the written file, which drops Maps and Sets that structuredClone keeps
     expect(JSON.parse(JSON.stringify(serialized))).toEqual(serialized);
   });
 

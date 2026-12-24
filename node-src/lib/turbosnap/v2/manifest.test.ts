@@ -131,9 +131,7 @@ describe('serializeManifest', () => {
     expect(serialized.storybookHash).toBe(manifest.storybookHash);
     expect(serialized.storyFiles).toEqual(Object.fromEntries(manifest.storyFileHashes));
     expect(serialized.files['./src/Button.stories.tsx'].dependencies).toEqual(['./src/helper.ts']);
-    // Round-trip through JSON as the written file does: structuredClone keeps Maps and Sets that
-    // JSON would drop.
-    // eslint-disable-next-line unicorn/prefer-structured-clone
+    // eslint-disable-next-line unicorn/prefer-structured-clone -- the point is a JSON round trip, as in the written file, which drops Maps and Sets that structuredClone keeps
     expect(JSON.parse(JSON.stringify(serialized))).toEqual(serialized);
   });
 
@@ -349,7 +347,7 @@ describe('serializeManifest', () => {
     expect(serialized.storybookConfigHashes.preview).toBe(
       manifest.storybookConfigHashes.get('preview')
     );
-    // eslint-disable-next-line unicorn/prefer-structured-clone
+    // eslint-disable-next-line unicorn/prefer-structured-clone -- the point is a JSON round trip, as in the written file, which drops Maps and Sets that structuredClone keeps
     expect(JSON.parse(JSON.stringify(serialized))).toEqual(serialized);
   });
 

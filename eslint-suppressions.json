@@ -1,10 +1,30 @@
 {
+  "bin-src/setup/previewReach.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "bin-src/turbosnapManifest.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
   "node-src/git/runner.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
     "no-restricted-syntax": {
       "count": 1
+    }
+  },
+  "node-src/index.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 2
+    }
+  },
+  "node-src/io/httpClient.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 2
     }
   },
   "node-src/lib/baselines/generateGitRepository.ts": {
@@ -20,26 +40,6 @@
   "node-src/lib/baselines/getParentCommits.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 4
-    }
-  },
-  "node-src/lib/baselines/mocks/mockIndex.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/index.test.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
-  "node-src/index.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
-  "node-src/io/httpClient.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
     }
   },
   "node-src/lib/getHasRouter.ts": {
@@ -58,11 +58,6 @@
     }
   },
   "node-src/lib/react-native/validateStorybookVersion.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/lib/shell/treeKill.test.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }
@@ -93,11 +88,6 @@
     }
   },
   "node-src/lib/uploadZip.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/lib/waitForBuildToComplete.test.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }
@@ -187,16 +177,6 @@
   },
   "node-src/ui/tasks/snapshot.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "bin-src/setup/previewReach.ts": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "bin-src/turbosnapManifest.ts": {
-    "no-restricted-syntax": {
       "count": 1
     }
   }
