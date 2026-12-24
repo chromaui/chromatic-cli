@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import {
   printActionYml,
@@ -6,6 +6,20 @@ import {
   readActionYml,
   readOptionTypes,
 } from '../../scripts/generateOptions.mjs';
+
+// Each print builds a TypeScript program over the rows, about 1.5 s apiece. The rows don't change
+// while this file runs, so every print here reads the first program.
+vi.mock('typescript', async (importOriginal) => {
+  const { default: ts } = await importOriginal<{ default: typeof import('typescript') }>();
+  let program: import('typescript').Program | undefined;
+  return {
+    default: {
+      ...ts,
+      createProgram: (...args: Parameters<typeof ts.createProgram>) =>
+        (program ??= ts.createProgram(...args)),
+    },
+  };
+});
 
 it('types.generated.ts matches the rows', { timeout: 60_000 }, async () => {
   expect(
