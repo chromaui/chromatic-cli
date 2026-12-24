@@ -56,7 +56,7 @@ describe('getDependencies', () => {
         ])
       );
     }
-  });
+  }, 60_000); // Parsing real lock files takes over 15 s on a busy runner.
 
   it('should handle historic files', async () => {
     // chromatic@6.12.0
@@ -113,7 +113,7 @@ describe('getDependencies', () => {
         'archiver',
       ])
     );
-  }, 15_000); // Increase test timeout to account for I/O in CI
+  }, 60_000); // Parsing a real lock file takes over 15 s on a busy runner.
 
   it('should bail if the lock file is too large to parse', async () => {
     statSync.mockReturnValue({ size: MAX_LOCK_FILE_SIZE + 1000 });
@@ -144,7 +144,7 @@ describe('getDependencies', () => {
         ...Object.keys(packageJson.devDependencies),
       ])
     );
-  });
+  }, 60_000);
 
   it('should error if a depTree is returned instead of a depGraph', async () => {
     inspect.mockResolvedValueOnce({ scannedProjects: [{ depTree: {} }] });
