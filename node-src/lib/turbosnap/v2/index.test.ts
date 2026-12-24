@@ -2,14 +2,20 @@ import * as Sentry from '@sentry/node';
 import { describe, expect, it, vi } from 'vitest';
 
 import { NoTrackedFilesError } from '../../../git/untrackedPaths';
-import GraphQLClient from '../../../io/graphqlClient';
 import { Stats } from '../../../types';
-import TestLogger from '../../testLogger';
-import { traceChangedFiles } from './index';
-import { ProjectFiles } from './projectFiles';
-import { InMemoryDisk, inMemoryProjectFiles } from './projectFiles.fake';
-
-type FailureLogLevel = Parameters<typeof traceChangedFiles>[0]['failureLogLevel'];
+import {
+  CONFIG_ENTRY,
+  configDirectory,
+  FailureLogLevel,
+  PREVIEW,
+  projectRoot,
+  setup,
+  STORIES_ENTRY,
+  STORY,
+  trace,
+  uploaded,
+  writtenManifest,
+} from './__fixtures__/traceChangedFiles';
 
 // The only boundary the module cannot describe as a value stays mocked: error reporting, whose whole
 // job is a side effect. The network is faked through the injected client rather than the api module,
@@ -18,39 +24,6 @@ type FailureLogLevel = Parameters<typeof traceChangedFiles>[0]['failureLogLevel'
 vi.mock('@sentry/node', () => ({
   captureException: vi.fn(),
 }));
-
-const projectRoot = '/repo/packages/ui';
-const configDirectory = `${projectRoot}/.storybook`;
-
-const STORY = './src/Button.stories.tsx';
-const PREVIEW = './.storybook/preview.ts';
-const DEPENDENCY = './node_modules/react/index.js';
-const STORIES_ENTRY = './storybook-stories.js';
-const CONFIG_ENTRY = './storybook-config-entry.js';
-
-// The names a builder generates have no file on disk; everything else the stats mention does, which
-// is what keeps a test from having to list every source file its stats name.
-const SYNTHETIC = ['storybook-stories.js', 'storybook-config-entry.js', '|lazy|'];
-
-const manifestPath = '/repo/packages/ui/storybook-static/.chromatic/turbosnap-manifest.json';
-
-function setup() {
-  const disk: InMemoryDisk = {
-    directories: {
-      [configDirectory]: ['main.ts', 'preview.ts', 'static'],
-      [`${configDirectory}/static`]: ['logo.svg'],
-    },
-    packageVersions: { storybook: '9.1.20' },
-    isAbsent: (candidate) => SYNTHETIC.some((name) => candidate.includes(name)),
-  };
-  const runQuery = vi.fn().mockResolvedValue({
-    buildUploadHashes: { build: { turboSnapStatus: 'APPLIED', turboSnapMechanism: 'HASH_BASED' } },
-  });
-  return { disk, log: new TestLogger(), projectFiles: inMemoryProjectFiles(disk), runQuery };
-}
-
-type Fixture = ReturnType<typeof setup>;
-
 describe('traceChangedFiles', () => {
   it('uploads and writes a manifest when the stats build a healthy manifest', async () => {
     const fixture = setup();
@@ -163,7 +136,7 @@ describe('traceChangedFiles', () => {
 
       const warning = expect.stringMatching(
         new RegExp(
-          `TurboSnap found Vitest stories without instrumentation[^]*\\s${STORY}\\n.*chromaticPlugin\\(\\{ turboSnap: true \\}\\)`
+          `TurboSnap found Vitest stories without instrumentation[^]*\\s./src/Button.stories.tsx\\n.*chromaticPlugin\\(\\{ turboSnap: true \\}\\)`
         )
       );
       expect(fixture.log[level]).toHaveBeenCalledWith(warning);
@@ -348,124 +321,6 @@ describe('traceChangedFiles', () => {
     expect(fixture.runQuery).not.toHaveBeenCalled();
   });
 
-  it('falls back when uploading the hashes to the Index fails', async () => {
-    const fixture = setup();
-    const error = Object.assign(new Error('request timed out'), { code: 'ETIMEDOUT' });
-    fixture.runQuery.mockRejectedValue(error);
-
-    await expect(trace(fixture)).resolves.toEqual({ status: 'fallback' });
-
-    expect(Sentry.captureException).toHaveBeenCalledWith(error);
-    // The manifest is still written before the upload, so the failure remains debuggable.
-    expect(writtenManifest(fixture).storyFiles).toEqual({ [STORY]: expect.any(String) });
-  });
-
-  it('falls back without logging success when the Index refuses the upload', async () => {
-    const fixture = setup();
-    fixture.runQuery.mockResolvedValue({
-      buildUploadHashes: {
-        errors: [{ message: 'Uploading hashes is only allowed for announced builds.' }],
-      },
-    });
-
-    await expect(trace(fixture)).resolves.toEqual({ status: 'fallback' });
-
-    expect(Sentry.captureException).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.stringContaining('Uploading hashes is only allowed for announced builds.'),
-      })
-    );
-    expect(fixture.log.debug).not.toHaveBeenCalledWith(
-      expect.stringContaining('Uploaded hashes for TurboSnap 2.0')
-    );
-  });
-
-  // A build where the Index ran every test should say why hash-based TurboSnap bailed, without
-  // changing what the build does.
-  it('returns and logs why the Index bailed and still falls back to v1', async () => {
-    const fixture = setup();
-    fixture.runQuery.mockResolvedValue({
-      buildUploadHashes: {
-        build: {
-          turboSnapStatus: 'BAILED',
-          turboSnapMechanism: 'HASH_BASED',
-          turboSnapHashBailReason: 'NO_ANCESTOR_HASHES',
-        },
-      },
-    });
-
-    await expect(trace(fixture)).resolves.toEqual({
-      status: 'fallback',
-      hashBased: { bailed: true, bailReason: 'NO_ANCESTOR_HASHES' },
-    });
-
-    expect(fixture.runQuery.mock.calls[0][0]).toContain('turboSnapHashBailReason');
-    expect(fixture.log.debug).toHaveBeenCalledWith(
-      expect.stringMatching(
-        /^Uploaded hashes for TurboSnap 2\.0 .*"turboSnapHashBailReason":"NO_ANCESTOR_HASHES"/
-      )
-    );
-    expect(fixture.log.debug).toHaveBeenCalledWith(
-      expect.stringMatching(/^Uploaded hashes for TurboSnap 2\.0 .*"turboSnapStatus":"BAILED"/)
-    );
-    expect(fixture.log.debug).toHaveBeenCalledWith(
-      expect.stringMatching(
-        /^Uploaded hashes for TurboSnap 2\.0 .*"turboSnapMechanism":"HASH_BASED"/
-      )
-    );
-    expect(fixture.log.info).not.toHaveBeenCalled();
-    expect(fixture.log.error).not.toHaveBeenCalled();
-  });
-
-  // Without the turboSnapHash feature the Index records a reason but leaves the build to v1.
-  it('returns no hash-based decision when the Index did not apply TurboSnap 2.0', async () => {
-    const fixture = setup();
-    fixture.runQuery.mockResolvedValue({
-      buildUploadHashes: {
-        build: {
-          turboSnapStatus: null,
-          turboSnapMechanism: null,
-          turboSnapHashBailReason: 'UNAVAILABLE',
-        },
-      },
-    });
-
-    await expect(trace(fixture)).resolves.toEqual({ status: 'fallback' });
-  });
-
-  // The Index still stores the hashes of a build that did not request TurboSnap, but must not apply
-  // TurboSnap to it.
-  it('tells the Index when the user did not request TurboSnap', async () => {
-    const fixture = setup();
-
-    await trace(fixture, {}, 'debug', { onlyChanged: false });
-
-    expect(uploaded(fixture).flags).toEqual({ onlyChanged: false });
-  });
-
-  it.each<[FailureLogLevel, FailureLogLevel]>([
-    ['error', 'debug'],
-    ['debug', 'error'],
-  ])('logs a refusal at the level the caller gave (%s)', async (level, otherLevel) => {
-    const fixture = setup();
-    fixture.runQuery.mockResolvedValue({
-      buildUploadHashes: { errors: [{ message: 'Uploading hashes is not allowed.' }] },
-    });
-
-    await expect(trace(fixture, {}, level)).resolves.toEqual({ status: 'fallback' });
-
-    expect(fixture.log[level]).toHaveBeenCalledWith(
-      'Failed to upload hashes for TurboSnap 2.0',
-      expect.objectContaining({
-        message: expect.stringContaining('Uploading hashes is not allowed'),
-      })
-    );
-    expect(fixture.log[otherLevel]).not.toHaveBeenCalledWith(
-      'Failed to upload hashes for TurboSnap 2.0',
-      expect.anything()
-    );
-  });
-
   it.each<FailureLogLevel>(['error', 'debug'])(
     'falls back to v1 and advises --storybook-config-dir when the config dir has no main config (%s)',
     async (level) => {
@@ -484,74 +339,4 @@ describe('traceChangedFiles', () => {
       expect(writtenManifest(fixture)).toBeUndefined();
     }
   );
-
-  it('names the refusal even when the Index sends an error without a message', async () => {
-    const fixture = setup();
-    fixture.runQuery.mockResolvedValue({ buildUploadHashes: { errors: [{}] } });
-
-    await expect(trace(fixture)).resolves.toEqual({ status: 'fallback' });
-
-    expect(fixture.log.error).toHaveBeenCalledWith(
-      'Failed to upload hashes for TurboSnap 2.0',
-      expect.objectContaining({
-        message: 'The backend API rejected the hash upload: unknown error',
-      })
-    );
-  });
 });
-
-// Runs the entry point against the fixture's disk, with the fake client as its only network. A
-// `patchFiles` override replaces adapter methods for the paths only a failing read or write reaches.
-function trace(
-  { log, projectFiles, runQuery }: Fixture,
-  patchFiles: Partial<ProjectFiles> = {},
-  failureLogLevel: FailureLogLevel = 'error',
-  overrides: {
-    gitRoot?: string;
-    externals?: string[];
-    onlyChanged?: boolean;
-    stats?: Stats;
-    e2ePackage?: string;
-  } = {}
-) {
-  return traceChangedFiles({
-    log,
-    failureLogLevel,
-    onlyChanged: true,
-    graphqlClient: { runQuery } as unknown as GraphQLClient,
-    buildId: 'build-id',
-    stats: stats(),
-    manifestPath,
-    projectRoot,
-    gitRoot: '/repo',
-    untraced: [],
-    configDir: configDirectory,
-    staticDirs: [`${configDirectory}/static`],
-    externals: [],
-    projectFiles: { ...projectFiles, ...patchFiles },
-    ...overrides,
-  });
-}
-
-// A stats file describing a healthy graph: a story imported by the stories entry, the preview
-// imported by the config entry, and the one `node_modules` file that makes a dependency visible.
-function stats(): Stats {
-  return {
-    modules: [
-      { id: 1, name: STORY, reasons: [{ moduleName: STORIES_ENTRY }] },
-      { id: 2, name: PREVIEW, reasons: [{ moduleName: CONFIG_ENTRY }] },
-      { id: 3, name: DEPENDENCY, reasons: [{ moduleName: STORY }] },
-    ],
-  };
-}
-
-// The mutation input the Index received, or undefined when nothing was uploaded.
-function uploaded({ runQuery }: Fixture) {
-  return runQuery.mock.calls[0]?.[1]?.input;
-}
-
-// The diagnostic manifest as written, or undefined when none was written.
-function writtenManifest({ disk }: Fixture) {
-  const contents = disk.writtenFiles?.[manifestPath];
-  return contents === undefined ? undefined : JSON.parse(contents);
-}
