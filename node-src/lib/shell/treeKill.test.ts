@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from 'child_process';
+import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn } from 'child_process';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { treeKill } from './treeKill';
@@ -12,7 +12,11 @@ function pidIsAlive(pid: number) {
   }
 }
 
-function spawnTree(): Promise<{ parent: ChildProcess; parentPid: number; childPid: number }> {
+function spawnTree(): Promise<{
+  parent: ChildProcessWithoutNullStreams;
+  parentPid: number;
+  childPid: number;
+}> {
   return new Promise((resolve, reject) => {
     const parent = spawn('node', [
       '-e',
@@ -20,6 +24,7 @@ function spawnTree(): Promise<{ parent: ChildProcess; parentPid: number; childPi
       const { spawn } = require('child_process');
       const child = spawn('sleep', ['60']);
       process.stdout.write('parent:' + process.pid + ' child:' + child.pid + '\\n');
+      process.stdin.on('data', () => process.stdout.write('pong\\n'));
       setInterval(() => {}, 60000);
       `,
     ]);
@@ -49,18 +54,30 @@ afterEach(() => {
 });
 
 describe('treeKill', () => {
-  it('kills child processes but not the root pid', async () => {
+  it('kills child processes but not the root pid', { timeout: 10_000 }, async () => {
     const { parent, parentPid, childPid } = await spawnTree();
     processesToCleanup.push(parent);
 
     expect(pidIsAlive(parentPid)).toBe(true);
     expect(pidIsAlive(childPid)).toBe(true);
 
-    await treeKill(parentPid);
-    await new Promise((r) => setTimeout(r, 100));
+    // A killed root never runs again, so a reply to a ping sent after treeKill proves it was spared.
+    const reply = new Promise((resolve) => {
+      parent.stdout.on('data', (data) => {
+        if (data.toString().includes('pong')) resolve('pong');
+      });
+      parent.once('exit', () => resolve('exited'));
+    });
+    parent.stdin.on('error', () => {}); // Writing to a killed root's stdin fails.
 
-    expect(pidIsAlive(childPid)).toBe(false);
-    expect(pidIsAlive(parentPid)).toBe(true);
+    await treeKill(parentPid);
+
+    // A killed child still answers signal 0 until it has exited and its parent has reaped it,
+    // which a busy machine can delay well past 100 ms.
+    await expect.poll(() => pidIsAlive(childPid), { timeout: 5000 }).toBe(false);
+
+    parent.stdin.write('ping\n');
+    await expect(reply).resolves.toBe('pong');
   });
 
   it('does not throw for a non-existent pid', async () => {
