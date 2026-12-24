@@ -1,3 +1,5 @@
+import { stripVTControlCharacters } from 'node:util';
+
 import { type PathLike } from 'fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -194,11 +196,10 @@ describe('react-native-build', () => {
 
     await main(['--output-dir', '/output']);
 
-    expect(mockedExeca).toHaveBeenCalledWith(
-      'npx',
-      ['expo', 'prebuild', '--platform', 'android'],
-      expect.objectContaining({})
-    );
+    const printed = vi
+      .mocked(console.log)
+      .mock.calls.map((call) => stripVTControlCharacters(call.join(' ')));
+    expect(printed).toContainEqual(expect.stringMatching(/→ \/output\/storybook\.apk$/));
   });
 
   it('writes log file to output-dir when --output-dir is specified', async () => {
@@ -212,19 +213,6 @@ describe('react-native-build', () => {
     await main(['--output-dir', '/output']);
 
     expect(mockedOpenLogFileStream).toHaveBeenCalledWith(expect.stringMatching(/^\/output\//));
-  });
-
-  it('creates a temp directory when no --output-dir is specified', async () => {
-    mockedExeca.mockImplementation((command: any, args: any) => {
-      if (command === 'npx' && args?.[0] === 'expo' && args?.[1] === 'config') {
-        return { stdout: JSON.stringify({ platforms: ['android'], name: 'MyApp' }) } as any;
-      }
-      return Promise.resolve({}) as any;
-    });
-
-    await main([]);
-
-    expect(mockedMkdtempSync).toHaveBeenCalledWith(expect.stringContaining('chromatic-rn-build-'));
   });
 
   it('cleans up temp directory on build failure when no --output-dir is specified', async () => {

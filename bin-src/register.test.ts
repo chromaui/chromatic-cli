@@ -180,16 +180,15 @@ describe('register', () => {
     expect(() => process.stdout.emit('error', closed)).toThrow('write EPIPE');
   });
 
-  it.each([
-    [['--dry-run', '--', '-h'], ['--dry-run', '--', '-h'], mainMain],
-    [['main', '--dry-run'], ['main', '--dry-run'], mainMain],
-    [['trace', 'src/a.ts', '--mode', 'compact'], ['src/a.ts', '--mode', 'compact'], traceMain],
-  ])('runs the command for %j with %j', async (args, expected, command) => {
-    command.mockResolvedValue(undefined);
-    process.argv = ['node', 'chromatic', ...args];
-    await import('./register');
-    await vi.waitFor(() => expect(command).toHaveBeenCalledWith(expected), { interval: 1 });
-  });
+  it.each([[['--dry-run', '--', '-h'], ['--dry-run', '--', '-h'], mainMain]])(
+    'runs the command for %j with %j',
+    async (args, expected, command) => {
+      command.mockResolvedValue(undefined);
+      process.argv = ['node', 'chromatic', ...args];
+      await import('./register');
+      await vi.waitFor(() => expect(command).toHaveBeenCalledWith(expected), { interval: 1 });
+    }
+  );
 
   // init and doctor take the token from the .env of the project they set up or check, which
   // --project or a monorepo pick can put in another folder, but keep this folder's other settings.
@@ -320,6 +319,7 @@ describe('register', () => {
     [['doctor', '--', 'help']],
     // trace takes file names, and `help` can be one.
     [['trace', 'help']],
+    [['trace', 'src/a.ts', '--mode', 'compact']],
   ])('runs %j without a warning or error', async (args) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -327,7 +327,9 @@ describe('register', () => {
     command.mockResolvedValue(undefined);
     process.argv = ['node', 'chromatic', ...args];
     await import('./register');
-    await vi.waitFor(() => expect(command).toHaveBeenCalled(), { interval: 1 });
+    // A subcommand gets its arguments without its own name; the main command gets them all.
+    const expected = command === mainMain ? args : args.slice(1);
+    await vi.waitFor(() => expect(command).toHaveBeenCalledWith(expected), { interval: 1 });
     expect(warn).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
     expect(process.exitCode).toBeUndefined();

@@ -1,7 +1,8 @@
-import { execa as execaDefault, parseCommandString } from 'execa';
+import { execa as execaDefault } from 'execa';
 import { Readable } from 'stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { userFailure } from '../../failure';
 import { exitCodes } from '../../failure/exitCodes';
 import {
   buildAndroid as buildAndroidDefault,
@@ -134,27 +135,12 @@ describe('buildArtifacts', () => {
     expect(buildIos).toHaveBeenCalledWith('MyApp', '/path/to/build/storybook.app', mockLogStream);
   });
 
-  it('uses androidBuildCommand when set and does not call buildAndroid', async () => {
-    const deps = makeDeps({
-      options: { reactNative: { androidBuildCommand: 'my-android-build' } },
-    });
-    await buildArtifacts(deps, { sourceDir: '/path/to/build', browsers: ['android'] });
-    expect(buildAndroid).not.toHaveBeenCalled();
-    const [cmd, ...args] = parseCommandString('my-android-build');
-    expect(execa).toHaveBeenCalledWith(
-      cmd,
-      args,
-      expect.objectContaining({
-        env: expect.objectContaining({ CHROMATIC_ARTIFACT_DIRECTORY: '/path/to/build' }),
-      })
-    );
-  });
-
   it('splits androidBuildCommand into executable and arguments before spawning', async () => {
     const deps = makeDeps({
       options: { reactNative: { androidBuildCommand: 'yarn android -t remote -m release' } },
     });
     await buildArtifacts(deps, { sourceDir: '/path/to/build', browsers: ['android'] });
+    expect(buildAndroid).not.toHaveBeenCalled();
     expect(execa).toHaveBeenCalledWith(
       'yarn',
       ['android', '-t', 'remote', '-m', 'release'],
@@ -180,26 +166,13 @@ describe('buildArtifacts', () => {
     );
   });
 
-  it('uses iosBuildCommand when set and does not call buildIos or readExpoConfig', async () => {
-    const deps = makeDeps({ options: { reactNative: { iosBuildCommand: 'my-ios-build' } } });
-    await buildArtifacts(deps, { sourceDir: '/path/to/build', browsers: ['ios'] });
-    expect(buildIos).not.toHaveBeenCalled();
-    expect(readExpoConfig).not.toHaveBeenCalled();
-    const [cmd, ...args] = parseCommandString('my-ios-build');
-    expect(execa).toHaveBeenCalledWith(
-      cmd,
-      args,
-      expect.objectContaining({
-        env: expect.objectContaining({ CHROMATIC_ARTIFACT_DIRECTORY: '/path/to/build' }),
-      })
-    );
-  });
-
   it('splits iosBuildCommand into executable and arguments before spawning', async () => {
     const deps = makeDeps({
       options: { reactNative: { iosBuildCommand: 'yarn ios -t remote -m release' } },
     });
     await buildArtifacts(deps, { sourceDir: '/path/to/build', browsers: ['ios'] });
+    expect(buildIos).not.toHaveBeenCalled();
+    expect(readExpoConfig).not.toHaveBeenCalled();
     expect(execa).toHaveBeenCalledWith(
       'yarn',
       ['ios', '-t', 'remote', '-m', 'release'],
@@ -238,9 +211,14 @@ describe('buildArtifacts', () => {
 });
 
 describe('generateManifestStep', () => {
-  it('generates manifest', async () => {
-    const deps = { log: { debug: vi.fn() }, options: {} } as any;
-    await generateManifestStep(deps, { sourceDir: '/path/to/build' });
+  it('prints the message of a user failure from manifest generation and rejects with it', async () => {
+    const failure = userFailure('BUILD_NO_STORIES', 'No stories to test');
+    vi.mocked(generateManifest).mockRejectedValueOnce(failure);
+    const deps = makeDeps();
+
+    await expect(generateManifestStep(deps, { sourceDir: '/path/to/build' })).rejects.toBe(failure);
+
+    expect(deps.log.errors).toEqual(['No stories to test']);
     expect(generateManifest).toHaveBeenCalledWith(deps, { sourceDir: '/path/to/build' });
   });
 });

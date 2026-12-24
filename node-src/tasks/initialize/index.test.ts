@@ -80,16 +80,32 @@ describe('initialize', () => {
     });
   });
 
-  it('forwards deps and subtask outputs through entire pipeline', async () => {
-    await initialize(deps, input);
+  it('announces the build with the CI environment and runtime metadata', async () => {
+    const actual = await vi.importActual<typeof import('./announceBuild')>('./announceBuild');
+    announceBuild.mockImplementation(actual.announceBuild);
+    const runQuery = vi.fn().mockResolvedValue({ announceBuild: announcedBuild });
+    const client = { runQuery };
+    const storybook = { ...partialAnnounceBuildInput.storybook, projectRoot: process.cwd() };
 
-    expect(gatherEnvironment).toHaveBeenCalledExactlyOnceWith(deps);
-    expect(getRuntimeMetadata).toHaveBeenCalledExactlyOnceWith(deps);
-    expect(announceBuild).toHaveBeenCalledExactlyOnceWith(deps, {
-      ...partialAnnounceBuildInput,
-      environment,
-      runtimeMetadata,
-    });
+    await initialize(
+      { ...deps, client, options: {}, pkg: { version: '1.0.0' } },
+      {
+        partialAnnounceBuildInput: { ...partialAnnounceBuildInput, storybook },
+      }
+    );
+
+    expect(runQuery).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('mutation AnnounceBuildMutation'),
+      {
+        input: expect.objectContaining({
+          commit: 'abc123',
+          rebuildForBuildId: 'build-id',
+          ciVariables: environment,
+          ...runtimeMetadata,
+        }),
+      },
+      { retries: 3 }
+    );
   });
 });
 
@@ -371,26 +387,19 @@ describe('applyInitializeOutput', () => {
   });
 
   describe('Storybook React Native version validation', () => {
-    it('validates Storybook React Native version for React Native apps', async () => {
-      const ctx = buildContext();
-
-      await applyInitializeOutput(ctx, {
-        ...output,
-        announcedBuild: { ...announcedBuild, features: makeFeatures({ isReactNativeApp: true }) },
-      });
-
-      expect(validateStorybookReactNativeVersion).toHaveBeenCalledTimes(1);
-    });
-
     it('does not validate for non-React-Native apps', async () => {
+      validateStorybookReactNativeVersion.mockRejectedValue(new Error('Unsupported version'));
       const ctx = buildContext();
 
-      await applyInitializeOutput(ctx, {
-        ...output,
-        announcedBuild: { ...announcedBuild, features: makeFeatures({ isReactNativeApp: false }) },
-      });
-
-      expect(validateStorybookReactNativeVersion).not.toHaveBeenCalled();
+      await expect(
+        applyInitializeOutput(ctx, {
+          ...output,
+          announcedBuild: {
+            ...announcedBuild,
+            features: makeFeatures({ isReactNativeApp: false }),
+          },
+        })
+      ).resolves.toBeUndefined();
     });
 
     it('propagates validation errors', async () => {

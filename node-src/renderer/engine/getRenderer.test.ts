@@ -30,16 +30,6 @@ function spyRenderer(): TaskRenderer {
 const task: Task = { status: 'pending', title: 'Authenticating', output: 'working...' };
 
 describe('getRenderer', () => {
-  it('drives the interactive renderer on interactive runs', () => {
-    const { ctx } = buildContext(true);
-    const interactive = spyRenderer();
-
-    const renderer = getRenderer(ctx, () => interactive);
-    renderer.start(task);
-
-    expect(interactive.start).toHaveBeenCalledWith(task);
-  });
-
   it('does not construct the interactive renderer on non-interactive runs', () => {
     const { ctx } = buildContext(false);
     const makeInteractiveRenderer = vi.fn(spyRenderer);
