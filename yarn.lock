@@ -4701,6 +4701,7 @@ __metadata:
     eslint-plugin-unicorn: "npm:^59.0.1"
     execa: "npm:^10.2.1"
     fake-tag: "npm:^5.0.0"
+    fast-check: "npm:^5.0.0"
     filesize: "npm:^11.0.29"
     fs-extra: "npm:^11.4.1"
     globals: "npm:^15.3.0"
@@ -5936,6 +5937,15 @@ __metadata:
   version: 5.0.0
   resolution: "fake-tag@npm:5.0.0"
   checksum: 10c0/fd7b5c55baaf6bbe885111832acece0a99b57ee5cb54371eaa27917e52540a7a81e8632313e9b1d2b5dd14374e4e472c484633005f5b207dab4f0a2951849201
+  languageName: node
+  linkType: hard
+
+"fast-check@npm:^5.0.0":
+  version: 5.0.1
+  resolution: "fast-check@npm:5.0.1"
+  dependencies:
+    pure-rand: "npm:^8.0.0"
+  checksum: 10c0/e6924b8ea44298a9f80a535e3bd75c26cefd884af509fed74c87ca1503a5cb6d6b75595f13c27f3f14179f07764039ab9c0f613d6ca4519a640caeb431f872ec
   languageName: node
   linkType: hard
 
@@ -9191,6 +9201,13 @@ __metadata:
   version: 2.3.1
   resolution: "punycode@npm:2.3.1"
   checksum: 10c0/14f76a8206bc3464f794fb2e3d3cc665ae416c01893ad7a02b23766eb07159144ee612ad67af5e84fa4479ccfe67678c4feb126b0485651b302babf66f04f9e9
+  languageName: node
+  linkType: hard
+
+"pure-rand@npm:^8.0.0":
+  version: 8.4.2
+  resolution: "pure-rand@npm:8.4.2"
+  checksum: 10c0/4b2ef2a2e68a258fb311efd26b65305b4865856e28d6b40ff61f7d65bb6a39b4f8ebbcf7dfc843193b3cfe54e7501dbc2c7aba0ecdb97d13cd634db709df83fd
   languageName: node
   linkType: hard
 
