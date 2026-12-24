@@ -197,14 +197,11 @@ function loadingChecks(input: DoctorInput, configError?: string): Check[] {
  *
  * @returns One result per check.
  */
-// eslint-disable-next-line complexity -- one branch per way a build finds its Storybook
 function storybookChecks(input: DoctorInput, deps: Record<string, string>): Check[] {
   const { cwd, options, packageJson, packageJsonPath } = input;
-  const checks: Check[] = [];
-  const at = (file: string) => relativeOrDot(cwd, file);
   if (options.playwright || options.cypress || options.vitest || !packageJson || !packageJsonPath)
-    return checks;
-  checks.push(...reactNativeProjectCheck(input));
+    return [];
+  const checks: Check[] = [...reactNativeProjectCheck(input)];
   // A React Native build checks the installed version even when it uploads a prebuilt app.
   if (input.reactNative) checks.push(reactNativeVersionCheck(input, deps));
   // A prebuilt Storybook is uploaded as it is, so the build reads no Storybook source. A React
@@ -217,7 +214,29 @@ function storybookChecks(input: DoctorInput, deps: Record<string, string>): Chec
     // eslint-disable-next-line no-restricted-syntax -- Matches the build, which skips generating manifest.json when anything is there (node-src/tasks/build/index.ts).
     if (!input.reactNative || existsSync(manifest)) return checks;
   }
+  return [...checks, ...storybookSourceChecks(input, deps, packageJsonPath, packageJson)];
+}
 
+/**
+ * The Storybook source a build reads: the config directory, and unless it's React Native, which
+ * runs the app's own build, the Storybook version and the build script.
+ *
+ * @param input What loadDoctorInput read.
+ * @param deps The project's dependencies, for the Storybook version.
+ * @param packageJsonPath The project's package.json.
+ * @param packageJson What it holds.
+ *
+ * @returns One result per check.
+ */
+function storybookSourceChecks(
+  input: DoctorInput,
+  deps: Record<string, string>,
+  packageJsonPath: string,
+  packageJson: Record<string, any>
+): Check[] {
+  const { cwd, options } = input;
+  const checks: Check[] = [];
+  const at = (file: string) => relativeOrDot(cwd, file);
   const configDirectory = input.storybookConfigDirectory;
   const main = findMainConfig(configDirectory);
   if (main) {
