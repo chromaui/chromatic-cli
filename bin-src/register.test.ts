@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import * as fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const traceMain = vi.hoisted(() => vi.fn());
@@ -18,7 +19,8 @@ vi.mock('./turbosnapManifest', () => ({ main: turbosnapManifestMain }));
 const originalArgv = process.argv;
 const stdoutErrorListeners = process.stdout.listeners('error');
 
-afterEach(() => {
+// What each test, and each run of a property, leaves behind.
+function reset() {
   process.argv = originalArgv;
   for (const listener of process.stdout.listeners('error')) {
     if (!stdoutErrorListeners.includes(listener)) {
@@ -28,7 +30,9 @@ afterEach(() => {
   process.exitCode = undefined;
   vi.restoreAllMocks();
   vi.resetModules();
-});
+}
+
+afterEach(reset);
 
 async function runSubcommand(rejection: unknown, exitCode = 1) {
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -103,6 +107,67 @@ describe('register', () => {
     expect(initMain).not.toHaveBeenCalled();
     expect(turbosnapManifestMain).not.toHaveBeenCalled();
     expect(process.exitCode).toBeUndefined();
+  });
+
+  // `-h` or `--help` given as an argument of its own asks for help wherever it comes before `--`,
+  // even after a flag that takes a value, so no words around it can run a command instead.
+  const commands = {
+    main: mainMain,
+    trace: traceMain,
+    doctor: doctorMain,
+    init: initMain,
+    'turbosnap-manifest': turbosnapManifestMain,
+  };
+  const word = fc
+    .oneof(
+      // Flags that take a value, where a parser could read the help flag as that value.
+      {
+        arbitrary: fc.constantFrom('-t', '-c', '-b', '-s', '-m', '--project', '--log-prefix'),
+        weight: 2,
+      },
+      fc.constantFrom('--dry-run', '--only-changed', '--ci', '-y', '-zx', 'main', 'help', 'false'),
+      fc.string()
+    )
+    .filter((argument) => argument !== '--');
+  const helpArgv = fc.record({
+    name: fc.constantFrom(...Object.keys(commands)),
+    before: fc.array(word, { maxLength: 4 }),
+    help: fc.constantFrom('-h', '--help'),
+    between: fc.array(word, { maxLength: 2 }),
+    after: fc.option(fc.array(fc.string(), { maxLength: 2 }), { nil: undefined }),
+  });
+
+  it('shows help and runs nothing for -h or --help anywhere before --', async () => {
+    await fc.assert(
+      fc.asyncProperty(helpArgv, async ({ name, before, help, between, after }) => {
+        for (const command of Object.values(commands)) command.mockClear();
+        const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const args = [
+          ...(name === 'main' ? [] : [name]),
+          ...before,
+          help,
+          ...between,
+          ...(after ? ['--', ...after] : []),
+        ];
+        process.argv = ['node', 'chromatic', ...args];
+        try {
+          await import('./register');
+          const ran = () => Object.values(commands).some((command) => command.mock.calls.length);
+          await vi.waitFor(
+            () => expect(write.mock.calls.length > 0 || ran() || !!process.exitCode).toBe(true),
+            { interval: 1 }
+          );
+          expect(write.mock.calls.flat().join('')).toContain('Usage: chromatic');
+          expect(ran()).toBe(false);
+          expect(process.exitCode).toBeUndefined();
+        } finally {
+          reset();
+        }
+      }),
+      // Each run loads register.js again, about 17 ms, so fewer runs than the default 100.
+      { numRuns: 50 }
+    );
   });
 
   // Help shows defaults from the environment, so it reads .env first, as the command does.

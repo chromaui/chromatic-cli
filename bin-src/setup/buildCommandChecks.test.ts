@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import * as fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 
 import { collectChecks } from '../doctor';
@@ -67,6 +68,56 @@ describe('build command check', () => {
     ['pnpm --filter ui exec turbo run sb', 'turbo'],
   ])('reads %s as %s, which needs -- to pass the argument on', (buildCommand, kind) => {
     expect(classify(buildCommand, true, {}, 0)).toEqual({ kind });
+  });
+
+  // Arguments without shell syntax, and never `--` itself.
+  const argument = fc.stringMatching(/^[\w@/=.:-]{1,12}$/).filter((value) => value !== '--');
+  const npmCommand = fc
+    .tuple(
+      fc.subarray(['-w packages/ui', '--workspace=ui', '--prefix ui', '-s', '--silent']),
+      fc.constantFrom('run', 'run-script', 'exec'),
+      fc.stringMatching(/^[a-z][\w:-]{0,15}$/),
+      fc.array(argument, { maxLength: 4 })
+    )
+    .map(([options, verb, script, rest]) => ['npm', ...options, verb, script, ...rest].join(' '));
+  const turboCommand = fc
+    .tuple(
+      fc.constantFrom(
+        '',
+        'npx ',
+        'npx -y ',
+        'bunx ',
+        'yarn ',
+        'yarn run ',
+        'yarn dlx ',
+        'pnpm ',
+        'pnpm run ',
+        'pnpm dlx ',
+        'pnpm --filter ui exec ',
+        './node_modules/.bin/',
+        'node_modules/.bin/'
+      ),
+      fc.constantFrom('', '@2', '@latest'),
+      fc.stringMatching(/^[a-z][\w:-]{0,15}$/),
+      fc.array(argument, { maxLength: 4 })
+    )
+    .map(([runner, version, task, rest]) =>
+      [`${runner}turbo${version} run`, task, ...rest].join(' ')
+    );
+
+  it('reads any npm run or turbo command as passing the argument on once it ends in --', async () => {
+    await fc.assert(
+      fc.property(
+        fc.oneof(
+          npmCommand.map((command) => ({ command, kind: 'npm' })),
+          turboCommand.map((command) => ({ command, kind: 'turbo' }))
+        ),
+        ({ command, kind }) => {
+          expect(classify(command, true, {}, 0)).toEqual({ kind });
+          expect(classify(`${command} --`, true, {}, 0)).toEqual({ kind: 'forwards' });
+        }
+      )
+    );
   });
 
   it.each([

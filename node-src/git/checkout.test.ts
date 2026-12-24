@@ -1,9 +1,17 @@
 import { execFileSync } from 'child_process';
+import * as fc from 'fast-check';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import TestLogger from '../lib/testLogger';
-import { getBranch, getSlug, getUncommittedHash, getVersion, hasPreviousCommit } from './checkout';
+import {
+  getBranch,
+  getSlug,
+  getUncommittedHash,
+  getVersion,
+  hasPreviousCommit,
+  slugOfRemoteUrl,
+} from './checkout';
 import { fakeGit } from './gitBinary.fake';
 import { createDirectory, createRepository } from './pin/repository';
 import { GitTimeout, openRepository } from './repository';
@@ -66,7 +74,7 @@ describe('hasPreviousCommit', () => {
   });
 });
 
-describe('getSlug', () => {
+describe('slugOfRemoteUrl', () => {
   it.each([
     ['https://github.com/chromaui/chromatic-cli/', 'chromaui/chromatic-cli'],
     ['https://gitlab.com/foo/bar.baz.git/', 'foo/bar.baz'],
@@ -89,11 +97,49 @@ describe('getSlug', () => {
     ['https://org.visualstudio.com/_git/repo', 'repo/repo'],
     ['https://org.visualstudio.com/DefaultCollection/_git/repo', 'repo/repo'],
     ['https://dev.azure.com/org/_git/My%20Repo', 'my repo/my repo'],
-  ])('reads %s as %s', async (url, slug) => {
-    const repository = createRepository();
-    repository.git('config', 'remote.origin.url', url);
+  ])('reads %s as %s', (url, slug) => {
+    expect(slugOfRemoteUrl(url)).toBe(slug);
+  });
 
-    expect(await getSlug(open(repository.root))).toBe(slug);
+  // GitHub owner and repository names, which a dot can't start and `.git`, in any case, can't end.
+  const name = fc
+    .stringMatching(/^[A-Za-z0-9][A-Za-z0-9._-]{0,15}$/)
+    .filter((n) => !n.toLowerCase().endsWith('.git'));
+  const remote = fc.record({
+    host: fc.constantFrom('github.com', 'gitlab.com', 'bitbucket.org', 'git.example.com'),
+    owner: name,
+    repo: name,
+    form: fc.constantFrom('scp', 'https', 'ssh'),
+    user: fc.constantFrom('', 'git@', 'x-access-token:ghs_abc123@'),
+    suffix: fc.constantFrom('', '.git'),
+    slashes: fc.constantFrom('', '/', '//', '///'),
+  });
+
+  it('reads owner/repo from any GitHub-style remote, ignoring .git and trailing slashes', async () => {
+    await fc.assert(
+      fc.property(remote, ({ host, owner, repo, form, user, suffix, slashes }) => {
+        const remotePath = `${owner}/${repo}${suffix}${slashes}`;
+        const url = {
+          scp: `git@${host}:${remotePath}`,
+          https: `https://${user}${host}/${remotePath}`,
+          ssh: `ssh://git@${host}/${remotePath}`,
+        }[form];
+        expect(slugOfRemoteUrl(url)).toBe(`${owner}/${repo}`.toLowerCase());
+      })
+    );
+  });
+});
+
+describe('getSlug', () => {
+  it('reads the slug of the origin remote', async () => {
+    const repository = createRepository();
+    repository.git(
+      'config',
+      'remote.origin.url',
+      'https://dev.azure.com/org/My%20Project/_git/My%20Repo'
+    );
+
+    expect(await getSlug(open(repository.root))).toBe('my project/my repo');
   });
 });
 
