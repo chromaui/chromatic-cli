@@ -15,7 +15,7 @@ import { type AddressInfo, connect as connectSocket, createServer } from 'node:n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, expect, it, onTestFinished } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import WebSocket from 'ws';
 
 let root: string;
@@ -1904,3 +1904,52 @@ esac
   expect(rerun.stderr).toContain('rendering the stories took over 1s');
   expect(existsSync(stories)).toBe(false);
 });
+
+it.each([
+  {
+    hung: 'b',
+    selected: ['a', 'b'],
+    out: { a: '<p>a</p>', b: 'timeout', c: 'SKIPPED: b timed out' },
+  },
+  { hung: 'c', selected: ['a', 'b', 'c'], out: { a: '<p>a</p>', b: '<p>b</p>', c: 'timeout' } },
+])(
+  'render-stories stops selecting stories after story $hung times out',
+  async ({ hung, selected, out }) => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    // A stand-in for Storybook's preview: every story renders as soon as it's selected, except the hung one.
+    const handlers = new Map<string, (payload?: unknown) => void>();
+    const selections: string[] = [];
+    const root = { innerHTML: '' };
+    const window: Record<string, unknown> = {
+      __STORYBOOK_ADDONS_CHANNEL__: {
+        on: (event: string, handler: () => void) => handlers.set(event, handler),
+        off: (event: string) => handlers.delete(event),
+        emit: (_event: string, { storyId }: { storyId: string }) => {
+          selections.push(storyId);
+          root.innerHTML = `<p>${storyId}</p>`;
+          if (storyId !== hung) handlers.get('storyRendered')?.();
+        },
+      },
+    };
+    const index = {
+      entries: Object.fromEntries(
+        ['c', 'a', 'docs', 'b'].map((id) => [id, { id, type: id === 'docs' ? 'docs' : 'story' }])
+      ),
+    };
+    const fetch = async () => ({ json: async () => index });
+    const document = { querySelector: () => root };
+    const script = readFileSync(new URL('render-stories.js', import.meta.url), 'utf8');
+    new Function('window', 'fetch', 'document', script)(window, fetch, document);
+
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(window.__storiesDone).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(window.__storiesDone).toBe(true);
+    expect(window.__storiesOut).toEqual(out);
+    // Selecting another story while one still loads makes Storybook reload the page and lose every result.
+    expect(selections).toEqual(selected);
+  }
+);
