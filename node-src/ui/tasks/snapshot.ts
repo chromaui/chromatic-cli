@@ -41,7 +41,6 @@ export const stats = ({
   };
 };
 
-/* eslint-disable complexity */
 export const pending = (
   // `runTask` renders this pending state before the task body runs, so it must survive `--dry-run`,
   // where verify never stores a tested build. `ctx.build` is then undefined or, with
@@ -49,8 +48,8 @@ export const pending = (
   ctx: Pick<Context, 'options' | 'turboSnapOutcome'> & Partial<Pick<Context, 'build'>>,
   { cursor = 0, label = '' } = {}
 ) => {
-  const { build, options, turboSnapOutcome = { mechanism: 'none' } } = ctx;
-  const turboSnapped = turboSnapOutcome.mechanism !== 'none' && !turboSnapOutcome.bailed;
+  const { build, options } = ctx;
+  const turboSnapped = isTurboSnapped(ctx);
   if (!build || options.dryRun) {
     return {
       status: 'pending',
@@ -66,15 +65,42 @@ export const pending = (
     };
   }
 
-  const { errors, e2eErrors, tests, skips } = stats({ build });
+  return {
+    status: 'pending',
+    title: runningTestsTitle(build, options, turboSnapped),
+    output: cursor ? testProgress(build, options, cursor, label) : 'This may take a few minutes',
+  };
+};
+
+const isTurboSnapped = ({
+  turboSnapOutcome = { mechanism: 'none' },
+}: Pick<Context, 'turboSnapOutcome'>) =>
+  turboSnapOutcome.mechanism !== 'none' && !turboSnapOutcome.bailed;
+
+const runningTestsTitle = (
+  build: Context['build'],
+  options: Context['options'],
+  turboSnapped: boolean
+) => {
+  const { tests, skips } = stats({ build });
   // E2E builds leave the unit out, so they read `Running N tests` rather than
   // `Running N tests for tests`.
-  const unit = isE2EBuild(options) ? '' : ` for ${pluralize(testType(ctx))}`;
+  const unit = isE2EBuild(options) ? '' : ` for ${pluralize(testType({ options }))}`;
   const matching = options.onlyStoryNames
     ? `${unit} matching ${options.onlyStoryNames.map((v) => `'${v}'`).join(', ')}`
     : '';
   const affected = turboSnapped ? ' potentially affected by recent changes' : '';
   const skipping = build.testCount > build.actualTestCount ? ` (skipping ${skips})` : '';
+  return `Running ${tests}${matching}${affected}${skipping}`;
+};
+
+const testProgress = (
+  build: Context['build'],
+  options: Context['options'],
+  cursor: number,
+  label: string
+) => {
+  const { errors, e2eErrors } = stats({ build });
   // The cursor is a 1-based "now capturing" index (`actualTestCount - inProgressCount + 1`), so it
   // reaches `actualTestCount + 1` once nothing is in progress. Clamp it so the label never exceeds 100%.
   const boundedCursor = Math.min(cursor, build.actualTestCount);
@@ -83,16 +109,10 @@ export const pending = (
 
   let errs = '';
   if (build.errorCount) {
-    errs = isE2EBuild(ctx.options) ? `(${e2eErrors}) ` : `(${errors}) `;
+    errs = isE2EBuild(options) ? `(${e2eErrors}) ` : `(${errors}) `;
   }
-
-  return {
-    status: 'pending',
-    title: `Running ${tests}${matching}${affected}${skipping}`,
-    output: cursor ? `${percentage}% ${counts} ${errs} ${label}` : 'This may take a few minutes',
-  };
+  return `${percentage}% ${counts} ${errs} ${label}`;
 };
-/* eslint-enable complexity */
 
 const buildPassed = (ctx: Context) => {
   const { snapshots, components, stories, e2eTests } = stats(ctx);

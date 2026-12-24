@@ -180,31 +180,38 @@ export const getRedactedSecrets = () => fileLogger.secrets;
 const withoutProxyURL = (message: string) =>
   message.replace(/(Creating new HttpsProxyAgent instance:).*/, '$1 <redacted>');
 
-/* eslint-disable-next-line complexity */
-export const createLogger = (flags?: Flags, options?: Partial<Options>) => {
-  const { DISABLE_LOGGING, LOG_LEVEL = '', LOG_PREFIX } = process.env;
-
-  let level =
+// The level the terminal shows: the option, then the flag, then LOG_LEVEL, then info.
+// DISABLE_LOGGING=true silences it.
+const resolveTerminalLogLevel = (flags?: Flags, options?: Partial<Options>) => {
+  const { DISABLE_LOGGING, LOG_LEVEL = '' } = process.env;
+  if (DISABLE_LOGGING === 'true') return 'silent';
+  return (
     options?.logLevel ||
     flags?.logLevel ||
     (LOG_LEVEL.toLowerCase() as Flags['logLevel']) ||
-    DEFAULT_LEVEL;
+    DEFAULT_LEVEL
+  );
+};
 
-  if (DISABLE_LOGGING === 'true') {
-    level = 'silent';
-  }
+// Interactive output needs the option or the flag, and debug output turns it off.
+const resolveInteractiveLogging = (flags?: Flags, options?: Partial<Options>) =>
+  (options?.interactive || flags?.interactive) && !(options?.debug || flags?.debug);
+
+export const createLogger = (flags?: Flags, options?: Partial<Options>) => {
+  let level = resolveTerminalLogLevel(flags, options);
 
   // The log file always captures debug-level logs, independent of the UI level (except when
   // logging is fully disabled).
-  const fileLevel: keyof typeof LOG_LEVELS = DISABLE_LOGGING === 'true' ? 'silent' : 'debug';
+  const fileLevel: keyof typeof LOG_LEVELS =
+    process.env.DISABLE_LOGGING === 'true' ? 'silent' : 'debug';
 
-  let interactive =
-    (options?.interactive || flags?.interactive) && !(options?.debug || flags?.debug);
+  let interactive = resolveInteractiveLogging(flags, options);
   let enqueue = false;
   const queue: QueueMessage[] = [];
 
-  const logPrefixer = createPrefixer(true, options?.logPrefix ?? flags?.logPrefix ?? LOG_PREFIX);
-  const filePrefixer = createPrefixer(false, options?.logPrefix ?? flags?.logPrefix ?? LOG_PREFIX);
+  const prefix = options?.logPrefix ?? flags?.logPrefix ?? process.env.LOG_PREFIX;
+  const logPrefixer = createPrefixer(true, prefix);
+  const filePrefixer = createPrefixer(false, prefix);
 
   const log =
     (type: LogType, logFileOnly?: boolean) =>
