@@ -141,7 +141,7 @@ export async function makeProject(project: Project = {}) {
     // outlast. Wait for it, so it opens in the project rather than wherever the test is by then.
     const { logFile } = ctx.options;
     if (logFile && !vi.isMockFunction(ctx.log.setLogFile)) {
-      await vi.waitFor(() => expect(isFile(path.resolve(logFile))).toBe(true));
+      await vi.waitFor(() => expect(isFile(path.resolve(logFile))).toBe(true), { interval: 1 });
     }
     seen.variables = Object.fromEntries(
       Object.entries(process.env).filter(([name, value]) => name.startsWith('CHROMATIC_') && value)
