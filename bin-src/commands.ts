@@ -1,6 +1,6 @@
 import { Command, Help, Option } from 'commander';
 
-import { collect } from '../node-src/lib/parseCommand';
+import { collect } from '../node-src/lib/commandFlags';
 import { addMainOptions } from '../node-src/options';
 import pkg from '../package.json';
 

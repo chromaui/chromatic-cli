@@ -1,6 +1,6 @@
 import { parseArgsStringToArgv } from 'string-argv';
 
-import { looseName } from '../../node-src/lib/parseCommand';
+import { looseName } from '../../node-src/lib/commandFlags';
 import { resolveOnlyChanged } from '../../node-src/lib/turbosnap/onlyChanged';
 import { buildOptions } from './buildCommandChecks';
 import { chromaticArguments, openQuote, scriptRunningChromatic } from './chromaticScript';
