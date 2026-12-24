@@ -138,20 +138,15 @@ describe('getDependencies', () => {
     vi.stubEnv('MAX_LOCK_FILE_SIZE', (MAX_LOCK_FILE_SIZE + 2000).toString());
     statSync.mockReturnValue({ size: MAX_LOCK_FILE_SIZE + 1000 });
 
+    // statSync reports the size, so a small lockfile stands in for a large one.
     const dependencies = await getDependencies(ctx, {
-      rootPath: copyMockProject('dependencyChanges/plain'),
+      rootPath: copyMockProject('dependencyChanges/pnpm-v5'),
       manifestPath: 'package.json',
-      lockfilePath: 'yarn.lock',
+      lockfilePath: 'pnpm-lock.yaml',
     });
 
-    const dependencyNames = dependencies.getDepPkgs().map((pkg) => pkg.name);
-    expect(dependencyNames).toEqual(
-      expect.arrayContaining([
-        ...Object.keys(packageJson.dependencies),
-        ...Object.keys(packageJson.devDependencies),
-      ])
-    );
-  }, 60_000);
+    expect(dependencies.getDepPkgs()).toEqual([{ name: 'is-number', version: '7.0.0' }]);
+  });
 
   it('should error if a depTree is returned instead of a depGraph', async () => {
     inspect.mockResolvedValueOnce({ scannedProjects: [{ depTree: {} }] });
