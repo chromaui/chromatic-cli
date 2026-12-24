@@ -38,6 +38,8 @@ vi.mock('./v2/projectFiles', () => ({
 
 const v1Traced = { ...v1Result, outcome: { mechanism: 'v1', bailed: false } };
 const notUsed = { status: 'skipped', outcome: { mechanism: 'none' } };
+// What v2 returns when the Index applies it, so a build that collects hashes reports v2's decision.
+const appliedV2 = { status: 'fallback', hashBased: { bailed: false } } as const;
 
 describe('traceChangedFiles', () => {
   it('collects hashes but skips v1 when TurboSnap is unavailable', async () => {
@@ -64,10 +66,11 @@ describe('traceChangedFiles', () => {
     'collects hashes for v2 even when v1 recorded the bail reason %s',
     async (bailReason) => {
       const input = { ...makeInput(), turboSnap: { [bailReason]: true } };
+      vi.mocked(traceChangedFilesV2).mockResolvedValue(appliedV2);
 
-      await traceChangedFiles(input);
-
-      expect(traceChangedFilesV2).toHaveBeenCalledOnce();
+      await expect(traceChangedFiles(input)).resolves.toMatchObject({
+        outcome: { mechanism: 'v2', bailed: false },
+      });
     }
   );
 
@@ -82,11 +85,11 @@ describe('traceChangedFiles', () => {
 
   it('does not collect hashes when the off switch is set', async () => {
     const input = { ...makeInput(), env: { CHROMATIC_TURBOSNAP_DISABLE_HASHES: true } };
+    vi.mocked(traceChangedFilesV2).mockResolvedValue(appliedV2);
 
-    await traceChangedFiles(input);
+    await expect(traceChangedFiles(input)).resolves.toStrictEqual(v1Traced);
 
     expect(traceChangedFilesV2).not.toHaveBeenCalled();
-    expect(traceChangedFilesV1).toHaveBeenCalledOnce();
   });
 
   it('does not read the stats file or collect hashes when onlyChanged is explicitly false', async () => {
@@ -219,11 +222,11 @@ describe('traceChangedFiles', () => {
     'does not collect hashes for a %s build, which reports no module graph',
     async (flag) => {
       const input = { ...makeInput(), options: { [flag]: true } };
+      vi.mocked(traceChangedFilesV2).mockResolvedValue(appliedV2);
 
-      await traceChangedFiles(input);
+      await expect(traceChangedFiles(input)).resolves.toStrictEqual(v1Traced);
 
       expect(traceChangedFilesV2).not.toHaveBeenCalled();
-      expect(traceChangedFilesV1).toHaveBeenCalledOnce();
     }
   );
 

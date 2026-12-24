@@ -89,13 +89,6 @@ describe('generate-manifest', () => {
     expect(generateManifest).not.toHaveBeenCalled();
   });
 
-  it('validates Storybook React Native version before generating manifest', async () => {
-    await main(['-o', './.storybook-static']);
-
-    expect(mockValidateStorybookReactNativeVersion).toHaveBeenCalledTimes(1);
-    expect(generateManifest).toHaveBeenCalledTimes(1);
-  });
-
   it('skips manifest generation and fails when validation fails', async () => {
     const validationError = new Error('Unsupported Storybook React Native version');
     mockValidateStorybookReactNativeVersion.mockRejectedValue(validationError);

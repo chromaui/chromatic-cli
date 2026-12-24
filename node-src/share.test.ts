@@ -1,4 +1,5 @@
 import { execa as execaDefault } from 'execa';
+import { createWriteStream } from 'fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { confirmShare, reserveShare } from './lib/share';
@@ -247,16 +248,19 @@ describe('share()', () => {
     it('does not configure a log file by default', async () => {
       await share({ userToken: 'user-token' });
 
-      expect(mockReserveShare).toHaveBeenCalledWith(
-        expect.objectContaining({ options: expect.objectContaining({ logFile: undefined }) })
-      );
+      // The Storybook build log is the only file it writes.
+      expect(vi.mocked(createWriteStream).mock.calls).toEqual([
+        [expect.stringMatching(/build-storybook\.log$/)],
+      ]);
     });
 
     it('uses the log file path provided by the caller', async () => {
       await share({ userToken: 'user-token', logFile: 'custom.log' });
 
-      expect(mockReserveShare).toHaveBeenCalledWith(
-        expect.objectContaining({ options: expect.objectContaining({ logFile: 'custom.log' }) })
+      // The logger opens the file after it removes any old file at that path, which share() doesn't await.
+      await vi.waitFor(
+        () => expect(createWriteStream).toHaveBeenCalledWith('custom.log', { flags: 'a' }),
+        { interval: 1 }
       );
     });
   });

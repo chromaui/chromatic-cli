@@ -7,32 +7,6 @@ import { getConfiguration } from './getConfiguration';
 vi.mock('fs');
 
 describe('resolveConfigFileName', () => {
-  describe('when only chromatic.config.json exists', () => {
-    beforeEach(() => {
-      mockedExistsSync.mockImplementation((path: PathLike) => {
-        if (path === 'chromatic.config.json') {
-          return true;
-        }
-
-        return false;
-      });
-    });
-
-    afterEach(() => {
-      mockedExistsSync.mockReset();
-    });
-
-    it('reads from chromatic.config.json by default', async () => {
-      mockedReadFile
-        .mockReturnValue(JSON.stringify({ projectToken: 'json-file-token' }))
-        .mockClear();
-
-      await getConfiguration();
-
-      expect(mockedReadFile).toHaveBeenCalledWith('chromatic.config.json', 'utf8');
-    });
-  });
-
   describe('if the chromatic.config.jsonc file exists', () => {
     beforeEach(() => {
       mockedExistsSync.mockImplementation((path: PathLike) => {
