@@ -3,7 +3,14 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import TestLogger from '../lib/testLogger';
-import { getBranch, getSlug, getUncommittedHash, getVersion, hasPreviousCommit } from './checkout';
+import {
+  getBranch,
+  getSlug,
+  getUncommittedHash,
+  getVersion,
+  hasPreviousCommit,
+  slugOfRemoteUrl,
+} from './checkout';
 import { fakeGit } from './gitBinary.fake';
 import { createDirectory, createRepository } from './pin/repository';
 import { GitTimeout, openRepository } from './repository';
@@ -66,7 +73,7 @@ describe('hasPreviousCommit', () => {
   });
 });
 
-describe('getSlug', () => {
+describe('slugOfRemoteUrl', () => {
   it.each([
     ['https://github.com/chromaui/chromatic-cli/', 'chromaui/chromatic-cli'],
     ['https://gitlab.com/foo/bar.baz.git/', 'foo/bar.baz'],
@@ -89,11 +96,21 @@ describe('getSlug', () => {
     ['https://org.visualstudio.com/_git/repo', 'repo/repo'],
     ['https://org.visualstudio.com/DefaultCollection/_git/repo', 'repo/repo'],
     ['https://dev.azure.com/org/_git/My%20Repo', 'my repo/my repo'],
-  ])('reads %s as %s', async (url, slug) => {
-    const repository = createRepository();
-    repository.git('config', 'remote.origin.url', url);
+  ])('reads %s as %s', (url, slug) => {
+    expect(slugOfRemoteUrl(url)).toBe(slug);
+  });
+});
 
-    expect(await getSlug(open(repository.root))).toBe(slug);
+describe('getSlug', () => {
+  it('reads the slug of the origin remote', async () => {
+    const repository = createRepository();
+    repository.git(
+      'config',
+      'remote.origin.url',
+      'https://dev.azure.com/org/My%20Project/_git/My%20Repo'
+    );
+
+    expect(await getSlug(open(repository.root))).toBe('my project/my repo');
   });
 });
 
