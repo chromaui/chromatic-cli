@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import * as clack from '@clack/prompts';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { startFakeIndex } from './chromaticIndex.fake';
 import type { Project } from './detect';
 import { FileWriter } from './shared';
 import { Session, tokenStep } from './token';
@@ -15,6 +16,8 @@ vi.mock('@clack/prompts', async (importOriginal) => {
   return {
     ...original,
     confirm: vi.fn(async () => true),
+    password: vi.fn(),
+    log: { ...original.log, info: vi.fn(), warn: vi.fn() },
     spinner: () => ({ start: vi.fn(), stop: vi.fn(), error: vi.fn() }),
   };
 });
@@ -32,6 +35,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.mocked(clack.confirm).mockClear();
+  vi.mocked(clack.password).mockReset();
+  vi.mocked(clack.log.warn).mockClear();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -54,6 +59,82 @@ it('saves nothing from --project-token when the answer is no', async () => {
   await run(true, 'chpt_flag');
 
   expect(existsSync(path.join(root, '.env'))).toBe(false);
+});
+
+it('says why it saved nothing when git tracks .env', async () => {
+  writeFileSync(path.join(root, '.env'), '');
+  execFileSync('git', ['add', '.env'], { cwd: root });
+
+  await run(true, 'chpt_flag');
+
+  expect(clack.log.warn).toHaveBeenCalledWith(
+    "Didn't save the token: git tracks .env, so the token would be committed."
+  );
+  expect(readFileSync(path.join(root, '.env'), 'utf8')).toBe('');
+});
+
+it('warns and goes on without a token when none is set', async () => {
+  const session: Session = {
+    gitRoot: root,
+    interactive: false,
+    writer: new FileWriter(false, root),
+    flags: {},
+  };
+
+  await tokenStep(session, { directory: root } as Project);
+
+  expect(clack.log.warn).toHaveBeenCalledWith(
+    'No project token. Set CHROMATIC_PROJECT_TOKEN before running Chromatic.'
+  );
+  expect(session.token).toBeUndefined();
+});
+
+describe('when Chromatic rejects the token', () => {
+  let index: Awaited<ReturnType<typeof startFakeIndex>>;
+  beforeEach(async () => {
+    index = await startFakeIndex({ chpt_good: '0123456789abcdef01234567' });
+    vi.stubEnv('CHROMATIC_INDEX_URL', index.url);
+  });
+  afterEach(() => index.close());
+
+  it.each([
+    ['from --project-token in a terminal', true],
+    ['without a terminal', false],
+  ])('stops on a token %s', async (_, interactive) => {
+    await expect(run(interactive, 'chpt_bad')).rejects.toMatchObject({
+      exitCode: 1,
+      message: 'Invalid project token',
+    });
+    expect(existsSync(path.join(root, '.env'))).toBe(false);
+  });
+
+  it('asks again at the prompt, no longer offering the rejected one', async () => {
+    vi.stubEnv('CHROMATIC_PROJECT_TOKEN', 'chpt_bad');
+    // Enter takes the offered token, then the user pastes another.
+    vi.mocked(clack.password).mockResolvedValueOnce('').mockResolvedValueOnce('chpt_good');
+    const session: Session = {
+      gitRoot: root,
+      interactive: true,
+      writer: new FileWriter(false, root),
+      flags: {},
+    };
+
+    await tokenStep(session, { directory: root } as Project);
+
+    const asked = vi.mocked(clack.password).mock.calls.map(([prompt]) => prompt.message);
+    expect(asked).toEqual([
+      expect.stringContaining('or press Enter to use CHROMATIC_PROJECT_TOKEN'),
+      'Paste your project token',
+    ]);
+    expect(session).toMatchObject({
+      token: 'chpt_good',
+      projectId: 'Project:0123456789abcdef01234567',
+    });
+    // A pasted token isn't set anywhere yet, so init offers to save it.
+    expect(readFileSync(path.join(root, '.env'), 'utf8')).toBe(
+      'CHROMATIC_PROJECT_TOKEN=chpt_good\n'
+    );
+  });
 });
 
 it.each([

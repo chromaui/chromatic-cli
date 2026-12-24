@@ -22,7 +22,7 @@ import {
   PACKAGE_MANAGER_COMMANDS,
   Project,
 } from './detect';
-import { configGitOptions, findGitRoot } from './git';
+import { configGitOptions, findGitRoot, type GitOptions } from './git';
 import {
   detectPackageManager,
   installableVersion,
@@ -313,35 +313,148 @@ async function installStep(session: Session, project: Project, packageManager: P
   }
 }
 
+/**
+ * The root of the repository init runs in. Outside one, init stops: Chromatic picks baselines from
+ * git history.
+ */
+async function gitRootOrStop(gitOptions: GitOptions | undefined) {
+  const gitRoot = await findGitRoot(process.cwd(), gitOptions);
+  if (gitRoot) return gitRoot;
+  clack.log.error(
+    'This folder is not in a git repository. Chromatic uses git history to pick baselines.'
+  );
+  clack.log.info(`Run ${color.cta('git init')} and commit, then run this again.`);
+  throw new SubcommandFailure('Not a git repository', { exitCode: 1 });
+}
+
+/** Asks before adding Chromatic's log files to the repository's .gitignore. */
+async function gitignoreStep(session: Session) {
+  const { writer } = session;
+  const gitignore = gitignoreAdditions(session.gitRoot, GITIGNORE_ENTRIES);
+  const ignored = gitignore.missing.join(', ');
+  if (gitignore.missing.length === 0) return;
+  const question = `Add Chromatic's log files to ${writer.display(gitignore.file)}?`;
+  if (!(await confirmEdit(session, `Add ${ignored} to .gitignore`, gitignore, question))) return;
+  writer.write(gitignore.file, gitignore.content);
+  clack.log.success(
+    `${writer.say('Added', 'add')} ${ignored} to ${writer.display(gitignore.file)}`
+  );
+}
+
+const problemsIn = (checks: Check[]) => checks.filter((c) => c.status !== 'pass');
+
+/**
+ * Runs doctor's checks on the project init set up, with its stats, registry and Chromatic lookups,
+ * on the token init used. Asks to build Storybook as doctor does, once TurboSnap is on. In a
+ * terminal it offers doctor's fixes; without one, or with --yes, it only reports them, like doctor
+ * without --fix.
+ *
+ * @param session The setup session.
+ * @param project The project init set up.
+ * @param installAccepted Whether the user let init change package.json and install.
+ * @param runFrom The project's folder from where init ran, which doctor's commands name.
+ *
+ * @returns Whether a check failed.
+ */
+async function closingChecks(
+  session: Session,
+  project: Project,
+  installAccepted: boolean,
+  runFrom: string
+) {
+  process.chdir(project.directory);
+  // This CLI's version, since npx would run an older installed chromatic, which may lack doctor.
+  const doctorHint = (...extra: string[]) =>
+    doctorCommand([], ['--project', runFrom, ...extra], `chromatic@${pkg.version}`);
+  // When init prompts, after a no to installing, or with --skip-install, don't offer to again.
+  const packageJson = path.join(project.directory, 'package.json');
+  const unwanted = (fix: Fix) =>
+    (!installAccepted && fix.edits.some((edit) => edit.file === packageJson)) ||
+    (!!session.flags.skipInstall && !!fix.install);
+  const recheck = withStorybookBuild(
+    async (statsFile) => {
+      const results = await collectChecks(project.directory, [], session.token, statsFile);
+      return results.map((check): Check => {
+        const { fix, ...rest } = check;
+        return fix && session.interactive && unwanted(fix) ? rest : check;
+      });
+    },
+    {
+      build: false,
+      ask: session.interactive,
+      rerun: doctorHint('--build-storybook'),
+    }
+  );
+  let checks = await recheck();
+  clack.log.step(`Checked the setup: ${summarize(checks)}`);
+  printChecks(problemsIn(checks));
+  if (!session.interactive) printFixCommands(checks, (id) => doctorHint('--apply', id));
+  if (session.interactive && checks.some((c) => c.fix)) {
+    checks = await applyFixes(recheck, {
+      cwd: project.directory,
+      yes: false,
+      terminal: true,
+      applyCommand: (id) => doctorHint('--apply', id),
+    });
+    const left = problemsIn(checks);
+    clack.log.step(`Checked again: ${summarize(checks)}`);
+    printChecks(left);
+  }
+  return checks.some((c) => c.status === 'fail');
+}
+
+/**
+ * The command that runs Chromatic in the project: its "chromatic" script, else the package
+ * manager's npx. A dry run didn't write the script it would add.
+ */
+function chromaticCommand(project: Project, packageManager: PackageManager, dryRun: boolean) {
+  const commands = PACKAGE_MANAGER_COMMANDS[packageManager];
+  const scripts = readJson(path.join(project.directory, 'package.json'))?.scripts;
+  const script =
+    chromaticScript(scripts) ?? (dryRun && !scripts?.chromatic ? 'chromatic' : undefined);
+  return script ? commands.run(script) : `${commands.dlx} chromatic`;
+}
+
+/** Ends init's frame with how it went and how to run the first build, here and in CI. */
+function closingMessage(dryRun: boolean, failed: boolean, runFrom: string, run: string) {
+  let closing = color.success(
+    dryRun ? 'Dry run finished. Nothing was written.' : 'Chromatic is set up.'
+  );
+  if (failed)
+    closing = color.error('Chromatic is set up, but a check failed. Fix it, then run doctor.');
+  clack.outro(
+    [
+      closing,
+      '',
+      `Run ${color.cta(runFrom === '.' ? run : `cd ${runFrom} && ${run}`)} to create your first baselines.`,
+      `Then run it in CI on every push, with the token as CHROMATIC_PROJECT_TOKEN: ${color.cta('https://www.chromatic.com/docs/ci')}`,
+      skillsHint(failed),
+    ]
+      .filter((line) => line !== undefined)
+      .join('\n')
+  );
+}
+
 /** `chromatic init`: a step-by-step setup modeled on `storybook init`. */
-// eslint-disable-next-line complexity, max-statements -- prototype; split into smaller steps if this ships
 export async function main(argv: string[]) {
   const { flags } = parseCommand(createInitCommand(), argv);
   const startDirectory = process.cwd();
   const interactive = canAsk(flags);
+  const dryRun = !!flags.dryRun;
 
   // Same frame title as the main command, with what this command does on the line below.
   clack.intro(`Chromatic CLI v${pkg.version}`);
   clack.log.message(
-    color.muted(
-      `init · setting up Chromatic${flags.dryRun ? ' (dry run: nothing will be written)' : ''}`
-    )
+    color.muted(`init · setting up Chromatic${dryRun ? ' (dry run: nothing will be written)' : ''}`)
   );
 
   // A config file here may set gitTimeout, as when init runs again.
   const gitOptions = await configGitOptions();
-  const gitRoot = await findGitRoot(process.cwd(), gitOptions);
-  if (!gitRoot) {
-    clack.log.error(
-      'This folder is not in a git repository. Chromatic uses git history to pick baselines.'
-    );
-    clack.log.info(`Run ${color.cta('git init')} and commit, then run this again.`);
-    throw new SubcommandFailure('Not a git repository', { exitCode: 1 });
-  }
+  const gitRoot = await gitRootOrStop(gitOptions);
   const session: Session = {
     gitRoot,
     interactive,
-    writer: new FileWriter(!!flags.dryRun, process.cwd()),
+    writer: new FileWriter(dryRun, process.cwd()),
     flags,
     gitOptions,
   };
@@ -362,97 +475,16 @@ export async function main(argv: string[]) {
     PACKAGE_MANAGER_COMMANDS[packageManager].dlx
   );
   if (installAccepted) await installStep(session, project, packageManager);
+  await gitignoreStep(session);
 
-  const gitignore = gitignoreAdditions(gitRoot, GITIGNORE_ENTRIES);
-  const ignored = gitignore.missing.join(', ');
-  if (
-    gitignore.missing.length > 0 &&
-    (await confirmEdit(
-      session,
-      `Add ${ignored} to .gitignore`,
-      gitignore,
-      `Add Chromatic's log files to ${session.writer.display(gitignore.file)}?`
-    ))
-  ) {
-    session.writer.write(gitignore.file, gitignore.content);
-    clack.log.success(
-      `${session.writer.say('Added', 'add')} ${ignored} to ${session.writer.display(gitignore.file)}`
-    );
-  }
   const runFrom = relativeOrDot(startDirectory, project.directory);
-  let failed = false;
-  if (flags.dryRun) {
+  if (dryRun) {
     clack.log.info(
       `Skipped the setup check in a dry run. Run ${color.cta('npx chromatic doctor')} afterwards.`
     );
-  } else {
-    process.chdir(project.directory);
-    const problemsIn = (checks: Check[]) => checks.filter((c) => c.status !== 'pass');
-    // This CLI's version, since npx would run an older installed chromatic, which may lack doctor.
-    const doctorHint = (...extra: string[]) =>
-      doctorCommand([], ['--project', runFrom, ...extra], `chromatic@${pkg.version}`);
-    // When init prompts, after a no to installing, or with --skip-install, don't offer to again.
-    const packageJson = path.join(project.directory, 'package.json');
-    const unwanted = (fix: Fix) =>
-      (!installAccepted && fix.edits.some((edit) => edit.file === packageJson)) ||
-      (!!flags.skipInstall && !!fix.install);
-    // Doctor's full run, with stats, registry and Chromatic lookups, on the token init used.
-    // Asks to build Storybook as doctor does, once TurboSnap is on.
-    const recheck = withStorybookBuild(
-      async (statsFile) => {
-        const results = await collectChecks(project.directory, [], session.token, statsFile);
-        return results.map((check): Check => {
-          const { fix, ...rest } = check;
-          return fix && session.interactive && unwanted(fix) ? rest : check;
-        });
-      },
-      {
-        build: false,
-        ask: session.interactive,
-        rerun: doctorHint('--build-storybook'),
-      }
-    );
-    let checks = await recheck();
-    clack.log.step(`Checked the setup: ${summarize(checks)}`);
-    printChecks(problemsIn(checks));
-    // Without a terminal, or with --yes, only report, like doctor without --fix.
-    if (!session.interactive) printFixCommands(checks, (id) => doctorHint('--apply', id));
-    if (session.interactive && checks.some((c) => c.fix)) {
-      checks = await applyFixes(recheck, {
-        cwd: project.directory,
-        yes: false,
-        terminal: true,
-        applyCommand: (id) => doctorHint('--apply', id),
-      });
-      const left = problemsIn(checks);
-      clack.log.step(`Checked again: ${summarize(checks)}`);
-      printChecks(left);
-    }
-    failed = checks.some((c) => c.status === 'fail');
   }
-
-  const commands = PACKAGE_MANAGER_COMMANDS[packageManager];
-  // A dry run didn't write the script it would add.
-  const scripts = readJson(path.join(project.directory, 'package.json'))?.scripts;
-  const script =
-    chromaticScript(scripts) ?? (flags.dryRun && !scripts?.chromatic ? 'chromatic' : undefined);
-  const run = script ? commands.run(script) : `${commands.dlx} chromatic`;
-  let closing = color.success(
-    flags.dryRun ? 'Dry run finished. Nothing was written.' : 'Chromatic is set up.'
-  );
-  if (failed)
-    closing = color.error('Chromatic is set up, but a check failed. Fix it, then run doctor.');
-  clack.outro(
-    [
-      closing,
-      '',
-      `Run ${color.cta(runFrom === '.' ? run : `cd ${runFrom} && ${run}`)} to create your first baselines.`,
-      `Then run it in CI on every push, with the token as CHROMATIC_PROJECT_TOKEN: ${color.cta('https://www.chromatic.com/docs/ci')}`,
-      skillsHint(failed),
-    ]
-      .filter((line) => line !== undefined)
-      .join('\n')
-  );
+  const failed = !dryRun && (await closingChecks(session, project, installAccepted, runFrom));
+  closingMessage(dryRun, failed, runFrom, chromaticCommand(project, packageManager, dryRun));
   // Exit like doctor, so CI doesn't take a setup that can't build for a working one.
   if (failed) throw new SubcommandFailure('Some checks failed', { exitCode: 1 });
 }

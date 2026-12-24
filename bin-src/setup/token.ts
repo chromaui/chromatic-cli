@@ -73,23 +73,24 @@ async function rejected(session: Session, token: string) {
 }
 
 /**
- * Gets the project token, checks it with Chromatic, and in a terminal offers to save a typed one,
- * or one from --project-token, in .env. When Chromatic rejects a token picked at the prompt, init
- * asks again; when it rejects any other token, the run stops.
+ * The tokens a build from the project would use: with init's --project-token, and without it,
+ * which the prompt offers.
+ *
+ * @param project The project being set up.
+ * @param projectToken The --project-token flag, if any.
+ *
+ * @returns `chosen`, the token a build uses with the flag and where it comes from; `offered`, the
+ * one it uses without the flag; and `where`, that one's source as the prompt names it.
  */
-// eslint-disable-next-line complexity, max-statements -- prototype; split into smaller steps if this ships
-export async function tokenStep(session: Session, project: Project) {
-  const { flags, interactive, writer } = session;
+function tokensABuildUses(project: Project, projectToken?: string) {
   // A build rejects a projectToken that isn't a string; the closing check reports it.
   const fromConfig = existingConfig(project.directory).parsed?.projectToken;
   const configToken = typeof fromConfig === 'string' ? fromConfig : undefined;
   const environment = projectEnvironment(project.directory);
-  // The token a build from the project uses, and the one it uses without --project-token, which
-  // the prompt offers.
-  const tokenFrom = (projectToken?: string) => {
+  const tokenFrom = (flagToken?: string) => {
     const { options, sources } = resolveOptions({
       argv: [],
-      flags: { projectToken },
+      flags: { projectToken: flagToken },
       configuration: { projectToken: configToken },
       env: environment,
     });
@@ -97,51 +98,58 @@ export async function tokenStep(session: Session, project: Project) {
       ? { token: options.projectToken, source: sources.projectToken }
       : undefined;
   };
-  const chosen = tokenFrom(flags.projectToken);
+  const chosen = tokenFrom(projectToken);
   const unflagged = tokenFrom();
-  let offered = unflagged?.token;
   const where =
     unflagged?.source === 'config' ? 'projectToken in the config file' : 'CHROMATIC_PROJECT_TOKEN';
-  // True when there's nothing to offer to save: the token is set somewhere already, or there's no
-  // terminal to ask in.
-  let given = false;
-  let token: string;
+  return { chosen, offered: unflagged?.token, where };
+}
+
+/**
+ * Asks for the token until Chromatic doesn't reject one.
+ *
+ * @returns The token, and whether it's the offered one, which is already set somewhere.
+ */
+async function askUntilAccepted(session: Session, offered: string | undefined, where: string) {
+  clack.log.info(
+    `Find your project token on your project's Manage page: ${color.cta('https://www.chromatic.com/start')}`
+  );
+  let offering = offered;
+  for (;;) {
+    const asked = await askForToken(offering, where);
+    if (!(await rejected(session, asked.token))) {
+      return { token: asked.token, given: asked.wasOffered };
+    }
+    // Don't offer Enter for that token again once Chromatic has rejected it.
+    if (asked.wasOffered) offering = undefined;
+  }
+}
+
+/**
+ * Picks the token: the one from --project-token, else one asked for in a terminal, else the one a
+ * build would use.
+ *
+ * @returns The token, and `given`, true when there's nothing to offer to save: the token is set
+ * somewhere already, or there's no terminal to ask in. Nothing when there's no token.
+ */
+async function pickToken(session: Session, project: Project) {
+  const { chosen, offered, where } = tokensABuildUses(project, session.flags.projectToken);
   if (chosen?.source === 'flag') {
     clack.log.info('Using the project token from --project-token.');
-    token = chosen.token;
-    given = !interactive || token === offered;
-  } else if (interactive) {
-    clack.log.info(
-      `Find your project token on your project's Manage page: ${color.cta('https://www.chromatic.com/start')}`
-    );
-    for (;;) {
-      const asked = await askForToken(offered, where);
-      if (!(await rejected(session, asked.token))) {
-        token = asked.token;
-        given = asked.wasOffered;
-        break;
-      }
-      // Don't offer Enter for that token again once Chromatic has rejected it.
-      if (asked.wasOffered) offered = undefined;
-    }
-  } else if (chosen) {
+    return { token: chosen.token, given: !session.interactive || chosen.token === offered };
+  }
+  if (session.interactive) return askUntilAccepted(session, offered, where);
+  if (chosen) {
     clack.log.info(`Using ${where} (ends in …${chosen.token.slice(-4)}).`);
-    token = chosen.token;
-    given = true;
-  } else {
-    clack.log.warn('No project token. Set CHROMATIC_PROJECT_TOKEN before running Chromatic.');
-    return;
+    return { token: chosen.token, given: true };
   }
-  // Nobody can correct a token passed as a flag or read without a terminal, so stop.
-  // The interactive prompt already checked its token.
-  const checked = interactive && !flags.projectToken;
-  if (!checked && (await rejected(session, token))) {
-    throw new SubcommandFailure('Invalid project token', { exitCode: 1 });
-  }
+  clack.log.warn('No project token. Set CHROMATIC_PROJECT_TOKEN before running Chromatic.');
+  return undefined;
+}
 
-  session.token = token;
-  // Offer to save only a token the user typed or passed as a flag, and only in a terminal.
-  if (given) return;
+/** Asks to save the token in a gitignored .env, and saves it there on a yes. */
+async function offerToSaveToken(session: Session, project: Project, token: string) {
+  const { writer } = session;
   const save = answered(
     await clack.confirm({
       message: 'Save it in a gitignored .env for local runs?',
@@ -164,6 +172,26 @@ export async function tokenStep(session: Session, project: Project) {
   clack.log.success(
     `${writer.say('Saved', 'save')} the token to ${writer.display(environmentFile)} ${color.muted('(gitignored, never committed)')}`
   );
+}
+
+/**
+ * Gets the project token, checks it with Chromatic, and in a terminal offers to save a typed one,
+ * or one from --project-token, in .env. When Chromatic rejects a token picked at the prompt, init
+ * asks again; when it rejects any other token, the run stops.
+ */
+export async function tokenStep(session: Session, project: Project) {
+  const picked = await pickToken(session, project);
+  if (!picked) return;
+  // Nobody can correct a token passed as a flag or read without a terminal, so stop.
+  // The interactive prompt already checked its token.
+  const checked = session.interactive && !session.flags.projectToken;
+  if (!checked && (await rejected(session, picked.token))) {
+    throw new SubcommandFailure('Invalid project token', { exitCode: 1 });
+  }
+
+  session.token = picked.token;
+  // Offer to save only a token the user typed or passed as a flag, and only in a terminal.
+  if (!picked.given) await offerToSaveToken(session, project, picked.token);
 }
 
 /**
