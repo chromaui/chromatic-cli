@@ -208,6 +208,161 @@ async function maximallyDescendentCommits(repository: Repository, commits: Sha[]
   return listCommits(repository, { from: commits, exclude: parentCommits });
 }
 
+// Build commits the index names but the walk didn't find: the ones git has join the commits with
+// builds, and the rest go to the build as parents unchecked.
+interface BuildCommits {
+  commitsWithBuilds: Sha[];
+  extraParentCommits: string[];
+}
+
+// Sort one build commit the index named into `buildCommits` by whether git has it, which
+// `existingCommit` says, logging which build (`name`, such as `last branch build`) it came from.
+function sortBuildCommit(
+  { log }: Pick<Deps, 'log'>,
+  git: Git,
+  build: { name: string; commit: string; existingCommit: Sha | undefined },
+  buildCommits: BuildCommits
+) {
+  const { name, commit, existingCommit } = build;
+  if (existingCommit) {
+    log.debug(`Adding ${name} commit ${commit} to commits with builds`);
+    buildCommits.commitsWithBuilds.push(existingCommit);
+    return;
+  }
+  const isShallowBoundary = git.shallowBoundaryCommits?.includes(commit);
+  log.debug(
+    `${name[0].toUpperCase()}${name.slice(1)} commit ${commit} not in index${isShallowBoundary ? ' (shallow boundary)' : ''}, blindly appending to parents`
+  );
+  buildCommits.extraParentCommits.push(commit);
+}
+
+/**
+ * Add the most recent build on the branch as a parent build, unless:
+ *   - the user opts out with `--ignore-last-build-on-branch`
+ *   - the commit is newer than the build we are running, in which case we doing this build out
+ *     of order and that could lead to problems.
+ *   - the current branch is `HEAD`; this is fairly meaningless
+ *     (CI systems that have been pushed tags can not set a branch)
+ *
+ * @see https://www.chromatic.com/docs/branching-and-baselines#rebasing
+ */
+async function addLastBuildOnBranch(
+  deps: Pick<Deps, 'log' | 'repository'>,
+  git: Git,
+  {
+    lastBuild,
+    ignoreLastBuildOnBranch,
+  }: {
+    lastBuild: FirstCommittedAtQueryResult['app']['lastBuild'];
+    ignoreLastBuildOnBranch: boolean | string;
+  },
+  buildCommits: BuildCommits
+) {
+  if (
+    git.branch === 'HEAD' ||
+    ignoreLastBuildOnBranch ||
+    !lastBuild ||
+    // Not `>`: a commit time that isn't a number skips the last build, as it always has.
+    !(lastBuild.committedAt <= git.committedAt)
+  ) {
+    return;
+  }
+  const lastBuildCommit = Sha.parse(lastBuild.commit);
+  const exists = !!lastBuildCommit && (await commitExists(deps.repository, lastBuildCommit));
+  sortBuildCommit(
+    deps,
+    git,
+    {
+      name: 'last branch build',
+      commit: lastBuild.commit,
+      existingCommit: exists ? lastBuildCommit : undefined,
+    },
+    buildCommits
+  );
+}
+
+/**
+ * Add the most recent build on a (merged) branch as an ancestor if we visit a commit during our
+ * ancestor selection that was the merge commit for that PR.
+ *
+ * @returns The merge commits of the pull requests whose head builds were added.
+ *
+ * @see https://www.chromatic.com/docs/branching-and-baselines#squash-and-rebase-merging
+ */
+function addMergedPullRequestBuilds(
+  deps: Pick<Deps, 'log'>,
+  git: Git,
+  {
+    mergedPullRequests,
+    existingHeadBuildCommits,
+  }: {
+    mergedPullRequests: MergeCommitsQueryResult['app']['mergedPullRequests'];
+    existingHeadBuildCommits: Set<Sha>;
+  },
+  buildCommits: BuildCommits
+) {
+  const mergePointCommits = new Set<string>();
+  for (const { lastHeadBuild, mergeCommitSha } of mergedPullRequests) {
+    if (!lastHeadBuild?.commit) continue;
+    const headBuildCommit = Sha.parse(lastHeadBuild.commit);
+    sortBuildCommit(
+      deps,
+      git,
+      {
+        name: 'merged PR build',
+        commit: lastHeadBuild.commit,
+        existingCommit:
+          headBuildCommit && existingHeadBuildCommits.has(headBuildCommit)
+            ? headBuildCommit
+            : undefined,
+      },
+      buildCommits
+    );
+    if (mergeCommitSha) mergePointCommits.add(mergeCommitSha);
+  }
+  return mergePointCommits;
+}
+
+/**
+ * Every commit the walk inspected, annotated with its parents, whether it has a build, and whether
+ * it is a pull request's merge point or at the shallow boundary.
+ *
+ * @returns The visited commits. Empty if git can't read the commit details.
+ */
+async function describeVisitedCommits(
+  { log, repository }: Pick<Deps, 'log' | 'repository'>,
+  git: Git,
+  {
+    visitedCommitsWithoutBuilds,
+    commitsWithBuilds,
+    mergePointCommits,
+  }: {
+    visitedCommitsWithoutBuilds: Sha[];
+    commitsWithBuilds: Sha[];
+    mergePointCommits: Set<string>;
+  }
+) {
+  const allVisitedShas = [...new Set([...visitedCommitsWithoutBuilds, ...commitsWithBuilds])];
+  const commitsWithBuildsSet = new Set<string>(commitsWithBuilds);
+  const details = await getVisitedCommitDetails(repository, allVisitedShas);
+  const visitedCommits: VisitedCommit[] = details.map(
+    ({ commit, parentCommits, isProbableSquashMerge }) => ({
+      commit,
+      parentCommits,
+      hasBuild: commitsWithBuildsSet.has(commit),
+      // BitBucket returns 10 char prefixes for merge commit shas :shrug:
+      isMergePoint: [...mergePointCommits].some((sha) => commit.startsWith(sha)),
+      isProbableSquashMerge,
+      isShallowBoundary: !!git.shallowBoundaryCommits?.includes(commit),
+    })
+  );
+
+  log.debug(
+    `visitedCommits: total=${allVisitedShas.length}, withBuilds=${commitsWithBuildsSet.size}, mergePoints=${mergePointCommits.size}`
+  );
+  return visitedCommits;
+}
+
 /**
  * Gather the parent commits from Git.
  *
@@ -216,13 +371,12 @@ async function maximallyDescendentCommits(repository: Repository, commits: Sha[]
  *   - `visitedCommits` – every commit inspected during the walk, annotated with parent SHAs,
  *     build presence, and PR merge-point status. Empty if git can't read the commit details.
  */
-// eslint-disable-next-line complexity, max-statements
 export async function getParentCommits(
   deps: Pick<Deps, 'options' | 'client' | 'log' | 'repository'>,
   { git, ignoreLastBuildOnBranch = false }: { git: Git; ignoreLastBuildOnBranch?: boolean | string }
 ) {
   const { options, client, log, repository } = deps;
-  const { branch, committedAt } = git;
+  const { branch } = git;
 
   const { app } = await client.runQuery<FirstCommittedAtQueryResult>(
     FirstCommittedAtQuery,
@@ -239,32 +393,12 @@ export async function getParentCommits(
 
   const initialCommitsWithBuilds: Sha[] = [];
   const extraParentCommits: string[] = [];
-
-  // Add the most recent build on the branch as a parent build, unless:
-  //   - the user opts out with `--ignore-last-build-on-branch`
-  //   - the commit is newer than the build we are running, in which case we doing this build out
-  //     of order and that could lead to problems.
-  //   - the current branch is `HEAD`; this is fairly meaningless
-  //     (CI systems that have been pushed tags can not set a branch)
-  // @see https://www.chromatic.com/docs/branching-and-baselines#rebasing
-  if (
-    branch !== 'HEAD' &&
-    !ignoreLastBuildOnBranch &&
-    lastBuild &&
-    lastBuild.committedAt <= committedAt
-  ) {
-    const lastBuildCommit = Sha.parse(lastBuild.commit);
-    if (lastBuildCommit && (await commitExists(repository, lastBuildCommit))) {
-      log.debug(`Adding last branch build commit ${lastBuild.commit} to commits with builds`);
-      initialCommitsWithBuilds.push(lastBuildCommit);
-    } else {
-      const isShallowBoundary = git.shallowBoundaryCommits?.includes(lastBuild.commit);
-      log.debug(
-        `Last branch build commit ${lastBuild.commit} not in index${isShallowBoundary ? ' (shallow boundary)' : ''}, blindly appending to parents`
-      );
-      extraParentCommits.push(lastBuild.commit);
-    }
-  }
+  await addLastBuildOnBranch(
+    deps,
+    git,
+    { lastBuild, ignoreLastBuildOnBranch },
+    { commitsWithBuilds: initialCommitsWithBuilds, extraParentCommits }
+  );
 
   // Get a "covering" set of commits that have builds. This is a set of commits
   // such that any ancestor of HEAD is either:
@@ -294,7 +428,6 @@ export async function getParentCommits(
     { retries: 5 } // This query requires a request to an upstream provider which may fail
   );
 
-  const mergePointCommits = new Set<string>();
   const existingHeadBuildCommits = await commitsExist(repository, [
     ...new Set(
       mergedPullRequests.flatMap((pr) =>
@@ -302,26 +435,12 @@ export async function getParentCommits(
       )
     ),
   ]);
-  for (const pullRequest of mergedPullRequests) {
-    // Add the most recent build on a (merged) branch as an ancestor if we visit a commit
-    // during our ancestor selection that was the merge commit for that PR.
-    // @see https://www.chromatic.com/docs/branching-and-baselines#squash-and-rebase-merging
-    const lastHeadBuildCommit = pullRequest.lastHeadBuild?.commit;
-    if (lastHeadBuildCommit) {
-      const existingCommit = Sha.parse(lastHeadBuildCommit);
-      if (existingCommit && existingHeadBuildCommits.has(existingCommit)) {
-        log.debug(`Adding merged PR build commit ${lastHeadBuildCommit} to commits with builds`);
-        commitsWithBuilds.push(existingCommit);
-      } else {
-        const isShallowBoundary = git.shallowBoundaryCommits?.includes(lastHeadBuildCommit);
-        log.debug(
-          `Merged PR build commit ${lastHeadBuildCommit} not in index${isShallowBoundary ? ' (shallow boundary)' : ''}, blindly appending to parents`
-        );
-        extraParentCommits.push(lastHeadBuildCommit);
-      }
-      if (pullRequest.mergeCommitSha) mergePointCommits.add(pullRequest.mergeCommitSha);
-    }
-  }
+  const mergePointCommits = addMergedPullRequestBuilds(
+    deps,
+    git,
+    { mergedPullRequests, existingHeadBuildCommits },
+    { commitsWithBuilds, extraParentCommits }
+  );
 
   log.debug(`Final commitsWithBuilds: ${commitsWithBuilds}`);
 
@@ -329,25 +448,11 @@ export async function getParentCommits(
   const descendentCommits = await maximallyDescendentCommits(repository, commitsWithBuilds);
 
   const ancestorCommits = [...extraParentCommits, ...descendentCommits];
-
-  const allVisitedShas = [...new Set([...visitedCommitsWithoutBuilds, ...commitsWithBuilds])];
-  const commitsWithBuildsSet = new Set<string>(commitsWithBuilds);
-  const details = await getVisitedCommitDetails(repository, allVisitedShas);
-  const visitedCommits: VisitedCommit[] = details.map(
-    ({ commit, parentCommits, isProbableSquashMerge }) => ({
-      commit,
-      parentCommits,
-      hasBuild: commitsWithBuildsSet.has(commit),
-      // BitBucket returns 10 char prefixes for merge commit shas :shrug:
-      isMergePoint: [...mergePointCommits].some((sha) => commit.startsWith(sha)),
-      isProbableSquashMerge,
-      isShallowBoundary: !!git.shallowBoundaryCommits?.includes(commit),
-    })
-  );
-
-  log.debug(
-    `visitedCommits: total=${allVisitedShas.length}, withBuilds=${commitsWithBuildsSet.size}, mergePoints=${mergePointCommits.size}`
-  );
+  const visitedCommits = await describeVisitedCommits(deps, git, {
+    visitedCommitsWithoutBuilds,
+    commitsWithBuilds,
+    mergePointCommits,
+  });
 
   return { ancestorCommits, visitedCommits };
 }
