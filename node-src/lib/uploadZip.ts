@@ -26,7 +26,7 @@ export async function uploadZip(
 
       const blob = new FileReaderBlob(localPath, contentLength, (delta) => {
         totalProgress += delta;
-        onProgress?.(totalProgress);
+        onProgress(totalProgress);
       });
 
       const formData = new FormData();

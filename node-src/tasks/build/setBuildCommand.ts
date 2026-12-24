@@ -100,7 +100,7 @@ export const setBuildCommand = async (
   deps: SetBuildCommandDeps,
   input: SetBuildCommandInput
 ): Promise<string | undefined> => {
-  const buildCommand = input.flags?.buildCommand || deps.options.buildCommand;
+  const buildCommand = input.flags.buildCommand || deps.options.buildCommand;
   const buildCommandOptions: string[] = [];
   // `runCommand` splits the command string at every space not escaped with a backslash, so escape
   // the ones in a temp or user-provided directory to keep the path one argument. A trailing Windows

@@ -27,6 +27,7 @@ const routerPackages = new Set([
 
 export function getHasRouter(packageJson: Deps['packageJson']) {
   // NOTE: we just check real dependencies; if it is in dev dependencies, it may just be an example
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Context types packageJson as an object, but a package.json holding null reaches here with --storybook-build-dir
   return Object.keys(packageJson?.dependencies ?? {}).some((depName) =>
     routerPackages.has(depName)
   );

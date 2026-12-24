@@ -96,6 +96,7 @@ async function runReport(
     build: { number: buildNumber },
   } = input;
   const file =
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Options types junitReport as a string, but the Action's `junitReport: true` input reaches it as true
     typeof junitReport === 'boolean' && junitReport
       ? 'chromatic-build-{buildNumber}.xml'
       : junitReport;
@@ -143,24 +144,23 @@ const queryBuildForReport = async (
   const limit = 1000;
   let skip = 0;
   const allTests: VisualTest[] = [];
+  let build: ReportQueryResult['app']['build'];
 
-  while (true) {
-    const {
+  // A full page means there may be more tests on the next one.
+  do {
+    ({
       app: { build },
     } = await deps.client.runQuery<ReportQueryResult>(
       ReportQuery,
       { buildNumber: reportBuild.number, skip, limit },
       { headers: { Authorization: `Bearer ${reportBuild.reportToken}` } }
-    );
+    ));
 
     allTests.push(...build.tests);
-
-    if (build.tests.length < limit) {
-      return { ...build, tests: allTests };
-    }
-
     skip += limit;
-  }
+  } while (build.tests.length >= limit);
+
+  return { ...build, tests: allTests };
 };
 
 const generateReportTestCase = (suite: TestSuite, test: VisualTest) => {

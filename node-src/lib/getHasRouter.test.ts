@@ -27,3 +27,7 @@ it('sreturns false if there is a routing package in package.json dependenices', 
     })
   ).toBe(false);
 });
+
+it('returns false for a package.json that holds null', async () => {
+  expect(getHasRouter(null as any)).toBe(false);
+});

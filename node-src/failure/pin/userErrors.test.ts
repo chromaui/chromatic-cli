@@ -37,7 +37,12 @@ const STORYBOOK = {
 const beforePrepare = (ctx: Context, browsers = ['chrome']) => {
   afterGitInfo(ctx, { changedFiles: ['src/Button.tsx'] });
   ctx.storybook = { configDir: '.storybook', projectRoot: process.cwd() } as Context['storybook'];
-  ctx.announcedBuild = { id: 'build-id', number: 1, browsers } as Context['announcedBuild'];
+  ctx.announcedBuild = {
+    id: 'build-id',
+    number: 1,
+    browsers,
+    app: { id: 'app-id' },
+  } as Context['announcedBuild'];
   ctx.turboSnap = {};
 };
 

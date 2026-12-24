@@ -19,7 +19,8 @@ interface StoryIndex {
 }
 
 interface StoryEntry {
-  type: 'story';
+  // The index lists docs entries alongside stories.
+  type: 'story' | 'docs';
   id: string;
   name: string;
   importPath: string;

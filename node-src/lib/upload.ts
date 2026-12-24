@@ -458,8 +458,9 @@ export async function uploadBuild(
   files: FileDesc[],
   options: UploadBuildOptions = {}
 ): Promise<UploadBuildResult> {
-  const browsers = ctx.announcedBuild?.browsers || [];
-  const filteredFiles = ctx.isReactNativeApp ? filterBundleFilesByBrowser(files, browsers) : files;
+  const filteredFiles = ctx.isReactNativeApp
+    ? filterBundleFilesByBrowser(files, ctx.announcedBuild.browsers)
+    : files;
 
   const requested = await requestUploads(ctx, filteredFiles);
   if (!('targets' in requested)) return requested;

@@ -28,7 +28,12 @@ const exitWith = (code: number) => `node --eval process.exit(${code})`;
 const beforeBuild = (ctx: Context, browsers = ['chrome']) => {
   afterGitInfo(ctx);
   ctx.storybook = { projectRoot: process.cwd() } as Context['storybook'];
-  ctx.announcedBuild = { id: 'build-id', number: 1, browsers } as Context['announcedBuild'];
+  ctx.announcedBuild = {
+    id: 'build-id',
+    number: 1,
+    browsers,
+    app: { id: 'app-id' },
+  } as Context['announcedBuild'];
 };
 
 const reactNative =

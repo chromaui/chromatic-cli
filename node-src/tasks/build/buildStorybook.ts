@@ -174,11 +174,11 @@ function trackBuildFailure(
       stackTrace: sanitizeForTelemetry(stackWithoutOutput(err)),
       buildCommand: sanitizeCommandForTelemetry(input.buildCommand),
       source: 'cli',
-      cliVersion: deps.pkg?.version,
+      cliVersion: deps.pkg.version,
       storybookVersion: input.storybook?.version,
       isCI: !!deps.options.fromCI,
-      ciService: input.git?.ciService,
-      gitUserEmailHash: input.git?.gitUserEmail ? emailHash(input.git.gitUserEmail) : undefined, // avoid hashing empty string
+      ciService: input.git.ciService,
+      gitUserEmailHash: input.git.gitUserEmail ? emailHash(input.git.gitUserEmail) : undefined, // avoid hashing empty string
     });
   } catch (error) {
     // Analytics should be best-effort, never fail the build, but we want to know about it

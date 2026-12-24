@@ -71,7 +71,8 @@ export async function getInstalledStorybookReactNativeVersion(
   }
   ctx.log.debug(`Resolved @storybook/react-native package.json at ${packageJsonPath}`);
 
-  let installed: { version?: string };
+  // The file can hold any JSON, `null` included.
+  let installed: { version?: string } | null;
   try {
     installed = await readJson(packageJsonPath);
   } catch (err) {

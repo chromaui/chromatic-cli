@@ -42,24 +42,9 @@
       "count": 4
     }
   },
-  "node-src/lib/getHasRouter.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "node-src/lib/getStorybookMetadata.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
-    }
-  },
-  "node-src/lib/react-native/generateManifest.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/lib/react-native/validateStorybookVersion.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
     }
   },
   "node-src/lib/turbosnap/statsPaths.ts": {
@@ -75,21 +60,6 @@
   "node-src/lib/turbosnap/v1/getDependentStoryFiles.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 6
-    }
-  },
-  "node-src/lib/upload.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
-  "node-src/lib/uploadMetadataFiles.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/lib/uploadZip.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
     }
   },
   "node-src/renderer/engine/clack/wrap.ts": {
@@ -112,27 +82,9 @@
       "count": 3
     }
   },
-  "node-src/tasks/build/buildStorybook.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 3
-    }
-  },
   "node-src/tasks/build/index.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 4
-    },
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "node-src/tasks/build/setBuildCommand.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/tasks/report.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
     }
   },
   "node-src/tasks/storybookInfo.ts": {

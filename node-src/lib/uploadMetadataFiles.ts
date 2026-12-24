@@ -104,6 +104,7 @@ function uploadErrorKind(error: unknown): string {
  * @returns A promise that resolves when all metadata files are uploaded.
  */
 export async function uploadMetadataFiles(ctx: Context) {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Context types announcedBuild as set, but a runAll() caller's build reaches here when the run stopped before announcing one
   if (!ctx.announcedBuild) {
     ctx.log.warn('No build announced, skipping metadata upload.');
     return;

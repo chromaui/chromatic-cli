@@ -52,6 +52,7 @@ async function buildReactNativeProject(
 
   const sourceDirectory = await setSourceDirectory(
     { options: deps.options },
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Options types storybookBuildDir as a string, but it is undefined without --storybook-build-dir
     { sourceDir: storybookBuildDir ?? input.sourceDir, storybook: input.storybook }
   );
 
@@ -146,8 +147,10 @@ const extractBuildInput = (ctx: Context): BuildInput => ({
   sourceDir: ctx.sourceDir,
   storybook: ctx.storybook,
   flags: ctx.flags,
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Context types announcedBuild as set, but share() runs this step without announcing a build
   browsers: ctx.announcedBuild?.browsers,
-  projectId: ctx.announcedBuild?.app?.id,
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Context types announcedBuild as set, but share() runs this step without announcing a build
+  projectId: ctx.announcedBuild?.app.id,
   runtimeMetadata: ctx.runtimeMetadata,
   git: ctx.git,
   turboSnap: ctx.turboSnap,
