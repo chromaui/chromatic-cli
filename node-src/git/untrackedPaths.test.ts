@@ -35,6 +35,31 @@ describe('getUntrackedPaths', () => {
     );
   });
 
+  it('lists the whole repository when run from a package directory', async () => {
+    const repository = createRepository();
+    repository.commit('first', { 'packages/ui/package.json': '{}' });
+    repository.write({ 'generated/schema.ts': '1', 'packages/ui/build-info.json': '1' });
+    const inRoot = (file: string) => path.join(repository.root, file);
+
+    const untracked = await getUntrackedPaths(open(inRoot('packages/ui')));
+
+    expect(untracked.has(inRoot('generated/schema.ts'))).toBe(true);
+    expect(untracked.has(inRoot('packages/ui/build-info.json'))).toBe(true);
+  });
+
+  it('answers false for the repository root and the folder above it, even when scoped', async () => {
+    const repository = createRepository();
+    repository.commit('first', { 'src/Button.tsx': 'button' });
+    repository.write({ 'generated/schema.ts': '1' });
+    const schema = path.join(repository.root, 'generated/schema.ts');
+
+    const untracked = await getUntrackedPaths(open(repository.root), [schema]);
+
+    expect(untracked.has(schema)).toBe(true);
+    expect(untracked.has(repository.root)).toBe(false);
+    expect(untracked.has(path.dirname(repository.root))).toBe(false);
+  });
+
   it('reports nothing when nothing is untracked', async () => {
     const repository = createRepository();
     repository.commit('first', { 'src/Button.tsx': 'button' });
