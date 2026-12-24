@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { Module } from '../../types';
-import { getPackageName, isNodeModulesPath, moduleFileNames } from './statsPaths';
+import {
+  getPackageName,
+  isNodeModulesPath,
+  moduleFileNames,
+  normalizeStatsName,
+} from './statsPaths';
 
 function module(module: Partial<Module>): Module {
   return { id: 0, name: '', ...module };
@@ -118,5 +123,71 @@ describe('isNodeModulesPath', () => {
     ['an empty path', ''],
   ])('is false for %s', (_description, filePath) => {
     expect(isNodeModulesPath(filePath)).toBe(false);
+  });
+});
+
+describe('normalizeStatsName', () => {
+  it('converts absolute paths to relative paths', () => {
+    const projectRoot = '/path/to/project';
+    const normalized = normalizeStatsName(
+      `${projectRoot}/src/webapp/file.js`,
+      projectRoot,
+      projectRoot
+    );
+    expect(normalized).toBe('src/webapp/file.js');
+  });
+
+  it('returns already relative paths as-is', () => {
+    const projectRoot = '/path/to/project';
+    const normalized = normalizeStatsName(`src/webapp/file.js`, projectRoot, projectRoot);
+    expect(normalized).toBe('src/webapp/file.js');
+  });
+
+  it('handles complex relative paths', () => {
+    const projectRoot = '/path/to/project';
+    const normalized = normalizeStatsName(`../webapp/file.js`, projectRoot, projectRoot);
+    expect(normalized).toBe('../webapp/file.js');
+  });
+
+  describe('with workingDir', () => {
+    it('makes relative paths relative to the project root', () => {
+      const projectRoot = '/path/to/project';
+      const normalized = normalizeStatsName(
+        `folder/file.js`,
+        projectRoot,
+        `${projectRoot}/packages/webapp`
+      );
+      expect(normalized).toBe('packages/webapp/folder/file.js');
+    });
+
+    it('handles complex relative paths', () => {
+      const projectRoot = '/path/to/project';
+      const normalized = normalizeStatsName(
+        `../../packages/webapp/folder/file.js`,
+        projectRoot,
+        `${projectRoot}/packages/tools`
+      );
+      expect(normalized).toBe('packages/webapp/folder/file.js');
+    });
+
+    it('converts absolute paths to relative paths as normal', () => {
+      const projectRoot = '/path/to/project';
+      const normalized = normalizeStatsName(
+        `${projectRoot}/packages/webapp/file.js`,
+        projectRoot,
+        `${projectRoot}/packages/webapp`
+      );
+      expect(normalized).toBe('packages/webapp/file.js');
+    });
+
+    it('does not affect paths outside of working dir', () => {
+      const projectRoot = '/path/to/project';
+      const normalized = normalizeStatsName(
+        `${projectRoot}/packages/webapp/file.js`,
+        projectRoot,
+        `${projectRoot}/packages/tools`
+      );
+      expect(normalized).toBe('packages/webapp/file.js');
+    });
   });
 });
