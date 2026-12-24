@@ -7,6 +7,7 @@ import './environment';
 import '../../errorMonitoring';
 
 import AdmZip from 'adm-zip';
+import { mkdirSync } from 'fs';
 import path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -252,6 +253,21 @@ describe('user-caused failures', () => {
         },
       },
       /React Native Storybook config directory not found/,
+    ],
+    [
+      'build: a prebuilt React Native directory whose manifest.json is a folder',
+      {
+        steps: ['build', 'prepare'],
+        argv: ['--storybook-build-dir', 'prebuilt'],
+        files: { 'prebuilt/storybook.apk': 'data' },
+        prepare: (ctx) => {
+          beforePrepare(ctx, ['android']);
+          ctx.isReactNativeApp = true;
+          ctx.turboSnap = undefined;
+          mkdirSync('prebuilt/manifest.json');
+        },
+      },
+      /Missing files:\n {2}→ manifest\.json/,
     ],
     [
       'prepare: an Android App Bundle named storybook.apk',

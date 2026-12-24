@@ -43,6 +43,7 @@ async function buildReactNativeProject(
 ): Promise<TaskResult<BuildOutput>> {
   const { storybookBuildDir } = deps.options;
 
+  // eslint-disable-next-line no-restricted-syntax -- an output path the build won't overwrite: anything named manifest.json in a prebuilt directory skips generation, and prepare reports it if it isn't a file
   if (storybookBuildDir && existsSync(path.resolve(storybookBuildDir, 'manifest.json'))) {
     return {
       kind: 'continue',

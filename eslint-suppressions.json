@@ -82,11 +82,6 @@
       "count": 3
     }
   },
-  "node-src/tasks/build/index.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "node-src/tasks/storybookInfo.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
