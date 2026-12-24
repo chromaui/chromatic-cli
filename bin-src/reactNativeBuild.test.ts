@@ -219,6 +219,7 @@ describe('react-native-build', () => {
     mockedExeca.mockImplementation(execaForAndroidBuildFailingInGradle);
 
     await expect(main([])).rejects.toThrow('gradle failed');
+    expect(mockedMkdtempSync).toHaveBeenCalledWith(expect.stringContaining('chromatic-rn-build-'));
     expect(mockedRmSync).toHaveBeenCalledWith('/tmp/chromatic-rn-build-test', {
       recursive: true,
       force: true,
