@@ -133,6 +133,63 @@ describe('runTask', () => {
     expect(ctx.skip).toBe(true);
   });
 
+  it('applies a partial result, renders its transition and halts the pipeline', async () => {
+    const ctx = fakeContext();
+    const { renderer, calls } = recordingRenderer();
+    const applyPartial = vi.fn();
+
+    await runTask<object, object, { found: number }>(
+      ctx,
+      {
+        name: 'gitInfo',
+        title: 'Retrieve git information',
+        transitions: {
+          ...transitions,
+          partial: (_ctx, partial) => ({
+            status: 'success',
+            title: 'Nothing to rebuild',
+            output: `found ${partial.found}`,
+          }),
+        },
+        extractInput: () => ({}),
+        run: async () => ({ kind: 'partial', output: { found: 3 } }),
+        applyPartial,
+      },
+      renderer
+    );
+
+    expect(applyPartial).toHaveBeenCalledWith(ctx, { found: 3 });
+    expect(calls.map((c) => c.hook)).toEqual(['start', 'succeed']);
+    expect(calls[1].state).toEqual({
+      status: 'success',
+      title: 'Nothing to rebuild',
+      output: 'found 3',
+    });
+    expect(getTaskTitle(ctx)).toBe('Nothing to rebuild');
+    expect(ctx.skip).toBe(true);
+  });
+
+  it('renders the success state for a partial result without a partial transition', async () => {
+    const ctx = fakeContext();
+    const { renderer, calls } = recordingRenderer();
+
+    await runTask<object, object, object>(
+      ctx,
+      {
+        name: 'gitInfo',
+        title: 'Retrieve git information',
+        transitions,
+        extractInput: () => ({}),
+        run: async () => ({ kind: 'partial', output: {} }),
+      },
+      renderer
+    );
+
+    expect(calls[1].state).toEqual(transitions.success());
+    expect(getTaskTitle(ctx)).toBe('Did the thing');
+    expect(ctx.skip).toBe(true);
+  });
+
   it('succeeds without halting the pipeline on a skip-self result', async () => {
     const ctx = fakeContext();
     const { renderer, calls } = recordingRenderer();

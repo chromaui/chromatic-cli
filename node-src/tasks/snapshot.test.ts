@@ -602,6 +602,39 @@ describe('snapshotProject', () => {
     expect(ctx.exitCode).toBe(0);
   });
 
+  it('names the test at the cursor in interactive progress, and none past the last test', async () => {
+    const tests = buildTests('Button', 2);
+    const build = {
+      app: {},
+      number: 1,
+      features: {},
+      reportToken: 'report-token',
+      tests,
+      testCount: 2,
+      actualTestCount: 2,
+      id: 'build-123',
+    };
+    const ctx = { ...createBaseTestContext(), build, options: { interactive: true } } as any;
+
+    let progressCallback: any;
+    mockWaitForBuildToComplete.mockImplementation(({ progressMessageCallback }) => {
+      progressCallback = progressMessageCallback;
+      return Promise.resolve();
+    });
+    ctx.client.runQuery.mockReturnValueOnce({
+      app: { build: { changeCount: 0, status: 'PASSED', completedAt: 1 } },
+    });
+
+    const { report } = await runSnapshot(ctx);
+    progressCallback({ inProgressCount: 1 });
+    progressCallback({ inProgressCount: 0 });
+
+    const outputs = report.mock.calls.map(([update]) => update.output);
+    expect(outputs).toHaveLength(2);
+    expect(outputs[0]).toContain('Button › Primary Dark');
+    expect(outputs[1]).not.toContain('Button ›');
+  });
+
   it('reports progress via the waitForBuildToComplete progress callback', async () => {
     const build = {
       app: { repository: { provider: 'github' } },
