@@ -1,3 +1,4 @@
+import { execFileSync } from 'child_process';
 import { describe, expect, it } from 'vitest';
 
 import TestLogger from '../lib/testLogger';
@@ -5,6 +6,7 @@ import {
   getCloneDepth,
   getCloneFilter,
   getCommittedFileCount,
+  getNumberOfCommitters,
   getShallowBoundaryCommits,
   getStorybookCreationDate,
 } from './metadata';
@@ -28,6 +30,35 @@ describe('getStorybookCreationDate', () => {
     expect(await getStorybookCreationDate(open(repository.root), 'special-config-dir')).toEqual(
       new Date(repository.committedAt(special))
     );
+  });
+});
+
+describe('getNumberOfCommitters', () => {
+  it('counts the authors of the last 6 months', async () => {
+    const repository = createRepository();
+    // The fixture dates its commits in January 2026, so these are dated now instead.
+    for (const name of ['Ada', 'Grace', 'Ada']) {
+      execFileSync(
+        'git',
+        [
+          '-c',
+          `user.name=${name}`,
+          '-c',
+          'user.email=a@example.com',
+          '-c',
+          'commit.gpgsign=false',
+          'commit',
+          '-q',
+          '--allow-empty',
+          '-m',
+          name,
+        ],
+        // A sync call blocks Vitest's own timeout, so a stalled git would hang the worker.
+        { cwd: repository.root, timeout: 10_000 }
+      );
+    }
+
+    expect(await getNumberOfCommitters(open(repository.root))).toBe(2);
   });
 });
 
