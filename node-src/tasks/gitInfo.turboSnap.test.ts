@@ -137,9 +137,11 @@ describe('gatherGitInfo reruns and TurboSnap baselines', () => {
     const deps = buildDeps({ log: new TestLogger() });
     const result = await gatherGitInfo(deps, buildInput({ onlyChanged: true }));
     expectKind(result, 'continue');
-    expect(result.output.rebuildForBuildId).toBe('failed');
-    expect(result.output.setForceRebuild).toBe(false);
-    expect(result.output.turboSnap).toEqual({ bailReason: { rebuild: true } });
+    expect(result.output).toMatchObject({
+      rebuildForBuildId: 'failed',
+      setForceRebuild: false,
+      turboSnap: { bailReason: { rebuild: true } },
+    });
     expect(result.output.build).toBeUndefined();
     expect(deps.log.warn).toHaveBeenCalledWith(isRebuild());
     expect(getBaselineBuilds).not.toHaveBeenCalled();
@@ -191,20 +193,24 @@ describe('gatherGitInfo reruns and TurboSnap baselines', () => {
       buildInput({ onlyChanged: true, untraced: ['packages/x/**'] })
     );
     expectKind(result, 'continue');
-    expect(result.output.git.baselineCommits).toEqual(['c-older', 'c-newer']);
-    expect(result.output.build).toMatchObject({ id: 'newer' });
-    expect(result.output.git.changedFiles).toEqual([
-      'yarn.lock',
-      'src/b.ts',
-      'package.json',
-      'src/a.ts',
-      'packages/x/package.json',
-    ]);
-    expect(result.output.git.packageMetadataChanges).toEqual([
-      { changedFiles: ['yarn.lock'], commit: 'c-r' },
-      { changedFiles: ['package.json'], commit: 'c-older' },
-    ]);
-    expect(result.output.git.replacementBuildIds).toEqual([['newer', 'r']]);
+    expect(result.output).toMatchObject({
+      build: { id: 'newer' },
+      git: {
+        baselineCommits: ['c-older', 'c-newer'],
+        changedFiles: [
+          'yarn.lock',
+          'src/b.ts',
+          'package.json',
+          'src/a.ts',
+          'packages/x/package.json',
+        ],
+        packageMetadataChanges: [
+          { changedFiles: ['yarn.lock'], commit: 'c-r' },
+          { changedFiles: ['package.json'], commit: 'c-older' },
+        ],
+        replacementBuildIds: [['newer', 'r']],
+      },
+    });
   });
 
   it('keeps the changed files when no --externals glob matches them', async () => {

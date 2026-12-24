@@ -172,12 +172,16 @@ describe('getDependentStoryFiles', () => {
 
     it('bails on a changed preview annotation outside the config dir', async () => {
       const result = await trace(['src/stories/components/index.js']);
-      expect(result.status).toBe('bailed');
-      expect(result.turboSnap.bailReason).toEqual({
-        changedStorybookFiles: ['src/stories/components/index.js'],
-        bailSubreason: 'importsOfPreviewConfig',
+      expect(result).toMatchObject({
+        status: 'bailed',
+        turboSnap: {
+          bailReason: {
+            changedStorybookFiles: ['src/stories/components/index.js'],
+            bailSubreason: 'importsOfPreviewConfig',
+          },
+          bailPath: ['src/stories/components/index.js'],
+        },
       });
-      expect(result.turboSnap.bailPath).toEqual(['src/stories/components/index.js']);
       expect(result.turboSnap.globs).not.toContain(projectAnnotations);
     });
 

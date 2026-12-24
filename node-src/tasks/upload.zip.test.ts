@@ -96,27 +96,16 @@ describe('uploadProject', () => {
         zip: true,
         turboSnapStatus: 'UNUSED',
       });
-      expect(http.fetch).toHaveBeenCalledWith(
-        'https://s3.amazonaws.com/presigned?storybook.zip',
-        expect.objectContaining({ body: expect.any(FormData), method: 'POST' }),
-        { retries: 0 }
-      );
-      expect(http.fetch).not.toHaveBeenCalledWith(
-        'https://s3.amazonaws.com/presigned?iframe.html',
-        expect.anything(),
-        expect.anything()
-      );
-      expect(http.fetch).not.toHaveBeenCalledWith(
-        'https://s3.amazonaws.com/presigned?iframe.html',
-        expect.anything(),
-        expect.anything()
-      );
-      // An uploaded zip still has to be unpacked before the build can go on.
-      expect(http.fetch).toHaveBeenCalledWith(
-        'https://asdqwe.chromatic.com/sentinel.txt',
-        expect.anything(),
-        expect.anything()
-      );
+      // Only the zip is uploaded, and an uploaded zip still has to be unpacked before the build
+      // can go on.
+      expect(http.fetch.mock.calls).toEqual([
+        [
+          'https://s3.amazonaws.com/presigned?storybook.zip',
+          expect.objectContaining({ body: expect.any(FormData), method: 'POST' }),
+          { retries: 0 },
+        ],
+        ['https://asdqwe.chromatic.com/sentinel.txt', expect.anything(), expect.anything()],
+      ]);
       expect(ctx.uploadedBytes).toBe(80);
       expect(ctx.uploadedFiles).toBe(2);
     });

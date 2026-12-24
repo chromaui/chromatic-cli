@@ -24,12 +24,14 @@ describe('applyGitInfoPartial', () => {
     const projectMetadata = { hasRouter: true };
     applyGitInfoPartial(ctx, { phase: 'skip-commit', git, projectMetadata, branchDecisions });
 
-    expect(ctx.git).toBe(git);
-    expect(ctx.projectMetadata).toBe(projectMetadata);
-    expect(ctx.exitCode).toBe(0);
-    expect(ctx.rebuildForBuildId).toBeUndefined();
-    expect(ctx.rebuildForBuild).toBeUndefined();
-    expect(ctx.runtime.forceRebuild).toBeUndefined();
+    expect(ctx).toEqual({
+      runtime: {},
+      git,
+      projectMetadata,
+      exitCode: 0,
+      exitCodeKey: 'OK',
+      userError: false,
+    });
   });
 
   it('writes rebuild-noop fields including rebuildForBuildId, storybookUrl, and forceRebuild', () => {
@@ -47,13 +49,19 @@ describe('applyGitInfoPartial', () => {
     };
     applyGitInfoPartial(ctx, partial);
 
-    expect(ctx.rebuildForBuildId).toBe('b1');
-    expect(ctx.rebuildForBuild).toBe(partial.rebuildForBuild);
-    expect(ctx.storybookUrl).toBe('https://x');
-    expect(ctx.isOnboarding).toBe(true);
-    expect(ctx.runtime.forceRebuild).toBe(true);
+    expect(ctx).toEqual({
+      runtime: { forceRebuild: true },
+      git: partial.git,
+      projectMetadata: {},
+      exitCode: 0,
+      exitCodeKey: 'OK',
+      userError: false,
+      isOnboarding: true,
+      rebuildForBuildId: 'b1',
+      rebuildForBuild: partial.rebuildForBuild,
+      storybookUrl: 'https://x',
+    });
     expect(branchOption(ctx, 'forceRebuild')).toBe(true);
-    expect(ctx.exitCode).toBe(0);
   });
 
   it('does not toggle forceRebuild on rebuild-noop when setForceRebuild is false', () => {

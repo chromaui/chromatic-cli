@@ -57,12 +57,12 @@ describe('snapshotProject', () => {
     });
 
     await runSnapshot(ctx);
-    expect(ctx.client.runQuery).toHaveBeenCalledWith(
+    const query = [
       expect.stringMatching(/SnapshotBuildQuery/),
       { number: 1 },
-      { headers: { Authorization: `Bearer report-token` } }
-    );
-    expect(ctx.client.runQuery).toHaveBeenCalledTimes(2);
+      { headers: { Authorization: `Bearer report-token` } },
+    ];
+    expect(ctx.client.runQuery.mock.calls).toEqual([query, query]);
     expect(ctx.build).toEqual({ ...build, changeCount: 0, status: 'PASSED', completedAt: 1 });
     expect(ctx.exitCode).toBe(0);
   });

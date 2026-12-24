@@ -129,11 +129,13 @@ describe('uploadShareFiles', () => {
         .map((t) => [t.filePath, t.formFields['Content-Type']])
     );
 
-    expect(byPath['main.js']).toMatch(/javascript/);
-    expect(byPath['styles.css']).toBe('text/css; charset=utf-8');
-    expect(byPath['logo.svg']).toBe('image/svg+xml');
-    expect(byPath['index.html']).toBe('text/html; charset=utf-8');
-    expect(byPath['data.chromaticunknown']).toBe('application/octet-stream');
+    expect(byPath).toEqual({
+      'main.js': expect.stringMatching(/javascript/),
+      'styles.css': 'text/css; charset=utf-8',
+      'logo.svg': 'image/svg+xml',
+      'index.html': 'text/html; charset=utf-8',
+      'data.chromaticunknown': 'application/octet-stream',
+    });
   });
 
   it('rejects if a file upload fails', async () => {
