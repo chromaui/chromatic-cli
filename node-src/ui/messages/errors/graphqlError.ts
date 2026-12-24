@@ -11,7 +11,7 @@ export default function graphqlError({ title }: { title: string }, error: GraphQ
   const messages = (error.errors ?? [error])
     .filter(({ message }) => message)
     .map(({ message, extensions }) =>
-      extensions && extensions.code ? `${extensions.code}: ${message}` : message
+      extensions?.code ? `${extensions.code}: ${message}` : message
     );
   // The API repeats the same error for each item it fails on, such as each merged pull request.
   const details = [...new Set(messages)].map((message) => chalk`\n{dim → ${message}}`).join('');

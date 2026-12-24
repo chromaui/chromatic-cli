@@ -46,35 +46,5 @@
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 6
     }
-  },
-  "node-src/ui/components/changeStatus.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/ui/html/metadata.html.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/ui/messages/errors/fatalError.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 5
-    }
-  },
-  "node-src/ui/messages/errors/graphqlError.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/ui/messages/info/tracedAffectedFiles.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
-  "node-src/ui/tasks/snapshot.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
   }
 }

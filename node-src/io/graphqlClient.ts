@@ -41,7 +41,9 @@ function isConnectionFailure(err: unknown) {
 export interface GraphQLError {
   message: string;
   locations?: { line: number; column: number }[];
-  extensions: {
+  // The GraphQL spec makes `extensions` optional, and a proxy or gateway in front of the index can
+  // answer with errors that have none.
+  extensions?: {
     code: string;
     exception?: { stacktrace?: string[] };
   };

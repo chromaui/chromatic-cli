@@ -39,8 +39,8 @@ export default function fatalError(
       gitSlug: git?.slug,
       fromCI: git?.fromCI,
       ciService: git?.ciService,
-      nodePlatform: process?.platform,
-      nodeVersion: process?.versions?.node,
+      nodePlatform: process.platform,
+      nodeVersion: process.versions.node,
       ...runtimeMetadata,
       packageName: pkg.name,
       packageVersion: pkg.version,
@@ -49,10 +49,10 @@ export default function fatalError(
       // A Node API caller's `env` can hold tokens and proxy passwords under any key name.
       ...(extraOptions && { extraOptions: { ...extraOptions, env: undefined } }),
       ...(configuration && { configuration }),
-      ...('options' in ctx && ctx.options?.isLocalBuild
+      ...('options' in ctx && ctx.options.isLocalBuild
         ? { isLocalBuild: ctx.options.isLocalBuild }
         : {}),
-      ...('options' in ctx && ctx.options?.buildScriptName
+      ...('options' in ctx && ctx.options.buildScriptName
         ? { buildScript: scripts[ctx.options.buildScriptName] }
         : {}),
       ...(buildCommand && { buildCommand }),

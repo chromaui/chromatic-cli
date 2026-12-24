@@ -38,7 +38,8 @@ export default (
   }: {
     changedFiles: string[];
     affectedModules: Record<string, string[]>;
-    modulesByName: Record<string, Module>;
+    // Only modules that the stats file lists have an entry.
+    modulesByName: Partial<Record<string, Module>>;
     normalize: (name: string) => string;
   }
   /* eslint-disable-next-line complexity */
@@ -80,14 +81,12 @@ export default (
   }${info} Traced {bold ${changed}} to {bold ${affected}}`;
 
   if (ctx.options.traceChanged === 'compact') {
-    let submodules = false;
-    const affectedFiles = Object.values(affectedModules).map(([firstFile, ...otherFiles]) => {
-      if (otherFiles.length === 0) return firstFile;
-      submodules = true;
-      return `${firstFile} + ${otherFiles.length} modules`;
-    });
+    const modules = Object.values(affectedModules);
+    const affectedFiles = modules.map(([firstFile, ...otherFiles]) =>
+      otherFiles.length === 0 ? firstFile : `${firstFile} + ${otherFiles.length} modules`
+    );
     const listing = affectedFiles.map((f) => chalk`— ${printPath(f)}`).join('\n');
-    const note = submodules
+    const note = modules.some((files) => files.length > 1)
       ? chalk`\nSet {bold ${flag}} to {bold 'expanded'} to reveal underlying modules.`
       : chalk`\nSet {bold ${flag}} to reveal how these files are potentially affected.`;
     return `${summary}:\n${listing}${note}`;
@@ -96,7 +95,7 @@ export default (
   const printModules = (moduleName, indent = '') => {
     if (!expanded) return '';
 
-    const { modules } = modulesByName[moduleName] || {};
+    const modules = modulesByName[moduleName]?.modules;
     if (!modules) return '';
 
     let result = '';

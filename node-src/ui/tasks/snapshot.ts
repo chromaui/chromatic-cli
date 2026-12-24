@@ -43,14 +43,14 @@ export const stats = ({
 
 /* eslint-disable complexity */
 export const pending = (
-  ctx: Pick<Context, 'build' | 'options' | 'turboSnapOutcome'>,
+  // `runTask` renders this pending state before the task body runs, so it must survive `--dry-run`,
+  // where verify never stores a tested build. `ctx.build` is then undefined or, with
+  // `--only-changed`, gitInfo's baseline build, which has no test counts.
+  ctx: Pick<Context, 'options' | 'turboSnapOutcome'> & Partial<Pick<Context, 'build'>>,
   { cursor = 0, label = '' } = {}
 ) => {
   const { build, options, turboSnapOutcome = { mechanism: 'none' } } = ctx;
   const turboSnapped = turboSnapOutcome.mechanism !== 'none' && !turboSnapOutcome.bailed;
-  // `runTask` renders this pending state before the task body runs, so it must survive `--dry-run`,
-  // where verify never stores a tested build. `ctx.build` is then undefined or, with
-  // `--only-changed`, gitInfo's baseline build, which has no test counts.
   if (!build || options.dryRun) {
     return {
       status: 'pending',
@@ -66,7 +66,7 @@ export const pending = (
     };
   }
 
-  const { errors, e2eErrors, tests, skips } = stats(ctx);
+  const { errors, e2eErrors, tests, skips } = stats({ build });
   // E2E builds leave the unit out, so they read `Running N tests` rather than
   // `Running N tests for tests`.
   const unit = isE2EBuild(options) ? '' : ` for ${pluralize(testType(ctx))}`;

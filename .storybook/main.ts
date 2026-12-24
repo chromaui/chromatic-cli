@@ -38,6 +38,7 @@ const config: StorybookConfig = {
         TERM: 'xterm-256color',
       },
       platform: '${process.platform}',
+      versions: { node: '${process.versions.node}' },
       cwd: () => '/',
     };
     </script>
