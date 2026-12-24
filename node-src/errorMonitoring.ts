@@ -111,7 +111,7 @@ function gitErrorFingerprint(error: GitError) {
  */
 function filterErrorEvent(event: Sentry.ErrorEvent, hint: Sentry.EventHint) {
   if (!shouldReport(hint.originalException)) {
-    // eslint-disable-next-line unicorn/no-null
+    // eslint-disable-next-line unicorn/no-null -- Sentry drops the event only when beforeSend returns null
     return null;
   }
   // A fingerprint set where the error was captured is more specific, so keep it.
@@ -145,7 +145,7 @@ function filterErrorEvent(event: Sentry.ErrorEvent, hint: Sentry.EventHint) {
 function filterBreadcrumb(breadcrumb: Sentry.Breadcrumb) {
   if (breadcrumb.category === 'console') {
     if (breadcrumb.message === '') {
-      // eslint-disable-next-line unicorn/no-null
+      // eslint-disable-next-line unicorn/no-null -- Sentry drops the breadcrumb only when beforeBreadcrumb returns null
       return null;
     }
     if (breadcrumb.message) {

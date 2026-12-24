@@ -38,10 +38,10 @@ export default (
   }: {
     changedFiles: string[];
     affectedModules: Record<string, string[]>;
-    modulesByName: Record<string, Module>;
+    // Only modules that the stats file lists have an entry.
+    modulesByName: Partial<Record<string, Module>>;
     normalize: (name: string) => string;
   }
-  /* eslint-disable-next-line complexity */
 ) => {
   const flag = ctx.log === (console as any) ? '--mode (-m)' : '--trace-changed';
   const basedir = ctx.options.storybookBaseDir || '.';
@@ -56,47 +56,19 @@ export default (
     true
   );
 
-  let directoryDebug;
-
-  if (expanded) {
-    const bailReason = ctx.turboSnap?.bailReason
-      ? `${formatBailReason(ctx.turboSnap.bailReason)}\n\n`
-      : '';
-    const rootPath = `${chalk.magenta(rootDirectoryNote)} ${ctx.turboSnap?.rootPath}\n\n`;
-    const basePath = `${chalk.magenta(baseDirectoryNote)} ${basedir}\n\n`;
-    const storybookPath = `${chalk.magenta(storybookDirectoryNote)} ${storybookConfigDirectory}\n\n`;
-    const untracedNotice =
-      ctx.untracedFiles && ctx.untracedFiles.length > 0
-        ? `${chalk.magenta(
-            `We detected some untraced files, this may affect your traced changes as 
-    the untraced flag instructs TurboSnap to not trace dependencies for the files:`
-          )} \n${groupUntracedFilesByGlob(ctx.untracedFiles)}\n\n\n`
-        : '';
-    directoryDebug = `${rootPath}${basePath}${storybookPath}${bailReason}${untracedNotice}${traceSuggestions}`;
-  }
-
-  const summary = chalk`${
-    ctx.options.traceChanged === 'expanded' ? directoryDebug : ''
-  }${info} Traced {bold ${changed}} to {bold ${affected}}`;
+  const directoryDebug = expanded
+    ? expandedDirectoryDebug(ctx, basedir, storybookConfigDirectory)
+    : '';
+  const summary = chalk`${directoryDebug}${info} Traced {bold ${changed}} to {bold ${affected}}`;
 
   if (ctx.options.traceChanged === 'compact') {
-    let submodules = false;
-    const affectedFiles = Object.values(affectedModules).map(([firstFile, ...otherFiles]) => {
-      if (otherFiles.length === 0) return firstFile;
-      submodules = true;
-      return `${firstFile} + ${otherFiles.length} modules`;
-    });
-    const listing = affectedFiles.map((f) => chalk`— ${printPath(f)}`).join('\n');
-    const note = submodules
-      ? chalk`\nSet {bold ${flag}} to {bold 'expanded'} to reveal underlying modules.`
-      : chalk`\nSet {bold ${flag}} to reveal how these files are potentially affected.`;
-    return `${summary}:\n${listing}${note}`;
+    return `${summary}:\n${compactAffectedFiles(affectedModules, printPath, flag)}`;
   }
 
   const printModules = (moduleName, indent = '') => {
     if (!expanded) return '';
 
-    const { modules } = modulesByName[moduleName] || {};
+    const modules = modulesByName[moduleName]?.modules;
     if (!modules) return '';
 
     let result = '';
@@ -135,6 +107,46 @@ export default (
   const note = chalk`\n\nSet {bold ${flag}} to {bold 'expanded'} to reveal underlying modules.`;
   return `${summary}:\n\n${traces.join('\n\n')}${expanded ? '' : note}`;
 };
+
+// The directories TurboSnap traced from, why it bailed, and the untraced files, which `expanded`
+// prints above the summary.
+function expandedDirectoryDebug(
+  ctx: Pick<Context, 'turboSnap' | 'untracedFiles'>,
+  basedir: string,
+  storybookConfigDirectory: string
+) {
+  const bailReason = ctx.turboSnap?.bailReason
+    ? `${formatBailReason(ctx.turboSnap.bailReason)}\n\n`
+    : '';
+  const rootPath = `${chalk.magenta(rootDirectoryNote)} ${ctx.turboSnap?.rootPath}\n\n`;
+  const basePath = `${chalk.magenta(baseDirectoryNote)} ${basedir}\n\n`;
+  const storybookPath = `${chalk.magenta(storybookDirectoryNote)} ${storybookConfigDirectory}\n\n`;
+  const untracedNotice =
+    ctx.untracedFiles && ctx.untracedFiles.length > 0
+      ? `${chalk.magenta(
+          `We detected some untraced files, this may affect your traced changes as 
+    the untraced flag instructs TurboSnap to not trace dependencies for the files:`
+        )} \n${groupUntracedFilesByGlob(ctx.untracedFiles)}\n\n\n`
+      : '';
+  return `${rootPath}${basePath}${storybookPath}${bailReason}${untracedNotice}${traceSuggestions}`;
+}
+
+// One line per affected file, which `compact` prints with a hint to expand.
+function compactAffectedFiles(
+  affectedModules: Record<string, string[]>,
+  printPath: (filepath: string) => string,
+  flag: string
+) {
+  const modules = Object.values(affectedModules);
+  const affectedFiles = modules.map(([firstFile, ...otherFiles]) =>
+    otherFiles.length === 0 ? firstFile : `${firstFile} + ${otherFiles.length} modules`
+  );
+  const listing = affectedFiles.map((f) => chalk`— ${printPath(f)}`).join('\n');
+  const note = modules.some((files) => files.length > 1)
+    ? chalk`\nSet {bold ${flag}} to {bold 'expanded'} to reveal underlying modules.`
+    : chalk`\nSet {bold ${flag}} to reveal how these files are potentially affected.`;
+  return `${listing}${note}`;
+}
 
 const formatBailReasonSection = (name: string, files: string[]) => {
   return chalk`{bold ${name}}\n` + files.map((f) => `  - ${f}`).join('\n');

@@ -1,4 +1,3 @@
-/* eslint-disable unicorn/no-null -- GraphQL returns `null` if a value doesn't exist */
 import { fallbackFailureState } from '../../renderer/engine';
 import { clackSpinnerRenderer } from '../../renderer/engine/clack/spinnerRenderer';
 import { captureTask } from '../../renderer/storybook/captureTask';
@@ -54,7 +53,10 @@ export const RunOnlyNames = () =>
   );
 
 export const AwaitingUpgrades = () =>
-  update(awaitingUpgrades(ctx, [{ completedAt: 123 }, { completedAt: null }]).output);
+  update(
+    // eslint-disable-next-line unicorn/no-null -- mirrors GraphQL, which returns null for an upgrade build that hasn't completed
+    awaitingUpgrades(ctx, [{ completedAt: 123 }, { completedAt: null }]).output
+  );
 
 export const Started = () => make(success({ ...ctx, build }), pending(ctx));
 

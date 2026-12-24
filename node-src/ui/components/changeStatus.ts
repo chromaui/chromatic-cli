@@ -43,7 +43,13 @@ type ChangeStatusBuild = Partial<
 const hasAccessibility = (build: ChangeStatusBuild) =>
   build.features?.accessibilityTests?.enabled ?? false;
 
-const formatterByStatus = {
+interface ChangeStatusFormatter {
+  format: (parameters: FormatParameters) => string;
+  count: (build: ChangeStatusBuild) => number | undefined;
+}
+
+// Other build statuses, such as PASSED, have no formatter.
+const formatterByStatus: Partial<Record<string, ChangeStatusFormatter>> = {
   PENDING: {
     format: formatPendingMessage,
     count: (build: ChangeStatusBuild) => build.pendingCount,
@@ -58,8 +64,11 @@ const formatterByStatus = {
 // Describes the tests that match the build status. Returns nothing for any other status, or when
 // no test has that status. The counts are by test status, so ignored tests are excluded.
 export const changeStatus = (build: ChangeStatusBuild) => {
-  const formatter = formatterByStatus[build.status as keyof typeof formatterByStatus];
-  const testCount = formatter?.count(build) ?? 0;
+  const formatter = build.status && formatterByStatus[build.status];
+  if (!formatter) {
+    return;
+  }
+  const testCount = formatter.count(build) ?? 0;
   if (testCount < 1) {
     return;
   }

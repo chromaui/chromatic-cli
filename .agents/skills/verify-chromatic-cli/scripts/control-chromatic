@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # control-chromatic — drive the locally built Chromatic CLI (dist/bin.cjs) and capture proof.
-# Usage: control-chromatic <setup|rebuild|env|doctor|fixture|e2e-fixture|branch|commit|checkout|checkout-storybook|build-ref|install-published|git-version|run|tty|cleanup> [...]
+# Usage: control-chromatic <setup|rebuild|env|doctor|fixture|e2e-fixture|branch|commit|checkout|checkout-storybook|stories|build-ref|install-published|git-version|run|tty|cleanup> [...]
 # Every run is scoped by RUN_ID (default: "default"); state lives in $VERIFY_ROOT/$RUN_ID.
 set -euo pipefail
 
@@ -534,6 +534,75 @@ cmd_checkout_storybook() {
   build_storybook "$CHECKOUT" "$CHECKOUT_SB_DIR"
 }
 
+# stories <label> [--cwd DIR]: build the repo's own Storybook from DIR (default: this checkout; a build-ref
+# worktree such as $WORK/cli-main for another ref), render every story in a headless browser through Storybook's
+# own preview with scripts/render-stories.js, and write each story's rendered HTML, or the error it raised, to
+# $EVIDENCE/<label>/stories.json keyed by story ID. Two labels' files compare with cmp or jq.
+# STORIES_TIMEOUT (seconds, default 300) stops a render that never finishes.
+cmd_stories() {
+  local label="${1:-}" dir="$REPO"
+  [[ -n "$label" ]] || die "usage: stories <label> [--cwd DIR]"
+  require_safe_name label "$label"
+  # Any rerun of a label, even one refused below, must not leave the last run's file behind as if it were this run's.
+  rm -f "$EVIDENCE/$label/stories.json"
+  shift
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --cwd) [[ -n "${2:-}" ]] || die "--cwd needs a directory"; dir="$2"; shift 2 ;;
+      *) die "usage: stories <label> [--cwd DIR]" ;;
+    esac
+  done
+  [[ -d "$dir/.storybook" ]] || die "$dir has no .storybook folder"
+  command -v agent-browser > /dev/null || die "stories needs agent-browser on PATH"
+  local out="$EVIDENCE/$label" sb="$WORK/stories-$label"
+  # Globals, so the EXIT trap below still sees them after this function returns.
+  STORIES_SESSION="vcc-$RUN_ID-stories-$label"
+  [[ -e "$sb" ]] && die "$sb already exists; pick another label or run cleanup"
+  mkdir -p "$out"
+  printf 'stories %s\ncwd: %s\ncommit: %s\n' "$label" "$dir" "$(git -C "$dir" rev-parse HEAD 2> /dev/null || echo "not a git checkout")" > "$out/command.txt"
+  build_storybook "$dir" "$sb"
+
+  # The server binds a free port itself and writes it to a file, so no other listener can take the port between a
+  # probe and the bind and answer in its place.
+  local port_file="$WORK/stories-$label-port" port=""
+  python3 -c '
+import functools, http.server, sys
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+with open(sys.argv[2], "w") as f:
+    f.write(str(server.server_address[1]))
+server.serve_forever()
+' "$sb" "$port_file" > "$WORK/stories-$label-server.log" 2>&1 &
+  STORIES_SERVER=$!
+  # Stop the server and the browser session however the command ends; the helper exits after it.
+  trap 'kill "$STORIES_SERVER" 2> /dev/null || true; agent-browser --session "$STORIES_SESSION" close > /dev/null 2>&1 || true' EXIT
+  local attempt
+  for attempt in $(seq 50); do
+    [[ -s "$port_file" ]] && port="$(< "$port_file")" \
+      && curl -fsS -o /dev/null "http://127.0.0.1:$port/iframe.html" 2> /dev/null && break
+    (( attempt == 50 )) && die "the Storybook server never answered (log: $WORK/stories-$label-server.log)"
+    sleep 0.1
+  done
+
+  echo "==> rendering every story of $sb"
+  agent-browser --session "$STORIES_SESSION" open "http://127.0.0.1:$port/iframe.html" > /dev/null
+  agent-browser --session "$STORIES_SESSION" eval "$(cat "$SKILL_DIR/scripts/render-stories.js")" > /dev/null
+  local timeout="${STORIES_TIMEOUT:-300}" start=$SECONDS
+  until [[ "$(agent-browser --session "$STORIES_SESSION" eval 'window.__storiesDone' | tail -1)" == true ]]; do
+    (( SECONDS - start > timeout )) && die "rendering the stories took over ${timeout}s"
+    sleep 2
+  done
+  # eval prints the returned string as JSON, so fromjson turns it back into the object. The file appears only once
+  # that succeeds, so a failed read leaves no empty or partial file to compare.
+  agent-browser --session "$STORIES_SESSION" eval 'JSON.stringify(window.__storiesOut)' | jq 'fromjson' > "$out/stories.json.tmp" \
+    || { rm -f "$out/stories.json.tmp"; die "could not read the rendered stories from the browser"; }
+  mv "$out/stories.json.tmp" "$out/stories.json"
+  local count failed
+  count="$(jq 'length' "$out/stories.json")"
+  failed="$(jq '[.[] | select(test("^(ERRORED|THREW|SKIPPED): |^timeout$"))] | length' "$out/stories.json")"
+  echo "$count stories, $failed failed to render: $out/stories.json"
+}
+
 REDACT_NODE_JQ='
   def redact_argv: if type == "array" then
       . as $argv | [range(length) as $i | $argv[$i]
@@ -1019,6 +1088,7 @@ case "$sub" in
   commit) cmd_commit "$@" ;;
   checkout) cmd_checkout ;;
   checkout-storybook) cmd_checkout_storybook ;;
+  stories) cmd_stories "$@" ;;
   build-ref) cmd_build_ref "$@" ;;
   install-published) cmd_install_published "$@" ;;
   git-version) cmd_git_version "$@" ;;
