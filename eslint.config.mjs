@@ -19,6 +19,7 @@ import {
   branchMatchingOutsideOptions,
   optionsModule,
 } from './eslint/optionsModule.mjs';
+import { testRules } from './eslint/testRules.mjs';
 
 // Matches `false` or `[]` at the property `value`, also behind `as` or `satisfies`.
 const falseOrEmpty = (value) =>
@@ -144,12 +145,7 @@ export default [
     },
   },
   // This file was already past 500 lines. It may not grow past 1000; split it before then.
-  {
-    files: ['node-src/types.ts'],
-    rules: {
-      'max-lines': ['error', 1000],
-    },
-  },
+  { files: ['node-src/types.ts'], rules: { 'max-lines': ['error', 1000] } },
   // Each file of the git module holds one area, so an agent that greps a function reads one small
   // file. git.ts grew to 996 lines before the module was split.
   { files: ['node-src/git/**'], rules: { 'max-lines': ['error', 400] } },
@@ -492,6 +488,9 @@ export default [
       ],
     },
   },
+  // Tests that can't fail: no assertion, an assertion on a constant, `.skip` or `.only`, or a mock
+  // of the module under test.
+  ...testRules,
   // The option registry reads no files, and its files stay small, tests included, so this comes
   // after the test exceptions.
   ...optionsModule,

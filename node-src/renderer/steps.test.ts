@@ -33,15 +33,17 @@ describe('step', () => {
   });
 
   it('rejects a partial handler that accepts only some of the partial results', () => {
-    type Partial = { phase: 'skip'; reason: string } | { phase: 'rebuild'; count: number };
-    step<{ count: number }, { doubled: number }, Partial>({
-      ...counter,
-      run: async (): Promise<TaskResult<{ doubled: number }, Partial>> => ({
-        kind: 'partial',
-        output: { phase: 'rebuild', count: 1 },
-      }),
-      // @ts-expect-error The engine can pass a `rebuild` result to this handler.
-      applyPartial: (_ctx: Context, _partial: { phase: 'skip'; reason: string }) => undefined,
-    });
+    interface Skip {
+      phase: 'skip';
+      reason: string;
+    }
+    type Partial = Skip | { phase: 'rebuild'; count: number };
+    type Handler = Parameters<
+      typeof step<{ count: number }, { doubled: number }, Partial>
+    >[0]['applyPartial'];
+
+    // The engine can pass a `rebuild` result to this handler.
+    expectTypeOf<(ctx: Context, partial: Skip) => undefined>().not.toExtend<Handler>();
+    expectTypeOf<(ctx: Context, partial: Partial) => undefined>().toExtend<Handler>();
   });
 });
