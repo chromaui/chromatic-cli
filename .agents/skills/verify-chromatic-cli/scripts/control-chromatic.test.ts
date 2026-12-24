@@ -1853,3 +1853,54 @@ it('keeps every secret input, CLI token flag, project token and proxy password o
   expect(written.stdout).toBe('');
   expect(written.status).toBe(1);
 });
+
+it('renders stories from its own server, counts timed-out and skipped stories as failed, and leaves no stale result when a rerun fails', () => {
+  copyFileSync(
+    new URL('./render-stories.js', import.meta.url),
+    join(root, '.agents/skills/verify-chromatic-cli/scripts/render-stories.js')
+  );
+  mkdirSync(join(root, '.storybook'));
+  // The Storybook build is a stub that writes the files the helper serves and checks.
+  writeFileSync(
+    join(root, 'bin/yarn'),
+    '#!/bin/sh\n[ "$1" = build-storybook ] || exit 1\nmkdir -p "$3"\necho "storybook of $PWD" > "$3/iframe.html"\necho "{}" > "$3/preview-stats.json"\n',
+    { mode: 0o755 }
+  );
+  // The browser is a stub: open fetches the page it is given, and eval answers from files the test writes.
+  writeFileSync(
+    join(root, 'bin/agent-browser'),
+    `#!/bin/sh
+cd "${root}"
+shift 2
+case "$1" in
+  open) curl -fsS "$2" > browser-page ;;
+  eval) case "$2" in
+    window.__storiesDone) cat browser-done ;;
+    JSON.stringify*) cat browser-out ;;
+    *) echo '"started"' ;;
+  esac ;;
+esac
+`,
+    { mode: 0o755 }
+  );
+  const result = { a: '<p>a</p>', b: 'timeout', c: 'SKIPPED: b timed out' };
+  writeFileSync(join(root, 'browser-done'), 'true\n');
+  writeFileSync(join(root, 'browser-out'), `${JSON.stringify(JSON.stringify(result))}\n`);
+  const stories = join(root, 'runs/test/evidence/one/stories.json');
+
+  const first = helperRun(['stories', 'one']);
+  expect(first.status, first.stderr).toBe(0);
+  expect(first.stdout).toContain(`3 stories, 2 failed to render: ${stories}`);
+  expect(JSON.parse(readFileSync(stories, 'utf8'))).toEqual(result);
+  // The page came from the helper's own server for this build.
+  expect(readFileSync(join(root, 'browser-page'), 'utf8')).toBe(
+    `storybook of ${realpathSync(root)}\n`
+  );
+
+  expect(helperRun(['cleanup']).status).toBe(0);
+  writeFileSync(join(root, 'browser-done'), 'false\n');
+  const rerun = helperRun(['stories', 'one'], { STORIES_TIMEOUT: '1' });
+  expect(rerun.status).toBe(2);
+  expect(rerun.stderr).toContain('rendering the stories took over 1s');
+  expect(existsSync(stories)).toBe(false);
+});

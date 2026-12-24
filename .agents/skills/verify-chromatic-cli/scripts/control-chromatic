@@ -557,19 +557,30 @@ cmd_stories() {
   STORIES_SESSION="vcc-$RUN_ID-stories-$label"
   [[ -e "$sb" ]] && die "$sb already exists; pick another label or run cleanup"
   mkdir -p "$out"
+  # A failed rerun of a label must not leave the last run's file behind as if it were this run's.
+  rm -f "$out/stories.json"
   printf 'stories %s\ncwd: %s\ncommit: %s\n' "$label" "$dir" "$(git -C "$dir" rev-parse HEAD 2> /dev/null || echo "not a git checkout")" > "$out/command.txt"
   build_storybook "$dir" "$sb"
 
-  local port
-  port="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
-  python3 -m http.server "$port" --bind 127.0.0.1 --directory "$sb" > "$WORK/stories-$label-server.log" 2>&1 &
+  # The server binds a free port itself and writes it to a file, so no other listener can take the port between a
+  # probe and the bind and answer in its place.
+  local port_file="$WORK/stories-$label-port" port=""
+  python3 -c '
+import functools, http.server, sys
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+with open(sys.argv[2], "w") as f:
+    f.write(str(server.server_address[1]))
+server.serve_forever()
+' "$sb" "$port_file" > "$WORK/stories-$label-server.log" 2>&1 &
   STORIES_SERVER=$!
   # Stop the server and the browser session however the command ends; the helper exits after it.
   trap 'kill "$STORIES_SERVER" 2> /dev/null || true; agent-browser --session "$STORIES_SESSION" close > /dev/null 2>&1 || true' EXIT
   local attempt
   for attempt in $(seq 50); do
-    curl -fsS -o /dev/null "http://127.0.0.1:$port/iframe.html" 2> /dev/null && break
-    (( attempt == 50 )) && die "the Storybook server on port $port never answered"
+    [[ -s "$port_file" ]] && port="$(< "$port_file")" \
+      && curl -fsS -o /dev/null "http://127.0.0.1:$port/iframe.html" 2> /dev/null && break
+    (( attempt == 50 )) && die "the Storybook server never answered (log: $WORK/stories-$label-server.log)"
     sleep 0.1
   done
 
@@ -585,7 +596,7 @@ cmd_stories() {
   agent-browser --session "$STORIES_SESSION" eval 'JSON.stringify(window.__storiesOut)' | jq 'fromjson' > "$out/stories.json"
   local count failed
   count="$(jq 'length' "$out/stories.json")"
-  failed="$(jq '[.[] | select(test("^(ERRORED|THREW): |^timeout$"))] | length' "$out/stories.json")"
+  failed="$(jq '[.[] | select(test("^(ERRORED|THREW|SKIPPED): |^timeout$"))] | length' "$out/stories.json")"
   echo "$count stories, $failed failed to render: $out/stories.json"
 }
 
