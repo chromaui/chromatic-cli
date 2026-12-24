@@ -280,7 +280,7 @@ function prebuiltCheck(input: DoctorInput, folder: string): Check {
   if (!input.buildDirectoryError) {
     return { group: 'Loading', status: 'pass', title: `Uploads the ${what} built in ${folder}` };
   }
-  // eslint-disable-next-line no-restricted-syntax -- Anything here that isn't a folder is reported as one.
+  // eslint-disable-next-line no-restricted-syntax -- isDirectory() reads a file and nothing alike, and doctor reports a file at the build folder as "isn't a folder", not missing.
   if (existsSync(absolute)) {
     const isFolder = isDirectory(absolute);
     return {

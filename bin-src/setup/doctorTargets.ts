@@ -54,7 +54,7 @@ export function hasProject(directory: string, mainFlags: Flags) {
   if (isDirectory(path.join(directory, RN_STORYBOOK_DIRECTORY))) return true;
   // A script's -c counts even as a file, so doctor reports it; .storybook only as a folder.
   const named = scriptConfigDirectory(directory);
-  // eslint-disable-next-line no-restricted-syntax -- A file or a folder at a script's -c counts.
+  // eslint-disable-next-line no-restricted-syntax -- A file at a script's -c is a broken config doctor reports, which isDirectory() would treat as no Storybook at all.
   return named ? existsSync(named) : hasStorybookFolder(directory);
 }
 
@@ -167,7 +167,7 @@ function runsInOwnProject(cwd: string, mainFlags: Flags) {
     hasPathFlags(mainFlags) ||
     hasConfigFile(cwd) ||
     hasStorybookFolder(cwd) ||
-    // eslint-disable-next-line no-restricted-syntax -- Anything at a script's -c counts, as in hasProject.
+    // eslint-disable-next-line no-restricted-syntax -- A .storybook file a script's -c names is a broken config doctor reports, as in hasProject, which isDirectory() would skip.
     (existsSync(dotStorybook) && scriptConfigDirectory(cwd) === dotStorybook)
   );
 }

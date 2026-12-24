@@ -381,7 +381,7 @@ export function findProjects(gitRoot: string, files: string[]): Project[] {
   const projects: Project[] = [];
   // git lists deleted files until the deletion is staged. Anything at the name counts, because
   // findTestConfig and the main-config lookups find a config by its name, whatever is there.
-  // eslint-disable-next-line no-restricted-syntax -- Matches findTestConfig, which reads names.
+  // eslint-disable-next-line no-restricted-syntax -- findTestConfig and the main-config lookups find a config by name whatever is there, so this keeps every name they would find.
   const present = new Set(files.filter((f) => existsSync(path.join(gitRoot, f))));
 
   for (const [relative, file] of storybookMains(gitRoot, present)) {

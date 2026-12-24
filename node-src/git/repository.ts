@@ -57,7 +57,7 @@ export function openRepository(settings: {
 }
 
 export function settingsOf(repository: Repository) {
-  // eslint-disable-next-line cast/no-double-cast -- Unwraps the opaque handle openRepository made from GitSettings.
+  // eslint-disable-next-line cast/no-double-cast -- Repository shares no fields with GitSettings, so only a cast through unknown turns the handle back into the settings openRepository wrapped.
   return repository as unknown as GitSettings;
 }
 
