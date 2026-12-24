@@ -2,7 +2,7 @@ import fs, { statSync as unmockedStatSync } from 'fs';
 import os from 'os';
 import path from 'path';
 import { inspect as unmockedInspect } from 'snyk-nodejs-plugin';
-import { afterAll, describe, expect, it, Mock, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, Mock, vi } from 'vitest';
 
 import packageJson from '../../../__mocks__/dependencyChanges/plain/package.mock.json';
 import { copyFileAt, GitTimeout, openRepository } from '../../../git';
@@ -37,6 +37,13 @@ vi.mock('snyk-nodejs-plugin', async (original) => {
         return actual.inspect(rootPath, lockfilePath, options);
       }),
   };
+});
+
+// `clearMocks` keeps mock return values, and nothing unstubs the environment, so put back what
+// the lock file size tests change before another test reads it.
+afterEach(() => {
+  vi.unstubAllEnvs();
+  statSync.mockReturnValue({ size: 1 });
 });
 
 describe('getDependencies', () => {
