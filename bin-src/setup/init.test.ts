@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
@@ -7,7 +7,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import pkg from '../../package.json';
 import { changedFiles, commit, config, outside, root, write } from './__fixtures__/initRepository';
+import { findProjects } from './detect';
 import { main } from './init';
+import { pickProject } from './project';
+import type { Session } from './token';
 
 vi.mock('@clack/prompts', async (importOriginal) => {
   const original = await importOriginal<typeof import('@clack/prompts')>();
@@ -75,46 +78,6 @@ describe('init stops before writing anything', () => {
     expect(changedFiles()).toBe('');
   });
 
-  it('when --framework storybook names a package with no Storybook', async () => {
-    write('packages/app/playwright.config.ts', 'export default {}\n');
-    // A .storybook folder without a main config isn't a Storybook.
-    write('packages/app/.storybook/preview.ts', 'export default {}\n');
-    commit();
-    process.chdir(root);
-
-    await expect(
-      main(['--yes', '--skip-install', '--project', 'packages/app', '--framework', 'storybook'])
-    ).rejects.toMatchObject({ exitCode: 1, message: 'No Storybook' });
-    expect(changedFiles()).toBe('');
-  });
-
-  it("when the build script's -c folder has no Storybook, even with a .storybook next to it", async () => {
-    write('packages/app/.storybook/main.ts', 'export default {}\n');
-    write(
-      'packages/app/package.json',
-      JSON.stringify({ name: 'app', scripts: { 'build-storybook': 'storybook build -c missing' } })
-    );
-    commit();
-    process.chdir(root);
-
-    await expect(
-      main(['--yes', '--skip-install', '--project', 'packages/app', '--framework', 'storybook'])
-    ).rejects.toMatchObject({ exitCode: 1, message: 'No Storybook' });
-    expect(changedFiles()).toBe('');
-  });
-
-  it('when --framework storybook names a test package below a root Storybook', async () => {
-    write('packages/app/playwright.config.ts', 'export default {}\n');
-    write('.storybook/main.ts', 'export default {}\n');
-    commit();
-    process.chdir(root);
-
-    await expect(
-      main(['--yes', '--skip-install', '--project', 'packages/app', '--framework', 'storybook'])
-    ).rejects.toMatchObject({ exitCode: 1, message: 'Nothing to set up in packages/app' });
-    expect(changedFiles()).toBe('');
-  });
-
   it('when --project names a file, not a folder', async () => {
     write('.storybook/main.ts', 'export default {}\n');
     commit();
@@ -140,6 +103,62 @@ describe('init stops before writing anything', () => {
     expect(clack.log.error).toHaveBeenCalledWith(
       expect.stringContaining('Storybook builds from the repository root (.storybook)')
     );
+  });
+});
+
+// pickProject decides each of these from the files alone, before init writes anything.
+describe('init picks no project', () => {
+  const body = 'export default {}\n';
+
+  it.each<[string, Record<string, string>, Record<string, string>, string]>([
+    [
+      'when the project folder has no package.json',
+      { 'packages/app/tests/vitest.config.ts': body },
+      { project: 'packages/app/tests' },
+      'No package.json in packages/app/tests',
+    ],
+    [
+      'when --framework storybook names a package with no Storybook',
+      // A .storybook folder without a main config isn't a Storybook.
+      { 'packages/app/playwright.config.ts': body, 'packages/app/.storybook/preview.ts': body },
+      { project: 'packages/app', framework: 'storybook' },
+      'No Storybook',
+    ],
+    [
+      "when the build script's -c folder has no Storybook, even with a .storybook next to it",
+      {
+        'packages/app/.storybook/main.ts': body,
+        'packages/app/package.json': JSON.stringify({
+          name: 'app',
+          scripts: { 'build-storybook': 'storybook build -c missing' },
+        }),
+      },
+      { project: 'packages/app', framework: 'storybook' },
+      'No Storybook',
+    ],
+    [
+      'when --framework storybook names a test package below a root Storybook',
+      { 'packages/app/playwright.config.ts': body, '.storybook/main.ts': body },
+      { project: 'packages/app', framework: 'storybook' },
+      'Nothing to set up in packages/app',
+    ],
+    [
+      'when --framework storybook names a package whose Storybook builds from the root',
+      { '.storybook/main.ts': body, 'vitest.config.ts': body },
+      { project: 'packages/app', framework: 'storybook' },
+      'Nothing to set up in packages/app',
+    ],
+  ])('%s', async (_, files, flags, message) => {
+    for (const [file, content] of Object.entries(files)) write(file, content);
+    process.chdir(root);
+    const gitRoot = process.cwd();
+    const listed = readdirSync(gitRoot, { recursive: true, encoding: 'utf8' });
+    const session = { gitRoot, interactive: false, flags } as Session;
+
+    await expect(pickProject(session, findProjects(gitRoot, listed))).rejects.toMatchObject({
+      exitCode: 1,
+      message,
+    });
   });
 });
 

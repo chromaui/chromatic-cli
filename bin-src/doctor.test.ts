@@ -14,6 +14,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { commit, root, uiConfig, writePackage } from './__fixtures__/doctorRepository';
 import { collectChecks, main } from './doctor';
+import { inputFor } from './setup/__fixtures__/doctorInput';
+import { testConfigChecks } from './setup/testConfigChecks';
 
 // The registry, as doctor's update check reads it: releases a year old, past any release-age gate.
 vi.mock('../node-src/lib/checkForUpdates', async (importOriginal) => {
@@ -199,23 +201,27 @@ describe('tests that run from a folder above the project', () => {
     writeFileSync(path.join(root, 'packages', 'app', 'package.json'), '{ "name": "app" }');
   });
 
-  it('fails unless Chromatic runs there or is pointed at its archives', async () => {
-    writeFileSync(path.join(root, 'vitest.config.ts'), 'export default {};\n');
-    commit();
-    const app = path.join(root, 'packages', 'app');
-    const runsFrom = async (argv: string[]) => {
-      const checks = await collectChecks(app, argv);
-      return checks.find((check) => check.title.includes('runs from'))?.status;
-    };
-
-    expect(await runsFrom(['--vitest'])).toBe('fail');
-    vi.stubEnv('CHROMATIC_ARCHIVE_LOCATION', '../../.vitest/chromatic');
+  it.each([
+    [undefined, undefined, 'fail'],
     // Vitest names files from where it runs, so TurboSnap needs that folder too.
-    expect(await runsFrom(['--vitest'])).toBe('fail');
-    expect(await runsFrom(['--vitest', '--storybook-base-dir', '.'])).toBe('pass');
-    vi.stubEnv('CHROMATIC_ARCHIVE_LOCATION', '../../test-results');
-    expect(await runsFrom(['--vitest', '--storybook-base-dir', '.'])).toBe('fail');
-  });
+    ['../../.vitest/chromatic', undefined, 'fail'],
+    ['../../.vitest/chromatic', '.', 'pass'],
+    ['../../test-results', '.', 'fail'],
+  ])(
+    'with CHROMATIC_ARCHIVE_LOCATION %s and storybookBaseDir %s, Vitest from the root reports %s',
+    (location, baseDirectory, status) => {
+      writeFileSync(path.join(root, 'vitest.config.ts'), 'export default {};\n');
+      const checks = testConfigChecks({
+        ...inputFor(path.join(root, 'packages', 'app')),
+        gitRoot: root,
+        options: { vitest: true, storybookBaseDir: baseDirectory },
+        environment: { CHROMATIC_ARCHIVE_LOCATION: location },
+      });
+      expect(checks).toEqual([
+        expect.objectContaining({ status, title: expect.stringContaining('runs from') }),
+      ]);
+    }
+  );
 
   it("reads the archive location from the project's .env, as a build from there does", async () => {
     writeFileSync(path.join(root, 'playwright.config.ts'), 'export default {};\n');

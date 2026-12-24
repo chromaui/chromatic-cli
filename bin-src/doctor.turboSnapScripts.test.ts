@@ -6,6 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { commit, findCheck, root, turboSnapCheck } from './__fixtures__/doctorRepository';
 import { collectChecks, main } from './doctor';
+import type { DoctorInput } from './setup/doctorInput';
+import type { PackageManager } from './setup/install';
+import { onlyChangedChecks } from './setup/onlyChangedChecks';
 
 vi.mock('@clack/prompts', async (importOriginal) => {
   const original = await importOriginal<typeof import('@clack/prompts')>();
@@ -19,6 +22,17 @@ vi.mock('../node-src/lib/checkForUpdates', async (importOriginal) => {
   const published = { '16.9.9': old, '16.9.12': old, '16.14.0': old, '18.0.1': old };
   return { ...original, fetchReleases: async () => ({ latest: '18.0.1', published }) };
 });
+
+/** Doctor's input for a root with no flags, as loadDoctorInput would read it. */
+const inputFor = (input: Partial<DoctorInput>) =>
+  ({
+    cwd: '/repo',
+    configFile: '/repo/chromatic.config.json',
+    flagKeys: new Set(),
+    options: {},
+    sources: {},
+    ...input,
+  }) as DoctorInput;
 
 describe('TurboSnap on by default', () => {
   it('names a package script that turns it off', async () => {
@@ -63,34 +77,37 @@ describe('TurboSnap on by default', () => {
     ).toMatchObject({ title: 'TurboSnap is off on this branch' });
   });
 
-  it.each([
-    // Yarn 1 drops the -- before the script's arguments; Yarn 4 passes it, and the CLI stops there.
-    ['yarn@1.22.22', 'The "ci" script turns TurboSnap off'],
-    ['yarn@4.5.0', 'TurboSnap is on by default'],
-  ])('reads what %s passes to the script it runs', async (packageManager, title) => {
+  // Yarn 1 drops the -- before the script's arguments; Yarn 4 passes it, and the CLI stops there.
+  it.each<[PackageManager, string]>([
+    ['yarn-classic', 'The "ci" script turns TurboSnap off'],
+    ['yarn', 'TurboSnap is on by default'],
+  ])('reads what %s passes to the script it runs', (packageManager, title) => {
+    // eslint-disable-next-line no-restricted-syntax -- Script text doctor reads, not a command the test spawns.
+    const scripts = { chromatic: 'chromatic', ci: 'yarn run chromatic -- --no-only-changed' };
+    expect(onlyChangedChecks(inputFor({ packageManager, packageJson: { scripts } }))).toEqual([
+      expect.objectContaining({ title }),
+    ]);
+  });
+
+  it("reads Yarn 1 from the packageManager field, so its script's --no-only-changed counts", async () => {
     writeFileSync(
       path.join(root, 'package.json'),
       JSON.stringify({
         name: 'root',
-        packageManager,
+        packageManager: 'yarn@1.22.22',
         // eslint-disable-next-line no-restricted-syntax -- Script text doctor reads, not a command the test spawns.
         scripts: { chromatic: 'chromatic', ci: 'yarn run chromatic -- --no-only-changed' },
       })
     );
     commit();
 
-    expect(await turboSnapCheck()).toMatchObject({ title });
+    expect(await turboSnapCheck()).toMatchObject({ title: 'The "ci" script turns TurboSnap off' });
   });
 
   it.each<[Record<string, string>, string]>([
     // Read as a build reads the chromatic script: only it, and only a build, with its flags parsed.
     [{ chromatic: 'chromatic', check: 'chromatic doctor --only-changed' }, 'TurboSnap is off'],
     [{ chromatic: 'echo chromatic --only-changed' }, 'TurboSnap is off'],
-    // The build takes false from the script's flag, so the finding names the script.
-    [
-      { chromatic: 'chromatic --only-changed="false"' },
-      'The "chromatic" script turns TurboSnap off',
-    ],
     // A build refuses both flags at once; the build command check names the error.
     [{ chromatic: 'chromatic --only-changed --no-only-changed' }, 'TurboSnap is off'],
     // Doctor can't read these as the shell passes them, so it can't say the config file is enough.
@@ -141,8 +158,31 @@ describe('TurboSnap on by default', () => {
       { chromatic: 'chromatic --only-changed --no-only-changed main' },
       'The "chromatic" script turns TurboSnap on except for branches matching "main"',
     ],
-  ])('with "onlyChanged": false and scripts %j, says %s', async (scripts, title) => {
-    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'root', scripts }));
+  ])('with "onlyChanged": false and scripts %j, says %s', (scripts, title) => {
+    const input = inputFor({
+      configJson: { onlyChanged: false },
+      options: { onlyChanged: false },
+      packageJson: { scripts },
+    });
+    expect(onlyChangedChecks(input)).toEqual([expect.objectContaining({ title })]);
+  });
+
+  // Doctor reads the script's flags into the options a build sees, and names where they came from.
+  it.each([
+    ['chromatic --only-changed="false"', 'The "chromatic" script turns TurboSnap off'],
+    [
+      'chromatic --only-changed=$FLAG',
+      `Doctor can't tell whether the "chromatic" script turns TurboSnap on`,
+    ],
+    [
+      'chromatic --only-changed release/*',
+      'The "chromatic" script turns TurboSnap on for branches matching "release/*"',
+    ],
+  ])('with "onlyChanged": false and the script %j, reports %s', async (chromatic, title) => {
+    writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ name: 'root', scripts: { chromatic } })
+    );
     writeFileSync(path.join(root, 'chromatic.config.json'), '{ "onlyChanged": false }\n');
     commit();
     expect(await turboSnapCheck()).toMatchObject({ title });
