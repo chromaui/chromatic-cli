@@ -176,6 +176,84 @@ describe('validation', () => {
     expect(() => resolve(argv)).toThrow(message);
   });
 
+  // Each run breaks two rules validateOptions checks one after the other, and stops with the earlier one.
+  it.each([
+    [['--repository-slug', 'you', '--branch-name', 'me:feat'], invalidRepositorySlug()],
+    [
+      ['--branch-name', 'me:feat', '--repository-slug', 'you/app', '--patch-build', 'feat'],
+      invalidOwnerName('me', 'you'),
+    ],
+    [['--patch-build', 'feat', '--only-story-names', 'Button'], invalidPatchBuild()],
+    [['--patch-build', 'main...main', '--only-story-names', 'Button'], duplicatePatchBuild()],
+    [['--only-story-names', 'Button', '--playwright', '--vitest'], invalidOnlyStoryNames()],
+    [
+      ['--playwright', '--vitest', '--only-changed', '--only-story-files', 'a.stories.ts'],
+      invalidSingularOptions(['--playwright', '--vitest']),
+    ],
+    [
+      ['--only-changed', '--only-story-names', 'A/B', '--only-story-files', 'a.stories.ts'],
+      invalidSingularOptions(['--only-changed', '--only-story-files']),
+    ],
+    [
+      [
+        '--only-story-files',
+        'a.ts',
+        '--only-story-names',
+        'A/B',
+        '--no-only-changed',
+        '--untraced',
+        'b',
+      ],
+      invalidSingularOptions(['--only-story-files', '--only-story-names']),
+    ],
+    [
+      ['--no-only-changed', '--externals', '*.css', '--untraced', 'a.ts'],
+      incompatibleOptions(['--untraced', '--no-only-changed']),
+    ],
+    [
+      ['--no-only-changed', '--trace-changed', '--externals', '*.css'],
+      incompatibleOptions(['--externals', '--no-only-changed']),
+    ],
+    [
+      ['--no-only-changed', '--junit-report', '--exit-once-uploaded', '--trace-changed'],
+      incompatibleOptions(['--trace-changed', '--no-only-changed']),
+    ],
+    [
+      ['-b', 'build', '--build-command', 'nx sb', '--junit-report', '--exit-once-uploaded'],
+      incompatibleOptions(['--junit-report', '--exit-once-uploaded']),
+    ],
+    [
+      ['--build-command', 'nx sb', '-b', 'build'],
+      incompatibleOptions(['--build-script-name', '--build-command']),
+    ],
+    [
+      ['--junit-report', 'report.txt', '--build-command', 'nx sb'],
+      dependentOption('--build-command', '--output-dir'),
+    ],
+    [
+      ['--junit-report', 'report.txt', '--exit-once-uploaded'],
+      incompatibleOptions(['--junit-report', '--exit-once-uploaded']),
+    ],
+    // Named in the order the rule lists them, not the order they were given.
+    [
+      ['--cypress', '--playwright', '-d', 'storybook-static'],
+      invalidSingularOptions(['--storybook-build-dir', '--playwright', '--cypress']),
+    ],
+  ])('stops %j with the earlier rule', (argv, message) => {
+    expect(() => resolve(argv)).toThrow(message);
+  });
+
+  it.each([
+    // Unset or a branch glob, TurboSnap may be on, so nothing that needs it conflicts.
+    [['--untraced', 'a.ts', '--externals', '*.css', '--trace-changed']],
+    [['--only-changed', 'main', '--untraced', 'a.ts', '--trace-changed']],
+    [['--patch-build', 'feat...main', '--repository-slug', 'me/app', '--branch-name', 'me:feat']],
+    [['--build-command', 'nx sb', '-o', 'out', '--junit-report', 'report.xml']],
+    [['--only-story-names', '*/Primary', '-d', 'storybook-static']],
+  ])('lets %j through', (argv) => {
+    expect(() => resolve(argv)).not.toThrow();
+  });
+
   it('turns TurboSnap off from the config file before checking what needs it', () => {
     expect(() =>
       resolve(['--untraced', 'a.ts'], { configuration: { onlyChanged: false } })
