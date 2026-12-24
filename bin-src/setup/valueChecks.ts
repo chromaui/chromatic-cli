@@ -44,7 +44,7 @@ function configDirectoryChecks(input: DoctorInput): Check[] {
       },
     ];
   }
-  // eslint-disable-next-line no-restricted-syntax -- Anything here that isn't a folder is reported as one.
+  // eslint-disable-next-line no-restricted-syntax -- isDirectory() is false here for a file and for nothing, and doctor reports a file as "isn't a folder", not missing.
   if (existsSync(input.storybookConfigDirectory)) {
     return [
       {
@@ -103,7 +103,7 @@ function baseDirectoryChecks(input: DoctorInput): Check[] {
       {
         group: 'Values',
         status: 'fail',
-        // eslint-disable-next-line no-restricted-syntax -- Anything here that isn't a folder is reported as one.
+        // eslint-disable-next-line no-restricted-syntax -- isDirectory() is false here for a file and for nothing, and doctor reports a file as "isn't a folder", not missing.
         title: `${optionName(input, 'storybookBaseDir')} ${value} ${existsSync(folder) ? "isn't a folder" : "doesn't exist"}`,
         detail: 'It is relative to the repository root.',
       },

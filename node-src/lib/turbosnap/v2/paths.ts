@@ -241,15 +241,15 @@ const LAZY_MODES = CONTEXT_MODES.filter((mode) => mode === 'lazy');
 const CONTEXT_PATTERN = ` (?:${CONTEXT_MODES.join('|')}) |\\|(?:${CONTEXT_MODES.join('|')})\\|`;
 const LAZY_PATTERN = ` (?:${LAZY_MODES.join('|')}) |\\|(?:${LAZY_MODES.join('|')})\\|`;
 
-// eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates the hardcoded mode lists above
+// eslint-disable-next-line security/detect-non-literal-regexp -- The context patterns share the mode lists above, which a regex literal can't reuse; the lists are constants, so no input reaches the pattern
 const CONTEXT_MARKER = new RegExp(CONTEXT_PATTERN);
-// eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates the hardcoded mode lists above
+// eslint-disable-next-line security/detect-non-literal-regexp -- The context patterns share the mode lists above, which a regex literal can't reuse; the lists are constants, so no input reaches the pattern
 export const LAZY_CONTEXT_MARKER = new RegExp(LAZY_PATTERN);
 
 // The context descriptors that can come before a literal `!=!` in a context name: rspack's pipe form
 // followed by the slash that opens its regex (`./src|lazy|/^\.\/.*$/|include: …`), and webpack's
 // space form followed by its `chunkName:` field, which webpack doesn't percent-encode.
-// eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates the hardcoded mode list above
+// eslint-disable-next-line security/detect-non-literal-regexp -- The context patterns share CONTEXT_MODES, which a regex literal can't reuse; it is a constant, so no input reaches the pattern
 const CONTEXT_DESCRIPTOR = new RegExp(
   `\\|(?:${CONTEXT_MODES.join('|')})\\|/| (?:${CONTEXT_MODES.join('|')}) .* chunkName: `
 );

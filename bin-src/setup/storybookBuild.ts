@@ -303,7 +303,7 @@ async function buildWithProgress(target: StorybookBuildTarget) {
   if (spinner) {
     spinner.start(message);
     // Listens for Ctrl-C while the spinner runs, which asks no question.
-    // eslint-disable-next-line no-restricted-syntax -- not a decision to ask
+    // eslint-disable-next-line no-restricted-syntax -- Doctor also builds with --build-storybook under --yes or --ci, where doctorCanAsk() is false, and Ctrl-C must still stop that build.
     if (process.stdin.isTTY) process.stdin.prependListener('data', ctrlC);
   } else {
     clack.log.step(`${message}…`);

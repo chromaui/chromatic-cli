@@ -17,7 +17,7 @@ const PREFIX = String.raw`(?:\w+=\S*\s+)*(?:(?:dotenv|cross-env|env-cmd)(?:\s+(?
 // A command that runs the CLI, with its arguments: `chromatic --exit-zero-on-changes`, after the
 // prefix or a package runner (`npx -y`, `pnpx`, `pnpm exec`, `yarn dlx`, `npm exec --`, `bunx`, `bun x`), or
 // as `./node_modules/.bin/chromatic`. Not `echo chromatic`.
-// eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates PREFIX above
+// eslint-disable-next-line security/detect-non-literal-regexp -- RUNS_CLI and RUNS_SCRIPT share PREFIX, which a regex literal can't reuse; PREFIX is a constant, so no input reaches the pattern
 const RUNS_CLI = new RegExp(
   String.raw`^${PREFIX}(?:(?:npx|pnpx|bunx|bun\s+x|pnpm(?:\s+(?:dlx|exec))?|yarn(?:\s+(?:dlx|exec))?|npm\s+exec)\s+(?:-\S+\s+)*)?(?:\.\/)?(?:node_modules\/\.bin\/)?chromatic(?:@\S*)?(?=\s|$)(.*)$`
 );
@@ -25,7 +25,7 @@ const RUNS_CLI = new RegExp(
 // A command that runs a package script, with the runner, the script's name and what follows it:
 // `npm run X -- args`, `yarn [run] X args`, `pnpm [run] X args` or `bun run X args`, with the
 // runner's own flags before `run` or the name, as in `npm --silent run X` and `npm run -s X`.
-// eslint-disable-next-line security/detect-non-literal-regexp -- the pattern only interpolates PREFIX above
+// eslint-disable-next-line security/detect-non-literal-regexp -- RUNS_CLI and RUNS_SCRIPT share PREFIX, which a regex literal can't reuse; PREFIX is a constant, so no input reaches the pattern
 const RUNS_SCRIPT = new RegExp(
   String.raw`^${PREFIX}(npm(?:\s+-\S+)*\s+run|yarn(?:(?:\s+-\S+)*\s+run)?|pnpm(?:(?:\s+-\S+)*\s+run)?|bun(?:\s+-\S+)*\s+run)\s+(?:-\S+\s+)*(\S+)(.*)$`
 );

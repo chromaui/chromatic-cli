@@ -57,7 +57,7 @@ function archiveChecks(input: DoctorInput): Check[] {
   const location = input.environment.CHROMATIC_ARCHIVE_LOCATION;
   // The tests create a missing folder; a file there leaves the build no archives to read.
   const locationPath = location === undefined ? undefined : path.resolve(cwd, location);
-  // eslint-disable-next-line no-restricted-syntax -- Anything here that isn't a folder is reported as one.
+  // eslint-disable-next-line no-restricted-syntax -- The tests create a missing folder, so only something else at the path is a problem, which isDirectory() alone can't tell from nothing.
   if (locationPath && existsSync(locationPath) && !isDirectory(locationPath)) {
     return [
       {

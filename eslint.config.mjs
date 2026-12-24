@@ -13,6 +13,7 @@ import { deepModuleRules } from './eslint/deepModules.mjs';
 import { doubleCasts } from './eslint/doubleCast.mjs';
 import { failureModule } from './eslint/failureModule.mjs';
 import { gitThroughModule } from './eslint/gitThroughModule.mjs';
+import { lintDirectiveChecks, sizeRules } from './eslint/lintDirectives.mjs';
 import {
   branchMatchingImports,
   branchMatchingOutsideOptions,
@@ -133,12 +134,13 @@ export default [
   },
   // lint comments
   comments.recommended,
+  ...lintDirectiveChecks,
   {
     files: ['**/*.js', '**/*.ts', '**/*.jsx', '**/*.tsx'],
     rules: {
       '@eslint-community/eslint-comments/disable-enable-pair': ['error', { allowWholeFile: true }],
-      // Split a source file that hits max-lines instead of disabling the rule.
-      '@eslint-community/eslint-comments/no-restricted-disable': ['error', 'max-lines'],
+      // Split a source file or function that hits a size rule instead of disabling the rule.
+      '@eslint-community/eslint-comments/no-restricted-disable': ['error', ...sizeRules],
     },
   },
   // This file was already past 500 lines. It may not grow past 1000; split it before then.

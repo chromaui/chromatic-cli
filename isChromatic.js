@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/prefer-module */
+/* eslint-disable unicorn/prefer-module -- package.json's `require` export loads this file, so it stays CommonJS; isChromatic.mjs is the ES module copy */
 
 module.exports = function isChromatic(windowArgument) {
   const windowToCheck = windowArgument || (globalThis.window !== undefined && globalThis);

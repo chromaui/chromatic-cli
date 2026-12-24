@@ -292,7 +292,7 @@ async function readManifest(
 function missingStatsCheck(statsFile: string, shown: string): Check {
   const folder = path.dirname(shown);
   // A file where Storybook would build, such as storybook-static, can't hold a stats file.
-  // eslint-disable-next-line no-restricted-syntax -- Anything here that isn't a folder is reported as a file.
+  // eslint-disable-next-line no-restricted-syntax -- Storybook creates a missing build folder, so only a file at the path blocks it, which isDirectory() alone can't tell from nothing.
   const inFile = existsSync(path.dirname(statsFile)) && !isDirectory(path.dirname(statsFile));
   const move = inFile
     ? `${folder} is a file, so Storybook can't build into it. Move it, then build`
