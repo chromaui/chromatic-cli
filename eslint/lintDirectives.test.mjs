@@ -43,15 +43,16 @@ const sourceFiles = [
   'bin-src/setup/init.ts',
   'node-src/lib/log.ts',
   'isChromatic.js',
-];
-const lintedFiles = [
-  ...sourceFiles,
-  'bin-src/doctor.test.ts',
-  'node-src/lib/turbosnap/v2/manifest.test.ts',
   'scripts/publishAction.mjs',
   'scripts/endReleaseNotesAtComment.cjs',
   'eslint/failureModule.mjs',
 ];
+const testFiles = [
+  'bin-src/doctor.test.ts',
+  'node-src/lib/turbosnap/v2/manifest.test.ts',
+  'eslint/failureModule.test.mjs',
+];
+const lintedFiles = [...sourceFiles, ...testFiles];
 const cross = (as, bs) => as.flatMap((a) => bs.map((b) => [a, b]));
 
 describe('source files split long functions instead of disabling the size rules', () => {
@@ -68,16 +69,17 @@ describe('source files split long functions instead of disabling the size rules'
   });
 
   it.each(cross(sizeRules, sourceFiles))('flags disabling %s in %s', async (rule, filename) => {
-    const code = `/* eslint-disable ${rule} -- one branch per case */\n`;
+    const code = `// eslint-disable-next-line ${rule} -- one branch per case\nexport function main() {}\n`;
     expect(await commentRulesHit(code, filename)).toEqual(['no-restricted-disable']);
   });
 
-  it.each(
-    cross(sizeRules, ['bin-src/doctor.test.ts', 'node-src/lib/turbosnap/v2/manifest.test.ts'])
-  )('lets a test file disable %s, in %s', async (rule, filename) => {
-    const code = `/* eslint-disable ${rule} -- one case per supported package manager */\n`;
-    expect(await commentRulesHit(code, filename)).toEqual([]);
-  });
+  it.each(cross(sizeRules, testFiles))(
+    'lets a test file disable %s, in %s',
+    async (rule, filename) => {
+      const code = `// eslint-disable-next-line ${rule} -- one case per supported package manager\nexport function main() {}\n`;
+      expect(await commentRulesHit(code, filename)).toEqual([]);
+    }
+  );
 });
 
 describe('every disable says why', () => {

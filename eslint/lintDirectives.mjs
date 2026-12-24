@@ -28,4 +28,10 @@ export const lintDirectiveChecks = [
       ],
     },
   },
+  // eslint.config.mjs bans size-rule disables for .js and .ts files in the block that also sets
+  // disable-enable-pair's allowWholeFile, so .mjs and .cjs get the same ban here, without that.
+  {
+    files: ['**/*.{mjs,cjs}'],
+    rules: { '@eslint-community/eslint-comments/no-restricted-disable': ['error', ...sizeRules] },
+  },
 ];
