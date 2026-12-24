@@ -11,6 +11,7 @@
         "node-src/lib/parseArguments.test.ts",
         "node-src/options/pins/cli.test.ts",
         "node-src/lib/getConfiguration.test.ts",
+        "node-src/lib/getConfiguration.resolveConfigFileName.test.ts",
         "node-src/lib/__fixtures__/mockedConfigFile.ts",
         "node-src/options/pins/parity.test.ts",
         "AGENTS.md",
