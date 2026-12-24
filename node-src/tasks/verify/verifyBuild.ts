@@ -231,7 +231,7 @@ export const verifyBuild = async (
     }
   }
 
-  if (build && storybookUrl) {
+  if (storybookUrl) {
     log.info(
       storybookPublished({
         storybookUrl,

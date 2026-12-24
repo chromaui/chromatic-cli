@@ -106,18 +106,17 @@ export function protectUrls(
 }
 
 function isInsideExistingHyperlink(text: string, offset: number): boolean {
-  let searchPos = 0;
-  while (true) {
-    const hyperlinkStart = text.indexOf(OSC8_START, searchPos);
-    if (hyperlinkStart === -1) return false;
+  let hyperlinkStart = text.indexOf(OSC8_START);
+  while (hyperlinkStart !== -1) {
     const hyperlinkEnd = text.indexOf(OSC8_END, hyperlinkStart);
     if (hyperlinkEnd === -1) {
-      searchPos = hyperlinkStart + 1;
+      hyperlinkStart = text.indexOf(OSC8_START, hyperlinkStart + 1);
       continue;
     }
     if (offset >= hyperlinkStart && offset < hyperlinkEnd + OSC8_END.length) return true;
-    searchPos = hyperlinkEnd + 1;
+    hyperlinkStart = text.indexOf(OSC8_START, hyperlinkEnd + 1);
   }
+  return false;
 }
 
 function currentLinePrefix(text: string, offset: number): string {

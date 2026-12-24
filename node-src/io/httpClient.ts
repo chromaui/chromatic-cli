@@ -13,9 +13,7 @@ export class HTTPClientError extends Error {
   constructor(fetchResponse: Response, message?: string, ...parameters: any[]) {
     super(...parameters);
 
-    if (Error.captureStackTrace) {
-      Error.captureStackTrace(this, HTTPClientError);
-    }
+    Error.captureStackTrace(this, HTTPClientError);
 
     this.response = fetchResponse;
     this.message =
@@ -54,7 +52,6 @@ export default class HTTPClient {
     { env, log }: Pick<Context, 'env' | 'log'>,
     { headers = {}, retries = 0 }: HTTPClientOptions = {}
   ) {
-    if (!log) throw new Error(`Missing required option in HTTPClient: log`);
     this.env = env;
     this.log = log;
     this.headers = headers;

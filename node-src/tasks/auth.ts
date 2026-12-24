@@ -109,13 +109,14 @@ const runAuth: TaskFunction<AuthInput, AuthOutput, AuthDeps> = async (deps, inpu
   }
 
   // Pre-flight: fetch the app type so storybookInfo can skip the build-storybook script check for
-  // React Native projects. On any failure, assume a web Storybook.
+  // React Native projects. On any failure, assume a web Storybook. An app without features, or with
+  // a null isReactNativeApp, is a web Storybook too.
   let isReactNativeApp = false;
   try {
     const { app } = await deps.client.runQuery<{
-      app: { features: { isReactNativeApp: boolean } };
+      app: { features: { isReactNativeApp: boolean | null } | null };
     }>(AppInfoQuery, {});
-    isReactNativeApp = app?.features?.isReactNativeApp ?? false;
+    isReactNativeApp = app.features?.isReactNativeApp ?? false;
   } catch {
     deps.log.warn('Failed to fetch app info; assuming web storybook for build script check.');
   }

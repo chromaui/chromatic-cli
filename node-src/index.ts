@@ -116,7 +116,7 @@ export async function run({
     log = createLogger(config.flags, config.extraOptions),
   } = extraOptions || {};
 
-  checkNodeVersion(log, config.pkg.engines?.node);
+  checkNodeVersion(log, config.pkg.engines.node);
 
   const packageInfo = await readNearestPackageJson();
   if (!packageInfo) return endRunWithoutPackageJson(log);
@@ -248,6 +248,7 @@ function shouldWriteDiagnosticsFile(ctx: Context): boolean {
  * @returns True if metadata files should be uploaded.
  */
 export function shouldUploadMetadata(ctx: PublicContext): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- The public Context types build as always set, but a run that fails before it announces a build has none.
   if (!ctx.build?.storybookUrl) {
     return false;
   }

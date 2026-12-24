@@ -78,8 +78,10 @@ export function captureSteps(steps: CaptureStep[]): string {
     // hangs to the CLI's 600s timeout and reports a false failure. `unref` lets the process exit while
     // the handle is still attached. The capture never reads stdin, so this is safe. When stdin is
     // redirected from a file (e.g. `< /dev/null`), it's an `fs.ReadStream` with no `unref`, and no
-    // lingering handle to release.
-    process.stdin.unref?.();
+    // lingering handle to release. Node's types call stdin a socket, which always has `unref`, so this
+    // type also allows a stream without it.
+    const stdin: { unref?: () => void } = process.stdin;
+    stdin.unref?.();
     // `process.env.CI = undefined` would coerce to the string "undefined" (truthy), so unset
     // explicitly when CI was absent to start with.
     if (previousCI === undefined) delete process.env.CI;

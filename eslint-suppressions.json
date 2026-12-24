@@ -12,16 +12,6 @@
       "count": 1
     }
   },
-  "node-src/index.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
-  "node-src/io/httpClient.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
   "node-src/lib/baselines/generateGitRepository.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
@@ -55,36 +45,6 @@
   "node-src/lib/turbosnap/v1/getDependentStoryFiles.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 6
-    }
-  },
-  "node-src/renderer/engine/clack/wrap.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/renderer/storybook/captureTask.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/renderer/storybook/settle.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/tasks/auth.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 3
-    }
-  },
-  "node-src/tasks/storybookInfo.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/tasks/verify/verifyBuild.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
     }
   },
   "node-src/ui/components/changeStatus.ts": {

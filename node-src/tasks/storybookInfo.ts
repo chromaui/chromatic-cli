@@ -17,7 +17,7 @@ interface StorybookInfoInput {
 
 const extractStorybookInfoInput = (ctx: Context): StorybookInfoInput => ({
   // git.rootPath is truly optional here, so we don't need to verify that it's present
-  gitRootPath: ctx.git?.rootPath,
+  gitRootPath: ctx.git.rootPath,
   isReactNativeApp: ctx.isReactNativeApp ?? false,
 });
 
