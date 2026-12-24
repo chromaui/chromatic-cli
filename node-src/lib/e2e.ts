@@ -8,7 +8,7 @@ import { Deps } from '../types';
 import missingDependency from '../ui/messages/errors/missingDependency';
 import { getPackageManagerCommand } from './getPackageManager';
 
-export const buildBinName = 'build-archive-storybook';
+const buildBinName = 'build-archive-storybook';
 
 // Runs a binary installed in the project. ni's own `execute-local` command uses `npx`, `yarn exec`
 // and `bun x`, so each package manager keeps the command it had. `getPackageManagerCommand` only
@@ -67,8 +67,7 @@ export async function getE2EBuildCommand(
   try {
     return [
       'node',
-      // eslint-disable-next-line unicorn/prefer-module
-      require.resolve(`${dependencyName}/bin/${buildBinName}`),
+      createRequire(import.meta.url).resolve(`${dependencyName}/bin/${buildBinName}`),
       ...buildCommandOptions,
     ].join(' ');
   } catch (err) {

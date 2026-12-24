@@ -5,13 +5,77 @@ import { dir, DirectoryResult, withFile } from 'tmp-promise';
 import { reportToSentry } from '../failure';
 import { HTTPClientError } from '../io/httpClient';
 import { MAIN_CONFIG_PATTERN, PREVIEW_CONFIG_PATTERN } from '../storybook';
-import { Context, FileDesc } from '../types';
+import { Context, FileDesc, TargetInfo } from '../types';
 import metadataHtml from '../ui/html/metadata.html';
 import uploadingMetadata from '../ui/messages/info/uploadingMetadata';
 import { findStorybookConfigFile } from './getStorybookMetadata';
 import { trimStatsFile } from './turbosnap/stats/trimStatsFile';
 import { getManifestPath } from './turbosnap/v2/manifest';
-import { uploadMetadata } from './upload';
+import { withLocalFiles } from './upload';
+import { uploadFiles } from './uploadFiles';
+
+const UploadMetadataMutation = `
+  mutation UploadMetadataMutation($buildId: ObjID!, $files: [FileUploadInput!]!) {
+    uploadMetadata(buildId: $buildId, files: $files) {
+      info {
+        targets {
+          contentType
+          fileKey
+          filePath
+          formAction
+          formFields
+        }
+      }
+      userErrors {
+        ... on UserError {
+          message
+        }
+      }
+    }
+  }
+`;
+
+interface UploadMetadataMutationResult {
+  uploadMetadata: {
+    info?: {
+      targets: TargetInfo[];
+    };
+    userErrors: {
+      message: string;
+    }[];
+  };
+}
+
+/**
+ * Upload metadata files to Chromatic for debugging issues with Chromatic support.
+ *
+ * @returns The files that failed to upload, each with its error. One failure doesn't stop the rest.
+ */
+async function uploadMetadata(ctx: Context, files: FileDesc[]) {
+  const { uploadMetadata } = await ctx.client.runQuery<UploadMetadataMutationResult>(
+    UploadMetadataMutation,
+    {
+      buildId: ctx.announcedBuild.id,
+      files: files.map(({ contentHash, contentLength, targetPath }) => ({
+        contentHash,
+        contentLength,
+        filePath: targetPath,
+      })),
+    }
+  );
+
+  const targets = withLocalFiles(uploadMetadata.info?.targets ?? [], files);
+  // Upload each file on its own, so one failure doesn't hide the others.
+  const results = await Promise.allSettled(targets.map((target) => uploadFiles(ctx, [target])));
+
+  if (uploadMetadata.userErrors.length > 0) {
+    uploadMetadata.userErrors.map((err) => ctx.log.warn(err.message));
+  }
+
+  return results.flatMap((result, index) =>
+    result.status === 'rejected' ? [{ target: targets[index], error: result.reason }] : []
+  );
+}
 
 const MANIFEST_TARGET_PATH = '.chromatic/turbosnap-manifest.json';
 
@@ -40,6 +104,7 @@ function uploadErrorKind(error: unknown): string {
  * @returns A promise that resolves when all metadata files are uploaded.
  */
 export async function uploadMetadataFiles(ctx: Context) {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Context types announcedBuild as set, but a runAll() caller's build reaches here when the run stopped before announcing one
   if (!ctx.announcedBuild) {
     ctx.log.warn('No build announced, skipping metadata upload.');
     return;

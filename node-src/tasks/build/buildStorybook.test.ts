@@ -66,6 +66,7 @@ describe('buildStorybook', () => {
       options: { buildScriptName: '', storybookLogFile: 'build-storybook.log', ...options },
       env: { STORYBOOK_BUILD_TIMEOUT: 20 },
       log: new TestLogger(),
+      pkg: { version: '1.0.0' },
       analytics: { trackEvent: vi.fn() },
     } as any;
     const input = { ...baseInput, buildCommand: 'npm run build:storybook --script-args' };

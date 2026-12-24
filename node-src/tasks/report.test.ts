@@ -50,6 +50,22 @@ const mockTests = [
   },
 ];
 
+// One page of the report query's answer, holding `count` tests named after the page.
+const page = (index: number, count: number) => ({
+  app: {
+    build: {
+      number: 1,
+      status: 'PASSED',
+      createdAt: 0,
+      completedAt: 0,
+      tests: Array.from({ length: count }, (_, test) => ({
+        ...mockTests[0],
+        spec: { name: `page${index}-test${test}`, component: { name: '' } },
+      })),
+    },
+  },
+});
+
 vi.spyOn(reportBuilder, 'writeTo').mockImplementation(vi.fn());
 
 describe('generateReport', () => {
@@ -103,5 +119,25 @@ describe('generateReport', () => {
     expect(reportBuilder.writeTo).toHaveBeenCalledWith(
       path.join(__dirname, '../../chromatic-build-1.xml')
     );
+  });
+
+  it('queries the next page of tests while a page comes back full', async () => {
+    client.runQuery
+      .mockReturnValueOnce(page(0, 1000))
+      .mockReturnValueOnce(page(1, 1000))
+      .mockReturnValueOnce(page(2, 2));
+    const ctx = { client, log, options: { junitReport: 'tests-file.xml' }, build } as any;
+
+    await generateReport(ctx);
+
+    expect(client.runQuery.mock.calls.map(([, variables]) => variables)).toEqual([
+      { buildNumber: 1, skip: 0, limit: 1000 },
+      { buildNumber: 1, skip: 1000, limit: 1000 },
+      { buildNumber: 1, skip: 2000, limit: 1000 },
+    ]);
+    expect(ctx.reportPath).toBe(path.join(__dirname, '../../tests-file.xml'));
+    const xml = reportBuilder.build();
+    const casesFromPage = (index: number) => xml.split(`name="page${index}-test`).length - 1;
+    expect([0, 1, 2].map((index) => casesFromPage(index))).toEqual([1000, 1000, 2]);
   });
 });

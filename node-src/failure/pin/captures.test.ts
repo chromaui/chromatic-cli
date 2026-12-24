@@ -28,6 +28,7 @@ const BUILD = {
   number: 1,
   reportToken: 'report-token',
   browsers: ['chrome'],
+  app: { id: 'app-id' },
   storybookUrl: 'https://storybook.example.com/',
 };
 

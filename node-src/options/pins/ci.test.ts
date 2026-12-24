@@ -136,6 +136,7 @@ describe('isCI in build-failure analytics', () => {
       options: { fromCI },
       env: { STORYBOOK_BUILD_TIMEOUT: 60_000 },
       log: new TestLogger(),
+      pkg: { version: '1.0.0' },
       analytics: { trackEvent },
     } as any;
     await expect(buildStorybook(deps, { buildCommand: 'false', git: {} } as any)).rejects.toThrow();
