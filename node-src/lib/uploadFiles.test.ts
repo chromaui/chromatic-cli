@@ -112,9 +112,12 @@ describe('uploadFiles', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
       const upload = uploadFiles(ctx, [{ ...target, formAction: server.formAction }]);
-      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1), { interval: 1 });
-      vi.runOnlyPendingTimers();
-      await upload.finally(server.close);
+      await Promise.all([
+        upload.finally(server.close),
+        vi
+          .waitFor(() => expect(vi.getTimerCount()).toBe(1), { interval: 1 })
+          .then(() => vi.runOnlyPendingTimers()),
+      ]);
 
       expect(server.requests).toHaveLength(2);
     }

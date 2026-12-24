@@ -62,9 +62,12 @@ describe('uploadZip', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { upload, requestCount } = await uploadToHangingServer(1, 1);
 
-    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1), { interval: 1 });
-    vi.runOnlyPendingTimers();
-    await upload;
+    await Promise.all([
+      upload,
+      vi
+        .waitFor(() => expect(vi.getTimerCount()).toBe(1), { interval: 1 })
+        .then(() => vi.runOnlyPendingTimers()),
+    ]);
 
     expect(requestCount()).toBe(2);
   });
