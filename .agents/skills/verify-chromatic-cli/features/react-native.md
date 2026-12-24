@@ -1,6 +1,6 @@
 # React Native commands
 
-`chromatic react-native-build` builds a React Native Storybook app for Chromatic: it reads the Expo config, runs `expo prebuild` and Gradle for Android or `xcodebuild` for iOS, and moves the result to `storybook.apk` or `storybook.app` in `--output-dir`. `chromatic generate-manifest` writes the `manifest.json` that lists a React Native Storybook's stories into `--output-dir`. This recipe drives both against stand-ins for Expo, Gradle and `@storybook/react-native`, so it checks what the CLI does around those tools, not a real native build.
+`chromatic react-native-build` builds a React Native Storybook app for Chromatic: it reads the Expo config, runs `expo prebuild` and Gradle for Android or `xcodebuild` for iOS, and moves the result to `storybook.apk` or `storybook.app` in `--output-dir`. `chromatic generate-manifest` writes the `manifest.json` that lists a React Native Storybook's stories into `--output-dir`. This recipe drives both against stand-ins for Expo, Gradle and `@storybook/react-native`, so it checks what the CLI does around those tools, not a real native build. It also publishes a prebuilt React Native Storybook with the main command and `--storybook-build-dir`, using real app files from the test app's release.
 
 ## Sub-features
 
@@ -11,18 +11,21 @@
 - `gm-manifest` writes `manifest.json` with the index's stories and no docs entries, from `.rnstorybook` or the folder `-c` names.
 - `gm-config-missing` fails with `React Native Storybook config directory not found` when nothing, or a file, is at the config path.
 - `gm-no-output` fails with `--output-dir is required`.
+- `rn-prebuilt` publishes a prebuilt directory that holds the app files and `manifest.json`, skipping the build step.
+- `rn-prebuilt-no-manifest` generates `manifest.json` into the prebuilt directory before it publishes.
+- `rn-prebuilt-manifest-dir`, `rn-prebuilt-manifest-empty` and `rn-prebuilt-missing-dir` fail on a folder named `manifest.json`, an empty `manifest.json`, and a prebuilt directory that doesn't exist.
 
 ## How to get to it (user POV)
 
 - Run `chromatic react-native-build [--platform android|ios] [--output-dir <dir>] [--overwrite]` in an Expo project.
 - Run `chromatic generate-manifest -o <dir> [-c <config dir>]` in a React Native Storybook project.
-- A publish of a project the index marks as a React Native app runs the same build and manifest code inside the main command. That path needs `CHROMATIC_REACT_NATIVE_PROJECT_TOKEN` and a native toolchain, and isn't covered here.
+- A publish of a project the index marks as a React Native app runs the same build and manifest code inside the main command. With `--storybook-build-dir <dir>` it skips the native build: a `manifest.json` already in `<dir>` skips generation too, and otherwise it generates one there. That prebuilt path is covered below. A publish that builds the app itself needs a native toolchain and isn't covered here.
 
 ## Driving it with control-chromatic
 
 Preconditions:
 
-- `$S doctor` exits 0. No token or backend is needed.
+- `$S doctor` exits 0. Only the prebuilt publish journeys need a token and the backend.
 - Run `$S fixture --react-native` before every drive, because drives write `out/` and the journeys below change the project. It adds a stub `npx` in `$FIXTURE/.stub-bin` that answers `expo config --json` (platforms `android` and `ios`) and `expo prebuild`, a stub `android/gradlew`, a `.rnstorybook` folder, and a stub `@storybook/react-native` 10.0.0 whose `buildIndex` returns one story (`button--primary`) and one docs entry, and writes the config path the CLI passed it to `$FIXTURE/build-index-config.txt`.
 - Drive with the stub `npx` first on `PATH`: `PATH="$FIXTURE/.stub-bin:$PATH" $S run <label> --cwd "$FIXTURE" -- …`. `FAKE_APK=file` (the default), `dir` or `none` on the same command line picks what `gradlew` leaves at `android/app/build/outputs/apk/release/app-release.apk`; it reaches `gradlew` through the CLI's environment.
 
@@ -33,10 +36,17 @@ Preconditions:
 - **Manifest.** Run `$S fixture --react-native`, then `PATH="$FIXTURE/.stub-bin:$PATH" $S run gm-manifest --cwd "$FIXTURE" -- generate-manifest -o out`. Exit code `0`. stdout ends with `Writing manifest to file at "<FIXTURE>/out/manifest.json"` and `Manifest generation complete`. Run `cp "$FIXTURE/out/manifest.json" "$FIXTURE/build-index-config.txt" "$EVIDENCE/gm-manifest/"`. `jq -c '[.stories[].storyId]' "$EVIDENCE/gm-manifest/manifest.json"` prints `["button--primary"]`, and `cat "$EVIDENCE/gm-manifest/build-index-config.txt"` prints `.rnstorybook`, the folder the CLI handed Storybook. Run `$S fixture --react-native`, `mv "$FIXTURE/.rnstorybook" "$FIXTURE/sb-config"`, then `PATH="$FIXTURE/.stub-bin:$PATH" $S run gm-manifest-custom --cwd "$FIXTURE" -- generate-manifest -o out -c sb-config`, and `cp "$FIXTURE/out/manifest.json" "$FIXTURE/build-index-config.txt" "$EVIDENCE/gm-manifest-custom/"`. Exit code `0`, the manifest lists the same story, and `build-index-config.txt` prints `sb-config`.
 - **No config folder.** Run `$S fixture --react-native`, `rm -rf "$FIXTURE/.rnstorybook"`, then `PATH="$FIXTURE/.stub-bin:$PATH" $S run gm-config-missing --cwd "$FIXTURE" -- generate-manifest -o out`. Exit `1`, stderr is `Error: React Native Storybook config directory not found at "<FIXTURE>/.rnstorybook". Please specify the correct path with --storybook-config-dir.`, and `ls "$FIXTURE/out/manifest.json"` fails. Run `$S fixture --react-native`, `rm -rf "$FIXTURE/.rnstorybook" && echo x > "$FIXTURE/.rnstorybook"`, then `PATH="$FIXTURE/.stub-bin:$PATH" $S run gm-config-file --cwd "$FIXTURE" -- generate-manifest -o out`: same error and exit code.
 - **No output folder.** Run `$S fixture --react-native`, then `PATH="$FIXTURE/.stub-bin:$PATH" $S run gm-no-output --cwd "$FIXTURE" -- generate-manifest`. Exit `1`, stderr is `Error: --output-dir is required`.
+- **Prebuilt publish.** These journeys publish real builds, so they need `CHROMATIC_REACT_NATIVE_PROJECT_TOKEN`, which loads only in a login shell: run them, and `$S` itself, under `bash -lc`. Download the test app's prebuilt Storybook once: `gh release download -R chromaui/pets-in-pajamas -p release.zip -D /tmp/pip && unzip -q /tmp/pip/release.zip -d /tmp/pip`, then `ART=/tmp/pip/artifacts`, which holds `manifest.json` (12 stories), `android/storybook.apk` and `ios/storybook.app`. Before each journey run `$S fixture --react-native`, then fill `$FIXTURE/out` as the journey says, and drive it with `CHROMATIC_PROJECT_TOKEN="$CHROMATIC_REACT_NATIVE_PROJECT_TOKEN" PATH="$FIXTURE/.stub-bin:$PATH" $S run <label> --cwd "$FIXTURE" -- --storybook-build-dir out --skip-update-check`. Copy `$FIXTURE/out/manifest.json` into `$EVIDENCE/<label>/` before the next fixture reset when the journey writes one.
+  - `rn-prebuilt`: `mkdir -p "$FIXTURE/out" && cp "$ART/android/storybook.apk" "$ART/manifest.json" "$FIXTURE/out/" && cp -R "$ART/ios/storybook.app" "$FIXTURE/out/"`. stdout shows `Build React Native Storybook [skipped]` and `→ Using prebuilt React Native assets`, then `We found 6 components with 12 stories.` and `→ Tested 12 stories across 6 components; captured 24 snapshots`. The exit code is the build's result, `1` when the project's baselines differ.
+  - `rn-prebuilt-no-manifest`: the same files without `manifest.json`. stdout shows `→ Generating manifest.json file for React Native build`, and the manifest it writes to `out/manifest.json` lists the stand-in's one story (`button--primary`). The real app has no such story, so the build reports `found 1 component error` and exits `2`.
+  - `rn-prebuilt-manifest-dir`: the app files and `mkdir -p "$FIXTURE/out/manifest.json"`. Generation is skipped and prepare fails with `Preparing your built React Native Storybook failed`, `Missing files:` and `→ manifest.json`. Exit `255`, no Sentry event.
+  - `rn-prebuilt-manifest-empty`: the app files and `: > "$FIXTURE/out/manifest.json"`. The upload succeeds and verify fails with `Verifying your Storybook failed` and `→ Failed to publish build`. Exit `23`.
+  - `rn-prebuilt-missing-dir`: leave `out` absent. The CLI generates `out/manifest.json`, then prepare fails with `→ This build is missing the storybook.app (iOS) and storybook.apk (Android) files required for React Native Storybook.` Exit `255`.
 - **Branch vs merge base.** Drive each journey above with `--cli "$MAIN_CLI"` as `<label>-main` and without it as `<label>-branch`, recreating the fixture before each, and diff `stderr.txt`, `exit_code`, and `stdout.txt` with the log file's timestamp masked (`sed -E 's/build-[0-9]+\.log/build-<ts>.log/'`).
 
 ## Gotchas
 
 - The stub `buildIndex` doesn't read the config folder; it only records the path it was given. A CLI that lets a bad config path through therefore writes a manifest here, where the real `@storybook/react-native` would fail with its own error. Judge `gm-config-*` by the CLI's `config directory not found` error, not by whether a manifest appears.
 - Without the stub `npx` first on `PATH`, `react-native-build` runs the real `npx expo config --json` and fails with `Failed to read Expo config.` before any journey above starts.
+- Prebuilt publishes share one Chromatic project, so the second of two runs differs from the first only because the first ran: it finds the first's build as its parent (`found 1 parent build` instead of `no ancestor found`) and uploads nothing new (`→ No new files to upload`). Mask those two lines and the commit SHA when you compare `-main` with `-branch`, or swap the order and check the difference follows it.
 - iOS past the macOS check needs a Mac with Xcode, and a real Android build needs the Android SDK; neither runs in an orb.
