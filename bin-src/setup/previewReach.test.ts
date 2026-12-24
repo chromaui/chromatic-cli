@@ -326,6 +326,15 @@ Imports`
     write('out', 'not a folder');
     const [inFile] = await previewReachChecks(inputFor(root, 'out'));
     expect(inFile.detail).toMatch(/^out is a file, so Storybook can't build into it/);
+
+    // A folder where the stats file goes is read like the file, so it fails to read.
+    rmSync(path.join(root, 'out'));
+    mkdirSync(path.join(root, 'out', 'preview-stats.json'), { recursive: true });
+    const [unreadable] = await previewReachChecks(inputFor(root, 'out'));
+    expect(unreadable).toMatchObject({
+      status: 'info',
+      title: "Couldn't read out/preview-stats.json to show what preview imports",
+    });
   });
 });
 

@@ -1,9 +1,4 @@
 {
-  "bin-src/setup/previewReach.ts": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "bin-src/turbosnapManifest.ts": {
     "no-restricted-syntax": {
       "count": 1

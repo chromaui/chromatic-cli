@@ -8,9 +8,10 @@ import { findMainConfig } from '../../node-src/storybook';
 import type { Check, Fix } from './checks';
 import { chromaticFlags } from './chromaticScript';
 import { configFix, DoctorInput } from './doctorInput';
+import { needsOnlyChanged } from './onlyChangedChecks';
 import { onlyChangedScript } from './scriptTurboSnap';
 import { relativeOrDot } from './shared';
-import { needsOnlyChanged, withQuestion } from './valueChecks';
+import { withQuestion } from './valueChecks';
 
 /**
  * The installed `@storybook/react-native` against the oldest version a build accepts, read the way

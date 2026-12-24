@@ -231,35 +231,45 @@ function pickNamed(fix: Fix, apply: Set<string>, options: ApplyOptions) {
  *
  * @returns The checks after the last fix.
  */
-// eslint-disable-next-line complexity -- one branch per way a fix is answered: --apply, --yes or a prompt
 async function offerFixes(recheck: () => Promise<Check[]>, options: ApplyOptions, applied: Fix[]) {
-  const { yes, apply = new Set(), applyCommand } = options;
   const offered = new Set<string>();
   for (;;) {
     const checks = await recheck();
     const next = checks.find((c) => c.fix && !offered.has(c.fix.id));
     if (!next?.fix) return checks;
-    const { fix } = next;
-    offered.add(fix.id);
-    // Naming a fix answers its question. With names, only --yes applies the other fixes.
-    const named = fixIds(fix).some((id) => apply.has(id));
-    if (!named && apply.size > 0 && !yes) continue;
-    if (!named && fix.question && yes) {
-      clack.log.warn(
-        `Skipped: ${fix.summary}. It asks: ${fix.question}\n${choiceWarning(fix)}If the answer is yes, ${fix.edits.length > 0 ? `run ${color.cta(applyCommand(fix.id))}` : PICK_IN_TERMINAL}`
-      );
-      continue;
-    }
-    // A named choice, such as chromatic.update:major, is applied in place of the fix it belongs to.
-    const chosen = named
-      ? pickNamed(fix, apply, options)
-      : await chooseFix(fix, { ...options, title: next.title, skipped: offered });
+    offered.add(next.fix.id);
+    const chosen = await answerFix(next.fix, next.title, options, offered);
     // A fix with nothing selected, such as externals.addUnseen named with --apply, writes nothing.
     if (!chosen || chosen.edits.length === 0) continue;
     for (const { file, content } of chosen.edits) writeFileSync(file, content);
     applied.push(chosen);
     clack.log.success(`Applied: ${chosen.summary}`);
   }
+}
+
+/**
+ * Answers one fix: naming it with --apply answers its question, with names only --yes applies the
+ * other fixes, --yes skips a fix that asks a question, and otherwise doctor asks.
+ *
+ * @param fix The fix offered.
+ * @param title The title of the check that offers it.
+ * @param options How to apply, as for applyFixes.
+ * @param offered The IDs of the fixes offered so far, which a choice turned down joins.
+ *
+ * @returns The fix to apply, or undefined to leave it.
+ */
+async function answerFix(fix: Fix, title: string, options: ApplyOptions, offered: Set<string>) {
+  const { yes, apply = new Set(), applyCommand } = options;
+  // A named choice, such as chromatic.update:major, is applied in place of the fix it belongs to.
+  if (fixIds(fix).some((id) => apply.has(id))) return pickNamed(fix, apply, options);
+  if (apply.size > 0 && !yes) return undefined;
+  if (fix.question && yes) {
+    clack.log.warn(
+      `Skipped: ${fix.summary}. It asks: ${fix.question}\n${choiceWarning(fix)}If the answer is yes, ${fix.edits.length > 0 ? `run ${color.cta(applyCommand(fix.id))}` : PICK_IN_TERMINAL}`
+    );
+    return undefined;
+  }
+  return chooseFix(fix, { ...options, title, skipped: offered });
 }
 
 /**
