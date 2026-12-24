@@ -1475,7 +1475,7 @@ it('builds the same commits for every fixture --ci', () => {
   // A commit git dates itself gets a new SHA only once the clock passes the next second.
   spawnSync('sleep', ['1.1']);
   expect(ciFixture('gha-pr')('rev-parse', 'HEAD').stdout).toBe(first);
-});
+}, 20_000);
 
 it('leaves a proxy URL with a username and no password as it is', () => {
   const url = 'http://user@127.0.0.1:18080';
