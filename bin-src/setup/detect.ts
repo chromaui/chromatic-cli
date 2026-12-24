@@ -122,14 +122,19 @@ export function runsAbove(directory: string, gitRoot: string | undefined, flagge
   return undefined;
 }
 
-// eslint-disable-next-line complexity -- prototype; split into smaller steps if this ships
+/** The version of a package a folder installs, else the one its package.json declares. */
+function versionInFolder(folder: string, name: string) {
+  const installed = readJson(path.join(folder, 'node_modules', name, 'package.json'));
+  if (installed?.version) return installed.version as string;
+  const pkg = readJson(path.join(folder, 'package.json'));
+  const declared = pkg?.devDependencies?.[name] ?? pkg?.dependencies?.[name];
+  return declared ? String(declared).replace(/^[\^~]/, '') : undefined;
+}
+
 function versionOf(directory: string, gitRoot: string, name: string) {
   for (let current = directory; current.startsWith(gitRoot); current = path.dirname(current)) {
-    const installed = readJson(path.join(current, 'node_modules', name, 'package.json'));
-    if (installed?.version) return installed.version as string;
-    const pkg = readJson(path.join(current, 'package.json'));
-    const declared = pkg?.devDependencies?.[name] ?? pkg?.dependencies?.[name];
-    if (declared) return String(declared).replace(/^[\^~]/, '');
+    const version = versionInFolder(current, name);
+    if (version !== undefined) return version;
     if (current === gitRoot) break;
   }
   return undefined;
