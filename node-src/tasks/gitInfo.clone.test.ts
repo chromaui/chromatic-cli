@@ -51,18 +51,11 @@ describe('gatherGitInfo clone detection', () => {
     expect(result.output.git.shallowBoundaryCommits).toBeUndefined();
   });
 
-  it('sets cloneFilter to blobless', async () => {
-    getCloneFilter.mockResolvedValue('blobless');
+  it.each(['blobless', 'treeless'] as const)('sets cloneFilter to %s', async (cloneFilter) => {
+    getCloneFilter.mockResolvedValue(cloneFilter);
     const result = await gatherGitInfo(buildDeps(), buildInput());
     expectKind(result, 'continue');
-    expect(result.output.git.cloneFilter).toBe('blobless');
-  });
-
-  it('sets cloneFilter to treeless', async () => {
-    getCloneFilter.mockResolvedValue('treeless');
-    const result = await gatherGitInfo(buildDeps(), buildInput());
-    expectKind(result, 'continue');
-    expect(result.output.git.cloneFilter).toBe('treeless');
+    expect(result.output.git.cloneFilter).toBe(cloneFilter);
   });
 
   it('continues without a clone depth, and reads no shallow boundary', async () => {

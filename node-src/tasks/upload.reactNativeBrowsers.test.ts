@@ -22,26 +22,51 @@ vi.mock('../lib/fileReaderBlob', () => ({
 
 describe('uploadProject', () => {
   describe('React Native bundle filtering', () => {
-    it('filters out storybook.app files when only android browser is specified', async () => {
+    // Each file the build has, with the content type the upload target gets for it.
+    const bundle = [
+      {
+        filePath: 'storybook.apk',
+        contentLength: 1000,
+        contentType: 'application/vnd.android.package-archive',
+      },
+      {
+        filePath: 'storybook.app/modules.json',
+        contentLength: 500,
+        contentType: 'application/octet-stream',
+      },
+      { filePath: 'manifest.json', contentLength: 100, contentType: 'application/json' },
+    ];
+
+    it.each([
+      [
+        'filters out storybook.app files when only android browser is specified',
+        ['android'],
+        ['storybook.apk', 'manifest.json'],
+      ],
+      [
+        'filters out storybook.apk when only ios browser is specified',
+        ['ios'],
+        ['storybook.app/modules.json', 'manifest.json'],
+      ],
+      [
+        'uploads all bundle files when both android and ios browsers are specified',
+        ['android', 'ios'],
+        ['storybook.apk', 'storybook.app/modules.json', 'manifest.json'],
+      ],
+      ['filters out all bundle files when browser list is empty', [], ['manifest.json']],
+    ])('%s', async (_, browsers, uploaded) => {
+      const uploadedFiles = bundle.filter(({ filePath }) => uploaded.includes(filePath));
       const client = { runQuery: vi.fn() };
       client.runQuery.mockReturnValue({
         uploadBuild: {
           info: {
             sentinelUrls: [],
-            targets: [
-              {
-                contentType: 'application/vnd.android.package-archive',
-                filePath: 'storybook.apk',
-                formAction: 'https://s3.amazonaws.com/presigned?storybook.apk',
-                formFields: {},
-              },
-              {
-                contentType: 'application/json',
-                filePath: 'manifest.json',
-                formAction: 'https://s3.amazonaws.com/presigned?manifest.json',
-                formFields: {},
-              },
-            ],
+            targets: uploadedFiles.map(({ filePath, contentType }) => ({
+              contentType,
+              filePath,
+              formAction: `https://s3.amazonaws.com/presigned?${filePath}`,
+              formFields: {},
+            })),
           },
           userErrors: [],
         },
@@ -51,12 +76,11 @@ describe('uploadProject', () => {
       http.fetch.mockReturnValue({ ok: true });
 
       const fileInfo = {
-        lengths: [
-          { knownAs: 'storybook.apk', contentLength: 1000 },
-          { knownAs: 'storybook.app/modules.json', contentLength: 500 },
-          { knownAs: 'manifest.json', contentLength: 100 },
-        ],
-        paths: ['storybook.apk', 'storybook.app/modules.json', 'manifest.json'],
+        lengths: bundle.map(({ filePath, contentLength }) => ({
+          knownAs: filePath,
+          contentLength,
+        })),
+        paths: bundle.map(({ filePath }) => filePath),
         total: 1600,
       };
       const ctx = {
@@ -67,7 +91,7 @@ describe('uploadProject', () => {
         sourceDir: '/static/',
         options: {},
         fileInfo,
-        announcedBuild: { id: '1', browsers: ['android'] },
+        announcedBuild: { id: '1', browsers },
         isReactNativeApp: true,
       } as any;
       await runUpload(ctx);
@@ -75,191 +99,11 @@ describe('uploadProject', () => {
       expect(client.runQuery).toHaveBeenCalledWith(
         expect.stringMatching(/UploadBuildMutation/),
         expect.objectContaining({
-          files: [
-            { contentHash: undefined, contentLength: 1000, filePath: 'storybook.apk' },
-            { contentHash: undefined, contentLength: 100, filePath: 'manifest.json' },
-          ],
-        })
-      );
-    });
-
-    it('filters out storybook.apk when only ios browser is specified', async () => {
-      const client = { runQuery: vi.fn() };
-      client.runQuery.mockReturnValue({
-        uploadBuild: {
-          info: {
-            sentinelUrls: [],
-            targets: [
-              {
-                contentType: 'application/octet-stream',
-                filePath: 'storybook.app/modules.json',
-                formAction: 'https://s3.amazonaws.com/presigned?storybook.app/modules.json',
-                formFields: {},
-              },
-              {
-                contentType: 'application/json',
-                filePath: 'manifest.json',
-                formAction: 'https://s3.amazonaws.com/presigned?manifest.json',
-                formFields: {},
-              },
-            ],
-          },
-          userErrors: [],
-        },
-      });
-
-      createReadStreamMock.mockReturnValue({ pipe: vi.fn() } as any);
-      http.fetch.mockReturnValue({ ok: true });
-
-      const fileInfo = {
-        lengths: [
-          { knownAs: 'storybook.apk', contentLength: 1000 },
-          { knownAs: 'storybook.app/modules.json', contentLength: 500 },
-          { knownAs: 'manifest.json', contentLength: 100 },
-        ],
-        paths: ['storybook.apk', 'storybook.app/modules.json', 'manifest.json'],
-        total: 1600,
-      };
-      const ctx = {
-        client,
-        env: environment,
-        log: new TestLogger(),
-        http,
-        sourceDir: '/static/',
-        options: {},
-        fileInfo,
-        announcedBuild: { id: '1', browsers: ['ios'] },
-        isReactNativeApp: true,
-      } as any;
-      await runUpload(ctx);
-
-      expect(client.runQuery).toHaveBeenCalledWith(
-        expect.stringMatching(/UploadBuildMutation/),
-        expect.objectContaining({
-          files: [
-            { contentHash: undefined, contentLength: 500, filePath: 'storybook.app/modules.json' },
-            { contentHash: undefined, contentLength: 100, filePath: 'manifest.json' },
-          ],
-        })
-      );
-    });
-
-    it('uploads all bundle files when both android and ios browsers are specified', async () => {
-      const client = { runQuery: vi.fn() };
-      client.runQuery.mockReturnValue({
-        uploadBuild: {
-          info: {
-            sentinelUrls: [],
-            targets: [
-              {
-                contentType: 'application/vnd.android.package-archive',
-                filePath: 'storybook.apk',
-                formAction: 'https://s3.amazonaws.com/presigned?storybook.apk',
-                formFields: {},
-              },
-              {
-                contentType: 'application/octet-stream',
-                filePath: 'storybook.app/modules.json',
-                formAction: 'https://s3.amazonaws.com/presigned?storybook.app/modules.json',
-                formFields: {},
-              },
-              {
-                contentType: 'application/json',
-                filePath: 'manifest.json',
-                formAction: 'https://s3.amazonaws.com/presigned?manifest.json',
-                formFields: {},
-              },
-            ],
-          },
-          userErrors: [],
-        },
-      });
-
-      createReadStreamMock.mockReturnValue({ pipe: vi.fn() } as any);
-      http.fetch.mockReturnValue({ ok: true });
-
-      const fileInfo = {
-        lengths: [
-          { knownAs: 'storybook.apk', contentLength: 1000 },
-          { knownAs: 'storybook.app/modules.json', contentLength: 500 },
-          { knownAs: 'manifest.json', contentLength: 100 },
-        ],
-        paths: ['storybook.apk', 'storybook.app/modules.json', 'manifest.json'],
-        total: 1600,
-      };
-      const ctx = {
-        client,
-        env: environment,
-        log: new TestLogger(),
-        http,
-        sourceDir: '/static/',
-        options: {},
-        fileInfo,
-        announcedBuild: { id: '1', browsers: ['android', 'ios'] },
-        isReactNativeApp: true,
-      } as any;
-      await runUpload(ctx);
-
-      expect(client.runQuery).toHaveBeenCalledWith(
-        expect.stringMatching(/UploadBuildMutation/),
-        expect.objectContaining({
-          files: [
-            { contentHash: undefined, contentLength: 1000, filePath: 'storybook.apk' },
-            { contentHash: undefined, contentLength: 500, filePath: 'storybook.app/modules.json' },
-            { contentHash: undefined, contentLength: 100, filePath: 'manifest.json' },
-          ],
-        })
-      );
-    });
-
-    it('filters out all bundle files when browser list is empty', async () => {
-      const client = { runQuery: vi.fn() };
-      client.runQuery.mockReturnValue({
-        uploadBuild: {
-          info: {
-            sentinelUrls: [],
-            targets: [
-              {
-                contentType: 'application/json',
-                filePath: 'manifest.json',
-                formAction: 'https://s3.amazonaws.com/presigned?manifest.json',
-                formFields: {},
-              },
-            ],
-          },
-          userErrors: [],
-        },
-      });
-
-      createReadStreamMock.mockReturnValue({ pipe: vi.fn() } as any);
-      http.fetch.mockReturnValue({ ok: true });
-
-      const fileInfo = {
-        lengths: [
-          { knownAs: 'storybook.apk', contentLength: 1000 },
-          { knownAs: 'storybook.app/modules.json', contentLength: 500 },
-          { knownAs: 'manifest.json', contentLength: 100 },
-        ],
-        paths: ['storybook.apk', 'storybook.app/modules.json', 'manifest.json'],
-        total: 1600,
-      };
-      const ctx = {
-        client,
-        env: environment,
-        log: new TestLogger(),
-        http,
-        sourceDir: '/static/',
-        options: {},
-        fileInfo,
-        announcedBuild: { id: '1', browsers: [] },
-        isReactNativeApp: true,
-      } as any;
-      await runUpload(ctx);
-
-      expect(client.runQuery).toHaveBeenCalledWith(
-        expect.stringMatching(/UploadBuildMutation/),
-        expect.objectContaining({
-          files: [{ contentHash: undefined, contentLength: 100, filePath: 'manifest.json' }],
+          files: uploadedFiles.map(({ filePath, contentLength }) => ({
+            contentHash: undefined,
+            contentLength,
+            filePath,
+          })),
         })
       );
     });

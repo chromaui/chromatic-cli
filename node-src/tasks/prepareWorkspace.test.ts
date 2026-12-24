@@ -75,10 +75,12 @@ describe('runPrepareWorkspace', () => {
 
     const error = await catchError(runPrepareWorkspace(deps, input));
 
-    expect(error.name).toBe('TaskFailure');
-    expect(error.message).toBe('Working directory is not clean');
-    expect(error.exitCode).toBe(101);
-    expect(error.userError).toBe(true);
+    expect(error).toMatchObject({
+      name: 'TaskFailure',
+      message: 'Working directory is not clean',
+      exitCode: 101,
+      userError: true,
+    });
   });
 
   it('fails when not up-to-date', async () => {
@@ -88,10 +90,12 @@ describe('runPrepareWorkspace', () => {
 
     const error = await catchError(runPrepareWorkspace(deps, input));
 
-    expect(error.name).toBe('TaskFailure');
-    expect(error.message).toBe('Workspace not up-to-date with remote');
-    expect(error.exitCode).toBe(102);
-    expect(error.userError).toBe(true);
+    expect(error).toMatchObject({
+      name: 'TaskFailure',
+      message: 'Workspace not up-to-date with remote',
+      exitCode: 102,
+      userError: true,
+    });
   });
 
   it.each([
@@ -108,10 +112,12 @@ describe('runPrepareWorkspace', () => {
 
     const error = await catchError(runPrepareWorkspace(makeDeps(), input));
 
-    expect(error.name).toBe('TaskFailure');
-    expect(error.message).toBe('Could not find a merge base');
-    expect(error.exitCode).toBe(103);
-    expect(error.userError).toBe(true);
+    expect(error).toMatchObject({
+      name: 'TaskFailure',
+      message: 'Could not find a merge base',
+      exitCode: 103,
+      userError: true,
+    });
     expect(logError.mock.calls.at(-1)?.[0]).toMatch(message);
     expect(logError.mock.calls.at(-1)?.[0]).not.toMatch(
       depth === 'shallow' ? /descendant/ : /shallow/
@@ -150,10 +156,12 @@ describe('runPrepareWorkspace', () => {
     const error = await catchError(runPrepareWorkspace(deps, input));
 
     expect(restoreWorkspace).toHaveBeenCalledWith(repository, restorePoint);
-    expect(error.name).toBe('TaskFailure');
-    expect(error.message).toBe('Failed to install dependencies');
-    expect(error.exitCode).toBe(104);
-    expect(error.userError).toBe(false);
+    expect(error).toMatchObject({
+      name: 'TaskFailure',
+      message: 'Failed to install dependencies',
+      exitCode: 104,
+      userError: false,
+    });
     // Sentry drops the failure by its cause, see `shouldReport`.
     expect(error.cause).toBe(installError);
   });

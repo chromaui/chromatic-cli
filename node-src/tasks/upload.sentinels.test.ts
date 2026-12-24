@@ -175,26 +175,11 @@ describe('sentinel handling', () => {
     } as any;
     await runUpload(ctx);
 
-    // Last one wins
-    expect(http.fetch).not.toHaveBeenCalledWith(
-      sentinelUrls[0],
-      expect.any(Object),
-      expect.any(Object)
-    );
-    expect(http.fetch).not.toHaveBeenCalledWith(
-      sentinelUrls[1],
-      expect.any(Object),
-      expect.any(Object)
-    );
-    expect(http.fetch).toHaveBeenCalledWith(
-      sentinelUrls[2],
-      expect.any(Object),
-      expect.any(Object)
-    );
-    expect(http.fetch).toHaveBeenCalledWith(
-      sentinelUrls[3],
-      expect.any(Object),
-      expect.any(Object)
+    // Besides the upload, one wait per sentinel file, where the last URL for a file wins. The waits
+    // run together, so their order doesn't matter.
+    const fetched = http.fetch.mock.calls.map(([url]) => url);
+    expect(fetched.sort()).toEqual(
+      ['https://s3.amazonaws.com/presigned?index.html', sentinelUrls[2], sentinelUrls[3]].sort()
     );
   });
 });

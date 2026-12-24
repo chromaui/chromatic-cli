@@ -57,31 +57,18 @@ describe('verifyBuild', () => {
 
     const result = await runVerifyBuild(client);
 
-    expect(client.runQuery).toHaveBeenNthCalledWith(
-      1,
-      expect.stringMatching(/StartedBuildQuery/),
-      { number: 1 },
-      { headers: { Authorization: `Bearer report-token` } }
-    );
-    expect(client.runQuery).toHaveBeenNthCalledWith(
-      2,
-      expect.stringMatching(/StartedBuildQuery/),
-      { number: 1 },
-      { headers: { Authorization: `Bearer report-token` } }
-    );
-    expect(client.runQuery).toHaveBeenNthCalledWith(
-      3,
-      expect.stringMatching(/StartedBuildQuery/),
-      { number: 1 },
-      { headers: { Authorization: `Bearer report-token` } }
-    );
-    expect(client.runQuery).toHaveBeenNthCalledWith(
-      4,
-      expect.stringMatching(/VerifyBuildQuery[\S\s]*accessibilityTests\s*{\s*enabled\s*}/),
-      { number: 1 },
-      { headers: { Authorization: `Bearer report-token` } }
-    );
-    expect(client.runQuery).toHaveBeenCalledTimes(4);
+    const headers = { headers: { Authorization: `Bearer report-token` } };
+    const started = [expect.stringMatching(/StartedBuildQuery/), { number: 1 }, headers];
+    expect(client.runQuery.mock.calls).toEqual([
+      started,
+      started,
+      started,
+      [
+        expect.stringMatching(/VerifyBuildQuery[\S\s]*accessibilityTests\s*{\s*enabled\s*}/),
+        { number: 1 },
+        headers,
+      ],
+    ]);
     expect(result.build).toMatchObject(build);
     expect(result.limitOutcome).toBe(undefined);
     expect(result.skipSnapshots).toBe(false);

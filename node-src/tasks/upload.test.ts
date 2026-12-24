@@ -206,27 +206,12 @@ describe('uploadProject', () => {
     } as any;
     await runUpload(ctx);
 
-    expect(ctx.options.experimental_onTaskProgress).toHaveBeenCalledTimes(4);
-    expect(ctx.options.experimental_onTaskProgress).toHaveBeenCalledWith(expect.any(Object), {
-      progress: 21,
-      total: 84,
-      unit: 'bytes',
-    });
-    expect(ctx.options.experimental_onTaskProgress).toHaveBeenCalledWith(expect.any(Object), {
-      progress: 42,
-      total: 84,
-      unit: 'bytes',
-    });
-    expect(ctx.options.experimental_onTaskProgress).toHaveBeenCalledWith(expect.any(Object), {
-      progress: 63,
-      total: 84,
-      unit: 'bytes',
-    });
-    expect(ctx.options.experimental_onTaskProgress).toHaveBeenCalledWith(expect.any(Object), {
-      progress: 84,
-      total: 84,
-      unit: 'bytes',
-    });
+    expect(ctx.options.experimental_onTaskProgress.mock.calls).toEqual(
+      [21, 42, 63, 84].map((progress) => [
+        expect.any(Object),
+        { progress, total: 84, unit: 'bytes' },
+      ])
+    );
   });
 
   it('batches calls to uploadBuild mutation', async () => {
@@ -301,25 +286,12 @@ describe('uploadProject', () => {
       turboSnapStatus: 'UNUSED',
     });
 
-    expect(http.fetch).toHaveBeenCalledWith(
-      'https://s3.amazonaws.com/presigned?0.js',
-      expect.objectContaining({ body: expect.any(FormData), method: 'POST' }),
-      expect.objectContaining({ retries: 0 })
-    );
-    expect(http.fetch).toHaveBeenCalledWith(
-      'https://s3.amazonaws.com/presigned?1.js',
-      expect.objectContaining({ body: expect.any(FormData), method: 'POST' }),
-      expect.objectContaining({ retries: 0 })
-    );
-    expect(http.fetch).toHaveBeenCalledWith(
-      'https://s3.amazonaws.com/presigned?999.js',
-      expect.objectContaining({ body: expect.any(FormData), method: 'POST' }),
-      expect.objectContaining({ retries: 0 })
-    );
-    expect(http.fetch).toHaveBeenCalledWith(
-      'https://s3.amazonaws.com/presigned?1000.js',
-      expect.objectContaining({ body: expect.any(FormData), method: 'POST' }),
-      expect.objectContaining({ retries: 0 })
+    expect(http.fetch.mock.calls).toEqual(
+      Array.from({ length: 1001 }, (_, index) => [
+        `https://s3.amazonaws.com/presigned?${index}.js`,
+        expect.objectContaining({ body: expect.any(FormData), method: 'POST' }),
+        expect.objectContaining({ retries: 0 }),
+      ])
     );
     expect(ctx.uploadedBytes).toBe(500_500);
     expect(ctx.uploadedFiles).toBe(1001);

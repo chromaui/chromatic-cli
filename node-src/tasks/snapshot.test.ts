@@ -57,12 +57,12 @@ describe('snapshotProject', () => {
     });
 
     await runSnapshot(ctx);
-    expect(ctx.client.runQuery).toHaveBeenCalledWith(
+    const query = [
       expect.stringMatching(/SnapshotBuildQuery/),
       { number: 1 },
-      { headers: { Authorization: `Bearer report-token` } }
-    );
-    expect(ctx.client.runQuery).toHaveBeenCalledTimes(2);
+      { headers: { Authorization: `Bearer report-token` } },
+    ];
+    expect(ctx.client.runQuery.mock.calls).toEqual([query, query]);
     expect(ctx.build).toEqual({ ...build, changeCount: 0, status: 'PASSED', completedAt: 1 });
     expect(ctx.exitCode).toBe(0);
   });
@@ -117,18 +117,22 @@ describe('snapshotProject', () => {
     expect(ctx.build).toMatchObject({ ignoredCount: 3, pendingCount: 2, features });
   });
 
-  it('sets exitCode to 1 when build has changes', async () => {
+  it.each([
+    ['sets exitCode to 1 when build has changes', 'PENDING', 1],
+    ['sets exitCode to 2 when build is broken (capture error)', 'BROKEN', 2],
+    ['sets exitCode to 3 when build fails (system error)', 'FAILED', 3],
+  ])('%s', async (_, status, exitCode) => {
     const build = { app: { repository: { provider: 'github' } }, number: 1, features: {} };
     const ctx = { ...createBaseTestContext(), build, announcedBuild: build } as any;
 
     ctx.client.runQuery.mockReturnValueOnce({ app: { build: { status: 'IN_PROGRESS' } } });
     ctx.client.runQuery.mockReturnValueOnce({
-      app: { build: { changeCount: 2, status: 'PENDING', completedAt: 1 } },
+      app: { build: { changeCount: 2, status, completedAt: 1 } },
     });
 
     await runSnapshot(ctx);
-    expect(ctx.build).toEqual({ ...build, changeCount: 2, status: 'PENDING', completedAt: 1 });
-    expect(ctx.exitCode).toBe(1);
+    expect(ctx.build).toEqual({ ...build, changeCount: 2, status, completedAt: 1 });
+    expect(ctx.exitCode).toBe(exitCode);
   });
 
   it('sets exitCode to 0 and routes to the passed log when build has changes but --exit-zero-on-changes is on', async () => {
@@ -180,20 +184,6 @@ describe('snapshotProject', () => {
     const { result } = await runSnapshot(ctx);
     expect(ctx.exitCode).toBe(1);
     expect(result).toMatchObject({ kind: 'continue', output: { log: 'changes' } });
-  });
-
-  it('sets exitCode to 2 when build is broken (capture error)', async () => {
-    const build = { app: { repository: { provider: 'github' } }, number: 1, features: {} };
-    const ctx = { ...createBaseTestContext(), build, announcedBuild: build } as any;
-
-    ctx.client.runQuery.mockReturnValueOnce({ app: { build: { status: 'IN_PROGRESS' } } });
-    ctx.client.runQuery.mockReturnValueOnce({
-      app: { build: { changeCount: 2, status: 'BROKEN', completedAt: 1 } },
-    });
-
-    await runSnapshot(ctx);
-    expect(ctx.build).toEqual({ ...build, changeCount: 2, status: 'BROKEN', completedAt: 1 });
-    expect(ctx.exitCode).toBe(2);
   });
 
   describe('result test lists', () => {
@@ -288,20 +278,6 @@ describe('snapshotProject', () => {
       expect(ctx.build.pendingTests).toBeUndefined();
       expect(ctx.log.error).toHaveBeenCalledWith(expect.stringContaining('1 change needs review'));
     });
-  });
-
-  it('sets exitCode to 3 when build fails (system error)', async () => {
-    const build = { app: { repository: { provider: 'github' } }, number: 1, features: {} };
-    const ctx = { ...createBaseTestContext(), build, announcedBuild: build } as any;
-
-    ctx.client.runQuery.mockReturnValueOnce({ app: { build: { status: 'IN_PROGRESS' } } });
-    ctx.client.runQuery.mockReturnValueOnce({
-      app: { build: { changeCount: 2, status: 'FAILED', completedAt: 1 } },
-    });
-
-    await runSnapshot(ctx);
-    expect(ctx.build).toEqual({ ...build, changeCount: 2, status: 'FAILED', completedAt: 1 });
-    expect(ctx.exitCode).toBe(3);
   });
 
   it('sets exitCode to 6 when build is canceled', async () => {

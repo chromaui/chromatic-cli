@@ -11,7 +11,12 @@ import {
 import { getDependentStoryFiles } from './getDependentStoryFiles';
 
 describe('getDependentStoryFiles', () => {
-  it('detects direct changes to CSF files', async () => {
+  it.each([
+    ['detects direct changes to CSF files', './.storybook/generated-stories-entry.js'],
+    ['detects direct changes to CSF files, 6.4 v6 store', './generated-stories-entry.js'],
+    ['detects direct changes to CSF files, 6.5 v6 store', './generated-stories-entry.cjs'],
+    ['detects direct changes to CSF files, 6.4 v7 store', './storybook-stories.js'],
+  ])('%s', async (_, storiesEntry) => {
     const changedFiles = ['src/foo.stories.js'];
     const modules = [
       {
@@ -22,31 +27,7 @@ describe('getDependentStoryFiles', () => {
       {
         id: CSF_GLOB,
         name: CSF_GLOB,
-        reasons: [{ moduleName: './.storybook/generated-stories-entry.js' }],
-      },
-    ];
-    const ctx = getContext();
-    const result = await getDependentStoryFiles(ctx, { modules }, statsPath, changedFiles);
-    expect(result).toMatchObject({
-      status: 'traced',
-      onlyStoryFiles: {
-        './src/foo.stories.js': ['src/foo.stories.js'],
-      },
-    });
-  });
-
-  it('detects direct changes to CSF files, 6.4 v6 store', async () => {
-    const changedFiles = ['src/foo.stories.js'];
-    const modules = [
-      {
-        id: './src/foo.stories.js',
-        name: './src/foo.stories.js',
-        reasons: [{ moduleName: CSF_GLOB }],
-      },
-      {
-        id: CSF_GLOB,
-        name: CSF_GLOB,
-        reasons: [{ moduleName: './generated-stories-entry.js' }],
+        reasons: [{ moduleName: storiesEntry }],
       },
     ];
     const ctx = getContext();
@@ -79,54 +60,6 @@ describe('getDependentStoryFiles', () => {
       status: 'traced',
       onlyStoryFiles: {
         './src/foo.stories.js': ['path/to/project/src/foo.stories.js'],
-      },
-    });
-  });
-
-  it('detects direct changes to CSF files, 6.5 v6 store', async () => {
-    const changedFiles = ['src/foo.stories.js'];
-    const modules = [
-      {
-        id: './src/foo.stories.js',
-        name: './src/foo.stories.js',
-        reasons: [{ moduleName: CSF_GLOB }],
-      },
-      {
-        id: CSF_GLOB,
-        name: CSF_GLOB,
-        reasons: [{ moduleName: './generated-stories-entry.cjs' }],
-      },
-    ];
-    const ctx = getContext();
-    const result = await getDependentStoryFiles(ctx, { modules }, statsPath, changedFiles);
-    expect(result).toMatchObject({
-      status: 'traced',
-      onlyStoryFiles: {
-        './src/foo.stories.js': ['src/foo.stories.js'],
-      },
-    });
-  });
-
-  it('detects direct changes to CSF files, 6.4 v7 store', async () => {
-    const changedFiles = ['src/foo.stories.js'];
-    const modules = [
-      {
-        id: './src/foo.stories.js',
-        name: './src/foo.stories.js',
-        reasons: [{ moduleName: CSF_GLOB }],
-      },
-      {
-        id: CSF_GLOB,
-        name: CSF_GLOB,
-        reasons: [{ moduleName: './storybook-stories.js' }],
-      },
-    ];
-    const ctx = getContext();
-    const result = await getDependentStoryFiles(ctx, { modules }, statsPath, changedFiles);
-    expect(result).toMatchObject({
-      status: 'traced',
-      onlyStoryFiles: {
-        './src/foo.stories.js': ['src/foo.stories.js'],
       },
     });
   });

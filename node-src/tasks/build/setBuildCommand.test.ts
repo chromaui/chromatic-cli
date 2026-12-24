@@ -22,73 +22,37 @@ beforeEach(() => {
 });
 
 describe('setBuildCommand', () => {
-  it('returns the build command', async () => {
-    getCliCommand.mockReturnValue(
-      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
-    );
+  it.each([
+    ['returns the build command', 'npm', '6.2.0', '--webpack-stats-json'],
+    ['supports yarn', 'yarn', '6.2.0', '--webpack-stats-json'],
+    ['supports pnpm', 'pnpm', '6.2.0', '--webpack-stats-json'],
+    ['uses the correct flag for webpack stats for < 8.5.0', 'npm', '8.4.0', '--webpack-stats-json'],
+    ['uses the correct flag for webpack stats for >= 8.5.0', 'npm', '8.5.0', '--stats-json'],
+    [
+      'uses the old flag when the storybook version is undetected',
+      'npm',
+      undefined,
+      '--webpack-stats-json',
+    ],
+  ])('%s', async (_, command, version, statsFlag) => {
+    getCliCommand.mockReturnValue(Promise.resolve({ command, args: ['run', 'build:storybook'] }));
 
     const result = await setBuildCommand(
       { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
       {
         ...baseInput,
         sourceDir: './source-dir/',
-        storybook: { version: '6.2.0' },
+        storybook: version && { version },
         turboSnap: {},
       }
     );
 
     expect(getCliCommand).toHaveBeenCalledWith(
       expect.anything(),
-      ['build:storybook', '--output-dir=./source-dir/', '--webpack-stats-json=./source-dir/'],
+      ['build:storybook', '--output-dir=./source-dir/', `${statsFlag}=./source-dir/`],
       { programmatic: true }
     );
-    expect(result).toEqual('npm run build:storybook');
-  });
-
-  it('supports yarn', async () => {
-    getCliCommand.mockReturnValue(
-      Promise.resolve({ command: 'yarn', args: ['run', 'build:storybook'] })
-    );
-
-    const result = await setBuildCommand(
-      { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
-      {
-        ...baseInput,
-        sourceDir: './source-dir/',
-        storybook: { version: '6.2.0' },
-        turboSnap: {},
-      }
-    );
-
-    expect(getCliCommand).toHaveBeenCalledWith(
-      expect.anything(),
-      ['build:storybook', '--output-dir=./source-dir/', '--webpack-stats-json=./source-dir/'],
-      { programmatic: true }
-    );
-    expect(result).toEqual('yarn run build:storybook');
-  });
-
-  it('supports pnpm', async () => {
-    getCliCommand.mockReturnValue(
-      Promise.resolve({ command: 'pnpm', args: ['run', 'build:storybook'] })
-    );
-
-    const result = await setBuildCommand(
-      { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
-      {
-        ...baseInput,
-        sourceDir: './source-dir/',
-        storybook: { version: '6.2.0' },
-        turboSnap: {},
-      }
-    );
-
-    expect(getCliCommand).toHaveBeenCalledWith(
-      expect.anything(),
-      ['build:storybook', '--output-dir=./source-dir/', '--webpack-stats-json=./source-dir/'],
-      { programmatic: true }
-    );
-    expect(result).toEqual('pnpm run build:storybook');
+    expect(result).toEqual(`${command} run build:storybook`);
   });
 
   it('emits the stats file when TurboSnap is enabled', async () => {
@@ -341,70 +305,6 @@ describe('setBuildCommand', () => {
         env: { CHROMATIC_TURBOSNAP_DISABLE_HASHES: true },
       },
       { ...baseInput, sourceDir: './source-dir/', storybook: { version: '6.2.0' }, turboSnap: {} }
-    );
-
-    expect(getCliCommand).toHaveBeenCalledWith(
-      expect.anything(),
-      ['build:storybook', '--output-dir=./source-dir/', '--webpack-stats-json=./source-dir/'],
-      { programmatic: true }
-    );
-    expect(result).toEqual('npm run build:storybook');
-  });
-
-  it('uses the correct flag for webpack stats for < 8.5.0', async () => {
-    getCliCommand.mockReturnValue(
-      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
-    );
-
-    const result = await setBuildCommand(
-      { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
-      {
-        ...baseInput,
-        sourceDir: './source-dir/',
-        storybook: { version: '8.4.0' },
-        turboSnap: {},
-      }
-    );
-
-    expect(getCliCommand).toHaveBeenCalledWith(
-      expect.anything(),
-      ['build:storybook', '--output-dir=./source-dir/', '--webpack-stats-json=./source-dir/'],
-      { programmatic: true }
-    );
-    expect(result).toEqual('npm run build:storybook');
-  });
-
-  it('uses the correct flag for webpack stats for >= 8.5.0', async () => {
-    getCliCommand.mockReturnValue(
-      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
-    );
-
-    const result = await setBuildCommand(
-      { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
-      {
-        ...baseInput,
-        sourceDir: './source-dir/',
-        storybook: { version: '8.5.0' },
-        turboSnap: {},
-      }
-    );
-
-    expect(getCliCommand).toHaveBeenCalledWith(
-      expect.anything(),
-      ['build:storybook', '--output-dir=./source-dir/', '--stats-json=./source-dir/'],
-      { programmatic: true }
-    );
-    expect(result).toEqual('npm run build:storybook');
-  });
-
-  it('uses the old flag when the storybook version is undetected', async () => {
-    getCliCommand.mockReturnValue(
-      Promise.resolve({ command: 'npm', args: ['run', 'build:storybook'] })
-    );
-
-    const result = await setBuildCommand(
-      { ...baseDeps, options: { buildScriptName: 'build:storybook' } },
-      { ...baseInput, sourceDir: './source-dir/', turboSnap: {} }
     );
 
     expect(getCliCommand).toHaveBeenCalledWith(
