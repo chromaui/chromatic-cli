@@ -13,7 +13,7 @@ vi.mock('../node-src/lib/react-native/generateManifest', () => ({
 }));
 
 vi.mock('../node-src/lib/react-native/validateStorybookVersion', () => ({
-  validateStorybookReactNativeVersion: vi.fn().mockResolvedValue(undefined),
+  validateStorybookReactNativeVersion: vi.fn(),
 }));
 
 vi.mock('../node-src/lib/log', () => ({
@@ -30,6 +30,7 @@ const mockGetConfiguration = vi.mocked(getConfiguration);
 beforeEach(() => {
   vi.clearAllMocks();
   mockGetConfiguration.mockResolvedValue({});
+  mockValidateStorybookReactNativeVersion.mockResolvedValue(undefined);
 });
 
 describe('generate-manifest', () => {
