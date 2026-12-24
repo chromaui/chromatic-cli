@@ -43,7 +43,6 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-// `allowPnpRuntime` can't be undone, so the refusal without it runs before any test that calls it.
 describe('loadPnpRuntime', () => {
   it('does not look for a runtime when no stats path is inside a zip archive', () => {
     writePnpFile('globalThis.pnpSetUp = true;');
@@ -54,11 +53,17 @@ describe('loadPnpRuntime', () => {
     expect((globalThis as Record<string, unknown>).pnpSetUp).toBeUndefined();
   });
 
-  it('refuses without loading the runtime unless an entry point allowed it', () => {
+  it('refuses without loading the runtime unless an entry point allowed it', async () => {
+    // `allowPnpRuntime` can't be undone, so load fresh modules that no other test has allowed.
+    vi.resetModules();
+    const { VersionNotFoundError } = await import('../../installedPackages');
+    const { loadPnpRuntime } = await import('./pnpRuntime');
+    const load = () =>
+      loadPnpRuntime(zipStats, { configDir: configDirectory, log: new TestLogger() });
     writePnpFile('globalThis.pnpSetUp = true;');
 
-    expect(() => load()).toThrow(VersionNotFoundError);
-    expect(() => load()).toThrow("runtime isn't loaded");
+    expect(load).toThrow(VersionNotFoundError);
+    expect(load).toThrow("runtime isn't loaded");
     expect((globalThis as Record<string, unknown>).pnpSetUp).toBeUndefined();
   });
 
