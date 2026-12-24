@@ -3,16 +3,24 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { execa as execaDefault } from 'execa';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { inputFor } from './__fixtures__/doctorInput';
 import { notOfferedFailure } from './apply';
 import { previewReachChecks } from './previewReach';
-import { unseenFileChecks } from './unseenFiles';
+
+// The real execa, which a test can wrap to change the options a git command runs with.
+const execa = vi.mocked(execaDefault);
+vi.mock('execa', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('execa')>();
+  return { ...actual, execa: vi.fn(actual.execa) };
+});
 
 let root: string | undefined;
 
 afterEach(() => {
+  execa.mockReset();
   if (root) rmSync(root, { recursive: true, force: true });
   root = undefined;
 });
@@ -196,42 +204,30 @@ Imports`
     );
   });
 
-  it('counts the commits on a repository whose recent log is larger than a megabyte', async () => {
+  // A busy repository's recent log runs to many megabytes, so doctor must stream it.
+  it('streams the git history, so a log of any size is counted', async () => {
     writeProject({
       './.storybook/preview.ts': ['./src/a.ts'],
       './src/Button.stories.tsx': ['./src/a.ts'],
     });
     commit('Add everything', 200);
-    const directory = root ?? '';
-    const git = (args: string[], input?: string) =>
-      execFileSync('git', args, { cwd: directory, encoding: 'utf8', input, maxBuffer: 1e8 }).trim();
-    const [branch, head] = [git(['symbolic-ref', 'HEAD']), git(['rev-parse', 'HEAD'])];
-    // 1,500 recent commits of 20 long paths each, then one that changes a file preview reaches.
-    const when = `${Math.floor(Date.now() / 1000) - 86_400} +0000`;
-    const files = (index: number) =>
-      Array.from(
-        { length: 20 },
-        (_, file) =>
-          `M 100644 inline packages/generated/commit-${index}/file-${file}.ts\ndata 1\nx\n`
-      ).join('');
-    const commits = Array.from({ length: 1501 }, (_, index) =>
-      [
-        `commit ${branch}`,
-        `committer a <a@b> ${when}`,
-        'data 0',
-        index === 0 ? `from ${head}` : '',
-        index === 1500 ? 'M 100644 inline src/a.ts\ndata 1\ny\n' : files(index),
-      ].join('\n')
-    );
-    git(['fast-import', '--quiet'], commits.join('\n'));
-    expect(git(['log', '--since=90.days', '--name-only']).length).toBeGreaterThan(1024 * 1024);
+    write('src/a.ts', '// changed\n');
+    commit('Change a file preview reaches', 1);
+    // A buffered `git log` would fail on a limit this small.
+    const { execa: realExeca } = await vi.importActual<typeof import('execa')>('execa');
+    execa.mockImplementation(((file, commandArguments, options) =>
+      realExeca(
+        file,
+        commandArguments,
+        commandArguments?.includes('log') ? { ...options, maxBuffer: 1 } : options
+      )) as typeof realExeca);
 
-    const [check] = await previewReachChecks(inputFor(directory));
+    const [check] = await previewReachChecks(inputFor(root ?? ''));
 
     expect(check.detail).toContain(
       '1 commit in the last 90 days changed one of the project files.'
     );
-  }, 60_000); // Writing and reading 1,500 commits takes over 10 s on a busy runner.
+  });
 
   it("says so, without passing, when a shallow clone can't tell how often they change", async () => {
     writeProject({
@@ -265,25 +261,23 @@ Imports`
     writeFileSync(path.join(bin, 'git'), script, { mode: 0o755 });
     vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
     const base = inputFor(root ?? '');
-    const input = { ...base, options: { ...base.options, gitTimeout: 1000 } };
+    const input = { ...base, options: { ...base.options, gitTimeout: 100 } };
 
     try {
-      const [check] = await previewReachChecks(input);
+      const [check, unseen, ...others] = await previewReachChecks(input);
 
+      expect(others).toEqual([]);
       expect(check.status).toBe('info');
       expect(check.detail).toContain(
-        "Doctor couldn't read the git history to tell how often they change. Git command timed out after 1000ms: git -c core.quotePath=false log"
+        "Doctor couldn't read the git history to tell how often they change. Git command timed out after 100ms: git -c core.quotePath=false log"
       );
-      const paths = { gitRoot: input.cwd, projectRoot: input.cwd, buildDirectory: input.cwd };
-      expect(await unseenFileChecks(input, paths, [])).toMatchObject([
-        {
-          status: 'info',
-          title: "Couldn't list the files outside the module graph and staticDirs",
-          detail: expect.stringContaining(
-            'Git command timed out after 1000ms: git ls-files -z --cached --others'
-          ),
-        },
-      ]);
+      expect(unseen).toMatchObject({
+        status: 'info',
+        title: "Couldn't list the files outside the module graph and staticDirs",
+        detail: expect.stringContaining(
+          'Git command timed out after 100ms: git ls-files -z --cached --others'
+        ),
+      });
     } finally {
       vi.unstubAllEnvs();
       rmSync(bin, { recursive: true, force: true });
