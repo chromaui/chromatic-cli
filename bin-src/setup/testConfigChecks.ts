@@ -3,7 +3,13 @@ import path from 'node:path';
 
 import { isDirectory } from '../../node-src/lib/pathKind';
 import type { Check } from './checks';
-import { ARCHIVE_DIRECTORIES, findTestConfig, FRAMEWORK_NAMES, TEST_FRAMEWORKS } from './detect';
+import {
+  ARCHIVE_DIRECTORIES,
+  findTestConfig,
+  FRAMEWORK_NAMES,
+  TEST_FRAMEWORKS,
+  type TestFramework,
+} from './detect';
 import type { DoctorInput } from './doctorInput';
 import { relativeOrDot } from './shared';
 
@@ -30,7 +36,6 @@ export function testConfigChecks(input: DoctorInput): Check[] {
   return archiveChecks(input).map((check) => ({ ...check, inPlace }));
 }
 
-// eslint-disable-next-line complexity -- one branch per place the archives can be
 function archiveChecks(input: DoctorInput): Check[] {
   const framework = TEST_FRAMEWORKS.find((f) => input.options[f]);
   if (!framework) return [];
@@ -72,35 +77,64 @@ function archiveChecks(input: DoctorInput): Check[] {
       },
     ];
   }
+  return [runsAboveCheck(input, framework, config)];
+}
+
+/**
+ * The check for tests whose config is in a folder above, so they write their archives there.
+ *
+ * @param input What loadDoctorInput read.
+ * @param framework The test framework the build runs.
+ * @param config The framework's config file.
+ *
+ * @returns The check.
+ */
+function runsAboveCheck(input: DoctorInput, framework: TestFramework, config: string): Check {
+  const { cwd, gitRoot } = input;
+  const name = FRAMEWORK_NAMES[framework];
+  const runsFrom = path.dirname(config);
   const where =
     runsFrom === gitRoot ? 'the repository root' : relativeOrDot(gitRoot ?? cwd, runsFrom);
-  const found = locationPath !== undefined && sameFolder(locationPath, archives);
+  const needed = settingsForArchivesAbove(input, framework, runsFrom);
+  if (needed.length === 0) {
+    return {
+      group: 'Loading',
+      status: 'pass',
+      title: `${name} runs from ${where}, and CHROMATIC_ARCHIVE_LOCATION points at its archives`,
+    };
+  }
+  return {
+    group: 'Loading',
+    status: 'fail',
+    title: `${name} runs from ${where}, so its archives are there; run Chromatic from ${where}`,
+    detail: `Its config is ${relativeOrDot(cwd, config)}, and a build from here looks for archives in ${ARCHIVE_DIRECTORIES[framework]}. To run Chromatic from here instead, set ${needed.join(' and ')}${input.environment.CHROMATIC_ARCHIVE_LOCATION === undefined ? '; if CI already sets CHROMATIC_ARCHIVE_LOCATION, set it here too to check it' : ''}.`,
+  };
+}
+
+/**
+ * What a build from here needs set to read archives written in a folder above: the archives'
+ * location, and for Vitest, storybookBaseDir at the folder it names files from.
+ *
+ * @param input What loadDoctorInput read.
+ * @param framework The test framework the build runs.
+ * @param runsFrom The folder the tests run from.
+ *
+ * @returns Each setting as it would be written, or none when both are set.
+ */
+function settingsForArchivesAbove(input: DoctorInput, framework: TestFramework, runsFrom: string) {
+  const { cwd, gitRoot } = input;
+  const archives = path.join(runsFrom, ARCHIVE_DIRECTORIES[framework]);
+  const location = input.environment.CHROMATIC_ARCHIVE_LOCATION;
+  const found = location !== undefined && sameFolder(path.resolve(cwd, location), archives);
   const { storybookBaseDir } = input.options;
   // Without storybookBaseDir, a build names files from the folder it runs in.
   const baseDirectory =
     storybookBaseDir === undefined ? cwd : path.resolve(gitRoot ?? cwd, storybookBaseDir);
   const baseDirectoryOk = framework !== 'vitest' || baseDirectory === runsFrom;
-  const needed = [
+  return [
     ...(found ? [] : [`CHROMATIC_ARCHIVE_LOCATION=${relativeOrDot(cwd, archives)}`]),
     ...(baseDirectoryOk
       ? []
       : [`"storybookBaseDir": "${relativeOrDot(gitRoot ?? cwd, runsFrom)}"`]),
-  ];
-  if (needed.length === 0) {
-    return [
-      {
-        group: 'Loading',
-        status: 'pass',
-        title: `${name} runs from ${where}, and CHROMATIC_ARCHIVE_LOCATION points at its archives`,
-      },
-    ];
-  }
-  return [
-    {
-      group: 'Loading',
-      status: 'fail',
-      title: `${name} runs from ${where}, so its archives are there; run Chromatic from ${where}`,
-      detail: `Its config is ${relativeOrDot(cwd, config)}, and a build from here looks for archives in ${ARCHIVE_DIRECTORIES[framework]}. To run Chromatic from here instead, set ${needed.join(' and ')}${location === undefined ? '; if CI already sets CHROMATIC_ARCHIVE_LOCATION, set it here too to check it' : ''}.`,
-    },
   ];
 }
