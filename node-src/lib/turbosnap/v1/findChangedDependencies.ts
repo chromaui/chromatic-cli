@@ -8,29 +8,27 @@ import semver from 'semver';
 import {
   BaselineCheckoutFailedError,
   copyFileAt,
-  findFilesFromRepositoryRoot,
   getRepositoryRoot,
   pathExistsAt,
   Reference,
 } from '../../../git';
 import { Stats } from '../../../types';
-import { matchesFile, SUPPORTED_LOCK_FILES } from '../../utilities';
-import { getStatsProjectRoot } from '../statsPaths';
+import { matchesFile } from '../../utilities';
 import { TurboSnapV1Input } from '../types';
 import { compareBaseline } from './compareBaseline';
 import { LockFileMissingError, LockFileUnresolvedError } from './errors';
 import { getDependencies, getWorkspaceName } from './getDependencies';
 import { getStatsScope } from './getStatsScope';
+import { filterChangedPairs, findManifestLockfilePairs } from './manifestLockfilePairs';
 
-const PACKAGE_JSON = 'package.json';
 const PACKAGE_LOCK = 'package-lock.json';
+
+type LimitFunction = ReturnType<typeof pLimit>;
 
 // Returns the names of the dependencies that changed since any baseline, such as ['react'],
 // leaving out changes that can't reach the Storybook (see `keepChangesInScope`).
-// eslint-disable-next-line complexity,max-statements
 export const findChangedDependencies = async (ctx: TurboSnapV1Input, stats: Stats) => {
   const { packageMetadataChanges } = ctx.git;
-  const { untraced = [] } = ctx.options;
 
   if (packageMetadataChanges?.length === 0) {
     ctx.log.debug('No package metadata changed found');
@@ -43,129 +41,82 @@ export const findChangedDependencies = async (ctx: TurboSnapV1Input, stats: Stat
   );
 
   const rootPath = (await getRepositoryRoot(ctx.repository)) || '';
-
-  // List every manifest and lockfile, at the root and in nested packages (monorepos), with one
-  // call, since each call reads the whole git index. Paths use forward slashes, even on Windows.
-  const metadataFiles =
-    (await findFilesFromRepositoryRoot(
-      ctx.repository,
-      rootPath,
-      ...[PACKAGE_JSON, ...SUPPORTED_LOCK_FILES].flatMap((file) => [file, `**/${file}`])
-    )) || [];
-  let rootManifestPath: string | undefined;
-  const nestedManifestPaths: string[] = [];
-  const lockfilesByDirectory = new Map<string, string>();
-  for (const file of metadataFiles) {
-    const dirname = path.posix.dirname(file);
-    if (file === PACKAGE_JSON) {
-      rootManifestPath = file;
-    } else if (path.posix.basename(file) === PACKAGE_JSON) {
-      nestedManifestPaths.push(file);
-    } else if (!lockfilesByDirectory.has(dirname)) {
-      // `git ls-files` prints paths in index order, so this prefers package-lock.json, then
-      // pnpm-lock.yaml, then yarn.lock, as a lookup of one directory's lockfiles would.
-      lockfilesByDirectory.set(dirname, file);
-    }
-  }
-
-  const rootLockfilePath = lockfilesByDirectory.get('.');
-  if (!rootManifestPath || !rootLockfilePath) {
-    ctx.log.debug(
-      { rootPath, rootManifestPath, rootLockfilePath },
-      'No manifest or lockfile found at the root of the repository'
-    );
-  }
-
-  ctx.log.debug({ rootPath, rootManifestPath, rootLockfilePath }, `Found manifest and lockfile`);
-  ctx.log.debug({ nestedManifestPaths: nestedManifestPaths.length }, 'Found nested manifest paths');
-
-  // Pair each manifest with the nearest lockfile in its own directory or above it. In the default
-  // layouts that is the workspace root's lockfile, even when that root isn't the repository root;
-  // settings that move the lockfile, such as pnpm's `lockfileDir`, aren't read. With none up to the
-  // repository root, there is no lockfile, and we throw below if this manifest changed.
-  const findLockfile = (manifestPath: string) => {
-    let directory = path.posix.dirname(manifestPath);
-    while (!lockfilesByDirectory.has(directory) && directory !== '.') {
-      directory = path.posix.dirname(directory);
-    }
-    return lockfilesByDirectory.get(directory);
-  };
-  const metadataPathPairs: [string, string | undefined][] = nestedManifestPaths.map(
-    (manifestPath) => [manifestPath, findLockfile(manifestPath)]
-  );
-
-  if (rootManifestPath && rootLockfilePath) {
-    metadataPathPairs.unshift([rootManifestPath, rootLockfilePath]);
-  } else if (metadataPathPairs.length === 0) {
-    throw new Error(
-      `Could not find any pairs of ${PACKAGE_JSON} + ${SUPPORTED_LOCK_FILES.join(' / ')}`
-    );
-  }
-
-  ctx.log.debug(
-    { pathPairs: metadataPathPairs },
-    `Found ${metadataPathPairs.length} manifest/lockfile pairs to check`
-  );
-
-  const filteredPathPairs = metadataPathPairs
-    .map(([manifestPath, lockfilePath]) => {
-      const commits = packageMetadataChanges
-        ?.filter(({ changedFiles }) =>
-          changedFiles.some((file) => file === lockfilePath || file === manifestPath)
-        )
-        .map(({ commit }) => commit);
-
-      return [manifestPath, lockfilePath, [...new Set(commits)]] as const;
-    })
-    .filter(
-      ([manifestPath, , commits]) =>
-        !untraced.some((glob) => matchesFile(glob, manifestPath)) && commits.length > 0
-    );
-
-  ctx.log.debug(
-    { filteredPathPairs },
-    `Found ${filteredPathPairs.length} manifest/lockfile pairs to diff`
-  );
-
+  const metadataPathPairs = await findManifestLockfilePairs(ctx, rootPath);
+  const filteredPathPairs = filterChangedPairs(ctx, metadataPathPairs);
   if (filteredPathPairs.length === 0) {
     return [];
   }
 
+  const packageConcurrency = ctx.env.CHROMATIC_TURBOSNAP_PACKAGE_CONCURRENCY;
+  const headDependenciesLimit = pLimit(packageConcurrency);
+  const { changesByManifest, headGraphs } = await diffChangedPairs(ctx, {
+    rootPath,
+    filteredPathPairs,
+    headDependenciesLimit,
+    baseDependenciesLimit: pLimit(packageConcurrency),
+  });
+
+  const lockfilePaths = new Map(
+    metadataPathPairs.map(([manifest, lockfile]) => [manifest, lockfile])
+  );
+  return keepChangesInScope(ctx, {
+    stats,
+    rootPath,
+    manifestPaths: [...lockfilePaths.keys()],
+    changesByManifest,
+    // A loaded workspace whose own pair didn't change still has to show which copy it resolves.
+    getHeadGraph: (manifestPath) =>
+      headGraphs.get(manifestPath) ??
+      headDependenciesLimit(() => {
+        const lockfilePath = lockfilePaths.get(manifestPath);
+        if (!lockfilePath) throw new LockFileMissingError(manifestPath);
+        return getDependencies(ctx, { rootPath, manifestPath, lockfilePath });
+      }),
+  });
+};
+
+/**
+ * Compares each changed pair with its baselines.
+ *
+ * @param ctx The context set when executing the CLI.
+ * @param options The pairs to compare and how many to compare at once.
+ * @param options.rootPath The absolute repository root.
+ * @param options.filteredPathPairs The changed pairs, each with the baselines it changed since.
+ * @param options.headDependenciesLimit Limits how many HEAD dependency graphs load at once.
+ * @param options.baseDependenciesLimit Limits how many baseline dependency graphs load at once.
+ *
+ * @returns The names of the changed dependencies of each pair, and each pair's graph at HEAD.
+ * Throws the first failure, or an unresolved npm lockfile entry in any pair before it.
+ */
+async function diffChangedPairs(
+  ctx: TurboSnapV1Input,
+  {
+    rootPath,
+    filteredPathPairs,
+    headDependenciesLimit,
+    baseDependenciesLimit,
+  }: {
+    rootPath: string;
+    filteredPathPairs: ReturnType<typeof filterChangedPairs>;
+    headDependenciesLimit: LimitFunction;
+    baseDependenciesLimit: LimitFunction;
+  }
+) {
   // The names of the dependencies that changed in each pair, compared to any baseline.
   const changesByManifest = new Map<string, Set<string>>();
   const headGraphs = new Map<string, DepGraph>();
-
-  const packageConcurrency = ctx.env.CHROMATIC_TURBOSNAP_PACKAGE_CONCURRENCY;
-  const headDependenciesLimit = pLimit(packageConcurrency);
-  const baseDependenciesLimit = pLimit(packageConcurrency);
 
   const results = await Promise.allSettled(
     filteredPathPairs.map(([manifestPath, lockfilePath, commits]) =>
       headDependenciesLimit(async () => {
         if (!lockfilePath) throw new LockFileMissingError(manifestPath);
 
-        const headDependencies = await getDependencies(ctx, {
+        const headDependencies = await getHeadDependencies(ctx, {
           rootPath,
           manifestPath,
           lockfilePath,
         });
-
-        ctx.log.debug({ manifestPath, lockfilePath }, `Found HEAD dependencies`);
         headGraphs.set(manifestPath, headDependencies);
-
-        // The npm parser keeps the declared range for a dependency it can't resolve, such as a copy
-        // npm installs under a workspace rather than hoisting. The range stays the same however
-        // that copy changes, so it would hide an upgrade. Bail rather than trace nothing.
-        if (path.posix.basename(lockfilePath) === PACKAGE_LOCK) {
-          const unresolved = headDependencies.getDepPkgs().filter((p) => !semver.valid(p.version));
-          if (unresolved.length > 0) {
-            ctx.log.debug(
-              { manifestPath, unresolved },
-              'Found dependencies with unresolved versions'
-            );
-            throw new LockFileUnresolvedError(manifestPath, lockfilePath);
-          }
-        }
 
         await Promise.all(
           commits.map((reference) =>
@@ -192,25 +143,38 @@ export const findChangedDependencies = async (ctx: TurboSnapV1Input, stats: Stat
   if (errors.length > 0) {
     throw errors.find((error) => error instanceof LockFileUnresolvedError) ?? errors[0];
   }
+  return { changesByManifest, headGraphs };
+}
 
-  const lockfilePaths = new Map(
-    metadataPathPairs.map(([manifest, lockfile]) => [manifest, lockfile])
-  );
-  return keepChangesInScope(ctx, {
-    stats,
+// Loads a pair's dependency graph at HEAD. The npm parser keeps the declared range for a dependency
+// it can't resolve, such as a copy npm installs under a workspace rather than hoisting. The range
+// stays the same however that copy changes, so it would hide an upgrade. Bail rather than trace
+// nothing.
+async function getHeadDependencies(
+  ctx: TurboSnapV1Input,
+  {
     rootPath,
-    manifestPaths: [...lockfilePaths.keys()],
-    changesByManifest,
-    // A loaded workspace whose own pair didn't change still has to show which copy it resolves.
-    getHeadGraph: (manifestPath) =>
-      headGraphs.get(manifestPath) ??
-      headDependenciesLimit(() => {
-        const lockfilePath = lockfilePaths.get(manifestPath);
-        if (!lockfilePath) throw new LockFileMissingError(manifestPath);
-        return getDependencies(ctx, { rootPath, manifestPath, lockfilePath });
-      }),
+    manifestPath,
+    lockfilePath,
+  }: { rootPath: string; manifestPath: string; lockfilePath: string }
+) {
+  const headDependencies = await getDependencies(ctx, {
+    rootPath,
+    manifestPath,
+    lockfilePath,
   });
-};
+
+  ctx.log.debug({ manifestPath, lockfilePath }, `Found HEAD dependencies`);
+
+  if (path.posix.basename(lockfilePath) === PACKAGE_LOCK) {
+    const unresolved = headDependencies.getDepPkgs().filter((p) => !semver.valid(p.version));
+    if (unresolved.length > 0) {
+      ctx.log.debug({ manifestPath, unresolved }, 'Found dependencies with unresolved versions');
+      throw new LockFileUnresolvedError(manifestPath, lockfilePath);
+    }
+  }
+  return headDependencies;
+}
 
 /**
  * Keeps the dependency changes that can reach the Storybook. A workspace the Storybook loads
@@ -249,7 +213,7 @@ async function keepChangesInScope(
   const { untraced = [] } = ctx.options;
   const scope = getStatsScope(stats, {
     rootPath,
-    projectRoot: getStatsProjectRoot(ctx),
+    projectRoot: ctx.storybook.projectRoot,
     manifestPaths,
   });
   // An untraced manifest's own changes aren't reported, so its declarations cover nothing.

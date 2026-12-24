@@ -1,27 +1,7 @@
 {
-  "bin-src/turbosnapManifest.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "node-src/lib/getStorybookMetadata.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
-    }
-  },
-  "node-src/lib/turbosnap/statsPaths.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    }
-  },
-  "node-src/lib/turbosnap/v1/findChangedDependencies.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "node-src/lib/turbosnap/v1/getDependentStoryFiles.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 6
     }
   }
 }

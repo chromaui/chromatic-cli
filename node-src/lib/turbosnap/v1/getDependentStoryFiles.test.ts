@@ -1,6 +1,7 @@
 /* eslint-disable max-lines, max-statements */
 import chalk from 'chalk';
 import path from 'path';
+import { stripVTControlCharacters } from 'util';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Context, Module } from '../../../types';
@@ -37,12 +38,11 @@ const getContext: any = (
     log,
     options,
     turboSnap: {},
+    // The paths getStorybookInfo resolves when the build script names no config or static dirs.
     storybook: {
       projectRoot,
-      ...(configDir && { configDir: path.resolve(projectRoot, configDir) }),
-      ...(staticDirs && {
-        staticDirs: staticDirs.map((directory) => path.resolve(projectRoot, directory)),
-      }),
+      configDir: path.resolve(projectRoot, configDir ?? '.storybook'),
+      staticDirs: (staticDirs ?? []).map((directory) => path.resolve(projectRoot, directory)),
     },
     git: { rootPath },
   };
@@ -366,6 +366,29 @@ describe('getDependentStoryFiles', () => {
     });
   });
 
+  it('traces a changed dependency through every module of its package', async () => {
+    const modules = [
+      buildModule('./node_modules/react/index.js', './src/foo.stories.js'),
+      buildModule('./node_modules/react/jsx-runtime.js', './src/bar.stories.js'),
+      buildModule('./src/foo.stories.js', CSF_GLOB),
+      buildModule('./src/bar.stories.js', CSF_GLOB),
+      buildModule(CSF_GLOB, './.storybook/generated-stories-entry.js'),
+    ];
+    const ctx = getContext();
+    const result = await getDependentStoryFiles(ctx, { modules }, statsPath, [], ['react']);
+
+    expect(result).toMatchObject({
+      status: 'traced',
+      onlyStoryFiles: {
+        './src/foo.stories.js': ['src/foo.stories.js'],
+        './src/bar.stories.js': ['src/bar.stories.js'],
+      },
+      turboSnap: {
+        tracedFiles: ['node_modules/react/index.js', 'node_modules/react/jsx-runtime.js'],
+      },
+    });
+  });
+
   it('supports webpack projectRoot in git subdirectory', async () => {
     const changedFiles = ['services/webapp/src/foo.js'];
     const modules = [
@@ -459,6 +482,26 @@ describe('getDependentStoryFiles', () => {
     });
   });
 
+  it('stops tracing at a module whose id is an array', async () => {
+    // The stats file is the builder's JSON, and only its modules array is checked on read.
+    const modules = [
+      {
+        id: ['source'] as any,
+        name: './src/source.js',
+        reasons: [{ moduleName: './src/middle.js' }],
+      },
+      buildModule('./src/middle.js', './src/foo.stories.js'),
+      buildModule('./src/foo.stories.js', CSF_GLOB),
+      buildModule(CSF_GLOB, './.storybook/generated-stories-entry.js'),
+    ];
+    const ctx = getContext();
+    const result = await getDependentStoryFiles(ctx, { modules }, statsPath, ['src/source.js']);
+
+    expect(result.status).toBe('traced');
+    expect(result.status === 'traced' && result.onlyStoryFiles).toEqual({});
+    expect(log.debug).toHaveBeenCalledWith('Trace ID is an unexpected value, skipping');
+  });
+
   it('throws on missing CSF glob', async () => {
     const changedFiles = ['src/styles.js'];
     const modules = [
@@ -477,6 +520,21 @@ describe('getDependentStoryFiles', () => {
     }
     expect(err).toBeDefined();
     expect(err.message).toContain('Did not find any CSF globs in preview-stats.json');
+  });
+
+  it('names a stories entry file found outside the config dir when there is no CSF glob', async () => {
+    const modules = [
+      buildModule(CSF_GLOB, './config/generated-stories-entry.js'),
+      buildModule('./config/generated-stories-entry.js'),
+    ];
+    const ctx = getContext();
+
+    await expect(
+      getDependentStoryFiles(ctx, { modules }, statsPath, ['src/foo.js'])
+    ).rejects.toThrow('Did not find any CSF globs in preview-stats.json');
+    expect(stripVTControlCharacters(log.error.mock.calls[0][0])).toContain(
+      'Found an entry file at config/generated-stories-entry.js but expected it at .storybook/generated-stories-entry.js.'
+    );
   });
 
   it('does not bail on changed global file', async () => {
