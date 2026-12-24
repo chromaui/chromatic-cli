@@ -79,7 +79,7 @@
   },
   "node-src/lib/upload.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 3
+      "count": 2
     }
   },
   "node-src/lib/uploadMetadataFiles.ts": {

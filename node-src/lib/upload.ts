@@ -227,161 +227,219 @@ export interface UploadBuildContext extends Pick<
   announcedBuild: Pick<Context['announcedBuild'], 'id' | 'number' | 'reportToken' | 'browsers'>;
 }
 
-// eslint-disable-next-line complexity, max-statements
-export async function uploadBuild(
-  ctx: UploadBuildContext,
-  files: FileDesc[],
-  options: {
-    onProgress?: (progress: number, total: number) => void;
-    onError?: (error: Error, path?: string) => void;
-  } = {}
-): Promise<UploadBuildResult> {
-  let sentinelUrls: string[] = [];
+interface UploadBuildOptions {
+  onProgress?: (progress: number, total: number) => void;
+  onError?: (error: Error, path?: string) => void;
+}
+
+/** The upload targets the index returned across every batch of the uploadBuild mutation. */
+interface RequestedUploads {
+  sentinelUrls: string[];
   // Each batch can return its own signed URL for the zip's sentinel. The index puts the same string
   // in that batch's sentinelUrls.
-  const zipSentinelUrls = new Set<string>();
-  let uploadedBytes = 0;
-  let uploadedFiles = 0;
+  zipSentinelUrls: Set<string>;
+  targets: (TargetInfo & FileDesc)[];
+  zipTarget?: TargetInfo;
+}
 
-  let turboSnapStatus: TurboSnapStatus = 'UNUSED';
-  if (ctx.turboSnap) {
-    turboSnapStatus = ctx.turboSnap.bailReason ? 'BAILED' : 'APPLIED';
-  }
+function turboSnapStatusFor(turboSnap: UploadBuildContext['turboSnap']): TurboSnapStatus {
+  if (!turboSnap) return 'UNUSED';
+  return turboSnap.bailReason ? 'BAILED' : 'APPLIED';
+}
 
-  const targets: (TargetInfo & FileDesc)[] = [];
-  let zipTarget: TargetInfo | undefined;
-
-  const browsers = ctx.announcedBuild?.browsers || [];
-  const filteredFiles = ctx.isReactNativeApp ? filterBundleFilesByBrowser(files, browsers) : files;
-
+function batchUploadFiles(files: FileDesc[]): FileDesc[][] {
   const batches: FileDesc[][] = [];
-  for (const [fileIndex, file] of filteredFiles.entries()) {
-    const batchIndex = Math.floor(fileIndex / MAX_FILES_PER_REQUEST);
-    if (!batches[batchIndex]) {
-      batches[batchIndex] = [];
-    }
-    batches[batchIndex].push(file);
+  for (let start = 0; start < files.length; start += MAX_FILES_PER_REQUEST) {
+    batches.push(files.slice(start, start + MAX_FILES_PER_REQUEST));
   }
+  return batches;
+}
+
+function logUploadRejectionsAndFail(
+  ctx: UploadBuildContext,
+  userErrors: UploadBuildMutationResult['uploadBuild']['userErrors']
+): never {
+  for (const err of userErrors) {
+    if (err.__typename === 'MaxFileCountExceededError') {
+      ctx.log.error(maxFileCountExceeded(err));
+    } else if (err.__typename === 'MaxFileSizeExceededError') {
+      ctx.log.error(maxFileSizeExceeded(err));
+    } else {
+      ctx.log.error(err.message);
+    }
+  }
+  // The messages above explain the rejection, so this skips the fatal error block.
+  throw userFailure('UNKNOWN_ERROR', 'Upload rejected due to user error');
+}
+
+async function requestUploadBatch(
+  ctx: UploadBuildContext,
+  batch: FileDesc[],
+  turboSnapStatus: TurboSnapStatus
+) {
+  const { uploadBuild } = await ctx.client.runQuery<UploadBuildMutationResult>(
+    UploadBuildMutation,
+    {
+      buildId: ctx.announcedBuild.id,
+      files: batch.map(({ contentHash, contentLength, targetPath }) => ({
+        contentHash,
+        contentLength,
+        filePath: targetPath,
+      })),
+      zip: ctx.options.zip,
+      onlyStoryFiles: ctx.onlyStoryFiles,
+      turboSnapStatus,
+    }
+  );
+
+  if (uploadBuild.userErrors.length > 0) {
+    logUploadRejectionsAndFail(ctx, uploadBuild.userErrors);
+  }
+  return uploadBuild;
+}
+
+async function querySkippedBuildFields(ctx: UploadBuildContext, buildId: string) {
+  try {
+    const { app } = await ctx.client.runQuery<SkippedBuildQueryResult>(
+      SkippedBuildQuery,
+      { number: ctx.announcedBuild.number },
+      { headers: { Authorization: `Bearer ${ctx.announcedBuild.reportToken}` } }
+    );
+    return app.build;
+  } catch (err) {
+    ctx.log.error(`Failed to query fields for skipped build ${buildId}, continuing`, err);
+    reportToSentry(err);
+    return undefined;
+  }
+}
+
+// The index service may decide this build can be skipped (e.g. TurboSnap determined no story
+// files were affected). In that case, we don't need to upload anything and can skip the remainder
+// of the build tasks.
+async function finishSkippedBuild(
+  ctx: UploadBuildContext,
+  build: NonNullable<UploadBuildMutationResult['uploadBuild']['build']>,
+  sentinelUrls: string[]
+): Promise<UploadBuildResult> {
+  ctx.log.debug(`Build ${build.id} skipped via TurboSnap, not uploading build files`);
+
+  // Ensure we're preparing the skipped build so all build stats carry over from its ancestor.
+  await ctx.client
+    .runQuery(
+      PrepareSkippedBuildMutation,
+      {
+        buildId: build.id,
+        runtimeSpecs: [], // Required by the API contract but we won't have any runtime specs
+        skipped: true,
+      },
+      { retries: 3 }
+    )
+    .catch((err) => {
+      ctx.log.error(`Failed to prepare skipped build ${build.id}, continuing`, err);
+      reportToSentry(err);
+    });
+
+  const skippedBuild = await querySkippedBuildFields(ctx, build.id);
+
+  return {
+    sentinelUrls,
+    uploadedBytes: 0,
+    uploadedFiles: 0,
+    skippedByTurboSnap: true,
+    // In this case, we should only have a single ancestor build.
+    ancestorBuild: build.ancestorBuilds?.[0],
+    skippedBuild,
+  };
+}
+
+/**
+ * Run the uploadBuild mutation for every batch of files and collect the targets it returns.
+ *
+ * @returns The collected targets, or the result of a build the index skipped.
+ */
+async function requestUploads(
+  ctx: UploadBuildContext,
+  files: FileDesc[]
+): Promise<RequestedUploads | UploadBuildResult> {
+  const turboSnapStatus = turboSnapStatusFor(ctx.turboSnap);
+  const requested: RequestedUploads = { sentinelUrls: [], zipSentinelUrls: new Set(), targets: [] };
 
   // The uploadBuild mutation has to run in batches to avoid hitting request/response payload limits
   // or running out of memory. These run sequentially to avoid too many concurrent requests.
   // The uploading itself still happens without batching, since it has its own concurrency limiter.
+  const batches = batchUploadFiles(files);
   for (const [index, batch] of batches.entries()) {
     ctx.log.debug(`Running uploadBuild batch ${index + 1} / ${batches.length}`);
 
-    const { uploadBuild } = await ctx.client.runQuery<UploadBuildMutationResult>(
-      UploadBuildMutation,
-      {
-        buildId: ctx.announcedBuild.id,
-        files: batch.map(({ contentHash, contentLength, targetPath }) => ({
-          contentHash,
-          contentLength,
-          filePath: targetPath,
-        })),
-        zip: ctx.options.zip,
-        onlyStoryFiles: ctx.onlyStoryFiles,
-        turboSnapStatus,
-      }
-    );
-
-    if (uploadBuild.userErrors.length > 0) {
-      for (const err of uploadBuild.userErrors) {
-        if (err.__typename === 'MaxFileCountExceededError') {
-          ctx.log.error(maxFileCountExceeded(err));
-        } else if (err.__typename === 'MaxFileSizeExceededError') {
-          ctx.log.error(maxFileSizeExceeded(err));
-        } else {
-          ctx.log.error(err.message);
-        }
-      }
-      // The messages above explain the rejection, so this skips the fatal error block.
-      throw userFailure('UNKNOWN_ERROR', 'Upload rejected due to user error');
+    const { info, build } = await requestUploadBatch(ctx, batch, turboSnapStatus);
+    if (build?.status === 'SKIPPED') {
+      return finishSkippedBuild(ctx, build, requested.sentinelUrls);
     }
 
-    // The index service may decide this build can be skipped (e.g. TurboSnap determined no story
-    // files were affected). In that case, we don't need to upload anything and can skip the
-    // remainder of the build tasks.
-    if (uploadBuild.build?.status === 'SKIPPED') {
-      ctx.log.debug(
-        `Build ${uploadBuild.build.id} skipped via TurboSnap, not uploading build files`
-      );
-
-      // Ensure we're preparing the skipped build so all build stats carry over from its ancestor.
-      await ctx.client
-        .runQuery(
-          PrepareSkippedBuildMutation,
-          {
-            buildId: uploadBuild.build.id,
-            runtimeSpecs: [], // Required by the API contract but we won't have any runtime specs
-            skipped: true,
-          },
-          { retries: 3 }
-        )
-        .catch((err) => {
-          ctx.log.error(
-            `Failed to prepare skipped build ${uploadBuild.build?.id}, continuing`,
-            err
-          );
-          reportToSentry(err);
-        });
-
-      let skippedBuild: SkippedBuildFields | undefined;
-      try {
-        const { app } = await ctx.client.runQuery<SkippedBuildQueryResult>(
-          SkippedBuildQuery,
-          { number: ctx.announcedBuild.number },
-          { headers: { Authorization: `Bearer ${ctx.announcedBuild.reportToken}` } }
-        );
-        skippedBuild = app.build;
-      } catch (err) {
-        ctx.log.error(
-          `Failed to query fields for skipped build ${uploadBuild.build?.id}, continuing`,
-          err
-        );
-        reportToSentry(err);
-      }
-
-      return {
-        sentinelUrls,
-        uploadedBytes,
-        uploadedFiles,
-        skippedByTurboSnap: true,
-        // In this case, we should only have a single ancestor build.
-        ancestorBuild: uploadBuild.build.ancestorBuilds?.[0],
-        skippedBuild,
-      };
-    }
-
-    sentinelUrls.push(...(uploadBuild.info?.sentinelUrls || []));
-    targets.push(...withLocalFiles(uploadBuild.info?.targets || [], batch));
+    requested.sentinelUrls.push(...(info?.sentinelUrls || []));
+    requested.targets.push(...withLocalFiles(info?.targets || [], batch));
 
     // Use the last received zipTarget, as it will have the largest allowed size.
     // If all files in the batch are copied rather than uploaded, we won't receive a zipTarget.
-    if (uploadBuild.info?.zipTarget) {
-      zipTarget = uploadBuild.info.zipTarget;
-      zipSentinelUrls.add(uploadBuild.info.zipTarget.sentinelUrl);
+    if (info?.zipTarget) {
+      requested.zipTarget = info.zipTarget;
+      requested.zipSentinelUrls.add(info.zipTarget.sentinelUrl);
     }
   }
 
-  if (targets.length === 0) {
-    ctx.log.debug('No new files to upload, continuing');
-    return { sentinelUrls, uploadedBytes, uploadedFiles };
-  }
+  return requested;
+}
 
+/** @returns The size of the uploaded zip. */
+async function uploadTargetsAsZip(
+  ctx: UploadBuildContext,
+  { targets, zipTarget }: RequestedUploads & { zipTarget: TargetInfo },
+  totalBytes: number,
+  options: UploadBuildOptions
+) {
+  const { path, size } = await makeZipFile(ctx, targets);
+  const compressionRate = totalBytes && (totalBytes - size) / totalBytes;
+  ctx.log.debug(`Compression reduced upload size by ${Math.round(compressionRate * 100)}%`);
+
+  const target = { ...zipTarget, contentLength: size, localPath: path };
+  await uploadZip(ctx, target, (progress) => options.onProgress?.(progress, size));
+  return size;
+}
+
+/** @returns Whether every file uploaded. A failure goes to `options.onError`. */
+async function uploadTargetsOneByOne(
+  ctx: UploadBuildContext,
+  targets: RequestedUploads['targets'],
+  totalBytes: number,
+  options: UploadBuildOptions
+) {
+  try {
+    await uploadFiles(ctx, targets, (progress) => options.onProgress?.(progress, totalBytes));
+    return true;
+  } catch (err) {
+    const target = targets.find((target) => target.localPath === err.message);
+    if (target) {
+      ctx.log.error(uploadFailed({ target, cause: err.cause }, ctx.log.getLevel() === 'debug'));
+    }
+    options.onError?.(err, target?.localPath);
+    return false;
+  }
+}
+
+async function uploadTargets(
+  ctx: UploadBuildContext,
+  requested: RequestedUploads,
+  options: UploadBuildOptions
+): Promise<UploadBuildResult> {
+  const { targets, zipTarget, zipSentinelUrls } = requested;
+  let { sentinelUrls } = requested;
   // Uploading zero-length files is valid, so this might add up to 0.
   const totalBytes = targets.reduce((sum, { contentLength }) => sum + contentLength, 0);
 
   if (zipTarget) {
     try {
-      const { path, size } = await makeZipFile(ctx, targets);
-      const compressionRate = totalBytes && (totalBytes - size) / totalBytes;
-      ctx.log.debug(`Compression reduced upload size by ${Math.round(compressionRate * 100)}%`);
-
-      const target = { ...zipTarget, contentLength: size, localPath: path };
-      await uploadZip(ctx, target, (progress) => options.onProgress?.(progress, size));
-      uploadedBytes += size;
-      uploadedFiles += targets.length;
-      return { sentinelUrls, uploadedBytes, uploadedFiles };
+      const size = await uploadTargetsAsZip(ctx, { ...requested, zipTarget }, totalBytes, options);
+      return { sentinelUrls, uploadedBytes: size, uploadedFiles: targets.length };
     } catch (err) {
       ctx.log.debug({ err }, 'Error uploading zip, falling back to uploading individual files');
       // The files are uploaded one by one instead, so the zip's sentinel isn't needed.
@@ -389,17 +447,27 @@ export async function uploadBuild(
     }
   }
 
-  try {
-    await uploadFiles(ctx, targets, (progress) => options.onProgress?.(progress, totalBytes));
-    uploadedBytes += totalBytes;
-    uploadedFiles += targets.length;
-  } catch (err) {
-    const target = targets.find((target) => target.localPath === err.message);
-    if (target) {
-      ctx.log.error(uploadFailed({ target, cause: err.cause }, ctx.log.getLevel() === 'debug'));
-    }
-    options.onError?.(err, target?.localPath);
+  const uploaded = await uploadTargetsOneByOne(ctx, targets, totalBytes, options);
+  return uploaded
+    ? { sentinelUrls, uploadedBytes: totalBytes, uploadedFiles: targets.length }
+    : { sentinelUrls, uploadedBytes: 0, uploadedFiles: 0 };
+}
+
+export async function uploadBuild(
+  ctx: UploadBuildContext,
+  files: FileDesc[],
+  options: UploadBuildOptions = {}
+): Promise<UploadBuildResult> {
+  const browsers = ctx.announcedBuild?.browsers || [];
+  const filteredFiles = ctx.isReactNativeApp ? filterBundleFilesByBrowser(files, browsers) : files;
+
+  const requested = await requestUploads(ctx, filteredFiles);
+  if (!('targets' in requested)) return requested;
+
+  if (requested.targets.length === 0) {
+    ctx.log.debug('No new files to upload, continuing');
+    return { sentinelUrls: requested.sentinelUrls, uploadedBytes: 0, uploadedFiles: 0 };
   }
 
-  return { sentinelUrls, uploadedBytes, uploadedFiles };
+  return uploadTargets(ctx, requested, options);
 }
