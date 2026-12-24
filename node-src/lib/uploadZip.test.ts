@@ -2,11 +2,15 @@ import { statSync } from 'node:fs';
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { AddressInfo } from 'node:net';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import HTTPClient from '../io/httpClient';
 import TestLogger from './testLogger';
 import { uploadZip } from './uploadZip';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /**
  * Upload a zip to a server that never answers the first `hangCount` uploads, like a connection that
@@ -53,17 +57,20 @@ async function uploadToHangingServer(hangCount: number, retries: number) {
 }
 
 describe('uploadZip', () => {
-  it(
-    'times out an attempt the server never answers and retries it',
-    async () => {
-      const { upload, requestCount } = await uploadToHangingServer(1, 1);
+  it('times out an attempt the server never answers and retries it', async () => {
+    // Fake only async-retry's 1-2 second wait before the retry; the attempt's timeout stays real.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { upload, requestCount } = await uploadToHangingServer(1, 1);
 
-      await upload;
+    await Promise.all([
+      upload,
+      vi
+        .waitFor(() => expect(vi.getTimerCount()).toBe(1), { interval: 1 })
+        .then(() => vi.runOnlyPendingTimers()),
+    ]);
 
-      expect(requestCount()).toBe(2);
-    },
-    15_000 // async-retry waits 1-2 seconds before the retry
-  );
+    expect(requestCount()).toBe(2);
+  });
 
   it('rejects with a TimeoutError once every attempt times out', async () => {
     const { upload } = await uploadToHangingServer(Infinity, 0);

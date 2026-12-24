@@ -108,12 +108,19 @@ describe('uploadFiles', () => {
     async (_, options) => {
       const server = await startUploadServer(1);
       const ctx = uploadContext({ CHROMATIC_RETRIES: 1, CHROMATIC_UPLOAD_TIMEOUT: 200 }, options);
+      // Fake only async-retry's 1-2 second wait before the retry; the attempt's timeout stays real.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
-      await uploadFiles(ctx, [{ ...target, formAction: server.formAction }]).finally(server.close);
+      const upload = uploadFiles(ctx, [{ ...target, formAction: server.formAction }]);
+      await Promise.all([
+        upload.finally(server.close),
+        vi
+          .waitFor(() => expect(vi.getTimerCount()).toBe(1), { interval: 1 })
+          .then(() => vi.runOnlyPendingTimers()),
+      ]);
 
       expect(server.requests).toHaveLength(2);
-    },
-    15_000 // async-retry waits 1-2 seconds before the retry
+    }
   );
 
   it('rejects with a TimeoutError cause once every attempt times out', async () => {

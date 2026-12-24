@@ -22,6 +22,14 @@ vi.mock('../../renderer/steps', (importOriginal) =>
   import('./run').then((pin) => pin.rowSteps(importOriginal))
 );
 vi.mock('../../lib/checkForUpdates', () => ({ default: vi.fn() }));
+// Retry as often as the CLI does, without waiting between attempts.
+vi.mock('async-retry', async (importOriginal) => {
+  const { default: retry } = await importOriginal<{ default: typeof import('async-retry') }>();
+  return {
+    default: (run: Parameters<typeof retry>[0], options?: import('async-retry').Options) =>
+      retry(run, { ...options, minTimeout: 0, randomize: false }),
+  };
+});
 
 const response = (status: number) =>
   ({ url: 'https://index.chromatic.com/graphql', status, statusText: 'Error' }) as any;
@@ -123,18 +131,13 @@ describe('errors from the index, through the real GraphQL client', () => {
         onTaskError: true,
       },
     ],
-  ])(
-    '%s',
-    async (_, answer, expected) => {
-      const outcome = await runBuild({
-        steps: ['auth'],
-        index: { CreateAppTokenMutation: answer as any },
-      });
-      expect(outcome).toEqual(expected);
-      // The HTTP client retries a refused connection twice, a second apart and then two.
-    },
-    15_000
-  );
+  ])('%s', async (_, answer, expected) => {
+    const outcome = await runBuild({
+      steps: ['auth'],
+      index: { CreateAppTokenMutation: answer as any },
+    });
+    expect(outcome).toEqual(expected);
+  });
 });
 
 describe('aborts, signals and errors marked as not ours', () => {

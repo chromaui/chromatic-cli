@@ -40,7 +40,7 @@ describe('history', () => {
     process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
     const repository = openRepository({
       log: new TestLogger(),
-      timeout: GitTimeout.fromOptions({ gitTimeout: 200 }),
+      timeout: GitTimeout.fromOptions({ gitTimeout: 30 }),
       cwd: createDirectory(),
     });
 
@@ -51,7 +51,7 @@ describe('history', () => {
 
     // getChangedFilesSince wraps the runner's error in a GitCommandError.
     const timedOut = error.name === 'GitCommandError' ? error.cause : error;
-    expect(timedOut.message).toMatch(/^Git command timed out after 200ms: git /);
+    expect(timedOut.message).toMatch(/^Git command timed out after 30ms: git /);
   });
 });
 
