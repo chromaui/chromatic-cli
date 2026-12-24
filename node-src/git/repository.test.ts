@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { getGitInfo } from '..';
 import TestLogger from '../lib/testLogger';
 import {
   getCloneDepth,
@@ -10,7 +11,7 @@ import {
   GitTimeout,
   openRepository,
 } from '.';
-import { createDirectory } from './pin/repository';
+import { createDirectory, createRepository } from './pin/repository';
 
 // Outside a repository every getter that runs git fails.
 function outsideRepository() {
@@ -38,5 +39,20 @@ describe('a getter a build can go without', () => {
 
     expect(await get(repository)).toBeUndefined();
     expect(log[level].mock.calls.filter((call) => call.includes(message))).toHaveLength(1);
+  });
+});
+
+describe('getGitInfo', () => {
+  it('resolves with an empty email when git has none', async () => {
+    const repository = createRepository();
+    repository.commit('first', { 'a.txt': 'a\n' });
+    repository.git('config', '--unset', 'user.email');
+    process.chdir(repository.root);
+
+    await expect(getGitInfo({ log: new TestLogger() })).resolves.toMatchObject({
+      userEmail: '',
+      // The MD5 of the empty string.
+      userEmailHash: 'd41d8cd98f00b204e9800998ecf8427e',
+    });
   });
 });
