@@ -50,6 +50,8 @@ describe('mocks of the module under test', () => {
     [`vi.mock('../lib/foo');`, 'node-src/lib/foo.test.ts'],
     [`vi.mock('.');`, 'node-src/lib/foo/index.test.ts'],
     [`vi.mock('./index');`, 'node-src/lib/index.topic.test.ts'],
+    [`vi.mock('./foo/index');`, String.raw`C:\repo\node-src\lib\foo.test.ts`],
+    [`vi.mock('.');`, String.raw`C:\repo\node-src\lib\foo\index.test.ts`],
   ])('flags %s in %s', (mock, filename) => {
     expect(rulesHit(withMock(mock), filename)).toEqual(['tests/no-self-mock']);
   });

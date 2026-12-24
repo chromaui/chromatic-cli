@@ -37,7 +37,7 @@ const modulePath = (file) => file.replace(moduleSuffix, '');
 // `foo.test.ts` and `foo.topic.test.ts` both test `foo`.
 const ownModules = (filename) => {
   const stem = filename.replace(testSuffix, '');
-  const base = path.join(path.dirname(stem), path.basename(stem).split('.')[0]);
+  const base = path.posix.join(path.posix.dirname(stem), path.posix.basename(stem).split('.')[0]);
   return new Set([modulePath(stem), modulePath(base)]);
 };
 
@@ -59,7 +59,8 @@ const noSelfMock = {
     },
   },
   create(context) {
-    const filename = context.filename;
+    // ESLint gives Windows paths with backslashes; compare with forward slashes everywhere.
+    const filename = context.filename.replaceAll('\\', '/');
     if (!testSuffix.test(filename)) return {};
     const own = ownModules(filename);
     return {
@@ -68,7 +69,7 @@ const noSelfMock = {
       ) {
         const mocked = mockedPath(node);
         if (!mocked?.startsWith('.')) return;
-        if (!own.has(modulePath(path.join(path.dirname(filename), mocked)))) return;
+        if (!own.has(modulePath(path.posix.join(path.posix.dirname(filename), mocked)))) return;
         context.report({ node, messageId: 'selfMock', data: { module: mocked } });
       },
     };
