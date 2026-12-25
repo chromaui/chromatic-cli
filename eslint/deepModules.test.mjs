@@ -30,7 +30,33 @@ describe('deep modules', () => {
     [`import { a } from '../node-src/example/internal';`, 'bin-src/example.ts'],
   ])('flags %s outside the module', (code, filename) => {
     expect(rulesHit(code, filename)).toEqual(['no-restricted-imports']);
-    expect(rulesHit(code, filename.replace('.ts', '.test.ts'))).toEqual([]);
+    expect(rulesHit(code, filename.replace('.ts', '.test.ts'))).toEqual([
+      'deep-modules/test-entry',
+    ]);
+  });
+
+  // A test outside a module mocks only its index; a test inside it may mock any of its files.
+  it.each([
+    [`vi.mock('../git/runner');`, 'node-src/lib/a.test.ts', ['deep-modules/test-entry']],
+    [
+      `vi.mock(import('../example/internal'));`,
+      'node-src/lib/a.test.ts',
+      ['deep-modules/test-entry'],
+    ],
+    [`vi['doMock']('../git/runner');`, 'node-src/lib/a.test.ts', ['deep-modules/test-entry']],
+    [
+      `type R = typeof import('../git/runner');`,
+      'node-src/lib/a.test.ts',
+      ['deep-modules/test-entry'],
+    ],
+    // A fixture that tests import can't mock a module's files either.
+    [`vi.mock('../../git/runner');`, 'node-src/lib/__fixtures__/a.ts', ['deep-modules/test-entry']],
+    [`vi.mock('../git');`, 'node-src/lib/a.test.ts', []],
+    [`vi.mock('../git/');`, 'node-src/lib/a.test.ts', []],
+    [`vi.mock('../git/internal/');`, 'node-src/lib/a.test.ts', ['deep-modules/test-entry']],
+    [`vi.mock('./runner');`, 'node-src/git/a.test.ts', []],
+  ])('lints %s in %s', (code, filename, rules) => {
+    expect(rulesHit(code, filename)).toEqual(rules);
   });
 
   it.each([

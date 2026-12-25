@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GitTimeout, openRepository } from '../../git';
-import * as history from '../../git/history';
+import { commitExists, GitTimeout, openRepository } from '../../git';
 import { HTTPClientError } from '../../io/httpClient';
 import TestLogger from '../testLogger';
 import { NetworkError, ReplacementFailedError } from '../turbosnap/v1/errors';
@@ -11,12 +10,10 @@ import {
 } from './findAncestorBuildWithCommit';
 
 // Commits are SHAs, as the index sends them. The mocked repository has only `c0ffee`.
-vi.mock('../../git/history', async (importOriginal) => ({
+vi.mock('../../git', async (importOriginal) => ({
   ...(await importOriginal()),
   commitExists: vi.fn(async (_: unknown, commit: string) => commit === 'c0ffee'),
 }));
-
-const commitExists = vi.mocked(history.commitExists);
 
 const log = new TestLogger();
 const ctx = { repository: openRepository({ log, timeout: GitTimeout.default() }) };
@@ -118,7 +115,7 @@ const buildContext = () => {
 
 describe('findAncestorBuildWithCommit error wrapping', () => {
   beforeEach(() => {
-    commitExists.mockResolvedValue(false);
+    vi.mocked(commitExists).mockResolvedValue(false);
   });
 
   it('throws NetworkError when runQuery rejects with HTTPClientError', async () => {

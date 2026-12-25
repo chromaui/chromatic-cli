@@ -3,7 +3,6 @@ import { Readable } from 'stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { userFailure } from '../../failure';
-import { exitCodes } from '../../failure/exitCodes';
 import {
   buildAndroid as buildAndroidDefault,
   buildIos as buildIosDefault,
@@ -90,7 +89,7 @@ describe('buildArtifacts', () => {
       buildArtifacts(makeDeps(), { sourceDir: '/path/to/build', browsers: [] })
     ).rejects.toMatchObject({
       name: 'TaskFailure',
-      exitCode: exitCodes.NPM_BUILD_STORYBOOK_FAILED,
+      exitCode: 105,
       message:
         'Unable to build for React Native, your project does not include any supported platforms',
     });

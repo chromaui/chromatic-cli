@@ -22,8 +22,7 @@ import {
   restoreWorkspace,
   uploadedHashes,
 } from './__fixtures__/runHarness';
-import type { RestorePoint } from './git';
-import * as checkout from './git/checkout';
+import { getUncommittedHash, type RestorePoint } from './git';
 import * as checkPackageJson from './lib/checkPackageJson';
 import TestLogger from './lib/testLogger';
 import { patchModulePath } from './lib/testUtilities';
@@ -244,7 +243,7 @@ describe('getGitInfo', () => {
   });
 
   it('returns an empty uncommitted hash when it cannot be computed', async () => {
-    vi.mocked(checkout.getUncommittedHash).mockResolvedValueOnce(undefined);
+    vi.mocked(getUncommittedHash).mockResolvedValueOnce(undefined);
     const result = await getGitInfo(getContext([]));
     expect(result).toMatchObject({ branch: 'branch', commit: 'commit', uncommittedHash: '' });
   });

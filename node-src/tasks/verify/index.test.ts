@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../../failure/exitCodes';
 import { verifyStep } from './index';
 
 const applyVerifyOutput = verifyStep.applyOutput;
@@ -35,7 +34,7 @@ describe('applyVerifyOutput', () => {
       ...baseOutput,
       limitOutcome: 'ACCOUNT_QUOTA_REACHED',
     });
-    expect(ctx.exitCode).toBe(exitCodes.ACCOUNT_QUOTA_REACHED);
+    expect(ctx.exitCode).toBe(11);
     expect(ctx.userError).toBe(true);
   });
 
@@ -47,7 +46,7 @@ describe('applyVerifyOutput', () => {
       limitOutcome: 'ACCOUNT_QUOTA_REACHED',
     });
     expect(ctx.skipSnapshots).toBe(true);
-    expect(ctx.exitCode).toBe(exitCodes.OK);
+    expect(ctx.exitCode).toBe(0);
   });
 });
 

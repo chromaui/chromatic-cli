@@ -4,7 +4,6 @@ import { execa as execaDefault, parseCommandString } from 'execa';
 import { readFileSync } from 'fs';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { exitCodes } from '../../failure/exitCodes';
 import { createLogger } from '../../lib/log';
 import TestLogger from '../../lib/testLogger';
 import { buildStorybook } from './buildStorybook';
@@ -118,7 +117,7 @@ describe('buildStorybook', () => {
     execa.mockRejectedValueOnce(new Error('build failed'));
     await expect(buildStorybook(deps, input)).rejects.toMatchObject({
       name: 'TaskFailure',
-      exitCode: exitCodes.NPM_BUILD_STORYBOOK_FAILED,
+      exitCode: 105,
       userError: true,
     });
   });
@@ -220,7 +219,7 @@ describe('buildStorybook E2E', () => {
       execa.mockRejectedValueOnce(new Error(error));
       await expect(buildStorybook(deps, input)).rejects.toMatchObject({
         name: 'TaskFailure',
-        exitCode: exitCodes.MISSING_DEPENDENCY,
+        exitCode: 210,
       });
       expect(deps.log.error).toHaveBeenCalledWith(
         expect.stringContaining('Failed to import `@chromatic-com/playwright`')
@@ -243,7 +242,7 @@ describe('buildStorybook E2E', () => {
     execa.mockRejectedValueOnce(new Error(errorMessage));
     await expect(buildStorybook(deps, input)).rejects.toMatchObject({
       name: 'TaskFailure',
-      exitCode: exitCodes.E2E_BUILD_FAILED,
+      exitCode: 51,
     });
     expect(deps.log.error).not.toHaveBeenCalledWith(
       expect.stringContaining('Failed to import `@chromatic-com/playwright`')

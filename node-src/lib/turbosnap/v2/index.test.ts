@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/node';
 import { describe, expect, it, vi } from 'vitest';
 
-import { NoTrackedFilesError } from '../../../git/untrackedPaths';
+import { NoTrackedFilesError } from '../../../git';
 import { Stats } from '../../../types';
 import {
   CONFIG_ENTRY,

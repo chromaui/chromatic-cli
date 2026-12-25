@@ -6,10 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../../failure/exitCodes';
-import { GitTimeout, openRepository } from '../../git';
-import * as checkout from '../../git/checkout';
-import * as metadata from '../../git/metadata';
+import { getCloneDepth, getUncommittedHash, GitTimeout, openRepository } from '../../git';
 import { getParentCommits } from '../../lib/baselines/getParentCommits';
 import getCommitAndBranch from '../../lib/getCommitAndBranch';
 import TestLogger from '../../lib/testLogger';
@@ -24,8 +21,23 @@ import { BRANCH, BRANCH_VALUES } from './branchValues';
 import { resolveThroughRun } from './runOptions';
 
 vi.mock('../../lib/getCommitAndBranch');
-vi.mock('../../git/checkout');
-vi.mock('../../git/metadata');
+// The getters gitInfo calls, so their answers come from the mocks.
+vi.mock('../../git', async (importOriginal) => ({
+  ...(await importOriginal()),
+  assertRepository: vi.fn(),
+  getCloneDepth: vi.fn(),
+  getCloneFilter: vi.fn(),
+  getCommittedFileCount: vi.fn(),
+  getNumberOfCommitters: vi.fn(),
+  getRepositoryCreationDate: vi.fn(),
+  getRepositoryRoot: vi.fn(),
+  getShallowBoundaryCommits: vi.fn(),
+  getSlug: vi.fn(),
+  getStorybookCreationDate: vi.fn(),
+  getUncommittedHash: vi.fn(),
+  getUserEmail: vi.fn(),
+  getVersion: vi.fn(),
+}));
 vi.mock('../../lib/baselines/getParentCommits');
 vi.mock('../../lib/baselines/getBaselineBuilds', () => ({ getBaselineBuilds: async () => [] }));
 vi.mock('../../lib/getHasRouter');
@@ -64,8 +76,8 @@ beforeEach(() => {
     slug: 'my-org/my-app',
     fromCI: false,
   } as any);
-  vi.mocked(checkout.getUncommittedHash).mockResolvedValue('');
-  vi.mocked(metadata.getCloneDepth).mockResolvedValue('full');
+  vi.mocked(getUncommittedHash).mockResolvedValue('');
+  vi.mocked(getCloneDepth).mockResolvedValue('full');
   vi.mocked(getParentCommits).mockResolvedValue({
     ancestorCommits: ['parent'],
     visitedCommits: [],
@@ -121,12 +133,12 @@ async function decideSkipSnapshots(input: { argv?: string[]; options?: Partial<O
   return skipSnapshots;
 }
 
-async function decideExitCode(input: { argv?: string[]; options?: Partial<Options> }) {
+async function decideOutcome(input: { argv?: string[]; options?: Partial<Options> }) {
   const ctx = await contextAfterGitInfo(input);
   ctx.build = { app: {}, number: 1, actualTestCount: 0, reportToken: 't' } as any;
   const result = await snapshotStep.run(ctx as any, snapshotStep.extractInput(ctx));
   if (result.kind !== 'continue') throw new Error(`snapshot stopped: ${result.kind}`);
-  return exitCodes[result.output.outcome];
+  return result.output.outcome;
 }
 
 describe('gitInfo', () => {
@@ -193,8 +205,8 @@ describe('later steps', () => {
   it.each(BRANCH_VALUES)(
     'snapshot exits 0 on changes when exitZeroOnChanges is %s: %s',
     async (_, exitZeroOnChanges, on) => {
-      const code = await decideExitCode({ options: { exitZeroOnChanges } });
-      expect(code).toBe(on ? exitCodes.OK : exitCodes.BUILD_HAS_CHANGES);
+      const outcome = await decideOutcome({ options: { exitZeroOnChanges } });
+      expect(outcome).toBe(on ? 'OK' : 'BUILD_HAS_CHANGES');
     }
   );
 });
@@ -226,17 +238,17 @@ describe('"=true" and "=false" from the flags', () => {
   });
 
   it.each(BOTH)('snapshot exits 0 on changes on --exit-zero-on-changes=%s', async (on) => {
-    const code = await decideExitCode({ argv: [`--exit-zero-on-changes=${on}`] });
-    expect(code).toBe(on ? exitCodes.OK : exitCodes.BUILD_HAS_CHANGES);
+    const outcome = await decideOutcome({ argv: [`--exit-zero-on-changes=${on}`] });
+    expect(outcome).toBe(on ? 'OK' : 'BUILD_HAS_CHANGES');
   });
 });
 
 // resolveOptions reads the Node API's text through each row's fromOverride, before the decision.
 describe('"true" and "false" text from run({ options })', () => {
   it.each([
-    ['true', exitCodes.OK],
-    ['false', exitCodes.BUILD_HAS_CHANGES],
-  ])('snapshot exit code on changes for exitZeroOnChanges: %j', async (text, code) => {
-    expect(await decideExitCode({ options: { exitZeroOnChanges: text } })).toBe(code);
+    ['true', 'OK'],
+    ['false', 'BUILD_HAS_CHANGES'],
+  ])('snapshot outcome on changes for exitZeroOnChanges: %j', async (text, outcome) => {
+    expect(await decideOutcome({ options: { exitZeroOnChanges: text } })).toBe(outcome);
   });
 });

@@ -3,28 +3,21 @@ import { beforeEach, Mock } from 'vitest';
 import { GitTimeout, openRepository } from '../../../../git';
 import TestLogger from '../../../testLogger';
 
-export const log = new TestLogger();
-export const ctx = { repository: openRepository({ log, timeout: GitTimeout.default() }) };
+export const ctx = {
+  repository: openRepository({ log: new TestLogger(), timeout: GitTimeout.default() }),
+};
 
-// The suites of findChangedPackageFiles mock `../../../git/runner`, which only test files may import,
-// and pass its `runGit` here. This resets it before each test and returns `mockFileContents`, which
-// makes each `git show` return the file contents a test describes.
-export function mockGitShow(runGit: Mock) {
+// The suites of findChangedPackageFiles mock `readFileAt` from the git module and pass it here.
+// This resets it before each test and returns `mockFileContents`, which makes each read return
+// the file contents a test describes.
+export function mockReadFileAt(readFileAt: Mock) {
   beforeEach(() => {
-    runGit.mockReset();
+    readFileAt.mockReset();
   });
 
   return (packagesCommitsByFile) => {
-    runGit.mockImplementation(async (_, input) => {
-      const regexResults = /show\s([^:]*):(.*)/g.exec(input.join(' '));
-      if (!regexResults) return '';
-
-      const commit = regexResults[1];
-      const fileName = regexResults[2];
-
-      const packageObject = packagesCommitsByFile[fileName][commit];
-
-      return JSON.stringify(packageObject);
-    });
+    readFileAt.mockImplementation(async (_, revision, fileName) =>
+      JSON.stringify(packagesCommitsByFile[fileName][revision])
+    );
   };
 }

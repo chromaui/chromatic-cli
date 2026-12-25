@@ -1,13 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AncestorMissingError, GitCommandError, GitTimeout, openRepository } from '../../git';
-import * as history from '../../git/history';
+import {
+  AncestorMissingError,
+  commitExists,
+  getChangedFilesSince,
+  GitCommandError,
+  GitTimeout,
+  openRepository,
+} from '../../git';
 import TestLogger from '../testLogger';
 import { BaselineDirtyError } from '../turbosnap/v1/errors';
 import { getChangedFilesWithReplacement } from './getChangedFilesWithReplacement';
 
 // Commits are SHAs, as the index sends them. The mocked repository has only `c0ffee`.
-vi.mock('../../git/history', async (importOriginal) => ({
+vi.mock('../../git', async (importOriginal) => ({
   ...(await importOriginal()),
   getChangedFilesSince: vi.fn(async (_: unknown, commit: string) => {
     if (commit === 'c0ffee') return ['changed', 'files'];
@@ -16,7 +22,7 @@ vi.mock('../../git/history', async (importOriginal) => ({
   commitExists: vi.fn(async (_: unknown, commit: string) => commit === 'c0ffee'),
 }));
 
-const mockedGetChangedFilesSince = vi.mocked(history.getChangedFilesSince);
+const mockedGetChangedFilesSince = vi.mocked(getChangedFilesSince);
 
 describe('getChangedFilesWithReplacements', () => {
   const client = { runQuery: vi.fn() } as any;
@@ -135,7 +141,7 @@ describe('getChangedFilesWithReplacements', () => {
 
     expect(result.changedFiles).toEqual(['changed', 'files']);
     expect(mockedGetChangedFilesSince).toHaveBeenCalledWith(repository, baselineBuild.commit);
-    expect(history.commitExists).not.toHaveBeenCalled();
+    expect(commitExists).not.toHaveBeenCalled();
     expect(result.replacementBuild).toBeUndefined();
   });
 
@@ -159,7 +165,7 @@ describe('getChangedFilesWithReplacements', () => {
 
     expect(result.changedFiles).toEqual(['changed', 'files']);
     expect(mockedGetChangedFilesSince).toHaveBeenNthCalledWith(1, repository, baselineBuild.commit);
-    expect(history.commitExists).toHaveBeenCalledWith(repository, replacementBuild.commit);
+    expect(commitExists).toHaveBeenCalledWith(repository, replacementBuild.commit);
     expect(mockedGetChangedFilesSince).toHaveBeenNthCalledWith(
       2,
       repository,

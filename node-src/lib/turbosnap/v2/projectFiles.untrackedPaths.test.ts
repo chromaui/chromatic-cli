@@ -11,8 +11,7 @@ import {
 import path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { GitTimeout, openRepository } from '../../../git';
-import { NoTrackedFilesError } from '../../../git/untrackedPaths';
+import { GitTimeout, NoTrackedFilesError, openRepository } from '../../../git';
 import TestLogger from '../../testLogger';
 import { repository, temporaryDirectory, track, write } from './__fixtures__/temporaryDisk';
 import { realProjectFiles } from './projectFiles';
