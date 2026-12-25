@@ -81,7 +81,10 @@ export async function checkoutCommit(name, branch, { dirname, runGit, commitMap 
  * @returns The arguments of every git call so far, one array per call.
  */
 export function wrapGit({ revListPrefix = '' } = {}) {
-  const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  const realGit = execFileSync('sh', ['-c', 'command -v git'], {
+    encoding: 'utf8',
+    timeout: 10_000,
+  }).trim();
   const bin = mkdtempSync(path.join(os.tmpdir(), 'chromatic-git-'));
   const calls = path.join(bin, 'calls.jsonl');
   writeFileSync(calls, '');
@@ -91,7 +94,10 @@ export function wrapGit({ revListPrefix = '' } = {}) {
 const fs = require('fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
-const git = spawnSync(${JSON.stringify(realGit)}, args, { stdio: ['inherit', 'pipe', 'inherit'] });
+const git = spawnSync(${JSON.stringify(realGit)}, args, {
+  stdio: ['inherit', 'pipe', 'inherit'],
+  timeout: 10000,
+});
 if (args[0] === 'rev-list') process.stdout.write(${JSON.stringify(revListPrefix)});
 process.stdout.write(git.stdout);
 process.exitCode = git.status ?? 1;
