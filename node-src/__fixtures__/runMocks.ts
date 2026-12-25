@@ -128,11 +128,9 @@ vi.mock('fs', async (importOriginal) => {
 });
 
 // The functions that run git, so no test runs it.
-vi.mock('../git/untrackedPaths', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../git/untrackedPaths')>()),
+vi.mock('../git', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../git')>()),
   getUntrackedPaths: () => Promise.resolve({ has: () => false }),
-}));
-vi.mock('../git/checkout', () => ({
   assertRepository: () => Promise.resolve(),
   hasPreviousCommit: () => Promise.resolve(true),
   getBranch: vi.fn(() => Promise.resolve('branch')),
@@ -141,9 +139,6 @@ vi.mock('../git/checkout', () => ({
   getRepositoryRoot: () => Promise.resolve(process.cwd()),
   getUncommittedHash: vi.fn(() => Promise.resolve('abc123')),
   getUserEmail: () => Promise.resolve('test@test.com'),
-}));
-
-vi.mock('../git/metadata', () => ({
   getRepositoryCreationDate: () => Promise.resolve(new Date('2024-11-01')),
   getStorybookCreationDate: () => Promise.resolve(new Date('2025-11-01')),
   getNumberOfCommitters: () => Promise.resolve(17),
@@ -151,15 +146,9 @@ vi.mock('../git/metadata', () => ({
   getCloneDepth: () => Promise.resolve('full'),
   getCloneFilter: () => Promise.resolve('full'),
   getShallowBoundaryCommits: () => Promise.resolve([]),
-}));
-
-vi.mock('../git/history', () => ({
   getCommit: vi.fn(),
   getChangedFilesSince: () => Promise.resolve(['src/foo.stories.js']),
   findMergeBase: vi.fn(),
-}));
-
-vi.mock('../git/worktree', () => ({
   isWorkspaceClean: vi.fn(),
   isUpToDate: vi.fn(),
   getUpdateMessage: vi.fn(),

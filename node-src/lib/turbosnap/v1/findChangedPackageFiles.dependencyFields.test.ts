@@ -1,14 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import * as runner from '../../../git/runner';
-import { ctx, mockGitShow } from './__fixtures__/packageFiles';
+import * as git from '../../../git';
+import { ctx, mockReadFileAt } from './__fixtures__/packageFiles';
 import { findChangedPackageFiles } from './findChangedPackageFiles';
 
-// Below readFileAt, so the tests see each `git show` its concurrency limit lets through.
-vi.mock('../../../git/runner');
+// The reads findChangedPackageFiles makes, so each test decides what every file contains.
+vi.mock('../../../git', async (importOriginal) => ({
+  ...(await importOriginal()),
+  readFileAt: vi.fn(),
+}));
 
-const runGit = vi.mocked(runner.runGit);
-const mockFileContents = mockGitShow(runGit);
+const readFileAt = vi.mocked(git.readFileAt);
+const mockFileContents = mockReadFileAt(readFileAt);
 
 const arePackageDependenciesEqual = async (
   base: Record<string, unknown>,

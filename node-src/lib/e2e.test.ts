@@ -1,6 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { exitCodes } from '../failure/exitCodes';
 import { getE2EBuildCommand } from './e2e';
 import TestLogger from './testLogger';
 import { patchModulePath } from './testUtilities';
@@ -47,7 +46,7 @@ describe('getE2EBuildCommand', () => {
       getE2EBuildCommand(deps, 'playwright', ['--output-dir=./source-dir/'])
     ).rejects.toMatchObject({
       name: 'TaskFailure',
-      exitCode: exitCodes.MISSING_DEPENDENCY,
+      exitCode: 210,
       userError: true,
     });
   });

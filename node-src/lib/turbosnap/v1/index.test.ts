@@ -5,7 +5,6 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../../../failure/exitCodes';
 import { BaselineCheckoutFailedError, GitTimeout, openRepository } from '../../../git';
 import { Module } from '../../../types';
 import TestLogger from '../../testLogger';
@@ -287,7 +286,7 @@ describe('traceChangedFiles', () => {
       turboSnap: {},
     } as any;
     await expect(traceChangedFiles(ctx)).rejects.toMatchObject({
-      exitCode: exitCodes.INVALID_OPTIONS,
+      exitCode: 254,
       userError: true,
     });
   });

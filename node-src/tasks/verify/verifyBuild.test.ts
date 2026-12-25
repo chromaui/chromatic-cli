@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../../failure/exitCodes';
 import TestLogger from '../../lib/testLogger';
 import { verifyBuild } from './verifyBuild';
 
@@ -100,7 +99,7 @@ describe('verifyBuild', () => {
 
     const error = await runVerifyBuild(client).catch((error_) => error_);
     expect(error.message).toBe('Build verification timed out');
-    expect(error.exitCode).toBe(exitCodes.VERIFICATION_TIMEOUT);
+    expect(error.exitCode).toBe(220);
   });
 
   it('waits for upgrade builds before starting verification timeout', async () => {
@@ -244,7 +243,7 @@ describe('verifyBuild', () => {
     await expect(verifyBuild(buildDeps(client), defaultInput)).rejects.toThrow(
       expect.objectContaining({
         message: 'Failed to publish build',
-        exitCode: exitCodes.STORYBOOK_BROKEN,
+        exitCode: 23,
       })
     );
 
@@ -280,7 +279,7 @@ describe('verifyBuild', () => {
     ).rejects.toThrow(
       expect.objectContaining({
         message: 'Failed to publish build',
-        exitCode: exitCodes.STORYBOOK_BROKEN,
+        exitCode: 23,
       })
     );
 

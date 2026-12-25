@@ -1,7 +1,6 @@
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { getCommit } from '../../git';
-import * as runner from '../../git/runner';
 import {
   checkout,
   checkoutCommit,
@@ -11,6 +10,7 @@ import {
   options,
   repositories,
   withGit,
+  wrapGit,
 } from './__fixtures__/parentCommitsRepositories';
 import { getParentCommits } from './getParentCommits';
 
@@ -193,15 +193,7 @@ describe('getParentCommits', () => {
           ? { app: { hasBuildsWithCommits: [...result.app.hasBuildsWithCommits, '--all'] } }
           : result;
       };
-      const gitArguments: string[] = [];
-      const { runGit } = runner;
-      onTestFinished(() => {
-        vi.restoreAllMocks();
-      });
-      vi.spyOn(runner, 'runGit').mockImplementation(async (settings, command, options) => {
-        gitArguments.push(...command);
-        return runGit(settings, command, options);
-      });
+      const gitCalls = wrapGit();
       const git = { branch: 'main', ...(await getCommit(checkout)) };
 
       const { ancestorCommits: parentCommits } = await getParentCommits(
@@ -210,8 +202,9 @@ describe('getParentCommits', () => {
       );
       // Like a commit that isn't in the repository, it still goes to the index as a parent.
       expectCommitsToEqualNames(parentCommits, [notASha, 'A'], repository);
-      expect(gitArguments).not.toContain(notASha);
-      expect(gitArguments).not.toContain('--all');
+      expect(gitCalls()).not.toHaveLength(0);
+      expect(gitCalls().flat()).not.toContain(notASha);
+      expect(gitCalls().flat()).not.toContain('--all');
     });
 
     // We could support this situation via recursing and doing a second (etc) check for squash merge commits,

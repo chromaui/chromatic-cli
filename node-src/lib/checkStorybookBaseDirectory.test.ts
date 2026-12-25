@@ -2,7 +2,6 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../failure/exitCodes';
 import * as git from '../git';
 import { checkStorybookBaseDirectory } from './checkStorybookBaseDirectory';
 import TestLogger from './testLogger';
@@ -87,7 +86,7 @@ describe('checkStorybookBaseDir', () => {
       ],
     };
 
-    const invalidOptions = { exitCode: exitCodes.INVALID_OPTIONS, userError: true };
+    const invalidOptions = { exitCode: 254, userError: true };
     await expect(checkStorybookBaseDirectory(getContext('wrong'), stats)).rejects.toMatchObject(
       invalidOptions
     );
@@ -137,7 +136,7 @@ describe('checkStorybookBaseDir', () => {
     };
 
     await expect(checkStorybookBaseDirectory(ctx, stats)).rejects.toMatchObject({
-      exitCode: exitCodes.INVALID_OPTIONS,
+      exitCode: 254,
       userError: true,
     });
     await expect(() => checkStorybookBaseDirectory(ctx, stats)).rejects

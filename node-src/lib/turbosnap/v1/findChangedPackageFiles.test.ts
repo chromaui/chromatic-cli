@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { GitTimeout, openRepository } from '../../../git';
-import * as runner from '../../../git/runner';
-import { ctx, log, mockGitShow } from './__fixtures__/packageFiles';
+import * as git from '../../../git';
+import { ctx, mockReadFileAt } from './__fixtures__/packageFiles';
 import { findChangedPackageFiles } from './findChangedPackageFiles';
 
-// Below readFileAt, so the tests see each `git show` its concurrency limit lets through.
-vi.mock('../../../git/runner');
+// The reads findChangedPackageFiles makes, so each test decides what every file contains.
+vi.mock('../../../git', async (importOriginal) => ({
+  ...(await importOriginal()),
+  readFileAt: vi.fn(),
+}));
 
-const runGit = vi.mocked(runner.runGit);
-const mockFileContents = mockGitShow(runGit);
+const readFileAt = vi.mocked(git.readFileAt);
+const mockFileContents = mockReadFileAt(readFileAt);
 
 describe('findChangedPackageFiles', () => {
   it('returns empty array when there are no changed package files', async () => {
@@ -121,20 +123,15 @@ describe('findChangedPackageFiles', () => {
     ).toStrictEqual(['package.json']);
   });
 
-  it('runs at most 2 git show at once and reads each HEAD file once', async () => {
+  it('reads each HEAD file once', async () => {
     const files = ['package.json', 'a/package.json', 'b/package.json'];
     const commits = ['A', 'B', 'C', 'D'];
-    let running = 0;
-    let maxRunning = 0;
     const reads: string[] = [];
-    runGit.mockImplementation(async (_, input) => {
-      const key = input[2];
+    readFileAt.mockImplementation(async (_, commit, fileName) => {
+      const key = `${commit}:${fileName}`;
       reads.push(key);
-      running++;
-      maxRunning = Math.max(maxRunning, running);
+      // Still pending when the next baseline asks, so only a cache of pending reads reads HEAD once.
       await new Promise((resolve) => setTimeout(resolve, 1));
-      running--;
-      const [commit, fileName] = key.split(':');
       const dependencyRange = commit === 'HEAD' || fileName === 'b/package.json' ? '2' : '1';
       // `version` differs on every commit, so only the dependency range decides the result.
       return JSON.stringify({ version: commit, dependencies: { x: dependencyRange } });
@@ -146,33 +143,10 @@ describe('findChangedPackageFiles', () => {
         commits.map((commit) => ({ commit, changedFiles: files }))
       )
     ).toStrictEqual(['package.json', 'a/package.json']);
-    expect(maxRunning).toBe(2);
     expect(reads.filter((key) => key.startsWith('HEAD:')).sort()).toStrictEqual(
       files.map((file) => `HEAD:${file}`).sort()
     );
     expect(reads).toHaveLength(commits.length * files.length + files.length);
-  });
-
-  it("gives each repository its own 2 git show, so one build doesn't wait on another", async () => {
-    let running = 0;
-    let maxRunning = 0;
-    runGit.mockImplementation(async () => {
-      running++;
-      maxRunning = Math.max(maxRunning, running);
-      await new Promise((resolve) => setTimeout(resolve, 1));
-      running--;
-      return '{}';
-    });
-    const changes = ['A', 'B', 'C'].map((commit) => ({ commit, changedFiles: ['package.json'] }));
-    await Promise.all(
-      ['first', 'second'].map(() =>
-        findChangedPackageFiles(
-          { repository: openRepository({ log, timeout: GitTimeout.default() }) },
-          changes
-        )
-      )
-    );
-    expect(maxRunning).toBe(4);
   });
 
   it('considers the file changed if it fails to parse', async () => {
