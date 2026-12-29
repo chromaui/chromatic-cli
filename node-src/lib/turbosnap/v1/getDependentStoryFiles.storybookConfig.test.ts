@@ -229,8 +229,18 @@ describe('getDependentStoryFiles', () => {
     });
   });
 
-  it('bails on changed static file', async () => {
-    const changedFiles = ['src/foo.stories.js', 'path/to/statics/image.png'];
+  it.each([
+    ['bails on changed static file', 'path/to/statics', 'path/to/statics/image.png'],
+    // A static asset nested under the Storybook config dir (e.g. an MSW
+    // auto-generated `mockServiceWorker.js`) must be categorized by its
+    // staticDir membership, not by its `.storybook/` prefix.
+    [
+      'bails on changed static file nested inside Storybook config dir',
+      '.storybook/static',
+      '.storybook/static/foo.js',
+    ],
+  ])('%s', async (_, staticDirectory, staticFile) => {
+    const changedFiles = ['src/foo.stories.js', staticFile];
     const modules = [
       {
         id: './src/foo.stories.js',
@@ -243,42 +253,12 @@ describe('getDependentStoryFiles', () => {
         reasons: [{ moduleName: './.storybook/generated-stories-entry.js' }],
       },
     ];
-    const ctx = getContext({ staticDirs: ['path/to/statics'] });
+    const ctx = getContext({ staticDirs: [staticDirectory] });
     const result = await getDependentStoryFiles(ctx, { modules }, statsPath, changedFiles);
     expect(result.status).toBe('bailed');
-    expect(result.turboSnap.bailReason).toEqual({
-      changedStaticFiles: ['path/to/statics/image.png'],
-    });
+    expect(result.turboSnap.bailReason).toEqual({ changedStaticFiles: [staticFile] });
     expect(ctx.log.warn).toHaveBeenCalledWith(
-      expect.stringContaining(chalk`Found a static file change in {bold path/to/statics/image.png}`)
-    );
-  });
-
-  // A static asset nested under the Storybook config dir (e.g. an MSW
-  // auto-generated `mockServiceWorker.js`) must be categorized by its
-  // staticDir membership, not by its `.storybook/` prefix.
-  it('bails on changed static file nested inside Storybook config dir', async () => {
-    const changedFiles = ['src/foo.stories.js', '.storybook/static/foo.js'];
-    const modules = [
-      {
-        id: './src/foo.stories.js',
-        name: './src/foo.stories.js',
-        reasons: [{ moduleName: CSF_GLOB }],
-      },
-      {
-        id: CSF_GLOB,
-        name: CSF_GLOB,
-        reasons: [{ moduleName: './.storybook/generated-stories-entry.js' }],
-      },
-    ];
-    const ctx = getContext({ staticDirs: ['.storybook/static'] });
-    const result = await getDependentStoryFiles(ctx, { modules }, statsPath, changedFiles);
-    expect(result.status).toBe('bailed');
-    expect(result.turboSnap.bailReason).toEqual({
-      changedStaticFiles: ['.storybook/static/foo.js'],
-    });
-    expect(ctx.log.warn).toHaveBeenCalledWith(
-      expect.stringContaining(chalk`Found a static file change in {bold .storybook/static/foo.js}`)
+      expect.stringContaining(chalk`Found a static file change in {bold ${staticFile}}`)
     );
   });
 

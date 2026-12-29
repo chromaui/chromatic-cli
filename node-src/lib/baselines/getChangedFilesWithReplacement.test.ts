@@ -46,7 +46,13 @@ describe('getChangedFilesWithReplacements', () => {
     expect(client.runQuery).not.toHaveBeenCalled();
   });
 
-  it('uses a replacement when build has missing commit', async () => {
+  it.each([
+    ['build has missing commit', { commit: 'deadbeef', uncommittedHash: '', isLocalBuild: false }],
+    [
+      'local build has uncommitted changes',
+      { commit: 'c0ffee', uncommittedHash: 'abcdef', isLocalBuild: true },
+    ],
+  ])('uses a replacement when %s', async (_, build) => {
     const replacementBuild = {
       id: 'replacement',
       number: 2,
@@ -56,13 +62,7 @@ describe('getChangedFilesWithReplacements', () => {
     client.runQuery.mockReturnValue({ app: { build: { ancestorBuilds: [replacementBuild] } } });
 
     expect(
-      await getChangedFilesWithReplacement(context, {
-        id: 'id',
-        number: 3,
-        commit: 'deadbeef',
-        uncommittedHash: '',
-        isLocalBuild: false,
-      })
+      await getChangedFilesWithReplacement(context, { id: 'id', number: 3, ...build })
     ).toEqual({
       changedFiles: ['changed', 'files'],
       replacementBuild,
@@ -90,31 +90,6 @@ describe('getChangedFilesWithReplacements', () => {
       })
     ).toEqual({ changedFiles: ['changed', 'files'], replacementBuild });
     expect(mockedGetChangedFilesSince).not.toHaveBeenCalledWith(expect.anything(), '--output=x');
-  });
-
-  it('uses a replacement when local build has uncommitted changes', async () => {
-    const replacementBuild = {
-      id: 'replacement',
-      number: 2,
-      commit: 'c0ffee',
-      uncommittedHash: '',
-    };
-    client.runQuery.mockReturnValue({ app: { build: { ancestorBuilds: [replacementBuild] } } });
-
-    expect(
-      await getChangedFilesWithReplacement(context, {
-        id: 'id',
-        number: 3,
-        commit: 'c0ffee',
-        uncommittedHash: 'abcdef',
-        isLocalBuild: true,
-      })
-    ).toEqual({
-      changedFiles: ['changed', 'files'],
-      replacementBuild,
-    });
-
-    expect(client.runQuery).toHaveBeenCalled();
   });
 
   it('runs git with the configured timeout for an existing baseline commit', async () => {

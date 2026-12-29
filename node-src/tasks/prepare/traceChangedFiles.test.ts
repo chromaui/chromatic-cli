@@ -260,15 +260,15 @@ describe('traceChangedFiles', () => {
 
     await traceChangedFiles(d, input());
 
-    expect(d.report).toHaveBeenCalledTimes(1);
-    expect(d.report).toHaveBeenCalledWith(
+    expect(d.report).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         title: 'TurboSnap 2.0 disabled',
         output: 'A full build is required because this build has no ancestor builds',
       })
     );
-    expect(d.log.warn).toHaveBeenCalledTimes(1);
-    expect(d.log.warn).toHaveBeenCalledWith(expect.stringContaining('TurboSnap 2.0 disabled'));
+    expect(d.log.warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('TurboSnap 2.0 disabled')
+    );
   });
 
   describe('on a dry run', () => {

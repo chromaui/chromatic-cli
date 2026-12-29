@@ -211,9 +211,12 @@ it.each([
 
     expect(mocks.setFailed).not.toHaveBeenCalled();
     expect(mocks.runNode).toHaveBeenCalled();
-    expect(process.env.CHROMATIC_SHA).toBe(build.sha);
-    expect(process.env.CHROMATIC_BRANCH).toBe(build.branch);
-    expect(process.env.CHROMATIC_SLUG).toBe(build.slug);
+    expect(process.env).toMatchObject({
+      CHROMATIC_SHA: build.sha,
+      CHROMATIC_BRANCH: build.branch,
+      CHROMATIC_SLUG: build.slug,
+    });
+    // A push or other non-PR event sets no pull request SHA, which toMatchObject can't express.
     expect(process.env.CHROMATIC_PULL_REQUEST_SHA).toBe(pullRequestSha);
   }
 );
@@ -265,10 +268,12 @@ it('builds the commit, branch and repository the inputs override', async () => {
   await runAction();
 
   expect(mocks.warning).toHaveBeenCalledWith('Chromatic sha was overridden by user to: input-sha');
-  expect(process.env.CHROMATIC_SHA).toBe('input-sha');
-  expect(process.env.CHROMATIC_BRANCH).toBe('input-branch');
-  expect(process.env.CHROMATIC_SLUG).toBe('input-org/input-app');
-  expect(process.env.CHROMATIC_ACTION).toBe('true');
+  expect(process.env).toMatchObject({
+    CHROMATIC_SHA: 'input-sha',
+    CHROMATIC_BRANCH: 'input-branch',
+    CHROMATIC_SLUG: 'input-org/input-app',
+    CHROMATIC_ACTION: 'true',
+  });
 });
 
 it('keeps a CHROMATIC_SHA the environment sets over the event commit', async () => {
