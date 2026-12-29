@@ -65,13 +65,15 @@ export async function getConfiguration(
     return { configFile: usedConfigFile, ...configuration };
   } catch (err) {
     if (errIsNotExists(err)) {
-      throw new Error(missingConfigurationFile(usedConfigFile));
+      throw new Error(missingConfigurationFile(usedConfigFile), { cause: err });
     }
     if (err instanceof SyntaxError) {
-      throw new TypeError(unparseableConfigurationFile(usedConfigFile, err));
+      throw new TypeError(unparseableConfigurationFile(usedConfigFile, err), { cause: err });
     }
     if (err instanceof ZodError) {
-      throw new TypeError(invalidConfigurationFile(usedConfigFile, err, suggestKnownKeys(err)));
+      throw new TypeError(invalidConfigurationFile(usedConfigFile, err, suggestKnownKeys(err)), {
+        cause: err,
+      });
     }
     throw err;
   }

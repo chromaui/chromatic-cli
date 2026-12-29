@@ -137,7 +137,10 @@ async function hashFileContents(
   try {
     hashes = await getFileHashes({ files: absolutePaths, concurrency });
   } catch (error) {
-    throw new Error(`Could not hash ${namePathThatFailed(error, absolutePaths)}: ${error.message}`);
+    throw new Error(
+      `Could not hash ${namePathThatFailed(error, absolutePaths)}: ${error.message}`,
+      { cause: error }
+    );
   }
 
   // A silent gap would leave a real file with no hash, which a graph built over it would then treat
