@@ -84,11 +84,8 @@ async function readSlug(repository: Repository) {
  * @param remoteUrl The URL of the `origin` remote, as git prints it.
  *
  * @returns The slug, or undefined when the URL has no two parts to take it from.
- *
- * @internal Exported only for its unit tests, which check the parsing rules against generated
- * remote URLs without building a repository for each one.
  */
-export function slugOfRemoteUrl(remoteUrl: string) {
+function slugOfRemoteUrl(remoteUrl: string) {
   const downcasedResult = remoteUrl.toLowerCase().replace(/\/+$/, '');
   const [, genericSlug] = downcasedResult.match(/([^/:]+\/[^/]+?)(\.git)?$/) || [];
   if (!/(dev\.azure\.com|visualstudio\.com)/.test(downcasedResult)) return genericSlug;

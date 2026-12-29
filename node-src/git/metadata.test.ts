@@ -9,9 +9,10 @@ import {
   getNumberOfCommitters,
   getShallowBoundaryCommits,
   getStorybookCreationDate,
-} from './metadata';
+  GitTimeout,
+  openRepository,
+} from '.';
 import { cloneRepository, createRepository } from './pin/repository';
-import { GitTimeout, openRepository } from './repository';
 
 const open = (cwd: string) =>
   openRepository({ log: new TestLogger(), timeout: GitTimeout.default(), cwd });
