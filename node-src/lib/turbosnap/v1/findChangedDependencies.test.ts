@@ -72,15 +72,6 @@ describe('findChangedDependencies', () => {
     await expect(findChangedDependencies(context, noStats)).resolves.toEqual([]);
   });
 
-  it('returns nothing when dependency tree is unchanged', async () => {
-    mockInspect(/* HEAD */ ['react@18.2.0'], /* Baseline A */ ['react@18.2.0']);
-    mockChangedPackagesGraph([]);
-
-    const context = getContext({ git: { packageMetadataChanges: AMetadataChanges } });
-
-    await expect(findChangedDependencies(context, noStats)).resolves.toEqual([]);
-  });
-
   it('returns updated dependencies', async () => {
     mockInspect(/* HEAD */ ['react@18.2.0'], /* Baseline A */ ['react@18.3.0']);
     mockChangedPackagesGraph(['react@18.3.0']);

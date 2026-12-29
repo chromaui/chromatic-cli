@@ -6,30 +6,31 @@ describe('CHROMATIC_NOTIFY_SERVICE_URL', () => {
     expect(getEnvironment().CHROMATIC_NOTIFY_SERVICE_URL).toBe('wss://notify.chromatic.com');
   });
 
-  it('returns dev url if index url is dev', async () => {
-    vi.stubEnv('CHROMATIC_INDEX_URL', 'https://index.dev-chromatic.com');
+  it.each([
+    [
+      'returns dev url if index url is dev',
+      'CHROMATIC_INDEX_URL',
+      'https://index.dev-chromatic.com',
+      'wss://notify.dev-chromatic.com',
+    ],
+    [
+      'returns staging url if index url is staging',
+      'CHROMATIC_INDEX_URL',
+      'https://index.staging-chromatic.com',
+      'wss://notify.staging-chromatic.com',
+    ],
+    [
+      'returns the configured CHROMATIC_NOTIFY_SERVICE_URL if it is set',
+      'CHROMATIC_NOTIFY_SERVICE_URL',
+      'wss://notify.other-chromatic.com',
+      'wss://notify.other-chromatic.com',
+    ],
+  ])('%s', async (_, variable, value, expected) => {
+    vi.stubEnv(variable, value);
     vi.resetModules();
 
     const { default: getEnvironment } = await import('./getEnvironment');
-    expect(getEnvironment().CHROMATIC_NOTIFY_SERVICE_URL).toBe('wss://notify.dev-chromatic.com');
-  });
-
-  it('returns staging url if index url is staging', async () => {
-    vi.stubEnv('CHROMATIC_INDEX_URL', 'https://index.staging-chromatic.com');
-    vi.resetModules();
-
-    const { default: getEnvironment } = await import('./getEnvironment');
-    expect(getEnvironment().CHROMATIC_NOTIFY_SERVICE_URL).toBe(
-      'wss://notify.staging-chromatic.com'
-    );
-  });
-
-  it('returns the configured CHROMATIC_NOTIFY_SERVICE_URL if it is set', async () => {
-    vi.stubEnv('CHROMATIC_NOTIFY_SERVICE_URL', 'wss://notify.other-chromatic.com');
-    vi.resetModules();
-
-    const { default: getEnvironment } = await import('./getEnvironment');
-    expect(getEnvironment().CHROMATIC_NOTIFY_SERVICE_URL).toBe('wss://notify.other-chromatic.com');
+    expect(getEnvironment().CHROMATIC_NOTIFY_SERVICE_URL).toBe(expected);
   });
 });
 
@@ -39,12 +40,15 @@ describe('CHROMATIC_TURBOSNAP_DISABLE_HASHES', () => {
     expect(getEnvironment().CHROMATIC_TURBOSNAP_DISABLE_HASHES).toBe(false);
   });
 
-  it('is off when the variable is set to an empty string', async () => {
-    vi.stubEnv('CHROMATIC_TURBOSNAP_DISABLE_HASHES', '');
+  it.each([
+    ['is off when the variable is set to an empty string', '', false],
+    ['is on when the variable is set to true', 'true', true],
+  ])('%s', async (_, value, expected) => {
+    vi.stubEnv('CHROMATIC_TURBOSNAP_DISABLE_HASHES', value);
     vi.resetModules();
 
     const { default: getEnvironment } = await import('./getEnvironment');
-    expect(getEnvironment().CHROMATIC_TURBOSNAP_DISABLE_HASHES).toBe(false);
+    expect(getEnvironment().CHROMATIC_TURBOSNAP_DISABLE_HASHES).toBe(expected);
   });
 
   it.each(['1', 'false'])('is off when the variable is set to %s', async (value) => {
@@ -53,13 +57,5 @@ describe('CHROMATIC_TURBOSNAP_DISABLE_HASHES', () => {
 
     const { default: getEnvironment } = await import('./getEnvironment');
     expect(getEnvironment().CHROMATIC_TURBOSNAP_DISABLE_HASHES).toBe(false);
-  });
-
-  it('is on when the variable is set to true', async () => {
-    vi.stubEnv('CHROMATIC_TURBOSNAP_DISABLE_HASHES', 'true');
-    vi.resetModules();
-
-    const { default: getEnvironment } = await import('./getEnvironment');
-    expect(getEnvironment().CHROMATIC_TURBOSNAP_DISABLE_HASHES).toBe(true);
   });
 });

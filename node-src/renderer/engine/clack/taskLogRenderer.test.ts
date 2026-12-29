@@ -146,18 +146,14 @@ describe('clackTaskLogRenderer', () => {
       expect(formatted).toContain('Building');
     });
 
-    it('wraps long terminal-state output across multiple lines', () => {
+    it.each([
+      ['wraps long terminal-state output across multiple lines', 'succeed', 2],
+      ['wraps long update output across multiple lines', 'update', 1],
+    ] as const)('%s', (_, state, linesWithoutWrapping) => {
       const longOutput = 'foo'.repeat(40);
-      const formatted = formatVia('succeed', { title: 'Building', output: longOutput });
+      const formatted = formatVia(state, { title: 'Building', output: longOutput });
 
-      expect(formatted.split('\n').length).toBeGreaterThan(2);
-    });
-
-    it('wraps long update output across multiple lines', () => {
-      const longOutput = 'foo'.repeat(40);
-      const formatted = formatVia('update', { title: 'Building', output: longOutput });
-
-      expect(formatted.split('\n').length).toBeGreaterThan(1);
+      expect(formatted.split('\n').length).toBeGreaterThan(linesWithoutWrapping);
     });
   });
 });

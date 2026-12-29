@@ -21,12 +21,12 @@ describe('applyVerifyOutput', () => {
   it('applies build metadata to context', () => {
     const ctx = {} as any;
     applyVerifyOutput(ctx, baseOutput);
-    expect(ctx.announcedBuild).toEqual({ number: 1 });
-    expect(ctx.storybookUrl).toBe('https://chromatic.com/build');
-    expect(ctx.build).toEqual({ number: 1 });
-    expect(ctx.isPublishOnly).toBe(false);
-    expect(ctx.skipSnapshots).toBe(undefined);
-    expect(ctx.exitCode).toBe(undefined);
+    expect(ctx).toEqual({
+      announcedBuild: { number: 1 },
+      storybookUrl: 'https://chromatic.com/build',
+      build: { number: 1 },
+      isPublishOnly: false,
+    });
   });
 
   it('applies a limit exit code', () => {

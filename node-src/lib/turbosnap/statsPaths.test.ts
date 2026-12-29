@@ -137,16 +137,13 @@ describe('normalizeStatsName', () => {
     expect(normalized).toBe('src/webapp/file.js');
   });
 
-  it('returns already relative paths as-is', () => {
+  it.each([
+    ['returns already relative paths as-is', 'src/webapp/file.js'],
+    ['handles complex relative paths', '../webapp/file.js'],
+  ])('%s', (_, name) => {
     const projectRoot = '/path/to/project';
-    const normalized = normalizeStatsName(`src/webapp/file.js`, projectRoot, projectRoot);
-    expect(normalized).toBe('src/webapp/file.js');
-  });
-
-  it('handles complex relative paths', () => {
-    const projectRoot = '/path/to/project';
-    const normalized = normalizeStatsName(`../webapp/file.js`, projectRoot, projectRoot);
-    expect(normalized).toBe('../webapp/file.js');
+    const normalized = normalizeStatsName(name, projectRoot, projectRoot);
+    expect(normalized).toBe(name);
   });
 
   describe('with workingDir', () => {

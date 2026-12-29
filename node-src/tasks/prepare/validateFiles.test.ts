@@ -41,17 +41,11 @@ describe('validateFiles', () => {
     );
   });
 
-  it("throws when index.html doesn't exist", async () => {
-    readdirSyncMock.mockReturnValue(['iframe.html'] as any);
-    statSyncMock.mockReturnValue({ isDirectory: () => false, size: 42 } as any);
-
-    await expect(
-      validateFiles(deps(), { isReactNativeApp: false, sourceDir: '/static/' })
-    ).rejects.toThrow('Invalid Storybook build at /static/');
-  });
-
-  it("throws when iframe.html doesn't exist", async () => {
-    readdirSyncMock.mockReturnValue(['index.html'] as any);
+  it.each([
+    ["throws when index.html doesn't exist", 'iframe.html'],
+    ["throws when iframe.html doesn't exist", 'index.html'],
+  ])('%s', async (_, presentFile) => {
+    readdirSyncMock.mockReturnValue([presentFile] as any);
     statSyncMock.mockReturnValue({ isDirectory: () => false, size: 42 } as any);
 
     await expect(
@@ -91,41 +85,24 @@ describe('validateFiles', () => {
   });
 
   describe('with buildLogFile', () => {
-    it('retries using outputDir from build-storybook.log', async () => {
-      readdirSyncMock.mockReturnValueOnce([]);
-      readdirSyncMock.mockReturnValueOnce(['iframe.html', 'index.html'] as any);
-      statSyncMock.mockReturnValue({ isDirectory: () => false, size: 42 } as any);
-      readFileSyncMock.mockReturnValue('info => Output directory: /var/storybook-static');
-
-      const { fileInfo, sourceDir } = await validateFiles(deps(), {
-        isReactNativeApp: false,
-        sourceDir: '/static/',
-        buildLogFile: 'build-storybook.log',
-      });
-
-      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('Unexpected build directory'));
-      expect(sourceDir).toBe('/var/storybook-static');
-      expect(fileInfo).toEqual(
-        expect.objectContaining({
-          lengths: [
-            { contentLength: 42, knownAs: 'iframe.html', pathname: 'iframe.html' },
-            { contentLength: 42, knownAs: 'index.html', pathname: 'index.html' },
-          ],
-          paths: ['iframe.html', 'index.html'],
-          total: 84,
-        })
-      );
-    });
-
-    it('retries using multiline outputDir from build-storybook.log', async () => {
-      readdirSyncMock.mockReturnValueOnce([]);
-      readdirSyncMock.mockReturnValueOnce(['iframe.html', 'index.html'] as any);
-      statSyncMock.mockReturnValue({ isDirectory: () => false, size: 42 } as any);
-      readFileSyncMock.mockReturnValue(`[32m◇[39m  Output directory:
+    it.each([
+      [
+        'retries using outputDir from build-storybook.log',
+        'info => Output directory: /var/storybook-static',
+      ],
+      [
+        'retries using multiline outputDir from build-storybook.log',
+        `[32m◇[39m  Output directory:
 [90m│[39m  /var/storybook-static
 [90m│[39m
 [90m└[39m  Storybook build completed successfully
-`);
+`,
+      ],
+    ])('%s', async (_, buildLog) => {
+      readdirSyncMock.mockReturnValueOnce([]);
+      readdirSyncMock.mockReturnValueOnce(['iframe.html', 'index.html'] as any);
+      statSyncMock.mockReturnValue({ isDirectory: () => false, size: 42 } as any);
+      readFileSyncMock.mockReturnValue(buildLog);
 
       const { fileInfo, sourceDir } = await validateFiles(deps(), {
         isReactNativeApp: false,
@@ -189,26 +166,21 @@ describe('validateFiles', () => {
         );
       });
 
-      it("throws when manifest.json doesn't exist", async () => {
-        readdirSyncMock.mockReturnValue(['storybook.apk'] as any);
-        statSyncMock.mockReturnValue({ isDirectory: () => false, size: 42 } as any);
-
-        await expect(
-          validateFiles(deps(), {
-            isReactNativeApp: true,
-            sourceDir: '/static/',
-            browsers: ['android'],
-          })
-        ).rejects.toThrow(
+      it.each([
+        [
+          "throws when manifest.json doesn't exist",
+          'storybook.apk',
           `Missing files:
-  → manifest.json
-
-Invalid React Native Storybook build in directory /static`
-        );
-      });
-
-      it("throws when APK doesn't exist", async () => {
-        readdirSyncMock.mockReturnValue(['manifest.json'] as any);
+  → manifest.json`,
+        ],
+        [
+          "throws when APK doesn't exist",
+          'manifest.json',
+          `→ This build is missing the storybook.apk file required for React Native Storybook for Android.
+  Please ensure that the file is present in the output directory and named correctly before running the CLI.`,
+        ],
+      ])('%s', async (_, presentFile, missing) => {
+        readdirSyncMock.mockReturnValue([presentFile] as any);
         statSyncMock.mockReturnValue({ isDirectory: () => false, size: 42 } as any);
 
         await expect(
@@ -218,10 +190,7 @@ Invalid React Native Storybook build in directory /static`
             browsers: ['android'],
           })
         ).rejects.toThrow(
-          `→ This build is missing the storybook.apk file required for React Native Storybook for Android.
-  Please ensure that the file is present in the output directory and named correctly before running the CLI.
-
-Invalid React Native Storybook build in directory /static`
+          `${missing}\n\nInvalid React Native Storybook build in directory /static`
         );
       });
     });
@@ -253,26 +222,21 @@ Invalid React Native Storybook build in directory /static`
         );
       });
 
-      it("throws when manifest.json doesn't exist", async () => {
-        readdirSyncMock.mockReturnValue(['storybook.app/modules.json'] as any);
-        statSyncMock.mockReturnValue({ isDirectory: () => false, size: 42 } as any);
-
-        await expect(
-          validateFiles(deps(), {
-            isReactNativeApp: true,
-            sourceDir: '/static/',
-            browsers: ['ios'],
-          })
-        ).rejects.toThrow(
+      it.each([
+        [
+          "throws when manifest.json doesn't exist",
+          'storybook.app/modules.json',
           `Missing files:
-  → manifest.json
-
-Invalid React Native Storybook build in directory /static`
-        );
-      });
-
-      it("throws when the APP directory doesn't exist", async () => {
-        readdirSyncMock.mockReturnValue(['manifest.json'] as any);
+  → manifest.json`,
+        ],
+        [
+          "throws when the APP directory doesn't exist",
+          'manifest.json',
+          `→ This build is missing the storybook.app file required for React Native Storybook for iOS.
+  Please ensure that the file is present in the output directory and named correctly before running the CLI.`,
+        ],
+      ])('%s', async (_, presentFile, missing) => {
+        readdirSyncMock.mockReturnValue([presentFile] as any);
         statSyncMock.mockReturnValue({ isDirectory: () => false, size: 42 } as any);
 
         await expect(
@@ -282,10 +246,7 @@ Invalid React Native Storybook build in directory /static`
             browsers: ['ios'],
           })
         ).rejects.toThrow(
-          `→ This build is missing the storybook.app file required for React Native Storybook for iOS.
-  Please ensure that the file is present in the output directory and named correctly before running the CLI.
-
-Invalid React Native Storybook build in directory /static`
+          `${missing}\n\nInvalid React Native Storybook build in directory /static`
         );
       });
     });
