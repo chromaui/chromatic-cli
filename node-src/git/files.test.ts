@@ -21,6 +21,7 @@ import {
   Sha,
 } from '.';
 import { createDirectory, createRepository } from './pin/repository';
+import * as runner from './runner';
 
 // So a test can give isIgnored a temporary directory of its own. Setting TMPDIR can't: Node reads
 // the real environment, which the pin fixture's copy of `process.env` doesn't change.
@@ -185,6 +186,49 @@ describe('readFileAt and pathExistsAt', () => {
     await expect(pathExistsAt(inPackage, '--output=x' as Reference, 'packages/ui')).rejects.toThrow(
       'Invalid revision'
     );
+  });
+});
+
+// The most git commands running at once while `reads` runs.
+async function mostAtOnce(reads: () => Promise<unknown>) {
+  let running = 0;
+  let most = 0;
+  const { runGit } = runner;
+  vi.spyOn(runner, 'runGit').mockImplementation(async (...parameters) => {
+    most = Math.max(most, ++running);
+    try {
+      return await runGit(...parameters);
+    } finally {
+      running--;
+    }
+  });
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  await reads();
+  return most;
+}
+
+describe('readFileAt', () => {
+  it('runs at most 2 git show at once for a repository', async () => {
+    const { commit, inPackage } = monorepo();
+    const reads = () =>
+      Promise.all(Array.from({ length: 6 }, () => readFileAt(inPackage, commit, 'package.json')));
+
+    expect(await mostAtOnce(reads)).toBe(2);
+  });
+
+  it("gives each repository its own 2 git show, so one build doesn't wait on another", async () => {
+    const { repository, commit } = monorepo();
+    const repositories = [open(repository.root), open(repository.root)];
+    const reads = () =>
+      Promise.all(
+        repositories.flatMap((each) =>
+          Array.from({ length: 3 }, () => readFileAt(each, commit, 'package.json'))
+        )
+      );
+
+    expect(await mostAtOnce(reads)).toBe(4);
   });
 });
 

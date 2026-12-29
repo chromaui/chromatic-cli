@@ -30,6 +30,76 @@ const aboveModules = [
 const moduleHome = (name) =>
   `node-src/${name}/, exported from its index.ts, or node-src/lib/ when other code needs it too`;
 
+// A path into a module, such as `/runner` for node-src/git/runner, names its index.
+const isIndex = (rest) => ['', '/', '/index'].includes(rest.replace(/\.[cm]?[jt]sx?$/, ''));
+
+// The path a node names, when it is spelled out: a string or a template without expressions.
+const specifier = (node) => {
+  if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
+  if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) {
+    return node.quasis[0].value.cooked;
+  }
+};
+
+const viMethods = new Set(['mock', 'doMock', 'importActual', 'importMock']);
+// `vi.mock`, `vitest.mock` and `vi['mock']`, or undefined for any other call.
+const viMethod = ({ callee }) => {
+  if (callee.type !== 'MemberExpression' || !['vi', 'vitest'].includes(callee.object.name)) return;
+  const name = callee.computed ? specifier(callee.property) : callee.property.name;
+  return viMethods.has(name) ? name : undefined;
+};
+
+// Code outside a module reaches it only through its index, so the module's files can move without
+// rewriting tests in other folders. Test files can't import or mock its other files, and support
+// files, such as fixtures that tests import, can't mock them; the entry rule above already covers
+// their imports. Paths are resolved from the file, so `../lib/../git/runner` counts too.
+const testEntry = (deepModules) => ({
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      import:
+        'Import node-src/{{name}} through its index.ts, as code outside the module does, and test what the index exports. A test of the files behind it belongs in node-src/{{name}}/.',
+      mock: "Don't mock node-src/{{name}}'s files from outside it; the code you test sees only its index.ts. Mock the index, or run the module for real against a fake at its edge, such as a temporary git repository or a fake binary on PATH.",
+    },
+  },
+  create(context) {
+    const filename = path.relative(root, context.filename).replaceAll('\\', '/');
+    const outside = deepModules.filter((name) => !filename.startsWith(`node-src/${name}/`));
+    const check = (node, source, messageId) => {
+      const value = specifier(source);
+      if (!value?.startsWith('.')) return;
+      const target = path.posix.join(path.posix.dirname(filename), value);
+      const name = outside.find((n) => target.startsWith(`node-src/${n}/`));
+      if (name && !isIndex(target.slice(`node-src/${name}`.length))) {
+        context.report({ node, messageId, data: { name } });
+      }
+    };
+    const viCalls = {
+      CallExpression(node) {
+        const method = viMethod(node);
+        if (!method) return;
+        const [first] = node.arguments;
+        const source = first?.type === 'ImportExpression' ? first.source : first;
+        check(node, source, method.toLowerCase().includes('mock') ? 'mock' : 'import');
+      },
+    };
+    if (!/\.test\.[cm]?[jt]sx?$/.test(filename)) return viCalls;
+    return {
+      ...viCalls,
+      'ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression'(node) {
+        // `vi.mock(import('...'))` is checked as a mock above.
+        if (node.parent.type === 'CallExpression' && viMethod(node.parent)) return;
+        check(node, node.source, 'import');
+      },
+      // `typeof import('../git/runner')`
+      TSImportType(node) {
+        check(node, node.source ?? node.argument?.literal, 'import');
+      },
+    };
+  },
+});
+
 const zones = (target, above, home) =>
   above.map(({ from, what }) => ({
     target: `./${target}`,
@@ -39,9 +109,11 @@ const zones = (target, above, home) =>
 
 /**
  * Lint where code may import from: a static relative import into a module names only its index.ts,
- * and modules, io/ and lib/ don't import the code above them. Test files are exempt; some spy on
- * internals. The entry rule reads how an import is spelled, so a dynamic import() or a path that
- * leaves and re-enters a folder (`../lib/../git/runner`) isn't caught.
+ * and modules, io/ and lib/ don't import the code above them. The entry rule reads how an import is
+ * spelled, so a dynamic import() or a path that leaves and re-enters a folder
+ * (`../lib/../git/runner`) isn't caught. Test files follow a rule of their own: outside a module,
+ * they import and mock it only through its index.ts, and so do the support files they import; inside
+ * it they may reach any of its files.
  *
  * @param deepModules Folder names under node-src/, such as `['git']`.
  *
@@ -66,6 +138,11 @@ export function deepModuleRules(deepModules) {
           },
         ],
       },
+    },
+    {
+      files: [`**/${sourceFiles}`],
+      plugins: { 'deep-modules': { rules: { 'test-entry': testEntry(deepModules) } } },
+      rules: { 'deep-modules/test-entry': 'error' },
     },
     // Zones match resolved paths, so `../tasks` from node-src/lib/turbosnap/ (node-src/lib/tasks.ts)
     // isn't mistaken for node-src/tasks/. An import the resolver can't find isn't checked.

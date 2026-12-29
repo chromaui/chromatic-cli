@@ -1,9 +1,7 @@
 import envCi from 'env-ci';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GitTimeout, openRepository } from '../git';
-import * as checkout from '../git/checkout';
-import * as history from '../git/history';
+import * as git from '../git';
 import gitOneCommit from '../ui/messages/errors/gitOneCommit';
 import customGitHubAction from '../ui/messages/info/customGitHubAction';
 import noCommitDetails from '../ui/messages/warnings/noCommitDetails';
@@ -13,15 +11,19 @@ import TestLogger from './testLogger';
 
 vi.mock('env-ci');
 // The getters getCommitAndBranch calls, so their answers come from the mocks.
-vi.mock('../git/checkout');
-vi.mock('../git/history');
+vi.mock('../git', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getBranch: vi.fn(),
+  getCommit: vi.fn(),
+  hasPreviousCommit: vi.fn(),
+}));
 
-const getBranch = vi.mocked(checkout.getBranch);
-const getCommit = vi.mocked(history.getCommit);
-const hasPreviousCommit = vi.mocked(checkout.hasPreviousCommit);
+const getBranch = vi.mocked(git.getBranch);
+const getCommit = vi.mocked(git.getCommit);
+const hasPreviousCommit = vi.mocked(git.hasPreviousCommit);
 
 const log = new TestLogger();
-const repository = openRepository({ log, timeout: GitTimeout.default() });
+const repository = git.openRepository({ log, timeout: git.GitTimeout.default() });
 
 const getInfo = (options?: Parameters<typeof getCommitAndBranch>[1]) =>
   getCommitAndBranch({ log, repository }, options);

@@ -3,7 +3,6 @@ import tmp from 'tmp-promise';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { getCommit } from '../../git';
-import * as runner from '../../git/runner';
 import {
   checkout,
   checkoutCommit,
@@ -14,6 +13,7 @@ import {
   options,
   repositories,
   withGit,
+  wrapGit,
 } from './__fixtures__/parentCommitsRepositories';
 import { getParentCommits } from './getParentCommits';
 
@@ -48,11 +48,7 @@ describe('getParentCommits with unusual git output', () => {
     //  A -[B]-(C)- D - F  [main], with an extra line in front of every rev-list result
     const repository = repositories.simpleLoop;
     await checkoutCommit('C', 'main', repository);
-    const { runGit } = runner;
-    vi.spyOn(runner, 'runGit').mockImplementation(async (settings, command, options) => {
-      const output = await runGit(settings, command, options);
-      return command[1] === 'rev-list' ? `warning: something\n${output}` : output;
-    });
+    wrapGit({ revListPrefix: 'warning: something\n' });
     const client = createClient({ repository, builds: [['B', 'main']] });
     const git = { branch: 'main', ...(await getCommit(checkout)) };
 

@@ -1,7 +1,6 @@
 import * as Sentry from '@sentry/node';
 import { describe, expect, it, vi } from 'vitest';
 
-import { exitCodes } from '../failure/exitCodes';
 import storybookInfo from '../lib/getStorybookInfo';
 import { getStorybookProjectRoot } from '../lib/getStorybookProjectRoot';
 import { Deps, Storybook } from '../types';
@@ -127,7 +126,7 @@ describe('setStorybookInfo', () => {
     expect(error.name).toBe('TaskFailure');
     expect(error).toMatchObject({
       message: 'Build script "build-sb" not found in package.json',
-      exitCode: exitCodes.INVALID_OPTIONS,
+      exitCode: 254,
       userError: true,
     });
     expect(deps.log.error).toHaveBeenCalledWith(expect.stringContaining('--build-script-name'));

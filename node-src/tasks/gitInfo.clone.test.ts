@@ -17,8 +17,22 @@ vi.mock('@sentry/node', () => ({
 }));
 vi.mock('../lib/getCommitAndBranch');
 // The getters gatherGitInfo calls, so their answers come from the mocks.
-vi.mock('../git/checkout');
-vi.mock('../git/metadata');
+vi.mock('../git', async (importOriginal) => ({
+  ...(await importOriginal()),
+  assertRepository: vi.fn(),
+  getCloneDepth: vi.fn(),
+  getCloneFilter: vi.fn(),
+  getCommittedFileCount: vi.fn(),
+  getNumberOfCommitters: vi.fn(),
+  getRepositoryCreationDate: vi.fn(),
+  getRepositoryRoot: vi.fn(),
+  getShallowBoundaryCommits: vi.fn(),
+  getSlug: vi.fn(),
+  getStorybookCreationDate: vi.fn(),
+  getUncommittedHash: vi.fn(),
+  getUserEmail: vi.fn(),
+  getVersion: vi.fn(),
+}));
 vi.mock('../lib/baselines/getParentCommits');
 vi.mock('../lib/baselines/getBaselineBuilds');
 vi.mock('../lib/baselines/getChangedFilesWithReplacement');
