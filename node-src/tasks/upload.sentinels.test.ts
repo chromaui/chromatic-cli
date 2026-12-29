@@ -177,9 +177,11 @@ describe('sentinel handling', () => {
 
     // Besides the upload, one wait per sentinel file, where the last URL for a file wins. The waits
     // run together, so their order doesn't matter.
-    const fetched = http.fetch.mock.calls.map(([url]) => url);
-    expect(fetched.sort()).toEqual(
-      ['https://s3.amazonaws.com/presigned?index.html', sentinelUrls[2], sentinelUrls[3]].sort()
+    const calls = [...http.fetch.mock.calls].sort(([a], [b]) => (a < b ? -1 : 1));
+    expect(calls).toEqual(
+      ['https://s3.amazonaws.com/presigned?index.html', sentinelUrls[2], sentinelUrls[3]]
+        .sort()
+        .map((url) => [url, expect.any(Object), expect.any(Object)])
     );
   });
 });

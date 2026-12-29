@@ -32,6 +32,8 @@ describe('applyGitInfoPartial', () => {
       exitCodeKey: 'OK',
       userError: false,
     });
+    expect(ctx.git).toBe(git);
+    expect(ctx.projectMetadata).toBe(projectMetadata);
   });
 
   it('writes rebuild-noop fields including rebuildForBuildId, storybookUrl, and forceRebuild', () => {
@@ -61,6 +63,7 @@ describe('applyGitInfoPartial', () => {
       rebuildForBuild: partial.rebuildForBuild,
       storybookUrl: 'https://x',
     });
+    expect(ctx.rebuildForBuild).toBe(partial.rebuildForBuild);
     expect(branchOption(ctx, 'forceRebuild')).toBe(true);
   });
 

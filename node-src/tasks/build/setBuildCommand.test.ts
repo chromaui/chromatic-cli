@@ -42,7 +42,7 @@ describe('setBuildCommand', () => {
       {
         ...baseInput,
         sourceDir: './source-dir/',
-        storybook: version && { version },
+        ...(version && { storybook: { version } }),
         turboSnap: {},
       }
     );
