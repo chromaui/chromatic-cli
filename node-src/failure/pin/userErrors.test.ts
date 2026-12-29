@@ -89,6 +89,25 @@ const iosApp = (keys: string): BuildRow => ({
   prepare: (ctx) => beforeNativePrepare(ctx, 'ios'),
 });
 
+/** A React Native build whose manifest step runs `body` in a stand-in buildIndex. */
+const reactNativeIndexing = (body: string): BuildRow => ({
+  steps: ['build'],
+  argv: ['--storybook-build-dir', 'prebuilt'],
+  files: {
+    'prebuilt/storybook.apk': '',
+    '.rnstorybook/main.js': '',
+    'node_modules/@storybook/react-native/package.json': JSON.stringify({
+      name: '@storybook/react-native',
+      exports: { './node': './node.js' },
+    }),
+    'node_modules/@storybook/react-native/node.js': `exports.buildIndex = async () => { ${body} };`,
+  },
+  prepare: (ctx) => {
+    beforePrepare(ctx, ['android']);
+    ctx.isReactNativeApp = true;
+  },
+});
+
 // A user's failure: it exits 255, and its message prints instead of the debug box or a Sentry event.
 const FAILED_BY_USER: Outcome = {
   thrown: expect.stringMatching(/^TaskFailure: /),
@@ -255,6 +274,11 @@ describe('user-caused failures', () => {
       /React Native Storybook config directory not found/,
     ],
     [
+      "build: a React Native story file Storybook's CSF parser rejects",
+      reactNativeIndexing(`throw new Error('Unknown include/exclude: [object Object]')`),
+      /Storybook couldn't index your stories: Unknown include\/exclude/,
+    ],
+    [
       'build: a prebuilt React Native directory whose manifest.json is a folder',
       {
         steps: ['build', 'prepare'],
@@ -328,6 +352,25 @@ describe('user-caused failures', () => {
   ])('%s', async (_, row, message) => {
     expect(await runBuild(row)).toEqual(FAILED_BY_USER);
     expect(await printedErrors(row)).toMatch(message);
+  });
+
+  it.each([
+    [
+      "Storybook's own error, which the CLI's config path can cause",
+      `throw Object.assign(new Error('No configuration files have been found'), { name: 'MainFileMissingError', fromStorybook: true })`,
+      'MainFileMissingError',
+    ],
+    [
+      'a TypeError, which a wrong argument from the CLI causes',
+      `const { configPath } = undefined`,
+      'TypeError',
+    ],
+  ])("React Native's buildIndex failing with %s is still reported", async (_, body, sentry) => {
+    expect(await runBuild(reactNativeIndexing(body))).toMatchObject({
+      exitCode: 255,
+      sentry: [sentry],
+      print: 'box',
+    });
   });
 
   it('--no-ci with CI set lets a repository with one commit through gitInfo', async () => {
