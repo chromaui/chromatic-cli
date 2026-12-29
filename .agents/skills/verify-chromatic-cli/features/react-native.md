@@ -14,12 +14,13 @@
 - `rn-prebuilt` publishes a prebuilt directory that holds the app files and `manifest.json`, skipping the build step.
 - `rn-prebuilt-no-manifest` generates `manifest.json` into the prebuilt directory before it publishes.
 - `rn-prebuilt-manifest-dir`, `rn-prebuilt-manifest-empty` and `rn-prebuilt-missing-dir` fail on a folder named `manifest.json`, an empty `manifest.json`, and a prebuilt directory that doesn't exist.
+- `rn-cmd-fail` publishes without `--storybook-build-dir`, so the main command runs the config file's `reactNative.androidBuildCommand` or `iosBuildCommand`, and fails when that command exits nonzero.
 
 ## How to get to it (user POV)
 
 - Run `chromatic react-native-build [--platform android|ios] [--output-dir <dir>] [--overwrite]` in an Expo project.
 - Run `chromatic generate-manifest -o <dir> [-c <config dir>]` in a React Native Storybook project.
-- A publish of a project the index marks as a React Native app runs the same build and manifest code inside the main command. With `--storybook-build-dir <dir>` it skips the native build: a `manifest.json` already in `<dir>` skips generation too, and otherwise it generates one there. That prebuilt path is covered below. A publish that builds the app itself needs a native toolchain and isn't covered here.
+- A publish of a project the index marks as a React Native app runs the same build and manifest code inside the main command. With `--storybook-build-dir <dir>` it skips the native build: a `manifest.json` already in `<dir>` skips generation too, and otherwise it generates one there. That prebuilt path is covered below. Without `--storybook-build-dir`, the main command builds the app itself: with `reactNative.androidBuildCommand` or `iosBuildCommand` in the config file it runs that command, and a failing one is covered below; without them it runs Expo and Gradle or `xcodebuild`, which needs a native toolchain and isn't covered here.
 
 ## Driving it with control-chromatic
 
@@ -42,6 +43,7 @@ Preconditions:
   - `rn-prebuilt-manifest-dir`: the app files and `mkdir -p "$FIXTURE/out/manifest.json"`. Generation is skipped and prepare fails with `Preparing your built React Native Storybook failed`, `Missing files:` and `→ manifest.json`. Exit `255`, no Sentry event.
   - `rn-prebuilt-manifest-empty`: the app files and `: > "$FIXTURE/out/manifest.json"`. The upload succeeds and verify fails with `Verifying your Storybook failed` and `→ Failed to publish build`. Exit `23`.
   - `rn-prebuilt-missing-dir`: leave `out` absent. The CLI generates `out/manifest.json`, then prepare fails with `→ This build is missing the storybook.app (iOS) and storybook.apk (Android) files required for React Native Storybook.` Exit `255`.
+- **Failing build command.** This publish announces a real build, so it needs `CHROMATIC_REACT_NATIVE_PROJECT_TOKEN` under `bash -lc`, as the prebuilt journeys do, but uploads nothing. Run `$S fixture --react-native`, write `{"reactNative":{"androidBuildCommand":"node -e process.exit(7)","iosBuildCommand":"node -e process.exit(7)"}}` to `$FIXTURE/chromatic.config.json`, commit it (`git -C "$FIXTURE" add -A && git -C "$FIXTURE" -c user.name=v -c user.email=v@v commit -qm cfg`), then `CHROMATIC_PROJECT_TOKEN="$CHROMATIC_REACT_NATIVE_PROJECT_TOKEN" PATH="$FIXTURE/.stub-bin:$PATH" $S run rn-cmd-fail --cwd "$FIXTURE" -- --skip-update-check`, leaving out `--storybook-build-dir`. The index's browsers for the project pick the platforms, so either command may run. Exit `105`. stdout shows `→ Running command: node -e process.exit(7)` and `→ Build failed, see logs at <temp dir>/.chromatic/react-native-build.log`; stderr shows `The CLI tried to build your React Native app, but failed.` and `React Native build command failed: node -e process.exit(7)`. A `--sentry` bundle sends `0 events`, because the failure is the user's.
 - **Branch vs merge base.** Drive each journey above with `--cli "$MAIN_CLI"` as `<label>-main` and without it as `<label>-branch`, recreating the fixture before each, and diff `stderr.txt`, `exit_code`, and `stdout.txt` with the log file's timestamp masked (`sed -E 's/build-[0-9]+\.log/build-<ts>.log/'`).
 
 ## Gotchas
