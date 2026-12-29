@@ -30,8 +30,21 @@ const aboveModules = [
 const moduleHome = (name) =>
   `node-src/${name}/, exported from its index.ts, or node-src/lib/ when other code needs it too`;
 
+// Deep modules whose own tests also go through their index.ts, pin harness and fakes. Each names its
+// seam tests, which may reach past the index, and why. A module joins in the PR that moves its tests
+// to the index, once a mutation run shows that loses no kill.
+export const testedThroughIndex = {
+  failure: {
+    'exitCodes.test.ts':
+      'it checks the exit-code table against docs/exit-codes.md, which chromatic-docs copies',
+  },
+};
+
 // A path into a module, such as `/runner` for node-src/git/runner, names its index.
 const isIndex = (rest) => ['', '/', '/index'].includes(rest.replace(/\.[cm]?[jt]sx?$/, ''));
+// The test support a module keeps for its own tests: its pin harness and its fakes.
+const isOwnSupport = (rest) =>
+  /^\/pins?\//.test(rest) || rest.replace(/\.[cm]?[jt]sx?$/, '').endsWith('.fake');
 
 // The path a node names, when it is spelled out: a string or a template without expressions.
 const specifier = (node) => {
@@ -52,8 +65,10 @@ const viMethod = ({ callee }) => {
 // Code outside a module reaches it only through its index, so the module's files can move without
 // rewriting tests in other folders. Test files can't import or mock its other files, and support
 // files, such as fixtures that tests import, can't mock them; the entry rule above already covers
-// their imports. Paths are resolved from the file, so `../lib/../git/runner` counts too.
-const testEntry = (deepModules) => ({
+// their imports. A module in `testedThroughIndex` holds its own tests to its index too, plus its
+// pin harness and fakes, except the seam tests it names. Paths are resolved from the file, so
+// `../lib/../git/runner` counts too.
+const testEntry = (deepModules, testedThroughIndex) => ({
   meta: {
     type: 'problem',
     schema: [],
@@ -61,19 +76,25 @@ const testEntry = (deepModules) => ({
       import:
         'Import node-src/{{name}} through its index.ts, as code outside the module does, and test what the index exports. A test of the files behind it belongs in node-src/{{name}}/.',
       mock: "Don't mock node-src/{{name}}'s files from outside it; the code you test sees only its index.ts. Mock the index, or run the module for real against a fake at its edge, such as a temporary git repository or a fake binary on PATH.",
+      inside:
+        "node-src/{{name}}'s own tests go through its index.ts, its pin harness and its fakes too, so its files can change without rewriting them. Test what the index exports. A test that must reach past the index is a seam: name it in testedThroughIndex in eslint/deepModules.mjs with the reason.",
     },
   },
   create(context) {
     const filename = path.relative(root, context.filename).replaceAll('\\', '/');
-    const outside = deepModules.filter((name) => !filename.startsWith(`node-src/${name}/`));
+    const home = deepModules.find((name) => filename.startsWith(`node-src/${name}/`));
+    const seams = Object.entries(testedThroughIndex).find(([name]) => name === home)?.[1];
+    const ownChecked = seams && !Object.hasOwn(seams, filename.slice(`node-src/${home}/`.length));
+    const checked = deepModules.filter((name) => name !== home || ownChecked);
     const check = (node, source, messageId) => {
       const value = specifier(source);
       if (!value?.startsWith('.')) return;
       const target = path.posix.join(path.posix.dirname(filename), value);
-      const name = outside.find((n) => target.startsWith(`node-src/${n}/`));
-      if (name && !isIndex(target.slice(`node-src/${name}`.length))) {
-        context.report({ node, messageId, data: { name } });
-      }
+      const name = checked.find((n) => target.startsWith(`node-src/${n}/`));
+      if (!name) return;
+      const rest = target.slice(`node-src/${name}`.length);
+      if (isIndex(rest) || (name === home && isOwnSupport(rest))) return;
+      context.report({ node, messageId: name === home ? 'inside' : messageId, data: { name } });
     };
     const viCalls = {
       CallExpression(node) {
@@ -112,14 +133,16 @@ const zones = (target, above, home) =>
  * and modules, io/ and lib/ don't import the code above them. The entry rule reads how an import is
  * spelled, so a dynamic import() or a path that leaves and re-enters a folder
  * (`../lib/../git/runner`) isn't caught. Test files follow a rule of their own: outside a module,
- * they import and mock it only through its index.ts, and so do the support files they import; inside
- * it they may reach any of its files.
+ * they import and mock it only through its index.ts, and so do the support files they import. Inside
+ * a module listed in `testedThroughIndex`, they also reach only its index, pin harness and fakes.
  *
  * @param deepModules Folder names under node-src/, such as `['git']`.
+ * @param testedThroughIndex Modules whose own tests go through their index, each with its seam tests
+ * (paths from the module's folder) and the reason each may reach past the index.
  *
  * @returns Flat config blocks for eslint.config.mjs.
  */
-export function deepModuleRules(deepModules) {
+export function deepModuleRules(deepModules, testedThroughIndex = {}) {
   return [
     // One block for every module: a second block that sets no-restricted-imports for the same
     // files would replace this one's patterns instead of adding to them.
@@ -141,7 +164,9 @@ export function deepModuleRules(deepModules) {
     },
     {
       files: [`**/${sourceFiles}`],
-      plugins: { 'deep-modules': { rules: { 'test-entry': testEntry(deepModules) } } },
+      plugins: {
+        'deep-modules': { rules: { 'test-entry': testEntry(deepModules, testedThroughIndex) } },
+      },
       rules: { 'deep-modules/test-entry': 'error' },
     },
     // Zones match resolved paths, so `../tasks` from node-src/lib/turbosnap/ (node-src/lib/tasks.ts)

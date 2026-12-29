@@ -15,7 +15,7 @@ const config = [
     files: ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
     languageOptions: { parser: tseslint.parser, sourceType: 'module' },
   },
-  ...deepModuleRules(['git', 'example']),
+  ...deepModuleRules(['git', 'example'], { example: { 'seam.test.ts': 'a reason' } }),
 ];
 // The imported files must exist: an import the resolver can't find isn't checked.
 const rulesHit = (code, filename) =>
@@ -33,6 +33,18 @@ describe('deep modules', () => {
     expect(rulesHit(code, filename.replace('.ts', '.test.ts'))).toEqual([
       'deep-modules/test-entry',
     ]);
+  });
+
+  // `example` holds its own tests to its index, pin harness and fakes, except its seam test.
+  it.each([
+    [`import { a } from './internal';`, 'node-src/example/a.test.ts', ['deep-modules/test-entry']],
+    [`vi.mock('./internal');`, 'node-src/example/a.test.ts', ['deep-modules/test-entry']],
+    [`import { a } from './internal';`, 'node-src/example/seam.test.ts', []],
+    [`import { a } from '.';`, 'node-src/example/a.test.ts', []],
+    [`import { h } from '../pin/harness';`, 'node-src/example/pin/a.test.ts', []],
+    [`import { f } from './binary.fake';`, 'node-src/example/a.test.ts', []],
+  ])('lints %s in %s, a module tested through its index', (code, filename, rules) => {
+    expect(rulesHit(code, filename)).toEqual(rules);
   });
 
   // A test outside a module mocks only its index; a test inside it may mock any of its files.
