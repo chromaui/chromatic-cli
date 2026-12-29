@@ -9,7 +9,7 @@ import unicorn from 'eslint-plugin-unicorn';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-import { deepModuleRules } from './eslint/deepModules.mjs';
+import { deepModuleRules, testedThroughIndex } from './eslint/deepModules.mjs';
 import { doubleCasts } from './eslint/doubleCast.mjs';
 import { failureModule } from './eslint/failureModule.mjs';
 import { gitThroughModule } from './eslint/gitThroughModule.mjs';
@@ -396,7 +396,7 @@ export default [
     },
   },
   // Imports into a module name its index.ts, and lower code doesn't import higher code.
-  ...deepModuleRules(deepModules),
+  ...deepModuleRules(deepModules, testedThroughIndex),
   // Only the git module runs git.
   ...gitThroughModule,
   // Code passes a module's function real values instead of casting through unknown or any.

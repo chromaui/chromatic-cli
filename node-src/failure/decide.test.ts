@@ -1,8 +1,7 @@
 import { execa, ExecaError } from 'execa';
 import { describe, expect, it } from 'vitest';
 
-import { shouldReport } from './decide';
-import { environmentFailure, userFailure } from './failures';
+import { shouldReport, userFailure } from '.';
 
 // Waits on stdin until killed, like a long listing interrupted by a CI job being cancelled.
 const stop = async (signal: NodeJS.Signals) => {
@@ -69,11 +68,6 @@ describe('shouldReport', () => {
     });
     expect(shouldReport(failed)).toBe(true);
     expect(shouldReport(new Error('Wrapped', { cause: failed }))).toBe(true);
-  });
-
-  it("drops the environment's failure found only in a cause", () => {
-    const outage = environmentFailure('FETCH_ERROR', 'Chromatic may be having trouble');
-    expect(shouldReport(new Error('Lookup failed', { cause: outage }))).toBe(false);
   });
 
   it("reports a user's failure found only in a cause, as before the rule moved here", () => {

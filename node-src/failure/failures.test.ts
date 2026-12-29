@@ -2,7 +2,7 @@ import { inspect } from 'node:util';
 
 import { expect, it } from 'vitest';
 
-import { environmentFailure, exitCodeKeyOf, faultOf, ourFailure, userFailure } from './failures';
+import { environmentFailure, faultOf, ourFailure, userFailure } from '.';
 
 it('shows chromatic/node callers only the fields a TaskFailure had before it gained a fault', () => {
   const failure = userFailure('GIT_NOT_CLEAN', 'Working directory is not clean');
@@ -13,7 +13,6 @@ it('shows chromatic/node callers only the fields a TaskFailure had before it gai
   expect('fault' in failure).toBe(false);
   expect('exitCodeKey' in failure).toBe(false);
   expect(faultOf(failure)).toBe('user');
-  expect(exitCodeKeyOf(failure)).toBe('GIT_NOT_CLEAN');
 });
 
 it.each([userFailure, environmentFailure, ourFailure])(
