@@ -59,7 +59,9 @@ const runPlatformCommand = async (
       logStream
     );
   } catch (err) {
-    throw new Error(`React Native build command failed: ${command}\n${err.message}`);
+    throw new Error(`React Native build command failed: ${command}\n${err.message}`, {
+      cause: err,
+    });
   }
 };
 

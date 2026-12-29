@@ -65,6 +65,7 @@ export async function uploadFiles(
               if (signal?.aborted) return bail(signal.reason);
               // Callers find the failed file by the message, so the original error goes in `cause`.
               // node-fetch rejects any abort with the same AbortError, so name a timeout instead.
+              // eslint-disable-next-line preserve-caught-error -- a timeout's cause is its reason, which upload.ts prints
               throw new Error(localPath, { cause: timeout.aborted ? timeout.reason : err });
             }
           },

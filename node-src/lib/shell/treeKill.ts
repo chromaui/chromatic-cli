@@ -13,8 +13,8 @@ export async function treeKill(pid: number, signal: NodeJS.Signals = 'SIGKILL') 
   if (process.platform === 'win32') {
     await pExec(`taskkill /pid ${pid} /T /F`);
   } else {
-    let pids = [];
-    pids = process.platform === 'darwin' ? await darwinGetChildPids(pid) : linuxGetChildPids(pid);
+    const pids =
+      process.platform === 'darwin' ? await darwinGetChildPids(pid) : linuxGetChildPids(pid);
     for (const child_pid of pids) {
       process.kill(child_pid, signal);
     }
