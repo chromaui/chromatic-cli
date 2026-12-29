@@ -39,6 +39,10 @@ export const testedThroughIndex = {
       'it checks the exit-code table against docs/exit-codes.md, which chromatic-docs copies',
   },
   options: {},
+  git: {
+    'runner.streams.test.ts':
+      'it checks how the runner reads streamed output, and the timeouts the readers swallow or never set, which no index export shows',
+  },
 };
 
 // A path into a module, such as `/runner` for node-src/git/runner, names its index.

@@ -6,9 +6,11 @@ import TestLogger from '../lib/testLogger';
 import gitNotInitialized from '../ui/messages/errors/gitNotInitialized';
 import { createExecaStreamer } from './execa.fake';
 import { GitTimeout, openRepository, settingsOf } from './repository';
-import { runGitEntries, runGitFirstLine } from './runner';
+import { runGit, runGitCountLines, runGitEntries, runGitFirstLine } from './runner';
 
-// The runners that read git's output as it streams. runner.test.ts has the buffered ones.
+// What the readers can't show of the runner: how it reads git's output as it streams, and the
+// timeouts that the readers either swallow, as the metadata readers do, or never set themselves.
+// runner.test.ts has the rest, through the readers.
 const settings = settingsOf(
   openRepository({ log: new TestLogger(), timeout: GitTimeout.default() })
 );
@@ -148,5 +150,41 @@ describe('runGitFirstLine', () => {
     streamer._resolver();
 
     await expect(promise).rejects.toThrow(/missing git command output/);
+  });
+});
+
+describe('timeouts', () => {
+  it.each([
+    ['runGit', runGit],
+    ['runGitFirstLine', runGitFirstLine],
+    ['runGitCountLines', runGitCountLines],
+  ])('%s names the command that timed out and how to give git more time', async (_, run) => {
+    execa.mockImplementation(() => createExecaStreamer() as any);
+    const hint =
+      '\nTo give git more time, set `gitTimeout` (in seconds) in your Chromatic config file.';
+
+    await expect(
+      run({ ...settings, timeout: 20 }, ['git', 'ls-files', '--', 'a b'])
+    ).rejects.toMatchObject({
+      kind: 'timeout',
+      command: ['git', 'ls-files', '--', 'a b'],
+      message: `Git command timed out after 20ms: git ls-files -- 'a b'${hint}`,
+    });
+    await expect(run(settings, ['git', 'log'], { timeout: 30 })).rejects.toThrow(
+      `Git command timed out after 30ms: git log${hint}`
+    );
+  });
+
+  it('overrides the repository timeout when a command sets its own', async () => {
+    const runCommand = vi
+      .spyOn(shell, 'runCommand')
+      .mockReturnValue(Promise.resolve({ stdout: Buffer.from('output') }) as any);
+
+    await runGit(settings, ['git', 'some-command'], { timeout: 60_000 });
+
+    expect(runCommand).toHaveBeenCalledWith(
+      ['git', 'some-command'],
+      expect.objectContaining({ timeout: 60_000 })
+    );
   });
 });

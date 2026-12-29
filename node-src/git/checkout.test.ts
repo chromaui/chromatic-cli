@@ -1,7 +1,8 @@
 import { execFileSync } from 'child_process';
+import { execa } from 'execa';
 import * as fc from 'fast-check';
 import path from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import TestLogger from '../lib/testLogger';
 import {
@@ -9,12 +10,12 @@ import {
   getSlug,
   getUncommittedHash,
   getVersion,
+  GitTimeout,
   hasPreviousCommit,
-  slugOfRemoteUrl,
-} from './checkout';
+  openRepository,
+} from '.';
 import { fakeGit } from './gitBinary.fake';
 import { createDirectory, createRepository } from './pin/repository';
-import { GitTimeout, openRepository } from './repository';
 
 const open = (cwd: string) =>
   openRepository({ log: new TestLogger(), timeout: GitTimeout.default(), cwd });
@@ -74,7 +75,19 @@ describe('hasPreviousCommit', () => {
   });
 });
 
-describe('slugOfRemoteUrl', () => {
+// Real execa, unless a test answers for git.
+vi.mock('execa', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('execa')>();
+  return { ...actual, execa: vi.fn(actual.execa) };
+});
+
+// The slug getSlug reads from an origin remote with this URL.
+const slugOf = (url: string) => {
+  vi.mocked(execa).mockResolvedValueOnce({ stdout: Buffer.from(url) } as any);
+  return getSlug(open(createDirectory()));
+};
+
+describe('getSlug', () => {
   it.each([
     ['https://github.com/chromaui/chromatic-cli/', 'chromaui/chromatic-cli'],
     ['https://gitlab.com/foo/bar.baz.git/', 'foo/bar.baz'],
@@ -97,8 +110,8 @@ describe('slugOfRemoteUrl', () => {
     ['https://org.visualstudio.com/_git/repo', 'repo/repo'],
     ['https://org.visualstudio.com/DefaultCollection/_git/repo', 'repo/repo'],
     ['https://dev.azure.com/org/_git/My%20Repo', 'my repo/my repo'],
-  ])('reads %s as %s', (url, slug) => {
-    expect(slugOfRemoteUrl(url)).toBe(slug);
+  ])('reads %s as %s', async (url, slug) => {
+    expect(await slugOf(url)).toBe(slug);
   });
 
   // GitHub owner and repository names, which a dot can't start and `.git`, in any case, can't end.
@@ -117,20 +130,18 @@ describe('slugOfRemoteUrl', () => {
 
   it('reads owner/repo from any GitHub-style remote, ignoring .git and trailing slashes', async () => {
     await fc.assert(
-      fc.property(remote, ({ host, owner, repo, form, user, suffix, slashes }) => {
+      fc.asyncProperty(remote, async ({ host, owner, repo, form, user, suffix, slashes }) => {
         const remotePath = `${owner}/${repo}${suffix}${slashes}`;
         const url = {
           scp: `git@${host}:${remotePath}`,
           https: `https://${user}${host}/${remotePath}`,
           ssh: `ssh://git@${host}/${remotePath}`,
         }[form];
-        expect(slugOfRemoteUrl(url)).toBe(`${owner}/${repo}`.toLowerCase());
+        expect(await slugOf(url)).toBe(`${owner}/${repo}`.toLowerCase());
       })
     );
   });
-});
 
-describe('getSlug', () => {
   it('reads the slug of the origin remote', async () => {
     const repository = createRepository();
     repository.git(

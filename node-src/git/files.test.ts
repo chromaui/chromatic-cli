@@ -1,3 +1,4 @@
+import { execa as execaDefault } from 'execa';
 import { readdirSync, readFileSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -21,7 +22,6 @@ import {
   Sha,
 } from '.';
 import { createDirectory, createRepository } from './pin/repository';
-import * as runner from './runner';
 
 // So a test can give isIgnored a temporary directory of its own. Setting TMPDIR can't: Node reads
 // the real environment, which the pin fixture's copy of `process.env` doesn't change.
@@ -29,6 +29,14 @@ vi.mock('os', async (importOriginal) => {
   const os = await importOriginal<typeof import('os')>();
   return { ...os, default: os, tmpdir: vi.fn(os.tmpdir) };
 });
+
+// Real execa, which a test may wrap to watch the commands start and finish.
+vi.mock('execa', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('execa')>();
+  return { ...actual, execa: vi.fn(actual.execa) };
+});
+const execa = vi.mocked(execaDefault);
+const { execa: realExeca } = await vi.importActual<{ execa: typeof execaDefault }>('execa');
 
 const open = (cwd: string) =>
   openRepository({ log: new TestLogger(), timeout: GitTimeout.default(), cwd });
@@ -189,21 +197,21 @@ describe('readFileAt and pathExistsAt', () => {
   });
 });
 
-// The most git commands running at once while `reads` runs.
+// The most git commands running at once while `reads` runs, counted as execa starts and settles them.
 async function mostAtOnce(reads: () => Promise<unknown>) {
   let running = 0;
   let most = 0;
-  const { runGit } = runner;
-  vi.spyOn(runner, 'runGit').mockImplementation(async (...parameters) => {
+  execa.mockImplementation(((file, commandArguments, options) => {
+    const subprocess = realExeca(file, commandArguments, options);
     most = Math.max(most, ++running);
-    try {
-      return await runGit(...parameters);
-    } finally {
+    const done = () => {
       running--;
-    }
-  });
+    };
+    subprocess.then(done, done);
+    return subprocess;
+  }) as typeof execa);
   onTestFinished(() => {
-    vi.restoreAllMocks();
+    execa.mockImplementation(realExeca);
   });
   await reads();
   return most;
