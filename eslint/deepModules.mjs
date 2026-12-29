@@ -38,6 +38,7 @@ export const testedThroughIndex = {
     'exitCodes.test.ts':
       'it checks the exit-code table against docs/exit-codes.md, which chromatic-docs copies',
   },
+  options: {},
 };
 
 // A path into a module, such as `/runner` for node-src/git/runner, names its index.

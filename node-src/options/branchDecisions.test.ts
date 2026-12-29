@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { branchOption, decideBranchOptions, keepBranchDecisions } from './branchDecisions';
+import { branchOption, decideBranchOptions, keepBranchDecisions } from '.';
 
 describe('branchOption', () => {
   it("reads the run's own decisions, and throws for a run gitInfo hasn't decided", () => {
