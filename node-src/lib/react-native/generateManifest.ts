@@ -64,16 +64,32 @@ async function buildStoryIndex(deps: GenerateManifestDeps): Promise<StoryIndex> 
   // Create require relative to user's project, not the bundled CLI location
   const require = createRequire(path.join(process.cwd(), 'package.json'));
 
+  // Failing to load buildIndex stays out of the catch below, because it can be the CLI's.
+  let indexing: Promise<StoryIndex>;
   try {
     // Storybook 10+ (ESM-only)
     const modulePath = require.resolve('@storybook/react-native/node');
 
     const { buildIndex } = await import(pathToFileURL(modulePath).href);
-    return buildIndex({ configPath });
+    indexing = buildIndex({ configPath });
   } catch {
     // Storybook 9
     const { buildIndex } = require('storybook/internal/core-server');
-    return buildIndex({ configDir: configPath });
+    indexing = buildIndex({ configDir: configPath });
+  }
+
+  try {
+    return await indexing;
+  } catch (err) {
+    // The user's stories, such as a story meta Storybook's CSF parser can't read, fail with plain
+    // errors, Babel's SyntaxError or CSF errors such as NoMetaError. Attribute conservatively:
+    // Storybook's own errors (`fromStorybook`) include failing to find or load the config, as when
+    // the CLI passes an option a Storybook version doesn't take, and a TypeError can be a wrong
+    // argument, so both stay the CLI's and reach Sentry.
+    if (!(err instanceof Error) || err instanceof TypeError || 'fromStorybook' in err) throw err;
+    throw userFailure('UNKNOWN_ERROR', `Storybook couldn't index your stories: ${err.message}`, {
+      cause: err,
+    });
   }
 }
 
