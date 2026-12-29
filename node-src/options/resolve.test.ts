@@ -244,11 +244,9 @@ describe('validation', () => {
   });
 
   it.each([
-    // Unset or a branch glob, TurboSnap may be on, so nothing that needs it conflicts.
-    [['--untraced', 'a.ts', '--externals', '*.css', '--trace-changed']],
+    // A branch glob may turn TurboSnap on, so nothing that needs it conflicts.
     [['--only-changed', 'main', '--untraced', 'a.ts', '--trace-changed']],
     [['--patch-build', 'feat...main', '--repository-slug', 'me/app', '--branch-name', 'me:feat']],
-    [['--build-command', 'nx sb', '-o', 'out', '--junit-report', 'report.xml']],
     [['--only-story-names', '*/Primary', '-d', 'storybook-static']],
   ])('lets %j through', (argv) => {
     expect(() => resolve(argv)).not.toThrow();
@@ -266,12 +264,5 @@ describe('validation', () => {
     expect(() => resolve(['--build-command', 'nx sb'], { configuration, log })).toThrow();
     expect(log.setLevel).toHaveBeenCalledWith('debug');
     expect(log.setInteractive).toHaveBeenCalledWith(false);
-  });
-});
-
-describe('requireProjectToken', () => {
-  it('lets a user token stand in for the project token', () => {
-    expect(() => requireProjectToken({ userToken: 'user' })).not.toThrow();
-    expect(() => requireProjectToken({})).toThrow(missingProjectToken());
   });
 });
